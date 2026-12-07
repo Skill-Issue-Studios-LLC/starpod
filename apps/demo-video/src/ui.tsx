@@ -1,129 +1,157 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AbsoluteFill, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { useEffect, useState } from 'react';
+import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, useCurrentFrame } from 'remotion';
 
 export const C = {
-  night: 'oklch(13% 0.03 280)',
-  deep: 'oklch(9% 0.025 280)',
+  bg: 'oklch(11% 0.012 280)',
+  bgDeep: 'oklch(7.5% 0.01 280)',
   iris: 'oklch(59.6% 0.22 292)',
   irisLight: 'oklch(77.32% 0.129 294.81)',
   aqua: 'oklch(77.5% 0.13 222)',
   ink: 'oklch(97.65% 0.005 274.97)',
-  muted: 'oklch(71% 0.02 264)',
-  glass: 'oklch(20% 0.03 280 / 0.72)',
-  line: 'oklch(100% 0 0 / 0.12)'
+  inkSoft: 'oklch(84% 0.012 280)',
+  muted: 'oklch(64% 0.018 275)',
+  faint: 'oklch(46% 0.015 275)',
+  hair: 'oklch(100% 0 0 / 0.09)',
+  hairStrong: 'oklch(100% 0 0 / 0.16)'
 };
 
 export const DISPLAY = "'Archivo', sans-serif";
 export const UI = "'Familjen Grotesk', sans-serif";
+export const MONO = "'JetBrains Mono', ui-monospace, Menlo, monospace";
 
-// Loads the site's own faces (Archivo with its width axis, Familjen Grotesk)
-// before the first frame renders.
+export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
+export const outExpo = Easing.bezier(0.16, 1, 0.3, 1);
+export const inOut = Easing.bezier(0.65, 0, 0.35, 1);
+
+// Loads the site's own faces plus a mono for the technical labels before the
+// first frame renders.
 export const useFonts = () => {
   const [handle] = useState(() => delayRender('fonts'));
   useEffect(() => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href =
-      'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Familjen+Grotesk:wght@400..700&display=block';
+      'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Familjen+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400;500&display=block';
     document.head.append(link);
     link.onload = () =>
       Promise.all([
-        document.fonts.load(`900 100px Archivo`),
-        document.fonts.load(`600 40px "Familjen Grotesk"`)
+        document.fonts.load(`600 100px Archivo`),
+        document.fonts.load(`400 40px "Familjen Grotesk"`),
+        document.fonts.load(`500 16px "JetBrains Mono"`)
       ]).then(() => continueRender(handle));
   }, [handle]);
 };
 
+// Near-black stage: one soft light behind the product, a hairline grid that
+// fades out toward the edges, crosshair marks at a few intersections, grain.
 export const Backdrop = () => {
-  const frame = useFrame();
-  const a = frame / 240;
+  const frame = useCurrentFrame();
+  const breathe = 0.85 + 0.15 * Math.sin(frame / 70);
+  const GRID = 120;
+  const marks = [
+    [3, 2],
+    [12, 2],
+    [3, 7],
+    [12, 7]
+  ];
   return (
-    <AbsoluteFill style={{ background: C.deep, overflow: 'hidden' }}>
-      <div
+    <AbsoluteFill style={{ background: C.bgDeep, overflow: 'hidden' }}>
+      <AbsoluteFill
         style={{
-          position: 'absolute',
-          inset: -400,
-          background: `radial-gradient(40% 45% at ${30 + 12 * Math.sin(a)}% ${35 + 10 * Math.cos(a * 1.3)}%, oklch(45% 0.2 291 / 0.55), transparent 70%),
-            radial-gradient(38% 40% at ${72 + 10 * Math.cos(a * 0.8)}% ${68 + 12 * Math.sin(a * 1.1)}%, oklch(55% 0.12 222 / 0.45), transparent 70%),
-            radial-gradient(60% 60% at 50% 50%, ${C.night}, ${C.deep})`
+          background: `radial-gradient(55% 50% at 50% 62%, oklch(30% 0.09 285 / ${0.55 * breathe}), transparent 70%),
+            radial-gradient(30% 25% at 50% 100%, oklch(45% 0.1 222 / 0.18), transparent 70%),
+            ${C.bg}`
         }}
       />
       <AbsoluteFill
         style={{
-          backgroundImage: `linear-gradient(${C.line} 1px, transparent 1px), linear-gradient(90deg, ${C.line} 1px, transparent 1px)`,
-          backgroundSize: '96px 96px',
-          backgroundPosition: `${-frame * 0.6}px ${-frame * 0.3}px`,
-          opacity: 0.18,
-          maskImage: 'radial-gradient(70% 70% at 50% 50%, black, transparent)'
+          backgroundImage: `linear-gradient(${C.hair} 1px, transparent 1px), linear-gradient(90deg, ${C.hair} 1px, transparent 1px)`,
+          backgroundSize: `${GRID}px ${GRID}px`,
+          backgroundPosition: '0 0',
+          opacity: 0.55,
+          maskImage: 'radial-gradient(60% 65% at 50% 45%, black, transparent 85%)'
         }}
       />
+      {marks.map(([x, y]) => (
+        <svg key={`${x}-${y}`} width="17" height="17" style={{ position: 'absolute', left: x * GRID - 8, top: y * GRID - 8, opacity: 0.35 }}>
+          <path d="M8.5 0 V17 M0 8.5 H17" stroke={C.inkSoft} strokeWidth="1" />
+        </svg>
+      ))}
+      <svg width="1920" height="1080" style={{ position: 'absolute', inset: 0, opacity: 0.07, mixBlendMode: 'overlay' }}>
+        <filter id="grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed={frame % 8} stitchTiles="stitch" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#grain)" />
+      </svg>
+      <AbsoluteFill style={{ background: 'radial-gradient(120% 90% at 50% 50%, transparent 55%, oklch(0% 0 0 / 0.55))' }} />
     </AbsoluteFill>
   );
 };
 
-const useFrame = useCurrentFrame;
-
-// Words rise in one after another, then the line leaves upward.
-export const Kinetic = ({
+// Words resolve out of a blur one after another; the block blurs away at
+// `until`.
+export const Reveal = ({
   text,
-  size = 120,
   from = 0,
   until,
+  size,
+  weight = 600,
   color = C.ink,
-  accent,
-  align = 'left',
-  stretch = 75
+  gradient = false,
+  font = DISPLAY,
+  tracking = '-0.035em',
+  stagger = 2.5,
+  align = 'left'
 }: {
   text: string;
-  size?: number;
   from?: number;
   until?: number;
+  size: number;
+  weight?: number;
   color?: string;
-  accent?: string[];
+  gradient?: boolean;
+  font?: string;
+  tracking?: string;
+  stagger?: number;
   align?: 'left' | 'center';
-  stretch?: number;
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const words = text.split(' ');
-  const out = until === undefined ? 0 : interpolate(frame, [until - 8, until], [0, 1], clamp);
+  const out = until === undefined ? 0 : interpolate(frame, [until - 10, until], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) });
   return (
     <div
       style={{
-        fontFamily: DISPLAY,
-        fontWeight: 900,
-        fontStretch: `${stretch}%`,
+        fontFamily: font,
+        fontWeight: weight,
         fontSize: size,
-        lineHeight: 0.92,
-        letterSpacing: '-0.01em',
-        textTransform: 'uppercase',
+        lineHeight: 1.04,
+        letterSpacing: tracking,
         color,
         textAlign: align,
-        display: 'flex',
-        flexWrap: 'wrap',
-        justifyContent: align === 'center' ? 'center' : 'flex-start',
-        gap: `0 ${size * 0.24}px`,
         opacity: 1 - out,
-        transform: `translateY(${-out * 40}px)`,
-        filter: `blur(${out * 12}px)`
+        filter: out ? `blur(${out * 10}px)` : undefined
       }}
     >
-      {words.map((word, i) => {
-        const s = spring({ frame: frame - from - i * 3, fps, config: { damping: 14, stiffness: 160, mass: 0.7 } });
-        const lit = accent?.includes(word.replace(/[.,]/g, ''));
+      {text.split(' ').map((word, i) => {
+        const k = interpolate(frame, [from + i * stagger, from + i * stagger + 16], [0, 1], { ...clamp, easing: outExpo });
         return (
-          <span key={i} style={{ display: 'inline-block', overflow: 'hidden', paddingBottom: size * 0.08 }}>
-            <span
-              style={{
-                display: 'inline-block',
-                transform: `translateY(${(1 - s) * 110}%) rotate(${(1 - s) * 8}deg)`,
-                background: lit ? `linear-gradient(100deg, ${C.irisLight}, ${C.aqua})` : undefined,
-                WebkitBackgroundClip: lit ? 'text' : undefined,
-                color: lit ? 'transparent' : undefined
-              }}
-            >
-              {word}
-            </span>
+          <span
+            key={i}
+            style={{
+              display: 'inline-block',
+              marginRight: '0.24em',
+              opacity: k,
+              filter: k < 1 ? `blur(${(1 - k) * 12}px)` : undefined,
+              transform: `translateY(${(1 - k) * 0.28}em)`,
+              ...(gradient
+                ? {
+                    background: `linear-gradient(180deg, ${C.ink} 30%, oklch(72% 0.03 280))`,
+                    WebkitBackgroundClip: 'text',
+                    color: 'transparent'
+                  }
+                : {})
+            }}
+          >
+            {word}
           </span>
         );
       })}
@@ -131,33 +159,87 @@ export const Kinetic = ({
   );
 };
 
-export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-
-// A caption chip that sits in a corner while the screen moves.
-export const Caption = ({ children, from, until }: { children: ReactNode; from: number; until: number }) => {
+// A small mono label: "02 — EPISODE EXPLORER", typed on.
+export const Eyebrow = ({ n, label, from, until, align = 'left' }: { n?: string; label: string; from: number; until?: number; align?: 'left' | 'center' }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  if (frame < from - 2 || frame > until + 2) return null;
-  const s = spring({ frame: frame - from, fps, config: { damping: 16, stiffness: 180 } });
-  const out = interpolate(frame, [until - 8, until], [0, 1], clamp);
+  const chars = Math.round(interpolate(frame, [from, from + label.length * 0.9], [0, label.length], clamp));
+  const k = interpolate(frame, [from, from + 10], [0, 1], { ...clamp, easing: outExpo });
+  const out = until === undefined ? 0 : interpolate(frame, [until - 10, until], [0, 1], clamp);
+  return (
+    <div
+      style={{
+        fontFamily: MONO,
+        fontWeight: 500,
+        fontSize: 15,
+        letterSpacing: '0.16em',
+        textTransform: 'uppercase',
+        color: C.muted,
+        display: 'flex',
+        justifyContent: align === 'center' ? 'center' : 'flex-start',
+        alignItems: 'center',
+        gap: 14,
+        opacity: k * (1 - out)
+      }}
+    >
+      {n && <span style={{ color: C.aqua }}>{n}</span>}
+      {n && <span style={{ width: 28 * k, height: 1, background: C.hairStrong }} />}
+      <span>
+        {label.slice(0, chars)}
+        <span style={{ opacity: chars < label.length ? 1 : 0, color: C.aqua }}>_</span>
+      </span>
+    </div>
+  );
+};
+
+// Eyebrow, headline and an optional line of detail, as one block.
+export const Title = ({
+  n,
+  eyebrow,
+  text,
+  sub,
+  from,
+  until,
+  align = 'center',
+  size = 68,
+  style
+}: {
+  n?: string;
+  eyebrow: string;
+  text: string;
+  sub?: string;
+  from: number;
+  until: number;
+  align?: 'left' | 'center';
+  size?: number;
+  style?: React.CSSProperties;
+}) => {
+  const frame = useCurrentFrame();
+  if (frame < from - 1 || frame > until + 1) return null;
   return (
     <div
       style={{
         position: 'absolute',
-        left: 96,
-        bottom: 84,
-        padding: '22px 34px 26px',
-        borderRadius: 28,
-        background: C.glass,
-        border: `1px solid ${C.line}`,
-        backdropFilter: 'blur(18px)',
-        boxShadow: '0 30px 80px -20px oklch(0% 0 0 / 0.6)',
-        transform: `translateY(${(1 - s) * 60 + out * -30}px) scale(${0.9 + 0.1 * s})`,
-        opacity: s * (1 - out),
-        transformOrigin: 'left bottom'
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 18,
+        alignItems: align === 'center' ? 'center' : 'flex-start',
+        ...(align === 'center' ? { left: 0, right: 0, top: 84 } : {}),
+        ...style
       }}
     >
-      <Kinetic text={String(children)} size={64} from={from + 2} stretch={78} />
+      <Eyebrow n={n} label={eyebrow} from={from} until={until} align={align} />
+      <Reveal text={text} from={from + 4} until={until} size={size} gradient align={align} />
+      {sub && <Reveal text={sub} from={from + 12} until={until} size={25} weight={400} font={UI} tracking="0" color={C.muted} stagger={1} align={align} />}
     </div>
   );
 };
+
+// Darkens the top of the frame so a title reads over a zoomed screen.
+export const TopScrim = () => (
+  <AbsoluteFill
+    style={{
+      background: `linear-gradient(180deg, ${C.bg} 0, oklch(11% 0.012 280 / 0.92) 150px, transparent 330px)`,
+      pointerEvents: 'none'
+    }}
+  />
+);
