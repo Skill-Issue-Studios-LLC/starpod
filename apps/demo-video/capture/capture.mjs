@@ -77,7 +77,7 @@ const scenes = {
     await rec.moveTo(page.getByRole('button', { name: 'Play episode', exact: true }), 1100);
     await rec.hold(500);
     await rec.move(900, 600, 700);
-    await smoothScroll(page, 520, 1600);
+    await smoothScroll(page, 144, 1400);
     await rec.hold(300);
     const cards = page.locator('.xp-card');
     await rec.moveTo(cards.nth(1), 700);

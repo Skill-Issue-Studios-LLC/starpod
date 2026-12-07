@@ -78,7 +78,7 @@ const Themes = () => {
         const s = spring({ frame: frame - 8 - i * 10, fps, config: { damping: 18, stiffness: 90 } });
         const spread = interpolate(frame, [40, 200], [0, 1], clamp);
         const x = (i - 1) * (380 + spread * 220);
-        const ry = (i - 1) * -26 * (1 - spread * 0.3) + interpolate(frame, [0, 230], [8, -8]);
+        const ry = (i - 1) * -26 * (1 - spread * 0.3) + interpolate(frame, [0, 230], [4, -4]);
         return (
           <div
             key={look}
@@ -113,7 +113,7 @@ const Agents = () => {
   const typed = Math.floor(interpolate(frame, [10, 40], [0, command.length], clamp));
   const lines = agents.llms.filter((line: string) => line.trim()).slice(0, 12);
   const s = spring({ frame, fps, config: { damping: 18, stiffness: 100 } });
-  const ry = interpolate(frame, [0, 200], [-18, 6]);
+  const ry = interpolate(frame, [0, 200], [-9, 3]);
   return (
     <AbsoluteFill style={{ perspective: 2200 }}>
       <div
@@ -127,7 +127,7 @@ const Agents = () => {
           background: 'oklch(14% 0.025 280 / 0.94)',
           border: `1px solid ${C.line}`,
           boxShadow: '0 60px 140px -30px oklch(0% 0 0 / 0.9), 0 0 140px -30px oklch(77.5% 0.13 222 / 0.4)',
-          transform: `rotateY(${ry}deg) rotateX(8deg) scale(${0.85 + 0.15 * s})`,
+          transform: `rotateY(${ry}deg) rotateX(4deg) scale(${0.85 + 0.15 * s})`,
           padding: '34px 44px',
           fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
           fontSize: 23,
@@ -223,12 +223,11 @@ export const Demo = () => {
           from={0.2}
           rate={1.45}
           poses={[
-            { at: 0.2, s: 0.78, fx: 720, fy: 450, rx: 16, ry: -24, rz: 3 },
-            { at: 2.4, s: 1.45, fx: 980, fy: 300, rx: 6, ry: -10, rz: 1 },
-            { at: 4.6, s: 1.0, fx: 760, fy: 470, rx: 10, ry: 14, rz: -2 },
-            { at: 8.2, s: 1.55, fx: 800, fy: 560, rx: 4, ry: 8 },
-            { at: 10.6, s: 2.1, fx: 740, fy: 150, rx: 0, ry: -6 },
-            { at: 13.2, s: 1.15, fx: 860, fy: 470, rx: 10, ry: -14, rz: 1 }
+            { at: 0.2, s: 0.9, fx: 720, fy: 450, rx: 8, ry: -12, rz: 1.5 },
+            { at: 3.0, s: 1.0, fx: 720, fy: 450, rx: 4, ry: -5 },
+            { at: 10.3, s: 1.0, fx: 720, fy: 450, rx: 4, ry: 4 },
+            { at: 11.5, s: 1.55, fx: 720, fy: 570 },
+            { at: 15.6, s: 1.55, fx: 720, fy: 570 }
           ]}
         />
         <Caption from={14} until={140}>
@@ -246,12 +245,12 @@ export const Demo = () => {
           from={1.2}
           rate={1.05}
           poses={[
-            { at: 1.2, s: 0.85, fx: 720, fy: 450, rx: 12, ry: 22, rz: -2 },
-            { at: 2.5, s: 1.7, fx: 420, fy: 300, rx: 4, ry: 8 },
-            { at: 4.6, s: 1.05, fx: 720, fy: 450, rx: 10, ry: -12, rz: 1 },
-            { at: 7.0, s: 2.2, fx: 420, fy: 700, rx: 2, ry: -4 },
-            { at: 8.8, s: 2.0, fx: 420, fy: 700, rx: 2, ry: -4 },
-            { at: 10.4, s: 1.0, fx: 720, fy: 430, rx: 8, ry: 14 }
+            { at: 1.2, s: 0.92, fx: 720, fy: 450, rx: 6, ry: 11, rz: -1 },
+            { at: 2.2, s: 1.0, fx: 720, fy: 450, rx: 3, ry: 4 },
+            { at: 5.8, s: 1.0, fx: 720, fy: 450, rx: 3, ry: -3 },
+            { at: 6.9, s: 1.7, fx: 420, fy: 640 },
+            { at: 8.3, s: 1.7, fx: 420, fy: 640 },
+            { at: 9.4, s: 1.0, fx: 720, fy: 450, rx: 3, ry: 4 }
           ]}
         />
         <Caption from={14} until={130}>
@@ -269,12 +268,11 @@ export const Demo = () => {
           from={10.4}
           rate={1.6}
           poses={[
-            { at: 10.4, s: 1.0, fx: 720, fy: 430, rx: 8, ry: 14 },
-            { at: 13.0, s: 1.75, fx: 1080, fy: 330, rx: 4, ry: -14, rz: 1 },
-            { at: 15.6, s: 1.75, fx: 1080, fy: 330, rx: 4, ry: -6 },
-            { at: 17.0, s: 1.05, fx: 760, fy: 420, rx: 12, ry: 18, rz: -2 },
-            { at: 21.0, s: 1.1, fx: 760, fy: 420, rx: 6, ry: -16, rz: 1 },
-            { at: 24.4, s: 1.3, fx: 800, fy: 300, rx: 4, ry: -6 }
+            { at: 10.4, s: 1.0, fx: 720, fy: 450, rx: 3, ry: 4 },
+            { at: 11.6, s: 1.4, fx: 1060, fy: 380, ry: -3 },
+            { at: 14.8, s: 1.4, fx: 1060, fy: 380, ry: -3 },
+            { at: 15.8, s: 1.0, fx: 720, fy: 450, rx: 3, ry: -4 },
+            { at: 23.8, s: 1.0, fx: 720, fy: 450, rx: 3, ry: 5 }
           ]}
         />
         <Caption from={12} until={110}>
@@ -292,14 +290,13 @@ export const Demo = () => {
           from={0.2}
           rate={1.3}
           poses={[
-            { at: 0.2, s: 0.9, fx: 720, fy: 450, rx: 14, ry: -20, rz: 2 },
-            { at: 1.6, s: 1.8, fx: 720, fy: 180, rx: 4, ry: -6 },
-            { at: 5.6, s: 1.8, fx: 720, fy: 200, rx: 4, ry: 4 },
-            { at: 7.4, s: 1.0, fx: 760, fy: 470, rx: 10, ry: 16, rz: -1 },
-            { at: 9.4, s: 1.7, fx: 1180, fy: 640, rx: 4, ry: 10 },
-            { at: 11.6, s: 1.05, fx: 720, fy: 460, rx: 10, ry: -14, rz: 1 },
-            { at: 14.4, s: 2.1, fx: 900, fy: 830, rx: 6, ry: -4 },
-            { at: 17.2, s: 2.1, fx: 900, fy: 830, rx: 6, ry: 4 }
+            { at: 0.2, s: 0.95, fx: 720, fy: 450, rx: 6, ry: -9, rz: 1 },
+            { at: 1.1, s: 1.6, fx: 720, fy: 260 },
+            { at: 6.3, s: 1.6, fx: 720, fy: 260 },
+            { at: 7.3, s: 1.0, fx: 720, fy: 450, rx: 3, ry: 4 },
+            { at: 11.6, s: 1.0, fx: 720, fy: 450, rx: 3, ry: -4 },
+            { at: 12.8, s: 1.6, fx: 860, fy: 600 },
+            { at: 17.2, s: 1.6, fx: 860, fy: 600 }
           ]}
         />
         <Caption from={14} until={140}>
@@ -321,10 +318,10 @@ export const Demo = () => {
           from={0.4}
           rate={1.35}
           poses={[
-            { at: 0.4, s: 0.95, fx: 195, fy: 422, rx: 14, ry: 34, rz: -6, dx: 260 },
-            { at: 3.0, s: 1.15, fx: 195, fy: 330, rx: 6, ry: 12, rz: -2, dx: 300 },
-            { at: 6.0, s: 1.05, fx: 195, fy: 422, rx: 8, ry: -22, rz: 4, dx: 320 },
-            { at: 9.0, s: 1.0, fx: 195, fy: 422, rx: 10, ry: -30, rz: 5, dx: 320 }
+            { at: 0.4, s: 0.97, fx: 195, fy: 422, rx: 7, ry: 17, rz: -3, dx: 260 },
+            { at: 3.0, s: 1.07, fx: 195, fy: 380, rx: 3, ry: 6, rz: -1, dx: 300 },
+            { at: 6.0, s: 1.03, fx: 195, fy: 422, rx: 4, ry: -11, rz: 2, dx: 320 },
+            { at: 9.0, s: 1.0, fx: 195, fy: 422, rx: 5, ry: -15, rz: 2.5, dx: 320 }
           ]}
         />
         <div style={{ position: 'absolute', left: 140, top: 330, width: 820 }}>
