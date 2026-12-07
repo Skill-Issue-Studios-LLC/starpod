@@ -1,0 +1,178 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/familjen-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Starpod's own ink and accents, tuned for one dark page. Aqua is kept for
+   things you can act on; iris only ever glows. */
+@theme {
+  --color-night: oklch(13.5% 0.018 282);
+  --color-deep: oklch(10.5% 0.015 282);
+  --color-panel: oklch(17% 0.02 282);
+  --color-raised: oklch(21% 0.022 282);
+  --color-ink: oklch(97.5% 0.005 275);
+  --color-soft: oklch(84% 0.014 278);
+  --color-muted: oklch(68% 0.018 278);
+  --color-faint: oklch(50% 0.016 278);
+  --color-hair: oklch(100% 0 0 / 0.08);
+  --color-hair-strong: oklch(100% 0 0 / 0.15);
+  --color-aqua: oklch(78.86% 0.125 223.67);
+  --color-aqua-deep: oklch(62% 0.12 226);
+  --color-iris: oklch(77.32% 0.129 294.81);
+  --color-iris-glow: oklch(45% 0.2 292);
+
+  --font-display: 'Archivo Variable', sans-serif;
+  --font-sans: 'Familjen Grotesk Variable', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --text-hero: clamp(3.25rem, 7.4vw, 7rem);
+  --text-hero--line-height: 0.96;
+  --text-section: clamp(2.25rem, 4.4vw, 3.75rem);
+  --text-section--line-height: 1.02;
+  --text-lede: clamp(1.125rem, 1.4vw, 1.3125rem);
+  --text-lede--line-height: 1.5;
+
+  --radius-frame: 14px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    background: var(--color-deep);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      scroll-behavior: auto;
+    }
+  }
+  ::selection {
+    background: oklch(78.86% 0.125 223.67 / 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-aqua);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+/* Headlines: Archivo at a slightly wide setting, set tight. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 620;
+  font-stretch: 104%;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* The light behind the product: one soft iris pool, nothing else. */
+.glow {
+  background: radial-gradient(50% 60% at 50% 40%, oklch(45% 0.2 292 / 0.32), transparent 70%);
+}
+
+/* A browser window around a recording or the live site. */
+.frame {
+  border-radius: var(--radius-frame);
+  background: var(--color-panel);
+  box-shadow:
+    0 0 0 1px var(--color-hair-strong),
+    0 40px 120px -30px oklch(0% 0 0 / 0.85),
+    0 0 160px -40px oklch(45% 0.2 292 / 0.45);
+  overflow: hidden;
+}
+
+/* The live demo: a desktop-sized page scaled to fit its frame. */
+.demo-viewport {
+  position: relative;
+  aspect-ratio: var(--demo-w, 1440) / var(--demo-h, 900);
+  overflow: hidden;
+  background: var(--color-night) url('/media/whiskey-poster.jpg') center / cover;
+}
+.demo-viewport iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: calc(var(--demo-w, 1440) * 1px);
+  height: calc(var(--demo-h, 900) * 1px);
+  transform: scale(var(--demo-scale, 1));
+  transform-origin: 0 0;
+  border: 0;
+}
+
+/* Feature tour: the stage swaps clips as each feature scrolls into view. */
+.stage-clip {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  filter: blur(8px);
+  transition:
+    opacity 0.5s var(--ease-out-expo),
+    filter 0.6s var(--ease-out-expo);
+}
+.stage-clip[data-active] {
+  opacity: 1;
+  filter: none;
+}
+.feature {
+  transition: color 0.4s var(--ease-out-expo);
+}
+.feature:not([data-active]) {
+  color: var(--color-faint);
+}
+.feature:not([data-active]) p {
+  color: var(--color-faint);
+}
+
+/* Theme switcher: the next look wipes in from the left behind a hairline. */
+.theme-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.9s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.theme-shot[data-was] {
+  z-index: 1;
+  clip-path: inset(0 0 0 0);
+  transition: none;
+}
+.theme-shot[data-active] {
+  z-index: 2;
+  clip-path: inset(0 0 0 0);
+}
+
+/* The page's one entrance: the hero resolves out of a blur on load. */
+@keyframes resolve {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: translateY(14px);
+  }
+}
+[data-intro] {
+  animation: resolve 1.1s var(--ease-out-expo) both;
+}
+[data-intro] + [data-intro] {
+  animation-delay: 0.12s;
+}
+[data-intro-late] {
+  animation-duration: 1.4s;
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-clip,
+  .theme-shot,
+  .feature {
+    transition: none;
+  }
+  [data-intro] {
+    animation: none;
+  }
+}
