@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest';
 
-import { apexOf, labelOf, parseDomain, searchNames } from '../src/lib/domain-name';
+import {
+  apexOf,
+  labelOf,
+  parseDomain,
+  searchNames
+} from '../src/lib/domain-name';
 
 const parse = (input: string) => parseDomain(input, 'starpod.dev');
 
@@ -19,16 +24,24 @@ describe('parseDomain', () => {
     expect(parse(input)).toEqual({ ok: true, domain: { name, www } });
   });
 
-  test.each(['', 'myshow', 'my show.fm', '-bad.fm', 'bad-.fm', 'myshow.f', 'myshow.123'])(
-    'refuses %j',
-    (input) => {
-      expect(parse(input).ok).toBe(false);
-    }
-  );
+  test.each([
+    '',
+    'myshow',
+    'my show.fm',
+    '-bad.fm',
+    'bad-.fm',
+    'myshow.f',
+    'myshow.123'
+  ])('refuses %j', (input) => {
+    expect(parse(input).ok).toBe(false);
+  });
 
   test('refuses the free address, which already works', () => {
     const result = parse('https://myshow.starpod.dev');
-    expect(result).toEqual({ ok: false, problem: expect.stringContaining('free starpod.dev address') });
+    expect(result).toEqual({
+      ok: false,
+      problem: expect.stringContaining('free starpod.dev address')
+    });
   });
 });
 

@@ -22,8 +22,14 @@ const ConnectSchema = v.object({ name: v.pipe(v.string(), v.maxLength(300)) });
 export const POST: APIRoute = async ({ params, request }) => {
   const owned = await ownedShow(request, params.id);
   if (owned instanceof Response) return owned;
-  const body = v.safeParse(ConnectSchema, await request.json().catch(() => null));
-  if (!body.success) return problem(400, 'Send the domain as { "name": "myshow.fm" }.');
+  const body = v.safeParse(
+    ConnectSchema,
+    await request.json().catch(() => null)
+  );
+  if (!body.success)
+    return problem(400, 'Send the domain as { "name": "myshow.fm" }.');
   const result = await connectDomain(owned.show, body.output.name);
-  return result.ok ? Response.json(result.value, { status: 201 }) : problem(result.status, result.message);
+  return result.ok
+    ? Response.json(result.value, { status: 201 })
+    : problem(result.status, result.message);
 };

@@ -4,10 +4,31 @@
 
 /** Suffixes under which a registrable name has three labels, not two. */
 const TWO_LEVEL_SUFFIXES = new Set([
-  'co.uk', 'org.uk', 'me.uk', 'ltd.uk', 'plc.uk', 'ac.uk',
-  'com.au', 'net.au', 'org.au', 'co.nz', 'net.nz', 'org.nz',
-  'co.za', 'com.br', 'com.mx', 'com.ar', 'co.jp', 'co.in', 'co.kr',
-  'com.sg', 'com.tr', 'com.cn', 'com.hk', 'com.tw', 'co.il'
+  'co.uk',
+  'org.uk',
+  'me.uk',
+  'ltd.uk',
+  'plc.uk',
+  'ac.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.nz',
+  'net.nz',
+  'org.nz',
+  'co.za',
+  'com.br',
+  'com.mx',
+  'com.ar',
+  'co.jp',
+  'co.in',
+  'co.kr',
+  'com.sg',
+  'com.tr',
+  'com.cn',
+  'com.hk',
+  'com.tw',
+  'co.il'
 ]);
 
 /** The registrable part of a host name: `podcast.example.co.uk` → `example.co.uk`. */
@@ -25,7 +46,9 @@ export const isApex = (name: string): boolean => apexOf(name) === name;
  */
 export type ConnectName = { name: string; www: string | null };
 
-export type ParsedDomain = { ok: true; domain: ConnectName } | { ok: false; problem: string };
+export type ParsedDomain =
+  | { ok: true; domain: ConnectName }
+  | { ok: false; problem: string };
 
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
@@ -36,7 +59,11 @@ const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
  */
 export function parseDomain(input: string, sitesDomain: string): ParsedDomain {
   let host = input.trim().toLowerCase();
-  if (!host) return { ok: false, problem: 'Type the domain you want to use, like myshow.fm.' };
+  if (!host)
+    return {
+      ok: false,
+      problem: 'Type the domain you want to use, like myshow.fm.'
+    };
   host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^[^/@]*@/, '');
   host = host.split(/[/?#]/)[0].replace(/:\d+$/, '').replace(/\.$/, '');
   try {
@@ -52,26 +79,42 @@ export function parseDomain(input: string, sitesDomain: string): ParsedDomain {
     !labels.every((label) => LABEL.test(label)) ||
     !/^([a-z]{2,63}|xn--[a-z0-9-]+)$/.test(labels.at(-1)!)
   ) {
-    return { ok: false, problem: `“${input.trim()}” is not a domain name. Try something like myshow.fm.` };
+    return {
+      ok: false,
+      problem: `“${input.trim()}” is not a domain name. Try something like myshow.fm.`
+    };
   }
   if (host === sitesDomain || host.endsWith(`.${sitesDomain}`)) {
-    return { ok: false, problem: `That is already your free ${sitesDomain} address. Enter a domain you own.` };
+    return {
+      ok: false,
+      problem: `That is already your free ${sitesDomain} address. Enter a domain you own.`
+    };
   }
   if (host.startsWith('www.') && isApex(host.slice(4))) {
     host = host.slice(4);
   }
-  return { ok: true, domain: { name: host, www: isApex(host) ? `www.${host}` : null } };
+  return {
+    ok: true,
+    domain: { name: host, www: isApex(host) ? `www.${host}` : null }
+  };
 }
 
 /** The endings we suggest, in the order we show them. */
-export const SUGGESTED_TLDS = ['com', 'fm', 'show', 'co', 'net', 'audio'] as const;
+export const SUGGESTED_TLDS = [
+  'com',
+  'fm',
+  'show',
+  'co',
+  'net',
+  'audio'
+] as const;
 
 /** A search box's text as a single domain label: "The Big Show!" → `thebigshow`. */
 export const labelOf = (text: string): string =>
   text
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9-]+/g, '')
     .replace(/^-+|-+$/g, '')
     .slice(0, 63);
@@ -86,6 +129,9 @@ export function searchNames(query: string, slug: string): string[] {
   const name = exact?.ok ? exact.domain.name : null;
   const label = labelOf(name ? name.split('.')[0] : typed) || labelOf(slug);
   if (!label) return [];
-  const names = [...(name ? [name] : []), ...SUGGESTED_TLDS.map((tld) => `${label}.${tld}`)];
+  const names = [
+    ...(name ? [name] : []),
+    ...SUGGESTED_TLDS.map((tld) => `${label}.${tld}`)
+  ];
   return [...new Set(names)];
 }

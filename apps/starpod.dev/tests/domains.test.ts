@@ -30,7 +30,13 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   id,
   ownerId: 'u1',
   slug: id,
-  feed: { url: 'https://example.com/feed.xml', title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
+  feed: {
+    url: 'https://example.com/feed.xml',
+    title: 'Fixture',
+    description: '',
+    people: [],
+    fingerprint: 'g:1'
+  },
   draft: settings,
   published: settings,
   projectId: null,
@@ -50,15 +56,24 @@ const contact = {
 };
 
 beforeAll(async () => {
-  for (const key of ['VERCEL_TOKEN', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) {
+  for (const key of [
+    'VERCEL_TOKEN',
+    'STRIPE_SECRET_KEY',
+    'RESEND_API_KEY',
+    'BLOB_READ_WRITE_TOKEN'
+  ]) {
     delete process.env[key];
   }
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-domains-')));
   process.env.TURSO_DATABASE_URL = 'file:test.db';
   const { db } = await import('../src/server/db');
-  await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
+  await (
+    await import('drizzle-orm/libsql/migrator')
+  ).migrate(db, { migrationsFolder: migrations });
   const { user } = await import('../src/server/db/schema');
-  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  await db
+    .insert(user)
+    .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
   store = await import('../src/server/db/store');
   domains = await import('../src/server/domains');
   billing = await import('../src/server/billing');
@@ -72,14 +87,15 @@ afterEach(() => {
 
 const fakeDeployments = () =>
   Object.values(
-    JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')).deployments as Record<
-      string,
-      { target: string; siteUrl?: string }
-    >
+    JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8'))
+      .deployments as Record<string, { target: string; siteUrl?: string }>
   );
 
 test('an own apex domain shows its records, goes live once verified, and moves the site', async () => {
-  const show = showFor('own', { state: 'active', stripeSubscriptionId: 'sub_1' });
+  const show = showFor('own', {
+    state: 'active',
+    stripeSubscriptionId: 'sub_1'
+  });
   await store.saveShow(show);
 
   const connected = await domains.connectDomain(show, 'https://www.MyShow.fm/');
@@ -90,22 +106,42 @@ test('an own apex domain shows its records, goes live once verified, and moves t
     state: 'awaiting_dns',
     status: { tone: 'waiting', title: 'Waiting for your DNS…' }
   });
-  expect(connected.value.records.map(({ type, name, found }) => ({ type, name, found }))).toEqual([
+  expect(
+    connected.value.records.map(({ type, name, found }) => ({
+      type,
+      name,
+      found
+    }))
+  ).toEqual([
     { type: 'A', name: '@', found: false },
     { type: 'CNAME', name: 'www', found: false }
   ]);
 
   platform.fakeControls.verifyDomain!('myshow.fm');
   // Many tabs poll at once: one transition, one deploy.
-  const views = await Promise.all([1, 2, 3].map(() => domains.refreshDomain(show, 'myshow.fm')));
-  expect(views.map((view) => view?.status.title)).toEqual(Array(3).fill('Connected — HTTPS is on'));
+  const views = await Promise.all(
+    [1, 2, 3].map(() => domains.refreshDomain(show, 'myshow.fm'))
+  );
+  expect(views.map((view) => view?.status.title)).toEqual(
+    Array(3).fill('Connected — HTTPS is on')
+  );
   const production = fakeDeployments().filter((d) => d.target === 'production');
-  expect(production).toEqual([expect.objectContaining({ siteUrl: 'https://myshow.fm' })]);
-  expect((await store.getDomain('myshow.fm'))!.domain).toEqual({ source: 'own', state: 'live' });
+  expect(production).toEqual([
+    expect.objectContaining({ siteUrl: 'https://myshow.fm' })
+  ]);
+  expect((await store.getDomain('myshow.fm'))!.domain).toEqual({
+    source: 'own',
+    state: 'live'
+  });
 
   // Removing it moves the site back to its free address.
-  expect(await domains.removeDomain((await store.getShow('own'))!, 'myshow.fm')).toEqual({ ok: true, value: null });
-  expect(fakeDeployments().at(-1)).toMatchObject({ target: 'production', siteUrl: 'https://own.starpod.dev' });
+  expect(
+    await domains.removeDomain((await store.getShow('own'))!, 'myshow.fm')
+  ).toEqual({ ok: true, value: null });
+  expect(fakeDeployments().at(-1)).toMatchObject({
+    target: 'production',
+    siteUrl: 'https://own.starpod.dev'
+  });
 });
 
 test('on a trial the domain connects but the site is not published to it', async () => {
@@ -115,35 +151,51 @@ test('on a trial the domain connects but the site is not published to it', async
   await domains.connectDomain(show, 'trialshow.fm');
   platform.fakeControls.verifyDomain!('trialshow.fm');
   const view = await domains.refreshDomain(show, 'trialshow.fm');
-  expect(view?.status.title).toBe('Connected — goes live when you start Standard');
+  expect(view?.status.title).toBe(
+    'Connected — goes live when you start Standard'
+  );
   expect(fakeDeployments().length).toBe(before);
 });
 
 test('one domain per show, and never another show’s', async () => {
   const other = showFor('other', { state: 'trial' });
   await store.saveShow(other);
-  expect(await domains.connectDomain(other, 'trialshow.fm')).toMatchObject({ ok: false, status: 409 });
+  expect(await domains.connectDomain(other, 'trialshow.fm')).toMatchObject({
+    ok: false,
+    status: 409
+  });
   const trial = (await store.getShow('trial'))!;
   expect(await domains.connectDomain(trial, 'second.fm')).toMatchObject({
     ok: false,
     message: expect.stringContaining('already uses trialshow.fm')
   });
-  expect(await domains.connectDomain(trial, 'not a domain')).toMatchObject({ ok: false, status: 400 });
+  expect(await domains.connectDomain(trial, 'not a domain')).toMatchObject({
+    ok: false,
+    status: 400
+  });
 });
 
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);
   const connected = await domains.connectDomain(show, 'strayshow.com');
-  expect(connected.ok && connected.value.status.title).toBe('Found an old record pointing elsewhere — remove it');
+  expect(connected.ok && connected.value.status.title).toBe(
+    'Found an old record pointing elsewhere — remove it'
+  );
 });
 
 test('a bought domain registers, attaches and goes live', async () => {
-  const show = showFor('buyer', { state: 'active', stripeSubscriptionId: 'sub_2' });
+  const show = showFor('buyer', {
+    state: 'active',
+    stripeSubscriptionId: 'sub_2'
+  });
   await store.saveShow(show);
   const search = await domains.searchDomains(show, '');
   expect(search.map((quote) => quote.name)).toContain('buyer.fm');
-  expect(await domains.searchDomains(show, 'takenshow.com')).toContainEqual({ name: 'takenshow.com', available: false });
+  expect(await domains.searchDomains(show, 'takenshow.com')).toContainEqual({
+    name: 'takenshow.com',
+    available: false
+  });
 
   const checkout = await domains.checkoutDomain(show, {
     name: 'buyer.fm',
@@ -153,16 +205,30 @@ test('a bought domain registers, attaches and goes live', async () => {
     cancelUrl: 'http://localhost/back'
   });
   if (!checkout.ok) throw new Error(checkout.message);
-  const session = platform.fakeControls.checkoutSession!(checkout.value.url.split('/').pop()!)!;
+  const session = platform.fakeControls.checkoutSession!(
+    checkout.value.url.split('/').pop()!
+  )!;
   await billing.handleBillingEvent(session.event);
-  expect((await domains.refreshDomain(show, 'buyer.fm'))?.status.title).toBe('Registering your domain…');
+  expect((await domains.refreshDomain(show, 'buyer.fm'))?.status.title).toBe(
+    'Registering your domain…'
+  );
 
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.now() + 5000);
   const view = await domains.refreshDomain(show, 'buyer.fm');
-  expect(view).toMatchObject({ state: 'live', removable: false, status: { title: 'Connected — HTTPS is on' } });
-  expect(fakeDeployments().at(-1)).toMatchObject({ target: 'production', siteUrl: 'https://buyer.fm' });
-  expect(await domains.removeDomain(show, 'buyer.fm')).toMatchObject({ ok: false, status: 409 });
+  expect(view).toMatchObject({
+    state: 'live',
+    removable: false,
+    status: { title: 'Connected — HTTPS is on' }
+  });
+  expect(fakeDeployments().at(-1)).toMatchObject({
+    target: 'production',
+    siteUrl: 'https://buyer.fm'
+  });
+  expect(await domains.removeDomain(show, 'buyer.fm')).toMatchObject({
+    ok: false,
+    status: 409
+  });
 });
 
 test('a price that moves after payment fails the purchase and refunds it', async () => {
@@ -176,11 +242,19 @@ test('a price that moves after payment fails the purchase and refunds it', async
     cancelUrl: 'http://localhost/back'
   });
   if (!checkout.ok) throw new Error(checkout.message);
-  const session = platform.fakeControls.checkoutSession!(checkout.value.url.split('/').pop()!)!;
+  const session = platform.fakeControls.checkoutSession!(
+    checkout.value.url.split('/').pop()!
+  )!;
   await billing.handleBillingEvent(session.event);
   const view = await domains.refreshDomain(show, 'repricedshow.com');
-  expect(view).toMatchObject({ state: 'failed', removable: true, status: { tone: 'failed' } });
-  expect(fakeBilling.fakeRefunds()).toContain(session.event.type === 'domain_paid' && session.event.paymentId);
+  expect(view).toMatchObject({
+    state: 'failed',
+    removable: true,
+    status: { tone: 'failed' }
+  });
+  expect(fakeBilling.fakeRefunds()).toContain(
+    session.event.type === 'domain_paid' && session.event.paymentId
+  );
 
   // The failure gives way to the next attempt.
   const again = await domains.connectDomain(show, 'repricedshow.org');

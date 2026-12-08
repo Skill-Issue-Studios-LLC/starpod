@@ -16,20 +16,27 @@ const apexRecords: DnsRecord[] = [
   { type: 'CNAME', name: 'www', value: 'cname.vercel-dns.com' }
 ];
 
-const observed = (hosts: Observed['hosts'], nameservers: string[] = []): Observed => ({
+const observed = (
+  hosts: Observed['hosts'],
+  nameservers: string[] = []
+): Observed => ({
   hosts,
   nameservers
 });
 
 test('hostOf reads @, labels and full names against the domain', () => {
-  expect(hostOf({ type: 'A', name: '@', value: '' }, 'myshow.fm')).toBe('myshow.fm');
-  expect(hostOf({ type: 'CNAME', name: 'www', value: '' }, 'myshow.fm')).toBe('www.myshow.fm');
-  expect(hostOf({ type: 'CNAME', name: 'podcast', value: '' }, 'podcast.example.com')).toBe(
-    'podcast.example.com'
+  expect(hostOf({ type: 'A', name: '@', value: '' }, 'myshow.fm')).toBe(
+    'myshow.fm'
   );
-  expect(hostOf({ type: 'TXT', name: '_vercel.myshow.fm', value: '' }, 'myshow.fm')).toBe(
-    '_vercel.myshow.fm'
+  expect(hostOf({ type: 'CNAME', name: 'www', value: '' }, 'myshow.fm')).toBe(
+    'www.myshow.fm'
   );
+  expect(
+    hostOf({ type: 'CNAME', name: 'podcast', value: '' }, 'podcast.example.com')
+  ).toBe('podcast.example.com');
+  expect(
+    hostOf({ type: 'TXT', name: '_vercel.myshow.fm', value: '' }, 'myshow.fm')
+  ).toBe('_vercel.myshow.fm');
 });
 
 describe('checkRecords', () => {
@@ -50,11 +57,22 @@ describe('checkRecords', () => {
     const { records, issues } = checkRecords(
       'myshow.fm',
       apexRecords,
-      observed({ 'myshow.fm': { ...emptyLookup, a: ['198.51.100.7'], aaaa: ['2001:db8::7'] } })
+      observed({
+        'myshow.fm': {
+          ...emptyLookup,
+          a: ['198.51.100.7'],
+          aaaa: ['2001:db8::7']
+        }
+      })
     );
     expect(records.map((r) => r.found)).toEqual([false, false]);
     expect(issues).toEqual([
-      { type: 'stray', host: 'myshow.fm', recordType: 'A', values: ['198.51.100.7'] },
+      {
+        type: 'stray',
+        host: 'myshow.fm',
+        recordType: 'A',
+        values: ['198.51.100.7']
+      },
       { type: 'aaaa', host: 'myshow.fm', values: ['2001:db8::7'] }
     ]);
   });
@@ -90,10 +108,20 @@ describe('checkRecords', () => {
     const { issues } = checkRecords(
       'podcast.example.com',
       [{ type: 'CNAME', name: 'podcast', value: 'cname.vercel-dns.com' }],
-      observed({ 'podcast.example.com': { ...emptyLookup, cname: ['old-host.example.net'] } })
+      observed({
+        'podcast.example.com': {
+          ...emptyLookup,
+          cname: ['old-host.example.net']
+        }
+      })
     );
     expect(issues).toEqual([
-      { type: 'stray', host: 'podcast.example.com', recordType: 'CNAME', values: ['old-host.example.net'] }
+      {
+        type: 'stray',
+        host: 'podcast.example.com',
+        recordType: 'CNAME',
+        values: ['old-host.example.net']
+      }
     ]);
   });
 });
@@ -108,7 +136,9 @@ test('dnsProviderOf reads the nameservers', () => {
   expect(dnsProviderOf(['ns01.domaincontrol.com.'])?.name).toBe('GoDaddy');
   expect(dnsProviderOf(['dns1.registrar-servers.com'])?.name).toBe('Namecheap');
   expect(dnsProviderOf(['ada.ns.cloudflare.com'])?.tip).toMatch(/grey cloud/);
-  expect(dnsProviderOf(['ns-cloud-a1.googledomains.com'])?.name).toBe('Squarespace');
+  expect(dnsProviderOf(['ns-cloud-a1.googledomains.com'])?.name).toBe(
+    'Squarespace'
+  );
   expect(dnsProviderOf(['ns1.example.net'])).toBeNull();
 });
 
@@ -118,18 +148,38 @@ describe('domainStatus', () => {
 
   test('waiting, in plain words', () => {
     expect(
-      domainStatus({ source: 'own', state: 'awaiting_dns', records: check([false, false]), issues: [], provider: null })
-    ).toMatchObject({ tone: 'waiting', title: 'Waiting for your DNS…', detail: expect.stringMatching(/few minutes, sometimes longer/) });
+      domainStatus({
+        source: 'own',
+        state: 'awaiting_dns',
+        records: check([false, false]),
+        issues: [],
+        provider: null
+      })
+    ).toMatchObject({
+      tone: 'waiting',
+      title: 'Waiting for your DNS…',
+      detail: expect.stringMatching(/few minutes, sometimes longer/)
+    });
   });
 
   test('counts what it has found', () => {
     expect(
-      domainStatus({ source: 'own', state: 'awaiting_dns', records: check([true, false]), issues: [], provider: null })
-        .title
+      domainStatus({
+        source: 'own',
+        state: 'awaiting_dns',
+        records: check([true, false]),
+        issues: [],
+        provider: null
+      }).title
     ).toBe('Found 1 of 2 records — waiting for the rest…');
     expect(
-      domainStatus({ source: 'own', state: 'awaiting_dns', records: check([true, true]), issues: [], provider: null })
-        .title
+      domainStatus({
+        source: 'own',
+        state: 'awaiting_dns',
+        records: check([true, true]),
+        issues: [],
+        provider: null
+      }).title
     ).toBe('Records found — turning on HTTPS…');
   });
 
@@ -139,23 +189,49 @@ describe('domainStatus', () => {
         source: 'own',
         state: 'awaiting_dns',
         records: check([false, false]),
-        issues: [{ type: 'stray', host: 'myshow.fm', recordType: 'A', values: ['1.2.3.4'] }],
+        issues: [
+          {
+            type: 'stray',
+            host: 'myshow.fm',
+            recordType: 'A',
+            values: ['1.2.3.4']
+          }
+        ],
         provider: null
       })
-    ).toMatchObject({ tone: 'action', title: 'Found an old record pointing elsewhere — remove it' });
+    ).toMatchObject({
+      tone: 'action',
+      title: 'Found an old record pointing elsewhere — remove it'
+    });
   });
 
   test('live says whether the site is on it yet', () => {
-    expect(domainStatus({ source: 'own', state: 'live', name: 'myshow.fm', canGoLive: true }).title).toBe(
-      'Connected — HTTPS is on'
-    );
-    expect(domainStatus({ source: 'own', state: 'live', name: 'myshow.fm', canGoLive: false }).title).toBe(
-      'Connected — goes live when you start Standard'
-    );
+    expect(
+      domainStatus({
+        source: 'own',
+        state: 'live',
+        name: 'myshow.fm',
+        canGoLive: true
+      }).title
+    ).toBe('Connected — HTTPS is on');
+    expect(
+      domainStatus({
+        source: 'own',
+        state: 'live',
+        name: 'myshow.fm',
+        canGoLive: false
+      }).title
+    ).toBe('Connected — goes live when you start Standard');
   });
 
   test('a failed purchase says why and that the money is back', () => {
-    expect(domainStatus({ source: 'purchase', state: 'failed', reason: 'price_mismatch' })).toMatchObject({
+    expect(
+      domainStatus({
+        source: 'purchase',
+        state: 'failed',
+        reason: 'price_mismatch'
+      })
+    ).toMatchObject({
       tone: 'failed',
       title: expect.stringMatching(/price changed/),
       detail: expect.stringMatching(/refunded/)

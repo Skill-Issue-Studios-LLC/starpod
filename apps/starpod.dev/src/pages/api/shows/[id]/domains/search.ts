@@ -15,9 +15,14 @@ export const GET: APIRoute = async ({ params, request, url }) => {
   const query = v.safeParse(QuerySchema, url.searchParams.get('q') ?? '');
   if (!query.success) return problem(400, 'That search is too long.');
   try {
-    return Response.json({ results: await searchDomains(owned.show, query.output) });
+    return Response.json({
+      results: await searchDomains(owned.show, query.output)
+    });
   } catch (error) {
     console.error('[domains] search failed', error);
-    return problem(502, 'Domain search is not answering right now. Try again in a moment.');
+    return problem(
+      502,
+      'Domain search is not answering right now. Try again in a moment.'
+    );
   }
 };

@@ -18,10 +18,18 @@ const CheckoutSchema = v.object({
 export const POST: APIRoute = async ({ params, request, url }) => {
   const owned = await ownedShow(request, params.id);
   if (owned instanceof Response) return owned;
-  const body = v.safeParse(CheckoutSchema, await request.json().catch(() => null));
+  const body = v.safeParse(
+    CheckoutSchema,
+    await request.json().catch(() => null)
+  );
   if (!body.success) {
     const field = v.getDotPath(body.issues[0]);
-    return problem(400, field ? `Check ${field.replace('contact.', '')}.` : 'Something in the form is missing.');
+    return problem(
+      400,
+      field
+        ? `Check ${field.replace('contact.', '')}.`
+        : 'Something in the form is missing.'
+    );
   }
   const { name, contact, returnTo } = body.output;
   const back = new URL(returnTo, url.origin);
@@ -34,5 +42,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     successUrl: paid.href,
     cancelUrl: back.href
   });
-  return result.ok ? Response.json(result.value) : problem(result.status, result.message);
+  return result.ok
+    ? Response.json(result.value)
+    : problem(result.status, result.message);
 };

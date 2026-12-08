@@ -18,6 +18,7 @@ export async function ownedShow(
   const signedIn = await auth.api.getSession({ headers: request.headers });
   if (!signedIn) return problem(401, 'Sign in again to manage your show.');
   const show = id ? await getShow(id) : undefined;
-  if (!show || show.ownerId !== signedIn.user.id) return problem(404, 'No such show.');
+  if (!show || show.ownerId !== signedIn.user.id)
+    return problem(404, 'No such show.');
   return { show, signedIn };
 }

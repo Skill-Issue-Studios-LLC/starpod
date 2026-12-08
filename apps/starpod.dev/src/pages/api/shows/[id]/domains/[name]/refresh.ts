@@ -13,5 +13,7 @@ export const POST: APIRoute = async ({ params, request }) => {
   const owned = await ownedShow(request, params.id);
   if (owned instanceof Response) return owned;
   const view = await refreshDomain(owned.show, params.name ?? '');
-  return view ? Response.json(view) : problem(404, 'Your show has no such domain.');
+  return view
+    ? Response.json(view)
+    : problem(404, 'Your show has no such domain.');
 };

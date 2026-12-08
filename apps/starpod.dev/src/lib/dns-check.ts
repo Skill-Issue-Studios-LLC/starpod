@@ -4,7 +4,12 @@ import type { DnsRecord } from '../server/model';
 import { apexOf } from './domain-name';
 
 /** What public DNS answers for one host. A CNAME hides the A records behind it. */
-export type HostLookup = { a: string[]; aaaa: string[]; cname: string[]; txt: string[] };
+export type HostLookup = {
+  a: string[];
+  aaaa: string[];
+  cname: string[];
+  txt: string[];
+};
 export const emptyLookup: HostLookup = { a: [], aaaa: [], cname: [], txt: [] };
 
 export type Observed = {
@@ -28,20 +33,33 @@ export type Issue =
 export function hostOf(record: DnsRecord, name: string): string {
   const apex = apexOf(name);
   if (record.name === '@' || record.name === '') return apex;
-  if (record.name === apex || record.name.endsWith(`.${apex}`)) return record.name;
+  if (record.name === apex || record.name.endsWith(`.${apex}`))
+    return record.name;
   return `${record.name}.${apex}`;
 }
 
-const clean = (value: string) => value.toLowerCase().replace(/\.$/, '').replace(/^"|"$/g, '');
+const clean = (value: string) =>
+  value.toLowerCase().replace(/\.$/, '').replace(/^"|"$/g, '');
 
 // Addresses Vercel answers on. A CNAME-flattened apex resolves to these.
 const VERCEL_V4 = [/^76\.76\.21\./, /^216\.198\.79\./, /^66\.33\.60\./];
 
 const CLOUDFLARE_V4 = [
-  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
-  '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
-  '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
-  '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22'
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22'
 ];
 
 const ipNumber = (ip: string) =>
@@ -54,8 +72,10 @@ const inRange = (ip: string, cidr: string) => {
   return ipNumber(ip) >= start && ipNumber(ip) < start + size;
 };
 
-export const isCloudflareIp = (ip: string) => CLOUDFLARE_V4.some((cidr) => inRange(ip, cidr));
-const isVercelIp = (ip: string) => VERCEL_V4.some((pattern) => pattern.test(ip));
+export const isCloudflareIp = (ip: string) =>
+  CLOUDFLARE_V4.some((cidr) => inRange(ip, cidr));
+const isVercelIp = (ip: string) =>
+  VERCEL_V4.some((pattern) => pattern.test(ip));
 
 /** Each record marked found or not, and whatever stands in its way. */
 export function checkRecords(
@@ -68,7 +88,9 @@ export function checkRecords(
     const host = hostOf(record, name);
     const seen = observed.hosts[host] ?? emptyLookup;
     const want = clean(record.value);
-    const pool = { A: seen.a, CNAME: seen.cname, TXT: seen.txt }[record.type].map(clean);
+    const pool = { A: seen.a, CNAME: seen.cname, TXT: seen.txt }[
+      record.type
+    ].map(clean);
     const found = pool.includes(want);
 
     if (record.type === 'A' && !found) {
@@ -79,10 +101,16 @@ export function checkRecords(
       if (proxied) {
         issues.push({ type: 'proxied', host });
       } else if (seen.cname.length > 0) {
-        issues.push({ type: 'stray', host, recordType: 'CNAME', values: seen.cname });
+        issues.push({
+          type: 'stray',
+          host,
+          recordType: 'CNAME',
+          values: seen.cname
+        });
       } else {
         const others = seen.a.filter((ip) => !isVercelIp(ip));
-        if (others.length > 0) issues.push({ type: 'stray', host, recordType: 'A', values: others });
+        if (others.length > 0)
+          issues.push({ type: 'stray', host, recordType: 'A', values: others });
       }
     }
     if (record.type === 'A' && seen.aaaa.length > 0) {
@@ -90,9 +118,16 @@ export function checkRecords(
     }
     if (record.type === 'CNAME' && !found) {
       if (seen.cname.length > 0) {
-        issues.push({ type: 'stray', host, recordType: 'CNAME', values: seen.cname });
+        issues.push({
+          type: 'stray',
+          host,
+          recordType: 'CNAME',
+          values: seen.cname
+        });
       } else if (seen.a.length > 0) {
-        const proxied = observed.nameservers.some((ns) => ns.endsWith('.ns.cloudflare.com'));
+        const proxied = observed.nameservers.some((ns) =>
+          ns.endsWith('.ns.cloudflare.com')
+        );
         issues.push(
           proxied && seen.a.every(isCloudflareIp)
             ? { type: 'proxied', host }
@@ -118,7 +153,8 @@ const PROVIDERS: { match: RegExp; provider: DnsProvider }[] = [
     match: /\.ns\.cloudflare\.com$/,
     provider: {
       name: 'Cloudflare',
-      helpUrl: 'https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/',
+      helpUrl:
+        'https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/',
       tip: 'Set each record to “DNS only” (grey cloud), not “Proxied” (orange cloud), or HTTPS cannot be turned on.'
     }
   },
@@ -151,7 +187,8 @@ const PROVIDERS: { match: RegExp; provider: DnsProvider }[] = [
     match: /\.porkbun\.com$/,
     provider: {
       name: 'Porkbun',
-      helpUrl: 'https://kb.porkbun.com/article/54-pointing-your-domain-to-hosting-with-a-records',
+      helpUrl:
+        'https://kb.porkbun.com/article/54-pointing-your-domain-to-hosting-with-a-records',
       tip: 'Delete the ALIAS and CNAME parking records Porkbun adds to new domains.'
     }
   }
@@ -171,8 +208,20 @@ export type Status = { tone: Tone; title: string; detail: string };
 
 /** The domain as the status line needs it: its machine state and what DNS shows. */
 export type StatusInput =
-  | { source: 'own'; state: 'awaiting_dns'; records: RecordCheck[]; issues: Issue[]; provider: DnsProvider | null }
-  | { source: 'own' | 'purchase'; state: 'live'; name: string; canGoLive: boolean; renewsAt?: string }
+  | {
+      source: 'own';
+      state: 'awaiting_dns';
+      records: RecordCheck[];
+      issues: Issue[];
+      provider: DnsProvider | null;
+    }
+  | {
+      source: 'own' | 'purchase';
+      state: 'live';
+      name: string;
+      canGoLive: boolean;
+      renewsAt?: string;
+    }
   | { source: 'purchase'; state: 'checkout' }
   | { source: 'purchase'; state: 'registering' }
   | { source: 'purchase'; state: 'failed'; reason: string };
@@ -185,7 +234,7 @@ function issueStatus(issue: Issue): Status {
       return {
         tone: 'action',
         title: 'Found an old record pointing elsewhere — remove it',
-        detail: `${issue.host} has a ${issue.recordType} record pointing to ${list(issue.values)}. Delete it where you added ours. If your registrar has domain forwarding or a parking page turned on, turn that off too.`
+        detail: `${issue.host} has ${issue.recordType === 'A' ? 'an' : 'a'} ${issue.recordType} record pointing to ${list(issue.values)}. Delete it where you added ours. If your registrar has domain forwarding or a parking page turned on, turn that off too.`
       };
     case 'aaaa':
       return {
@@ -211,14 +260,18 @@ export function domainStatus(input: StatusInput): Status {
         return {
           tone: 'waiting',
           title: 'Records found — turning on HTTPS…',
-          detail: 'Your DNS is right. We are getting the certificate now; this takes a minute or two.'
+          detail:
+            'Your DNS is right. We are getting the certificate now; this takes a minute or two.'
         };
       }
       return {
         tone: 'waiting',
-        title: found > 0 ? `Found ${found} of ${input.records.length} records — waiting for the rest…` : 'Waiting for your DNS…',
+        title:
+          found > 0
+            ? `Found ${found} of ${input.records.length} records — waiting for the rest…`
+            : 'Waiting for your DNS…',
         detail:
-          'This usually takes a few minutes, sometimes longer. We check by ourselves every 10 seconds, so you can close this page and come back.'
+          'This usually takes a few minutes, sometimes longer. We keep checking every 10 seconds, so you can close this page and come back.'
       };
     }
     case 'live': {
@@ -241,19 +294,22 @@ export function domainStatus(input: StatusInput): Status {
       return {
         tone: 'waiting',
         title: 'Waiting for your payment…',
-        detail: 'If you closed the checkout, remove this and choose the domain again.'
+        detail:
+          'If you closed the checkout, remove this and choose the domain again.'
       };
     case 'registering':
       return {
         tone: 'waiting',
         title: 'Registering your domain…',
-        detail: 'Payment received. Registration usually takes under a minute; then we connect it and turn on HTTPS. Nothing to do here.'
+        detail:
+          'Payment received. Registration usually takes under a minute; then we connect it and turn on HTTPS. Nothing to do here.'
       };
     case 'failed':
       return {
         tone: 'failed',
         title: failureTitle(input.reason),
-        detail: 'We refunded your payment in full. It reaches your card in 5–10 business days.'
+        detail:
+          'We refunded your payment in full. It reaches your card in 5–10 business days.'
       };
   }
 }
