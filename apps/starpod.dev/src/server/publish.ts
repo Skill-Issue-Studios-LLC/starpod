@@ -1,0 +1,91 @@
+// The one way a show's site gets built: Publish, the preview button, a
+// domain going live and the feed cron all call deploy().
+import { domainsOf, getDeployment, getShow, saveDeployment, saveShow } from './db/store';
+import { nextDeployment, startDeployment } from './deployment';
+import type { Deployment, Show, ShowSettings, Target } from './model';
+import { canGoLive } from './plan';
+import { platform, SITES_DOMAIN } from './platform';
+import { siteFiles } from './site/files';
+
+/** Where the show is served: its live domain, else its starpod subdomain. */
+export async function siteUrl(show: Show): Promise<string> {
+  const live = (await domainsOf(show.id)).find((d) => d.domain.state === 'live');
+  return `https://${live?.name ?? `${show.slug}.${SITES_DOMAIN}`}`;
+}
+
+const fileName = (name: string, type: string) =>
+  `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'host'}.${
+    type.includes('png') ? 'png' : 'jpg'
+  }`;
+
+/**
+ * Host photos are stored as URLs; the site needs them as files. Fetches each
+ * and points the host's `img` at its file name. A host with no photo keeps a
+ * file name Starpod renders as initials.
+ */
+async function withPhotoFiles(settings: ShowSettings) {
+  const photos: Record<string, Uint8Array> = {};
+  const hosts = await Promise.all(
+    settings.hosts.map(async (host) => {
+      if (!/^(https?:|data:)/.test(host.img)) {
+        return { ...host, img: host.img || fileName(host.name, 'jpg') };
+      }
+      const response = await fetch(host.img);
+      const name = fileName(host.name, response.headers.get('content-type') ?? '');
+      photos[name] = new Uint8Array(await response.arrayBuffer());
+      return { ...host, img: name };
+    })
+  );
+  return { settings: { ...settings, hosts }, photos };
+}
+
+export class CannotGoLive extends Error {}
+
+/**
+ * Builds the show's draft. Production also marks the draft published, and
+ * needs a plan that may go live.
+ */
+export async function deploy(
+  show: Show,
+  target: Target,
+  settings: ShowSettings = show.draft
+): Promise<Deployment> {
+  if (target === 'production' && !canGoLive(show.plan)) {
+    throw new CannotGoLive('Subscribe to Standard to publish your site.');
+  }
+  const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
+  const site = await withPhotoFiles(settings);
+  const files = siteFiles({ url: await siteUrl(show) }, site.settings, site.photos);
+  const { id } = await platform.hosting.deploy(projectId, files, target);
+  const deployment = startDeployment(id, target, new Date());
+  await saveDeployment(show.id, deployment);
+  await saveShow({
+    ...show,
+    projectId,
+    published: target === 'production' ? settings : show.published
+  });
+  return deployment;
+}
+
+/** Asks the host how a building deployment is doing and stores the answer. */
+export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
+  const stored = await getDeployment(id);
+  if (!stored) return undefined;
+  const { showId, ...deployment } = stored;
+  if (deployment.state !== 'building') return deployment;
+  const next = nextDeployment(deployment, await platform.hosting.deploymentStatus(id));
+  if (next !== deployment) await saveDeployment(showId, next);
+  return next;
+}
+
+/** Rebuilds a live show when its feed has a new episode. */
+export async function redeployIfFeedChanged(showId: string, fingerprint: string) {
+  const show = await getShow(showId);
+  if (!show?.published || show.feed.fingerprint === fingerprint || !canGoLive(show.plan)) {
+    return null;
+  }
+  const next = { ...show, feed: { ...show.feed, fingerprint } };
+  await saveShow(next);
+  // Rebuild what is published, not the unpublished draft.
+  return deploy(next, 'production', show.published);
+}
