@@ -147,6 +147,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@libsql/client@0.17.3)(kysely@0.29.9)
+      fast-xml-parser:
+        specifier: 4.5.4
+        version: 4.5.4
       preact:
         specifier: ^10.29.2
         version: 10.29.2
