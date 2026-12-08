@@ -1,0 +1,99 @@
+// What a staging run needs, checked before anything starts. Shared by
+// scripts/staging.ts (which prints the checklist) and the specs (which read
+// the values through `staging`).
+import { spawnSync } from 'node:child_process';
+
+type Requirement = {
+  name: string;
+  /** Where to get it, printed when it is missing or wrong. */
+  hint: string;
+  /** Why a present value is refused, or null when it is fine. */
+  refuse?: (value: string, env: NodeJS.ProcessEnv) => string | null;
+};
+
+export const REQUIRED: Requirement[] = [
+  {
+    name: 'STRIPE_SECRET_KEY',
+    hint: 'Stripe dashboard, test mode: Developers → API keys → Secret key (sk_test_…)',
+    refuse: (value) => (value.startsWith('sk_test_') ? null : 'must be a test-mode key (sk_test_…)')
+  },
+  {
+    name: 'RESEND_API_KEY',
+    hint: 'resend.com → API Keys → Create, with Full access (the suite reads sent emails back)'
+  },
+  {
+    name: 'MAIL_FROM',
+    hint: 'A sender on a domain verified in Resend, e.g. "Starpod Staging <signin@staging.example.com>"'
+  },
+  {
+    name: 'VERCEL_TOKEN',
+    hint: 'vercel.com → Account Settings → Tokens, scoped to the staging team only'
+  },
+  {
+    name: 'VERCEL_TEAM_ID',
+    hint: 'The staging team: Team Settings → General → Team ID (team_…)'
+  },
+  {
+    name: 'STAGING_DOMAIN',
+    hint: 'A domain on the staging team using Vercel DNS (nameservers ns1/ns2.vercel-dns.com)'
+  },
+  {
+    name: 'SITES_DOMAIN',
+    hint: 'Where shows live, under STAGING_DOMAIN, e.g. sites.<STAGING_DOMAIN>',
+    refuse: (value, env) =>
+      env.STAGING_DOMAIN && !value.endsWith(`.${env.STAGING_DOMAIN}`)
+        ? 'must be a subdomain of STAGING_DOMAIN, so the staging team can serve it'
+        : null
+  },
+  {
+    name: 'BLOB_READ_WRITE_TOKEN',
+    hint: 'Staging team → Storage → Create a Blob store → .env.local tab (vercel_blob_rw_…)'
+  },
+  {
+    name: 'TURSO_DATABASE_URL',
+    hint: 'turso db create starpod-staging; turso db show starpod-staging --url (libsql://…)',
+    refuse: (value) => (value.startsWith('libsql://') ? null : 'must be a remote libsql:// URL')
+  },
+  {
+    name: 'TURSO_AUTH_TOKEN',
+    hint: 'turso db tokens create starpod-staging'
+  }
+];
+
+export type Check = { label: string; ok: boolean; hint: string };
+
+/** Every prerequisite, each passing or not, in the order to fix them. */
+export function checkPrerequisites(env: NodeJS.ProcessEnv): Check[] {
+  const checks: Check[] = REQUIRED.map(({ name, hint, refuse }) => {
+    const value = env[name];
+    if (!value) return { label: `${name} (not set)`, ok: false, hint };
+    const problem = refuse?.(value, env);
+    return problem
+      ? { label: `${name} (${problem})`, ok: false, hint }
+      : { label: name, ok: true, hint };
+  });
+  const stripe = spawnSync('stripe', ['--version'], { encoding: 'utf8' });
+  checks.push({
+    label: 'Stripe CLI on PATH (forwards webhooks to the app)',
+    ok: stripe.status === 0,
+    hint: 'brew install stripe/stripe-cli/stripe (or https://docs.stripe.com/stripe-cli). No login needed: the suite passes STRIPE_SECRET_KEY.'
+  });
+  return checks;
+}
+
+/** The staging values the specs use; read once the runner has checked them. */
+export const staging = {
+  get runId() {
+    const id = process.env.STAGING_RUN_ID;
+    if (!id) throw new Error('Run the staging suite with `pnpm test:staging`, which sets STAGING_RUN_ID.');
+    return id;
+  },
+  get feedUrl() {
+    return process.env.STAGING_FEED_URL || 'https://rss.flightcast.com/w7bqgc792i30fd43a32uawx0.xml';
+  },
+  env(name: string): string {
+    const value = process.env[name];
+    if (!value) throw new Error(`${name} is not set`);
+    return value;
+  }
+};

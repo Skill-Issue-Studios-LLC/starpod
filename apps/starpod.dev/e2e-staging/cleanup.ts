@@ -1,0 +1,137 @@
+// Deletes what staging runs created. Everything a run makes carries its tag,
+// `stg-<run id>-`: show slugs (so Vercel projects are `starpod-stg-…`),
+// DNS record names, test clock names and sign-in addresses
+// (`delivered+stg-…@resend.dev`). The global teardown cleans one run's tag;
+// `pnpm staging:clean` cleans every `stg-` leftover older than a day.
+import { createClient, type Client } from '@libsql/client';
+import { del, list } from '@vercel/blob';
+import { Vercel } from '@vercel/sdk';
+import Stripe from 'stripe';
+
+export type Sweep = {
+  /** `stg-<run id>-` for one run, `stg-` for every run. */
+  prefix: string;
+  /** Only what was created before this; everything with the prefix when absent. */
+  before?: Date;
+};
+
+const required = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set`);
+  return value;
+};
+
+export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
+  const log: string[] = [];
+  const failures: string[] = [];
+  const cutoff = before?.getTime() ?? Infinity;
+  const attempt = async (what: string, run: () => Promise<unknown>) => {
+    try {
+      await run();
+      log.push(what);
+    } catch (error) {
+      failures.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const db = createClient({ url: required('TURSO_DATABASE_URL'), authToken: process.env.TURSO_AUTH_TOKEN });
+  const shows = await rows<{ id: string; slug: string }>(
+    db,
+    'select id, slug from show where slug like ? and created_at < ?',
+    [`${prefix}%`, cutoff]
+  );
+  const users = await rows<{ id: string; email: string }>(
+    db,
+    'select id, email from user where email like ? and created_at < ?',
+    [`delivered+${prefix}%`, cutoff]
+  );
+
+  // Vercel: the shows' projects (their deployments and domains go with
+  // them), then the DNS records the domain spec made.
+  const teamId = required('VERCEL_TEAM_ID');
+  const vercel = new Vercel({ bearerToken: required('VERCEL_TOKEN') });
+  const found = await vercel.projects.getProjects({ teamId, search: `starpod-${prefix}`, limit: '100' });
+  for (const project of Array.isArray(found) ? found : found.projects) {
+    if (project.name.startsWith(`starpod-${prefix}`) && (project.createdAt ?? 0) < cutoff) {
+      await attempt(`Vercel project ${project.name}`, () =>
+        vercel.projects.deleteProject({ idOrName: project.id, teamId })
+      );
+    }
+  }
+  const domain = required('STAGING_DOMAIN');
+  const records = await vercel.dns.getRecords({ domain, teamId, limit: '100' });
+  for (const record of typeof records === 'object' ? records.records : []) {
+    if (record.name.startsWith(prefix) && (record.createdAt ?? 0) < cutoff) {
+      await attempt(`DNS record ${record.name}.${domain}`, () =>
+        vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+      );
+    }
+  }
+
+  // Blob: host photos are stored under photos/people/<show id>/. The
+  // staging store holds nothing else, so a sweep also takes any old photo.
+  const token = required('BLOB_READ_WRITE_TOKEN');
+  const prefixes = shows.map((show) => `photos/people/${show.id}/`);
+  if (before) prefixes.push('photos/');
+  for (const blobPrefix of prefixes) {
+    let cursor: string | undefined;
+    do {
+      const page = await list({ prefix: blobPrefix, cursor, token });
+      const old = page.blobs.filter((blob) => blob.uploadedAt.getTime() < cutoff).map((blob) => blob.url);
+      if (old.length > 0) {
+        await attempt(`${old.length} Blob object(s) under ${blobPrefix}`, () => del(old, { token }));
+      }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+  }
+
+  // Stripe, test mode: deleting a customer cancels its subscriptions, and
+  // deleting a test clock deletes the customers on it.
+  const stripe = new Stripe(required('STRIPE_SECRET_KEY'));
+  if (!required('STRIPE_SECRET_KEY').startsWith('sk_test_')) {
+    throw new Error('Refusing to clean up with a live Stripe key');
+  }
+  for (const { email } of users) {
+    for (const customer of (await stripe.customers.list({ email, limit: 100 })).data) {
+      await attempt(`Stripe customer ${customer.id} (${email})`, () => stripe.customers.del(customer.id));
+    }
+  }
+  for await (const clock of stripe.testHelpers.testClocks.list({ limit: 100 })) {
+    if (clock.name?.startsWith(prefix) && clock.created * 1000 < cutoff) {
+      await attempt(`Stripe test clock ${clock.name}`, () => stripe.testHelpers.testClocks.del(clock.id));
+    }
+  }
+
+  // The database last, once nothing above needs to look a row up.
+  const showIds = shows.map((show) => show.id);
+  const userIds = users.map((user) => user.id);
+  await attempt(`${showIds.length} show(s) and ${userIds.length} user(s) in Turso`, () =>
+    db.batch(
+      [
+        ...inList('delete from domain where show_id in', showIds),
+        ...inList('delete from deployment where show_id in', showIds),
+        ...inList('delete from show where id in', showIds),
+        ...inList('delete from show where owner_id in', userIds),
+        ...inList('delete from session where user_id in', userIds),
+        ...inList('delete from account where user_id in', userIds),
+        ...inList('delete from user where id in', userIds)
+      ],
+      'write'
+    )
+  );
+  db.close();
+
+  if (failures.length > 0) {
+    throw new Error(`Cleaned up:\n  ${log.join('\n  ')}\nCould not clean up:\n  ${failures.join('\n  ')}`);
+  }
+  return log;
+}
+
+async function rows<T>(db: Client, sql: string, args: (string | number)[]): Promise<T[]> {
+  // created_at is in milliseconds; Infinity is not a value SQLite takes.
+  const bound = args.map((arg) => (arg === Infinity ? Number.MAX_SAFE_INTEGER : arg));
+  return (await db.execute({ sql, args: bound })).rows as unknown as T[];
+}
+
+const inList = (statement: string, ids: string[]) =>
+  ids.length === 0 ? [] : [{ sql: `${statement} (${ids.map(() => '?').join(', ')})`, args: ids }];
