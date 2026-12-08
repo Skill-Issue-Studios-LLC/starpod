@@ -1,0 +1,93 @@
+// What the settings page works out from what you type: an icon from a link,
+// Overcast from Apple, and which fields would stop the site building.
+import type { NavLinkIcon } from 'starpod/config';
+
+import type { ShowSettings } from '../server/model';
+
+/** The icon a nav link gets unless you pick one. */
+export function iconFor(href: string): NavLinkIcon {
+  const url = href.trim().toLowerCase();
+  if (url.startsWith('/')) return 'link';
+  if (/patreon|ko-fi|buymeacoffee|memberful|supercast|donate|support|tip/.test(url)) return 'heart';
+  if (/sponsor|advertis/.test(url)) return 'sponsor';
+  if (/shop|store|merch|teespring|spring\.com|bonfire|cottonbureau/.test(url)) return 'store';
+  return 'external';
+}
+
+/** The numeric id in an Apple Podcasts link, e.g. …/id1234567890. */
+export const appleIdFrom = (url: string): string | undefined =>
+  /podcasts\.apple\.com\/.*\bid(\d+)/.exec(url)?.[1];
+
+export const overcastFor = (appleId: string) => `https://overcast.fm/itunes${appleId}`;
+
+/** Why a web address will not work, or null. Empty is fine: fields are optional. */
+export function urlProblem(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      return 'Use a web address starting with https://';
+    }
+    return url.hostname.includes('.') ? null : 'That address is missing its domain, like .com';
+  } catch {
+    return 'Use a full web address starting with https://';
+  }
+}
+
+export type Problem = { section: string; field: string; message: string };
+
+const PLATFORMS = {
+  apple: 'Apple Podcasts',
+  spotify: 'Spotify',
+  youtube: 'YouTube',
+  overcast: 'Overcast',
+  pocketCasts: 'Pocket Casts'
+} as const;
+
+/**
+ * What would stop the draft building, in the words the settings page uses.
+ * Mirrors Starpod's own config check so Publish can say what to fix.
+ */
+export function draftProblems(draft: ShowSettings): Problem[] {
+  const problems: Problem[] = [];
+  if (!draft.blurb.trim()) {
+    problems.push({ section: 'show', field: 'blurb', message: 'Add a tagline.' });
+  }
+  if (!draft.description.trim()) {
+    problems.push({ section: 'show', field: 'description', message: 'Add a description.' });
+  }
+  for (const [key, name] of Object.entries(PLATFORMS)) {
+    const message = urlProblem(draft.platforms[key as keyof typeof PLATFORMS]);
+    if (message) problems.push({ section: 'listen', field: key, message: `${name}: ${message}` });
+  }
+  if (!draft.hosts.length) {
+    problems.push({ section: 'people', field: 'hosts', message: 'Add at least one host.' });
+  }
+  draft.hosts.forEach((host, index) => {
+    const who = host.name.trim() || `Host ${index + 1}`;
+    if (!host.name.trim()) {
+      problems.push({ section: 'people', field: `hosts.${index}.name`, message: `${who} needs a name.` });
+    }
+    for (const key of ['website', 'twitter', 'github'] as const) {
+      const message = urlProblem(host[key]);
+      if (message) {
+        problems.push({ section: 'people', field: `hosts.${index}.${key}`, message: `${who}: ${message}` });
+      }
+    }
+  });
+  (draft.links ?? []).forEach((link, index) => {
+    if (!link.label.trim() || !link.href.trim()) {
+      problems.push({
+        section: 'navigation',
+        field: `links.${index}`,
+        message: `Link ${index + 1} needs a label and an address.`
+      });
+    } else {
+      const message = urlProblem(link.href);
+      if (message) {
+        problems.push({ section: 'navigation', field: `links.${index}`, message: `${link.label}: ${message}` });
+      }
+    }
+  });
+  return problems;
+}
