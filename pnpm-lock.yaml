@@ -153,6 +153,9 @@ importers:
       resend:
         specifier: ^6.42.0
         version: 6.42.0
+      starpod:
+        specifier: workspace:*
+        version: link:../../packages/starpod
       stripe:
         specifier: ^23.2.0
         version: 23.2.0(@types/node@24.12.4)
