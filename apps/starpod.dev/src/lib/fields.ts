@@ -1,8 +1,10 @@
 // What the settings page works out from what you type: an icon from a link,
 // Overcast from Apple, and which fields would stop the site building.
-import type { NavLinkIcon } from 'starpod/config';
+import type { NavLink } from 'starpod/config';
 
 import type { ShowSettings } from '../server/model';
+
+export type NavLinkIcon = NonNullable<NavLink['icon']>;
 
 /** The icon a nav link gets unless you pick one. */
 export function iconFor(href: string): NavLinkIcon {
