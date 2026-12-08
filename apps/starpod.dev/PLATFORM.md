@@ -110,6 +110,9 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Stripe webhook does, sign-in links print to the
   console and land in `.data/mail.json`. The e2e suite runs on the fakes.
+  Domain purchases are real only with `REGISTRAR_PURCHASES=live` as well
+  as `VERCEL_TOKEN`; without it, search is real and the fake takes the
+  order at the quoted price.
 
 ## Settings page
 
@@ -128,3 +131,32 @@ site on the right (desktop and phone):
 
 Edits autosave to the draft. One bar says what changed and publishes it;
 deploy progress shows in the bar.
+
+## Staging
+
+`pnpm test:staging` runs `e2e-staging/` against the real services in their
+test modes, one flow at a time. It loads `.env.staging` (copy
+`.env.staging.example`; every variable says where to get it), prints a
+checklist and starts nothing if a variable or the Stripe CLI is missing,
+then runs `stripe listen` forwarding to the app and the app's dev server on
+`STAGING_PORT` (4335).
+
+| System | In staging | Specs |
+| --- | --- | --- |
+| Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
+| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
+| Billing | Stripe test mode: hosted Checkout with 4242 4242 4242 4242, webhooks through `stripe listen`, a test clock for renewal | go-live, lifecycle |
+| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
+| Registrar | search real; buying **fake** (the runner strips `REGISTRAR_PURCHASES`) | registrar |
+| Storage, database | a staging Blob store and Turso database | go-live, all |
+
+Prerequisites: the Stripe CLI (`brew install stripe/stripe-cli/stripe`; no
+login, the runner passes the key), a Vercel team with a domain on Vercel
+DNS, a Resend domain and full-access key, a Blob store and a Turso
+database. Everything a run creates is tagged `stg-<run id>-`; each spec
+deletes its own, the global teardown sweeps the run, and
+`pnpm staging:clean` removes leftovers older than a day.
+
+Cost: Stripe test mode is free. Each run makes about seven Vercel builds
+(build minutes on the staging team's plan). Resend's free tier covers the
+handful of emails. Registrar search is free, and purchases are off.
