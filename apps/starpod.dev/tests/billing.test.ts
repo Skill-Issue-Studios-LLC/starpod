@@ -89,10 +89,11 @@ test('a paid domain at the quoted price is bought and registers', async () => {
 });
 
 test('a price that moved since the quote fails the domain and refunds once', async () => {
-  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.fm', price: usd(1), contact, ...urls });
-  await store.saveDomain('s1', 'fixture.fm', { source: 'purchase', state: 'checkout', quote: usd(1), stripeSessionId: checkout.id });
+  // The fake registrar charges $5 over the quote for "repriced…" names.
+  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'repriced.fm', price: usd(89), contact, ...urls });
+  await store.saveDomain('s1', 'repriced.fm', { source: 'purchase', state: 'checkout', quote: usd(89), stripeSessionId: checkout.id });
   const event = await payFor(checkout);
-  expect((await store.getDomain('fixture.fm'))!.domain).toEqual({ source: 'purchase', state: 'failed', reason: 'price_mismatch' });
+  expect((await store.getDomain('repriced.fm'))!.domain).toEqual({ source: 'purchase', state: 'failed', reason: 'price_mismatch' });
   expect(fakeBilling.fakeRefunds()).toEqual([event.type === 'domain_paid' && event.paymentId]);
 });
 

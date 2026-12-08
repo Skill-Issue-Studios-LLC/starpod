@@ -25,13 +25,13 @@ export const fakeRegistrar: Registrar = {
     });
   },
   async buy(name, _years, expectedPrice) {
-    // "repriced…" names quote one price and cost more by the time we buy:
-    // the race the expected price guards against.
-    const quoted = priceOf(name);
-    if (quoted === null) {
+    if (priceOf(name) === null) {
       return { ok: false, reason: 'unavailable', message: `${name} is taken` };
     }
-    const price = name.startsWith('repriced') ? usd(quoted + 5) : quoted;
+    // It charges what search quoted, its own or the real registrar's when
+    // it stands in for real purchases. "repriced…" names cost more by the
+    // time we buy: the race the expected price guards against.
+    const price = name.startsWith('repriced') ? usd(expectedPrice + 5) : expectedPrice;
     if (price !== expectedPrice) {
       return {
         ok: false,
