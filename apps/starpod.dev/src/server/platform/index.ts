@@ -31,6 +31,9 @@ function registrar(): Registrar {
     : { search: real.search, buy: fakeRegistrar.buy, orderStatus: fakeRegistrar.orderStatus };
 }
 
+/** The dashboard's own origin: the only page allowed to restyle a preview. */
+export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.dev').origin;
+
 /** Where shows live: `<slug>.<SITES_DOMAIN>`. */
 export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.dev';
 

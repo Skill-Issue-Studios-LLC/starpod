@@ -2,7 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 
 import site from '../starpod.json';
 
-const dashboard = import.meta.env.PUBLIC_DASHBOARD_ORIGIN ?? 'https://starpod.dev';
+const dashboard = site.dashboard;
 
 // Inside the dashboard's preview iframe only: take theme CSS from the
 // dashboard and apply it over the site's own, so a colour change shows

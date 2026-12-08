@@ -17,7 +17,11 @@ const settings: ShowSettings = {
 
 test('a site is the template plus its config, theme and photos', () => {
   const photo = new Uint8Array([1, 2, 3]);
-  const files = siteFiles({ url: 'https://show.starpod.dev' }, settings, { 'ada.jpg': photo });
+  const files = siteFiles(
+    { url: 'https://show.starpod.dev', dashboard: 'http://localhost:4335' },
+    settings,
+    { 'ada.jpg': photo }
+  );
   const byName = new Map(files.map(({ file, data }) => [file, data]));
 
   expect([...byName.keys()].sort()).toEqual([
@@ -31,6 +35,7 @@ test('a site is the template plus its config, theme and photos', () => {
   ]);
   expect(JSON.parse(byName.get('starpod.json') as string)).toEqual({
     url: 'https://show.starpod.dev',
+    dashboard: 'http://localhost:4335',
     analytics: false,
     indexable: false,
     config: {

@@ -4,7 +4,7 @@ import { domainsOf, getDeployment, getShow, saveDeployment, saveShow } from './d
 import { nextDeployment, startDeployment } from './deployment';
 import type { Deployment, Show, ShowSettings, Target } from './model';
 import { canGoLive } from './plan';
-import { platform, SITES_DOMAIN } from './platform';
+import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { siteFiles } from './site/files';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
@@ -55,7 +55,7 @@ export async function deploy(
   }
   const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
   const site = await withPhotoFiles(settings);
-  const files = siteFiles({ url: await siteUrl(show) }, site.settings, site.photos);
+  const files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, site.settings, site.photos);
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment = startDeployment(id, target, new Date());
   await saveDeployment(show.id, deployment);
