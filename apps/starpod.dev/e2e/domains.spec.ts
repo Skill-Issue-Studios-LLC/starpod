@@ -40,7 +40,7 @@ async function signIn(page: Page, plan: 'active' | 'trial') {
   await page.goto(
     readJson<Record<string, string>>('.data/mail.json', {})[email]
   );
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app\/new$/);
   await page.goto(`/dev/domain?plan=${plan}`);
   await expect(
     page.getByRole('heading', { name: 'Domain', exact: true })
