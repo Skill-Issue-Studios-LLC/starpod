@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { changes } from '../src/lib/changes';
 import { artworkHues, contrast, parseOklch, rgbToOklch } from '../src/lib/color';
-import { appleIdFrom, draftProblems, iconFor, urlProblem } from '../src/lib/fields';
+import { appleIdFrom, draftProblems, iconFor, urlProblem, withPlatform } from '../src/lib/fields';
 import { slugify, slugProblem } from '../src/lib/slug';
 import { hue, type ShowSettings } from '../src/server/model';
 import { schemes } from '../src/server/site/theme';
@@ -131,4 +131,19 @@ test('changes are listed in the settings page’s words', () => {
   ]);
   const reordered = { ...draft, hosts: [...draft.hosts].reverse() };
   expect(changes(draft, reordered)).toEqual(['Order of hosts']);
+});
+
+test('Overcast follows Apple until you set your own', () => {
+  const apple = 'https://podcasts.apple.com/us/podcast/tea/id111';
+  const first = withPlatform(draft, 'apple', apple);
+  expect(first.platforms).toEqual({ apple, appleIdNumber: '111', overcast: 'https://overcast.fm/itunes111' });
+  const moved = withPlatform(first, 'apple', apple.replace('111', '222'));
+  expect(moved.platforms.overcast).toBe('https://overcast.fm/itunes222');
+  const own = withPlatform(moved, 'overcast', 'https://overcast.fm/+abc');
+  expect(withPlatform(own, 'apple', apple).platforms.overcast).toBe('https://overcast.fm/+abc');
+  expect(withPlatform(first, 'apple', '').platforms).toEqual({
+    apple: undefined,
+    appleIdNumber: undefined,
+    overcast: undefined
+  });
 });

@@ -1,0 +1,207 @@
+// The settings page: one draft, edited in sections, saved as you go, shown
+// beside the real site, and shipped from one bar.
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+
+import { changes } from '../../lib/changes';
+import { draftProblems } from '../../lib/fields';
+import type { Deployment, ShowSettings } from '../../server/model';
+import { useAutosave } from './autosave';
+import { useBuilds } from './builds';
+import ListenSection from './ListenSection';
+import LookSection from './LookSection';
+import NavigationSection from './NavigationSection';
+import PeopleSection from './PeopleSection';
+import Preview from './Preview';
+import PublishBar from './PublishBar';
+import SharingSection from './SharingSection';
+import ShowSection from './ShowSection';
+import { CheckIcon, Section, Spinner } from './ui';
+
+export type SettingsProps = {
+  show: { id: string; slug: string; title: string; artwork?: string };
+  draft: ShowSettings;
+  published: ShowSettings | null;
+  /** The settings the feed suggests, for "from your feed" and reset. */
+  fromFeed: ShowSettings;
+  canGoLive: boolean;
+  siteUrl: string;
+  /** The newest build that finished, for the preview. */
+  preview: { url: string } | null;
+  /** A build still running, e.g. the first preview from onboarding. */
+  building: Deployment | null;
+  /** Back from Standard's checkout. */
+  subscribed: 'paid' | 'pending' | null;
+  /** The Domain section, its own island. */
+  children?: ComponentChildren;
+};
+
+const SECTIONS = [
+  ['show', 'Show'],
+  ['look', 'Look'],
+  ['listen', 'Listen'],
+  ['people', 'People'],
+  ['navigation', 'Navigation'],
+  ['sharing', 'Search & sharing'],
+  ['domain', 'Domain']
+] as const;
+
+function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
+  return (
+    <p class="flex shrink-0 items-center gap-1.5 text-[14px] text-muted" role="status" aria-live="polite">
+      {state === 'saving' && 'Saving…'}
+      {state === 'saved' && (
+        <>
+          <CheckIcon /> Saved
+        </>
+      )}
+      {state === 'error' && <span class="text-iris">Not saved. Retrying…</span>}
+    </p>
+  );
+}
+
+export default function Settings(props: SettingsProps) {
+  const { show } = props;
+  const [draft, setDraft] = useState(props.draft);
+  const [published, setPublished] = useState(props.published);
+  const [preview, setPreview] = useState({ url: props.preview?.url ?? null, version: 0 });
+  const [builtTheme, setBuiltTheme] = useState(props.draft.theme);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // The preview sits beside the settings on a wide screen and opens over them on a narrow one,
+  // where its frame loads only once opened.
+  const [wide, setWide] = useState<boolean | null>(null);
+  useEffect(() => {
+    const query = matchMedia('(min-width: 1024px)');
+    const change = () => setWide(query.matches);
+    change();
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  const save = useAutosave(show.id, draft);
+
+  const builds = useBuilds(show.id, props.building, {
+    beforeStart: save.flush,
+    started: (deployment) => {
+      setBuiltTheme(draft.theme);
+      if (deployment.target === 'production') setPublished(draft);
+    },
+    ready: (deployment) => setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }))
+  });
+
+  // Back from checkout, paid: publish straight away. Still confirming: look again shortly.
+  useEffect(() => {
+    if (!props.subscribed) return;
+    history.replaceState(null, '', location.pathname);
+    if (props.subscribed === 'paid') {
+      builds.start('production');
+      return;
+    }
+    const timer = setTimeout(() => location.replace(`${location.pathname}?subscribed=1`), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
+  const problems = useMemo(() => draftProblems(draft), [draft]);
+  const building = builds.build.state === 'building' || builds.build.state === 'starting';
+  const address = props.siteUrl.replace(/^https?:\/\//, '');
+
+  return (
+    <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
+      <div class="min-w-0">
+        <div class="pt-4">
+          <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
+          <a
+            href={props.siteUrl}
+            target="_blank"
+            rel="noopener"
+            class="mt-1 inline-block font-mono text-[13px] break-all text-muted hover:text-aqua"
+          >
+            {address}
+          </a>
+        </div>
+        <div class="sticky top-0 z-20 -mx-6 mt-4 flex items-center gap-3 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+          <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+            {SECTIONS.map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                class="shrink-0 rounded-full px-3 py-1 text-[14px] whitespace-nowrap text-muted transition hover:bg-raised hover:text-ink"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <SaveState state={save.state} />
+          <button
+            type="button"
+            class="shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink lg:hidden"
+            onClick={() => setPreviewOpen(true)}
+          >
+            Preview
+          </button>
+        </div>
+
+        {props.subscribed && (
+          <div class="subscribed mt-6 rounded-2xl bg-aqua/10 p-5 ring-1 ring-aqua/40" role="status">
+            <p class="display text-xl text-ink">You’re on Standard. Thank you.</p>
+            <p class="mt-1 flex items-center gap-2 text-[15px] text-soft">
+              {builds.build.state === 'ready' && builds.build.target === 'production' ? (
+                'Your site is live. Share it with your listeners.'
+              ) : props.subscribed === 'paid' ? (
+                'Your site goes live as soon as this build finishes.'
+              ) : (
+                <>
+                  <Spinner /> Confirming your payment…
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
+        <ShowSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <LookSection showId={show.id} artwork={show.artwork} draft={draft} update={setDraft} />
+        <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <PeopleSection showId={show.id} draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <NavigationSection draft={draft} update={setDraft} />
+        <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={props.siteUrl} update={setDraft} />
+        <Section id="domain" title="Domain" lede="Where listeners find your site.">
+          {props.children}
+        </Section>
+
+        <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
+          <PublishBar
+            build={builds.build}
+            changes={changed}
+            neverPublished={!published}
+            problems={problems}
+            canGoLive={props.canGoLive}
+            siteUrl={props.siteUrl}
+            onPreview={() => builds.start('preview')}
+            onPublish={() => builds.start('production')}
+            onDismiss={builds.dismiss}
+          />
+        </div>
+      </div>
+
+      <aside
+        aria-label="Preview of your site"
+        class={`${previewOpen ? 'fixed inset-0 z-40 flex bg-deep p-4' : 'hidden'} lg:sticky lg:top-4 lg:z-auto lg:flex lg:h-[calc(100dvh-2rem)] lg:bg-transparent lg:p-0`}
+      >
+        <div class="flex min-h-0 w-full flex-col">
+          {(wide || previewOpen) && (
+          <Preview
+            device={wide ? 'desktop' : 'phone'}
+            url={preview.url}
+            version={preview.version}
+            theme={draft.theme}
+            builtTheme={builtTheme}
+            building={building}
+            address={address}
+            onClose={previewOpen ? () => setPreviewOpen(false) : undefined}
+          />
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

@@ -176,3 +176,66 @@
     animation: none;
   }
 }
+
+/* Settings: the accent's hue slider, a rainbow of the site's own accents. */
+.hue-slider {
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.hue-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--track);
+}
+.hue-slider::-moz-range-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--track);
+}
+.hue-slider::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--thumb);
+  box-shadow:
+    0 0 0 3px var(--color-ink),
+    0 4px 12px oklch(0% 0 0 / 0.5);
+}
+.hue-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--thumb);
+  box-shadow:
+    0 0 0 3px var(--color-ink),
+    0 4px 12px oklch(0% 0 0 / 0.5);
+}
+
+/* Onboarding: the show's artwork arrives, the one moment that earns motion. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+    filter: blur(6px);
+  }
+}
+.found-art {
+  animation: arrive 0.7s var(--ease-out-expo) both;
+}
+.found > div:last-child,
+.subscribed {
+  animation: arrive 0.7s 0.08s var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .found-art,
+  .found > div:last-child,
+  .subscribed {
+    animation: none;
+  }
+}

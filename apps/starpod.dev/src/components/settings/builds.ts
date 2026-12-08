@@ -1,0 +1,79 @@
+// The publish bar's machine: one build at a time, preview or production,
+// polled until the host says ready or failed. A plan that cannot go live
+// turns Publish into Standard's checkout.
+import { useEffect, useState } from 'preact/hooks';
+
+import type { Deployment, Target } from '../../server/model';
+
+export type Build =
+  | { state: 'idle' }
+  | { state: 'starting'; target: Target }
+  | Deployment
+  | { state: 'checkout' };
+
+const POLL_MS = 1500;
+
+async function errorOf(response: Response | null) {
+  if (!response) return 'We could not reach Starpod. Check your connection and try again.';
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  return body.error ?? 'Something went wrong on our side. Try again.';
+}
+
+export function useBuilds(
+  showId: string,
+  initial: Deployment | null,
+  events: {
+    /** Before a build starts: the draft must be saved, since the server builds what it holds. */
+    beforeStart: () => Promise<void>;
+    started: (deployment: Deployment) => void;
+    ready: (deployment: Extract<Deployment, { state: 'ready' }>) => void;
+  }
+) {
+  const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
+
+  const id = build.state === 'building' ? build.id : null;
+  useEffect(() => {
+    if (!id) return;
+    let stopped = false;
+    const poll = async () => {
+      const response = await fetch(`/api/shows/${showId}/deployments/${id}`).catch(() => null);
+      if (stopped) return;
+      if (response?.ok) {
+        const next = (await response.json()) as Deployment;
+        if (next.state !== 'building') {
+          setBuild(next);
+          if (next.state === 'ready') events.ready(next);
+          return;
+        }
+      }
+      timer = setTimeout(poll, POLL_MS);
+    };
+    let timer = setTimeout(poll, POLL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [id]);
+
+  async function start(target: Target) {
+    setBuild({ state: 'starting', target });
+    await events.beforeStart();
+    const response = await fetch(`/api/shows/${showId}/${target === 'production' ? 'publish' : 'preview'}`, {
+      method: 'POST'
+    }).catch(() => null);
+    if (!response?.ok) {
+      setBuild({ state: 'error', id: '', target, message: await errorOf(response) });
+      return;
+    }
+    const body = (await response.json()) as Deployment | { checkout: string };
+    if ('checkout' in body) {
+      setBuild({ state: 'checkout' });
+      location.assign(body.checkout);
+      return;
+    }
+    setBuild(body);
+    events.started(body);
+  }
+
+  return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
+}

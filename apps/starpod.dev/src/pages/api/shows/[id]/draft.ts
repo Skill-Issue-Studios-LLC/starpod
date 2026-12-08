@@ -15,3 +15,6 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   await saveShow({ ...show, draft });
   return new Response(null, { status: 204 });
 };
+
+// navigator.sendBeacon, as the page is left, can only POST.
+export const POST = PUT;

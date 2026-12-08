@@ -24,7 +24,8 @@ test('signs in with an emailed link and signs out', async ({ page }) => {
 
   await expect.poll(() => latestLink(email)).toBeTruthy();
   await page.goto(latestLink(email)!);
-  await expect(page).toHaveURL(/\/app$/);
+  // A new account has no show yet, so the app opens on onboarding.
+  await expect(page).toHaveURL(/\/app\/new$/);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();

@@ -22,6 +22,24 @@ export const appleIdFrom = (url: string): string | undefined =>
 
 export const overcastFor = (appleId: string) => `https://overcast.fm/itunes${appleId}`;
 
+export type PlatformKey = 'apple' | 'spotify' | 'youtube' | 'overcast' | 'pocketCasts';
+
+/**
+ * Sets one platform link. An Apple link also sets the Apple id, and sets
+ * Overcast too while Overcast is empty or was worked out from Apple.
+ */
+export function withPlatform(draft: ShowSettings, key: PlatformKey, value: string): ShowSettings {
+  const platforms = { ...draft.platforms, [key]: value || undefined };
+  if (key === 'apple') {
+    const before = draft.platforms.appleIdNumber;
+    const id = appleIdFrom(value);
+    platforms.appleIdNumber = id;
+    const derived = !draft.platforms.overcast || (before && draft.platforms.overcast === overcastFor(before));
+    if (derived) platforms.overcast = id ? overcastFor(id) : undefined;
+  }
+  return { ...draft, platforms };
+}
+
 /** Why a web address will not work, or null. Empty is fine: fields are optional. */
 export function urlProblem(value: string | undefined): string | null {
   if (!value) return null;
