@@ -74,7 +74,7 @@ export function vercelHosting(
       }
     },
 
-    async addDomain(projectId, name) {
+    async addDomain(projectId, name, redirectTo) {
       try {
         await vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId });
         return;
@@ -83,7 +83,11 @@ export function vercelHosting(
           throw error;
         }
       }
-      await vercel.projects.addProjectDomain({ idOrName: projectId, teamId, requestBody: { name } });
+      await vercel.projects.addProjectDomain({
+        idOrName: projectId,
+        teamId,
+        requestBody: redirectTo ? { name, redirect: redirectTo, redirectStatusCode: 308 } : { name }
+      });
     },
 
     async removeDomain(projectId, name) {

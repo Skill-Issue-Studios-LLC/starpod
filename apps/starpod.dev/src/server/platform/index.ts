@@ -1,8 +1,9 @@
 import { Vercel } from '@vercel/sdk';
 
 import { blobStorage } from './blob-storage';
+import { dohDns } from './doh-dns';
 import { fakeBilling, fakeCheckoutSession } from './fake/billing';
-import { fakeHosting, verifyFakeDomain } from './fake/hosting';
+import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeRegistrar } from './fake/registrar';
 import { fakeStorage } from './fake/storage';
@@ -28,6 +29,8 @@ export const platform: Platform = {
   registrar: env.VERCEL_TOKEN
     ? vercelRegistrar(env.VERCEL_TOKEN, env.VERCEL_TEAM_ID)
     : fakeRegistrar,
+  // Real DNS only makes sense for domains the real host knows about.
+  dns: vercel ? dohDns : fakeDns,
   billing: env.STRIPE_SECRET_KEY
     ? stripeBilling(env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET ?? '')
     : fakeBilling,

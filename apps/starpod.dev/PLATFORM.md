@@ -92,6 +92,14 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
 - **Money before purchase.** A domain is bought only after Stripe confirms
   payment, with `expectedPrice` set to the quoted price; a price mismatch
   refunds and marks the domain `failed`. The registrant is the customer.
+- **Domains.** One per show. An apex gets its `www` twin, which redirects
+  to it. A domain connects and is checked on any plan, but the site is
+  published to it only while `canGoLive`: going live redeploys production,
+  and starting Standard publishes through `siteUrl`, which picks the live
+  domain. Every change goes through `nextDomain` and is saved with
+  `moveDomain` (compare-and-set), so polling tabs and repeated webhooks
+  apply each transition, and its deploy or refund, once. A payment that
+  finds no purchase waiting is refunded.
 - **Idempotent deploys.** `siteFiles` is pure, so the cron and the Publish
   button both call the same `deploy(show, target)`; a rebuild with an
   unchanged feed and settings is skipped.

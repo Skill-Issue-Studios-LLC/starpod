@@ -1,23 +1,25 @@
 import Stripe from 'stripe';
 
+import * as v from 'valibot';
+
+import { ContactSchema } from '../model';
 import type { BillingEvent, Billing, Contact } from './types';
 
 const PLAN_CENTS = 1900;
 
-function contactFrom(details: Stripe.Checkout.Session.CustomerDetails): Contact {
-  const [firstName = '', ...rest] = (details.name ?? '').trim().split(/\s+/);
-  const address = details.address;
-  return {
-    firstName,
-    lastName: rest.join(' '),
-    email: details.email ?? '',
-    phone: details.phone ?? '',
-    address1: address?.line1 ?? '',
-    city: address?.city ?? '',
-    state: address?.state ?? '',
-    zip: address?.postal_code ?? '',
-    country: address?.country ?? ''
-  };
+// Stripe caps a metadata value at 500 characters, so the registrant travels
+// as one key per field.
+const PREFIX = 'registrant_';
+
+export const registrantMetadata = (contact: Contact): Record<string, string> =>
+  Object.fromEntries(Object.entries(contact).map(([key, value]) => [`${PREFIX}${key}`, value]));
+
+export function registrantFrom(metadata: Record<string, string> | null): Contact | null {
+  const fields = Object.entries(metadata ?? {})
+    .filter(([key]) => key.startsWith(PREFIX))
+    .map(([key, value]) => [key.slice(PREFIX.length), value]);
+  const parsed = v.safeParse(ContactSchema, Object.fromEntries(fields));
+  return parsed.success ? parsed.output : null;
 }
 
 const paymentId = (session: Stripe.Checkout.Session) =>
@@ -46,14 +48,9 @@ function toBillingEvent(event: Stripe.Event): BillingEvent | null {
         };
       }
       const domain = session.metadata?.domain;
-      return domain && session.customer_details
-        ? {
-            type: 'domain_paid',
-            showId,
-            domain,
-            paymentId: paymentId(session),
-            contact: contactFrom(session.customer_details)
-          }
+      const contact = registrantFrom(session.metadata);
+      return domain && contact
+        ? { type: 'domain_paid', showId, domain, paymentId: paymentId(session), contact }
         : null;
     }
     case 'customer.subscription.updated': {
@@ -108,17 +105,15 @@ export function stripeBilling(secretKey: string, webhookSecret: string): Billing
       );
     },
 
-    async checkoutDomain({ showId, domain, price, email, successUrl, cancelUrl }) {
+    async checkoutDomain({ showId, domain, price, email, contact, successUrl, cancelUrl }) {
       return checkoutUrl(
         await stripe.checkout.sessions.create({
           mode: 'payment',
           customer_email: email,
           success_url: successUrl,
           cancel_url: cancelUrl,
-          metadata: { showId, domain },
-          // The registrant's details: the domain is registered to them.
-          billing_address_collection: 'required',
-          phone_number_collection: { enabled: true },
+          // The registrant, collected in the app: the domain is registered to them.
+          metadata: { showId, domain, ...registrantMetadata(contact) },
           line_items: [
             {
               quantity: 1,

@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -114,6 +114,24 @@ export async function saveDomain(
     .insert(t.domain)
     .values(row)
     .onConflictDoUpdate({ target: t.domain.name, set: row });
+}
+
+/**
+ * Saves the domain only if it is still in state `from`, and says whether it
+ * did. Of several requests applying the same transition at once (tabs
+ * polling, a repeated webhook), exactly one wins and runs its effects.
+ */
+export async function moveDomain(
+  name: string,
+  from: Domain['state'],
+  domain: Domain
+): Promise<boolean> {
+  const { source, state, ...payload } = domain;
+  const result = await db
+    .update(t.domain)
+    .set({ source, state, payload })
+    .where(and(eq(t.domain.name, name), eq(t.domain.state, from)));
+  return result.rowsAffected > 0;
 }
 
 const toDomain = (row: typeof t.domain.$inferSelect): NamedDomain => ({
