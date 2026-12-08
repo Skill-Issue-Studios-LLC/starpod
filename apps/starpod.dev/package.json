@@ -11,7 +11,9 @@
     "db:migrate": "mkdir -p .data && drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "preview": "astro preview --port 4322",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:site": "SITE_BUILD=1 vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/preact": "^6.1.6",

@@ -2,3 +2,5 @@ packages:
   - packages/*
   - tests/fixture-site
   - apps/*
+  # A template starpod.dev uploads per show, not a workspace package.
+  - '!apps/hosted-site'
