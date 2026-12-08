@@ -133,15 +133,48 @@ async function findAppleId(title: string, url: string): Promise<string | undefin
   }
 }
 
-export async function readFeed(url: string): Promise<FeedSnapshot> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) {
-    throw new Error(`The feed answered ${response.status}`);
+/** Why a feed could not be read, in words for the person who pasted it. */
+export class FeedError extends Error {}
+
+/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
+export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  } catch (error) {
+    throw new FeedError(
+      error instanceof Error && error.name === 'TimeoutError'
+        ? 'That address took too long to answer. Try again in a minute.'
+        : 'We could not reach that address. Check it for typos.'
+    );
   }
-  const snapshot = parseFeed(await response.text(), url);
+  if (!response.ok) {
+    throw new FeedError(
+      response.status === 404 || response.status === 410
+        ? `Nothing is at that address (${response.status}). Copy the feed link again from your podcast host.`
+        : `That address answered with an error (${response.status}). Try again in a minute.`
+    );
+  }
+  const body = await response.text();
+  try {
+    return parseFeed(body, url);
+  } catch {
+    throw new FeedError(
+      /<html[\s>]/i.test(body.slice(0, 2000))
+        ? 'That is a web page, not a feed. Look for the RSS feed link in your podcast host’s settings.'
+        : 'That is not a podcast RSS feed. Look for the RSS feed link in your podcast host’s settings.'
+    );
+  }
+}
+
+export async function readFeed(url: string): Promise<FeedSnapshot> {
+  const snapshot = await fetchFeed(url);
   const appleId = await findAppleId(snapshot.title, url);
   return appleId ? { ...snapshot, appleId } : snapshot;
 }
+
+/** How many episodes the feed held when it was read. */
+export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
 
 const fileName = (name: string) =>
   `${name
@@ -154,15 +187,15 @@ const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? 
 /** A new show's settings, filled in from its feed. */
 export function draftFromFeed(feed: FeedSnapshot): ShowSettings {
   const people = feed.people.filter((person) => person.role === 'host');
-  const hosts = people.length ? people : [{ name: feed.author || feed.title, href: undefined }];
+  const hosts = people.length ? people : [{ name: feed.author || feed.title, href: undefined, img: undefined }];
   const description = feed.description || feed.title;
   return {
     blurb: firstSentence(description),
     description,
-    hosts: hosts.map(({ name, href }) => ({
+    hosts: hosts.map(({ name, href, img }) => ({
       name,
       bio: '',
-      img: fileName(name),
+      img: img ?? fileName(name),
       ...(href && { website: href })
     })),
     platforms: feed.appleId

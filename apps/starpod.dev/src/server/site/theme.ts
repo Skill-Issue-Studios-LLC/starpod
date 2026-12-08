@@ -43,6 +43,9 @@ const dark = (h: number) => ({
   'color-scheme': 'dark'
 });
 
+/** Each scheme's tokens for a hue, for the dashboard's contrast check. */
+export const schemes = { light, dark };
+
 const rule = (tokens: Record<string, string>) =>
   `:root {\n${Object.entries(tokens)
     .map(([name, value]) => `  ${name}: ${value};`)

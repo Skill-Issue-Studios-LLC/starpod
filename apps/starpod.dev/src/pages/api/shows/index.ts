@@ -1,0 +1,29 @@
+import type { APIRoute } from 'astro';
+import * as v from 'valibot';
+
+import { FeedError } from '../../../server/feed';
+import { parseBody, problem } from '../../../server/http';
+import { createShow, firstPreview, readNewFeed, slugAvailable } from '../../../server/onboarding';
+
+export const prerender = false;
+
+const Body = v.object({ url: v.pipe(v.string(), v.url()), slug: v.string() });
+
+/** Creates a show from a feed the onboarding has read, and starts its first preview. */
+export const POST: APIRoute = async ({ request, locals }) => {
+  const body = await parseBody(request, Body);
+  if (body instanceof Response) return body;
+  if (!(await slugAvailable(body.slug))) {
+    return problem('That address is taken or not allowed. Pick another.', 409);
+  }
+  let feed;
+  try {
+    feed = await readNewFeed(locals.signedIn.user.id, body.url);
+  } catch (error) {
+    if (error instanceof FeedError) return problem(error.message, 422);
+    throw error;
+  }
+  const show = await createShow(locals.signedIn.user.id, body.slug, feed);
+  await firstPreview(show);
+  return Response.json({ id: show.id, slug: show.slug }, { status: 201 });
+};

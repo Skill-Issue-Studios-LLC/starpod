@@ -94,3 +94,11 @@ test('with no people, the author hosts', () => {
   const feed = parseFeed(channelXml.replace(/<podcast:person[^]*?<\/podcast:person>/g, ''), 'u');
   expect(draftFromFeed(feed).hosts).toEqual([{ name: 'Tea Co', bio: '', img: 'tea-co.jpg' }]);
 });
+
+test('a host’s photo in the feed becomes their photo', () => {
+  const feed = parseFeed(
+    channelXml.replace('<podcast:person>Mo Chai', '<podcast:person img="https://example.com/mo.jpg">Mo Chai'),
+    'u'
+  );
+  expect(draftFromFeed(feed).hosts[0].img).toBe('https://example.com/mo.jpg');
+});

@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, isNotNull } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -50,6 +50,12 @@ export async function showsOf(ownerId: string): Promise<Show[]> {
     where: eq(t.show.ownerId, ownerId),
     orderBy: desc(t.show.createdAt)
   });
+  return rows.map(toShow);
+}
+
+/** Every show with a published site: what the feed cron walks. */
+export async function publishedShows(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({ where: isNotNull(t.show.published) });
   return rows.map(toShow);
 }
 

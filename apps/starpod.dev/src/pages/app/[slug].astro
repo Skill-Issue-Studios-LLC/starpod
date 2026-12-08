@@ -1,0 +1,50 @@
+---
+import DomainSettings from '../../components/domain/DomainSettings';
+import Settings from '../../components/settings/Settings';
+import SignOut from '../../components/SignOut.astro';
+import Plain from '../../layouts/Plain.astro';
+import { deploymentsOf, getShowBySlug } from '../../server/db/store';
+import { draftFromFeed } from '../../server/feed';
+import { canGoLive } from '../../server/plan';
+import { SITES_DOMAIN } from '../../server/platform';
+import { siteUrl } from '../../server/publish';
+
+export const prerender = false;
+
+const show = await getShowBySlug(Astro.params.slug ?? '');
+const owned = show && show.ownerId === Astro.locals.signedIn.user.id ? show : undefined;
+if (!owned) Astro.response.status = 404;
+
+const deployments = owned ? await deploymentsOf(owned.id) : [];
+const ready = deployments.find((d) => d.state === 'ready');
+const [latest] = deployments;
+const live = owned && canGoLive(owned.plan);
+---
+
+<Plain title={owned ? owned.feed.title : 'Not found'} wide>
+  <SignOut slot="header" />
+  {
+    owned ? (
+      <Settings
+        client:load
+        show={{ id: owned.id, slug: owned.slug, title: owned.feed.title, artwork: owned.feed.artwork }}
+        draft={owned.draft}
+        published={owned.published}
+        fromFeed={draftFromFeed(owned.feed)}
+        canGoLive={Boolean(live)}
+        siteUrl={await siteUrl(owned)}
+        preview={ready?.state === 'ready' ? { url: ready.url } : null}
+        building={latest?.state === 'building' ? latest : null}
+        subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
+      >
+        <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} />
+      </Settings>
+    ) : (
+      <section class="mx-auto max-w-md py-24 text-center">
+        <h1 class="display text-4xl">No show here</h1>
+        <p class="mt-3 text-soft">This show does not exist, or it belongs to another account.</p>
+        <a href="/app" class="mt-6 inline-block text-aqua underline-offset-4 hover:underline">Go to your shows</a>
+      </section>
+    )
+  }
+</Plain>

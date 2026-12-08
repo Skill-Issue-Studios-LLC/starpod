@@ -1,0 +1,67 @@
+// A new show: read its feed, find it an address, create it and start its
+// first preview.
+import { getShowBySlug, saveShow } from './db/store';
+import { draftFromFeed, readFeed } from './feed';
+import type { FeedSnapshot, Show } from './model';
+import { deploy } from './publish';
+import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
+
+/** Podcast apps' own schemes and a bare domain both mean https. */
+export function feedAddress(input: string): string {
+  const text = input.trim();
+  const swapped = text.replace(/^(feed|itpc|pcast|podcast):(\/\/)?/i, 'https://');
+  return /^[a-z][a-z0-9+.-]*:/i.test(swapped) ? swapped : `https://${swapped}`;
+}
+
+// The feed read for the confirmation, kept briefly so creating the show
+// does not read it (and ask Apple) a second time. A miss reads it again.
+const recent = new Map<string, { feed: FeedSnapshot; at: number }>();
+const KEEP_MS = 10 * 60_000;
+
+export async function readNewFeed(ownerId: string, url: string): Promise<FeedSnapshot> {
+  const key = `${ownerId} ${url}`;
+  const kept = recent.get(key);
+  if (kept && Date.now() - kept.at < KEEP_MS) return kept.feed;
+  const feed = await readFeed(url);
+  recent.set(key, { feed, at: Date.now() });
+  return feed;
+}
+
+export async function slugAvailable(slug: string): Promise<boolean> {
+  return !slugProblem(slug) && !(await getShowBySlug(slug));
+}
+
+/** The title's address, else the first free one with a number on the end. */
+export async function suggestSlug(title: string): Promise<string> {
+  const words = slugify(title) || 'show';
+  const base = (words.length < 3 ? `${words}-show` : words).slice(0, SLUG_MAX - 3).replace(/-+$/, '');
+  for (const candidate of [base, `${base}-fm`, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}-${n}`)]) {
+    if (await slugAvailable(candidate)) return candidate;
+  }
+  return `${base}-${crypto.randomUUID().slice(0, 4)}`;
+}
+
+/** Creates the show on a trial with its settings drafted from the feed. */
+export async function createShow(ownerId: string, slug: string, feed: FeedSnapshot): Promise<Show> {
+  const show: Show = {
+    id: crypto.randomUUID(),
+    ownerId,
+    slug,
+    feed,
+    draft: draftFromFeed(feed),
+    published: null,
+    projectId: null,
+    plan: { state: 'trial' }
+  };
+  await saveShow(show);
+  return show;
+}
+
+/** The first preview build. Its failure is not the onboarding's: the settings page offers to retry. */
+export async function firstPreview(show: Show): Promise<void> {
+  try {
+    await deploy(show, 'preview');
+  } catch (error) {
+    console.error(`First preview of ${show.slug} failed`, error);
+  }
+}

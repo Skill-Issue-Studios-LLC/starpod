@@ -1,0 +1,16 @@
+---
+// The app header's right end: who is signed in, and the way out.
+const { user } = Astro.locals.signedIn;
+---
+
+<div class="ml-auto flex items-center gap-4">
+  <p class="hidden text-[14px] text-muted sm:block">Signed in as <span class="text-soft">{user.email}</span></p>
+  <form method="post" action="/sign-out">
+    <button
+      type="submit"
+      class="rounded-full px-4 py-2 text-[15px] font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+    >
+      Sign out
+    </button>
+  </form>
+</div>
