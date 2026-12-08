@@ -61,6 +61,17 @@ async function payFor(checkout: { url: string }) {
 }
 
 const urls = { email: 'ada@example.com', successUrl: '/app', cancelUrl: '/app' };
+const contact = {
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  email: 'ada@example.com',
+  phone: '+442071234567',
+  address1: '12 St James Square',
+  city: 'London',
+  state: '',
+  zip: 'SW1Y 4JH',
+  country: 'GB'
+};
 
 test('subscribing activates the plan', async () => {
   await payFor(await platform.platform.billing.checkoutSubscription({ showId: 's1', ...urls }));
@@ -70,7 +81,7 @@ test('subscribing activates the plan', async () => {
 test('a paid domain at the quoted price is bought and registers', async () => {
   const [quote] = await platform.platform.registrar.search(['fixture.com']);
   if (!quote.available) throw new Error('fixture.com should be free');
-  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.com', price: quote.price, ...urls });
+  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.com', price: quote.price, contact, ...urls });
   await store.saveDomain('s1', 'fixture.com', { source: 'purchase', state: 'checkout', quote: quote.price, stripeSessionId: checkout.id });
   await payFor(checkout);
   expect((await store.getDomain('fixture.com'))!.domain.state).toBe('registering');
@@ -78,9 +89,34 @@ test('a paid domain at the quoted price is bought and registers', async () => {
 });
 
 test('a price that moved since the quote fails the domain and refunds once', async () => {
-  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.fm', price: usd(1), ...urls });
+  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.fm', price: usd(1), contact, ...urls });
   await store.saveDomain('s1', 'fixture.fm', { source: 'purchase', state: 'checkout', quote: usd(1), stripeSessionId: checkout.id });
   const event = await payFor(checkout);
   expect((await store.getDomain('fixture.fm'))!.domain).toEqual({ source: 'purchase', state: 'failed', reason: 'price_mismatch' });
   expect(fakeBilling.fakeRefunds()).toEqual([event.type === 'domain_paid' && event.paymentId]);
+});
+
+test('the registrant typed in the app is who the registrar gets', async () => {
+  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'fixture.co', price: usd(25), contact, ...urls });
+  const id = checkout.url.split('/').pop()!;
+  expect(platform.fakeControls.checkoutSession!(id)!.event).toMatchObject({ type: 'domain_paid', contact });
+});
+
+test('a payment for a purchase that was removed is refunded, and only that', async () => {
+  const before = fakeBilling.fakeRefunds().length;
+  const checkout = await platform.platform.billing.checkoutDomain({ showId: 's1', domain: 'gone.com', price: usd(11.25), contact, ...urls });
+  const event = await payFor(checkout);
+  expect(await store.getDomain('gone.com')).toBeUndefined();
+  // payFor delivers the event twice; the refund is keyed by payment, so Stripe refunds once.
+  expect(new Set(fakeBilling.fakeRefunds().slice(before))).toEqual(
+    new Set([event.type === 'domain_paid' && event.paymentId])
+  );
+});
+
+test('Stripe carries the registrant in metadata, field by field', async () => {
+  const { registrantFrom, registrantMetadata } = await import('../src/server/platform/stripe-billing');
+  const metadata = { showId: 's1', domain: 'fixture.com', ...registrantMetadata(contact) };
+  expect(Object.values(metadata).every((value) => value.length <= 500)).toBe(true);
+  expect(registrantFrom(metadata)).toEqual(contact);
+  expect(registrantFrom({ showId: 's1' })).toBeNull();
 });

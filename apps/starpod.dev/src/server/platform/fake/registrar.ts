@@ -6,7 +6,10 @@ const FILE = '.data/fake-registrar.json';
 const REGISTER_MS = 4000;
 
 const PRICES: Record<string, number> = { com: 11.25, fm: 89, dev: 13, co: 25 };
-/** Every name is free unless it starts with "taken". */
+/**
+ * Every name is free unless it starts with "taken". Names starting with
+ * "repriced" cost $5 more at purchase than search quoted.
+ */
 const priceOf = (name: string): Usd | null =>
   name.startsWith('taken') ? null : usd(PRICES[name.split('.').pop() ?? ''] ?? 20);
 
@@ -22,10 +25,13 @@ export const fakeRegistrar: Registrar = {
     });
   },
   async buy(name, _years, expectedPrice) {
-    const price = priceOf(name);
-    if (price === null) {
+    // "repriced…" names quote one price and cost more by the time we buy:
+    // the race the expected price guards against.
+    const quoted = priceOf(name);
+    if (quoted === null) {
       return { ok: false, reason: 'unavailable', message: `${name} is taken` };
     }
+    const price = name.startsWith('repriced') ? usd(quoted + 5) : quoted;
     if (price !== expectedPrice) {
       return {
         ok: false,

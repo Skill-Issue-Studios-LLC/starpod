@@ -33,24 +33,14 @@ export const fakeBilling: Billing = {
       successUrl
     );
   },
-  async checkoutDomain({ showId, domain, email, successUrl }) {
+  async checkoutDomain({ showId, domain, contact, successUrl }) {
     return startCheckout(
       {
         type: 'domain_paid',
         showId,
         domain,
         paymentId: `pi_fake_${crypto.randomUUID().slice(0, 8)}`,
-        contact: {
-          firstName: 'Fake',
-          lastName: 'Registrant',
-          email,
-          phone: '+14155550123',
-          address1: '1 Fake Street',
-          city: 'San Francisco',
-          state: 'CA',
-          zip: '94107',
-          country: 'US'
-        }
+        contact
       },
       successUrl
     );

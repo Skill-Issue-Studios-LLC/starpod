@@ -163,6 +163,24 @@ export const DomainSchema = v.union([
 ]);
 export type Domain = v.InferOutput<typeof DomainSchema>;
 
+const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
+
+/** The registrant: the customer, as the registrar needs them. */
+export const ContactSchema = v.object({
+  firstName: text(80),
+  lastName: text(80),
+  email: v.pipe(v.string(), v.trim(), v.email(), v.maxLength(254)),
+  /** E.164, e.g. +14155550123 */
+  phone: v.pipe(v.string(), v.regex(/^\+[1-9]\d{6,14}$/)),
+  address1: text(200),
+  city: text(100),
+  /** Empty where a country has no states or provinces. */
+  state: v.pipe(v.string(), v.trim(), v.maxLength(100)),
+  zip: v.pipe(v.string(), v.trim(), v.maxLength(20)),
+  /** ISO 3166-1 alpha-2 */
+  country: v.pipe(v.string(), v.regex(/^[A-Z]{2}$/))
+});
+
 export type Show = {
   id: string;
   ownerId: string;

@@ -1,6 +1,9 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
-import type { DnsRecord, Target, Usd } from '../model';
+import type * as v from 'valibot';
+
+import type { HostLookup } from '../../lib/dns-check';
+import type { ContactSchema, DnsRecord, Target, Usd } from '../model';
 import type { PlanEvent } from '../plan';
 
 /** A file of a site, as Vercel's createDeployment takes it. */
@@ -27,7 +30,8 @@ export interface Hosting {
     target: Target
   ): Promise<{ id: string; url: string }>;
   deploymentStatus(id: string): Promise<DeploymentStatus>;
-  addDomain(projectId: string, name: string): Promise<void>;
+  /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
+  addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
   removeDomain(projectId: string, name: string): Promise<void>;
   domainStatus(projectId: string, name: string): Promise<DomainStatus>;
 }
@@ -37,19 +41,7 @@ export type DomainQuote =
   | { name: string; available: false };
 
 /** The registrant: the customer, as the registrar needs them. */
-export type Contact = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  /** E.164, e.g. +14155550123 */
-  phone: string;
-  address1: string;
-  city: string;
-  state: string;
-  zip: string;
-  /** ISO 3166-1 alpha-2 */
-  country: string;
-};
+export type Contact = v.InferOutput<typeof ContactSchema>;
 
 export type BuyResult =
   | { ok: true; orderId: string }
@@ -100,6 +92,8 @@ export interface Billing {
     domain: string;
     price: Usd;
     email: string;
+    /** Carried through checkout to the payment event, for the registrar. */
+    contact: Contact;
     successUrl: string;
     cancelUrl: string;
   }): Promise<Checkout>;
@@ -107,6 +101,13 @@ export interface Billing {
   /** The event a webhook request carries, or null for ones we ignore. */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
   portalUrl(stripeSubscriptionId: string, returnUrl: string): Promise<string>;
+}
+
+/** Public DNS as any resolver sees it, to tell people what is in the way. */
+export interface Dns {
+  /** Never throws: an unreachable resolver answers nothing. */
+  lookup(host: string, types: ('A' | 'AAAA' | 'TXT')[]): Promise<HostLookup>;
+  nameservers(apex: string): Promise<string[]>;
 }
 
 export interface Mailer {
@@ -120,6 +121,7 @@ export interface Storage {
 export type Platform = {
   hosting: Hosting;
   registrar: Registrar;
+  dns: Dns;
   billing: Billing;
   mailer: Mailer;
   storage: Storage;
