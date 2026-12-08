@@ -1,2 +1,5 @@
 # local database and fake platform state
 .data/
+
+# staging secrets (see .env.staging.example)
+.env.staging
