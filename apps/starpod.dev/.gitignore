@@ -1,3 +1,2 @@
-dist/
-.astro/
-node_modules/
+# local database and fake platform state
+.data/
