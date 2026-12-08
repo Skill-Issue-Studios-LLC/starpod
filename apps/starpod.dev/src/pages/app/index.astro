@@ -1,0 +1,21 @@
+---
+import Plain from '../../layouts/Plain.astro';
+
+export const prerender = false;
+
+const { user } = Astro.locals.signedIn;
+---
+
+<Plain title="Your shows">
+  <form slot="header" method="post" action="/sign-out" class="ml-auto">
+    <button
+      type="submit"
+      class="rounded-full px-4 py-2 text-[15px] font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+    >
+      Sign out
+    </button>
+  </form>
+  <section class="mx-auto w-full max-w-7xl py-16">
+    <p class="text-lede text-soft">Signed in as <span class="text-ink">{user.email}</span></p>
+  </section>
+</Plain>
