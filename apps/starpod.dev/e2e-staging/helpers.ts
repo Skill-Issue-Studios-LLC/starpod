@@ -1,0 +1,170 @@
+// What the staging specs share: tagged names, sign-in through Resend's API,
+// creating a show through the UI, paying on Stripe's hosted Checkout, and
+// reading back what Vercel built and what our database stored.
+import { createClient } from '@libsql/client';
+import { expect, type Page } from '@playwright/test';
+import { Vercel } from '@vercel/sdk';
+import { Resend } from 'resend';
+import Stripe from 'stripe';
+
+import { staging } from './env';
+
+/** A real build of a generated site, queued behind others, can take a while. */
+export const BUILD_MS = 12 * 60_000;
+
+/** The run's tag on everything a spec creates; `pnpm staging:clean` keys on it. */
+export const tag = (label: string) => `stg-${staging.runId}-${label}`;
+
+/** A Resend test inbox that accepts mail and is unique to this run and label. */
+export const inbox = (label: string) => `delivered+${tag(label)}@resend.dev`;
+
+export const vercel = () => new Vercel({ bearerToken: staging.env('VERCEL_TOKEN') });
+export const teamId = () => staging.env('VERCEL_TEAM_ID');
+export const stripe = () => new Stripe(staging.env('STRIPE_SECRET_KEY'));
+
+/**
+ * The sign-in link Resend sent to `email` since `since`: the newest matching
+ * email in the account's sent list, then its text body.
+ */
+export async function sentLink(email: string, since: Date): Promise<string | undefined> {
+  const resend = new Resend(staging.env('RESEND_API_KEY'));
+  const { data, error } = await resend.emails.list({ limit: 50 });
+  if (error) throw new Error(`Resend list: ${error.message}`);
+  const sent = data.data.find(
+    (mail) => mail.to.includes(email) && new Date(mail.created_at).getTime() >= since.getTime() - 5_000
+  );
+  if (!sent) return undefined;
+  const { data: mail, error: getError } = await resend.emails.get(sent.id);
+  if (getError) throw new Error(`Resend get: ${getError.message}`);
+  return /https?:\/\/\S+/.exec(mail.text ?? mail.html ?? '')?.[0];
+}
+
+/** Signs in as a new account through a real email sent by Resend. */
+export async function signIn(page: Page, label: string): Promise<string> {
+  const email = inbox(label);
+  const since = new Date();
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  let link: string | undefined;
+  // Resend allows a few requests a second, so this looks every 3 seconds.
+  await expect
+    .poll(async () => (link = await sentLink(email, since)), { timeout: 90_000, intervals: [3_000] })
+    .toBeTruthy();
+  await page.goto(link!);
+  return email;
+}
+
+/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
+export async function createShow(page: Page, label: string) {
+  const email = await signIn(page, label);
+  const slug = tag(label);
+  await expect(page).toHaveURL(/\/app\/new$/);
+  await page.getByLabel('Paste your podcast’s RSS feed').fill(staging.feedUrl);
+  await page.getByRole('button', { name: 'Find my show' }).click();
+  await expect(page.getByLabel('Your site’s address')).toBeVisible({ timeout: 60_000 });
+  await page.getByLabel('Your site’s address').fill(slug);
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create my site' }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
+  return { email, slug, projectName: `starpod-${slug}` };
+}
+
+/** Pays on Stripe's hosted Checkout page with the 4242 test card. */
+export async function payWithTestCard(page: Page) {
+  await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 60_000 });
+  // With more than one payment method on the account, card sits in an accordion.
+  const card = page.getByTestId('card-accordion-item-button');
+  if (await card.isVisible({ timeout: 5_000 }).catch(() => false)) await card.click();
+  await page.locator('#cardNumber').fill('4242 4242 4242 4242');
+  await page.locator('#cardExpiry').fill('12 / 34');
+  await page.locator('#cardCvc').fill('123');
+  await page.locator('#billingName').fill('Staging Tester');
+  const country = page.locator('#billingCountry');
+  if (await country.isVisible().catch(() => false)) await country.selectOption('US');
+  const postal = page.locator('#billingPostalCode');
+  if (await postal.isVisible().catch(() => false)) await postal.fill('94107');
+  await page.getByTestId('hosted-payment-submit-button').click();
+}
+
+/** The newest deployment of a project for a target, once Vercel calls it READY. */
+export async function readyDeployment(projectName: string, target: 'preview' | 'production', after = 0) {
+  const client = vercel();
+  const project = await client.projects.getProject({ idOrName: projectName, teamId: teamId() });
+  let url = '';
+  await expect
+    .poll(
+      async () => {
+        const { deployments } = await client.deployments.getDeployments({
+          projectId: project.id,
+          teamId: teamId(),
+          target,
+          since: after || undefined,
+          limit: 5
+        });
+        const [latest] = deployments;
+        if (latest?.state === 'ERROR' || latest?.state === 'CANCELED') {
+          throw new Error(`${target} deployment of ${projectName} ended ${latest.state}`);
+        }
+        url = latest?.state === 'READY' ? `https://${latest.url}` : '';
+        return url;
+      },
+      { timeout: BUILD_MS, intervals: [10_000] }
+    )
+    .toBeTruthy();
+  return { projectId: project.id, url };
+}
+
+/** A built site's home page and every stylesheet it links, as text. */
+export async function fetchSite(url: string) {
+  const home = await fetch(url);
+  expect(home.status, `${url} answers`).toBe(200);
+  const html = await home.text();
+  const sheets = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const inline = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+  const linked = await Promise.all(sheets.map(async (href) => (await fetch(new URL(href, url))).text()));
+  return { html, css: [...inline, ...linked].join('\n') };
+}
+
+/** The accent the theme writes for a hue, in either scheme, as minified CSS has it. */
+export const accentRule = (hue: number) => new RegExp(`--accent:\\s*oklch\\((62|78)% 0?\\.15 ${hue}\\)`);
+
+/** Our stored plan for a show, read straight from the staging database. */
+export async function storedPlan(slug: string) {
+  const db = createClient({
+    url: staging.env('TURSO_DATABASE_URL'),
+    authToken: staging.env('TURSO_AUTH_TOKEN')
+  });
+  try {
+    const { rows } = await db.execute({
+      sql: 'select id, plan_state, plan from show where slug = ?',
+      args: [slug]
+    });
+    const [row] = rows;
+    if (!row) throw new Error(`No show ${slug}`);
+    return {
+      id: String(row.id),
+      state: String(row.plan_state),
+      ...(JSON.parse(String(row.plan)) as { stripeSubscriptionId?: string })
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/** Sets a show's stored plan, for specs that start from a subscription made outside Checkout. */
+export async function seedActivePlan(slug: string, stripeSubscriptionId: string) {
+  const db = createClient({
+    url: staging.env('TURSO_DATABASE_URL'),
+    authToken: staging.env('TURSO_AUTH_TOKEN')
+  });
+  try {
+    await db.execute({
+      sql: "update show set plan_state = 'active', plan = ? where slug = ?",
+      args: [JSON.stringify({ stripeSubscriptionId }), slug]
+    });
+  } finally {
+    db.close();
+  }
+}

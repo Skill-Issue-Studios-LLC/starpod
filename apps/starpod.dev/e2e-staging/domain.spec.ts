@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+
+import { cleanUp } from './cleanup';
+import { staging } from './env';
+import {
+  BUILD_MS,
+  createShow,
+  fetchSite,
+  readyDeployment,
+  seedActivePlan,
+  tag,
+  teamId,
+  vercel
+} from './helpers';
+
+// (e) Connects a subdomain of STAGING_DOMAIN (on Vercel DNS in the staging
+// team), creates the record the host asks for through Vercel's DNS API, and
+// watches the domain section reach Connected; the production redeploy that
+// follows is built for the new address.
+//
+// The plan is seeded active (a domain moves the site only on Standard); the
+// go-live spec covers paying for it.
+test.afterAll(() => cleanUp({ prefix: tag('domain') }));
+
+test('connects a staging subdomain and redeploys production to it', async ({ page }) => {
+  test.setTimeout(2 * BUILD_MS + 10 * 60_000);
+  const { slug, projectName } = await createShow(page, 'domain');
+  await seedActivePlan(slug, `sub_seeded_${tag('domain')}`);
+  await page.reload();
+
+  const apex = staging.env('STAGING_DOMAIN');
+  const label = tag('domain');
+  const name = `${label}.${apex}`;
+  const connectedAt = Date.now();
+  await page.getByLabel('Your domain').fill(name);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  const status = page.getByTestId('domain-status');
+  await expect(status).toBeVisible({ timeout: 60_000 });
+
+  // The record Vercel recommends for this subdomain, made where its DNS lives.
+  const client = vercel();
+  const config = await client.domains.getDomainConfig({ domain: name, projectIdOrName: projectName, teamId: teamId() });
+  const [cname] = [...config.recommendedCNAME].sort((a, b) => a.rank - b.rank);
+  expect(cname?.value, 'Vercel recommends a CNAME').toBeTruthy();
+  await client.dns.createRecord({
+    domain: apex,
+    teamId: teamId(),
+    requestBody: { name: label, type: 'CNAME', value: cname!.value.replace(/\.$/, ''), ttl: 60 }
+  });
+
+  await expect(status).toHaveText('Connected — HTTPS is on', { timeout: 10 * 60_000 });
+
+  // Going live redeployed production, built with the domain as its address.
+  const { url } = await readyDeployment(projectName, 'production', connectedAt);
+  const built = await fetchSite(url);
+  expect(built.html).toContain(`https://${name}`);
+  await expect
+    .poll(async () => (await fetch(`https://${name}`).then((r) => r.text()).catch(() => '')).includes(`https://${name}`), {
+      timeout: 5 * 60_000,
+      intervals: [10_000]
+    })
+    .toBe(true);
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: 'Yes, remove it' }).click();
+  await expect(page.getByRole('heading', { name: 'Connect a domain you own' })).toBeVisible();
+});
