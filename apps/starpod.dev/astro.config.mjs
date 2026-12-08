@@ -11,6 +11,8 @@ export default defineConfig({
   site: 'https://starpod.dev',
   integrations: [preact()],
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    // .data holds the local database, fake platform state and test builds.
+    server: { watch: { ignored: ['**/.data/**'] } }
   }
 });

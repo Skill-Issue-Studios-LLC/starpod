@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: `http://localhost:${port}`, channel: 'chrome' },
   webServer: {
-    command: `pnpm db:migrate && astro dev --port ${port}`,
+    command: `pnpm db:migrate && pnpm exec astro dev --port ${port}`,
     url: `http://localhost:${port}/sign-in`,
     reuseExistingServer: !process.env.CI
   }

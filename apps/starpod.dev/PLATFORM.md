@@ -36,7 +36,12 @@ same libSQL/Turso database through Drizzle.
 ## Data
 
 `ShowSettings` is the one editable document. Everything the hosted site
-needs is derived from it by a pure function, `siteFiles(show) → File[]`.
+needs is derived from it by a pure function,
+`siteFiles({ url }, settings, photos) → SiteFile[]`, where `url` is the
+site's live domain or `https://<slug>.<SITES_DOMAIN>` and `photos` maps
+each host's `img` to its bytes. Hosted sites are feed-only: Starpod runs
+with `database: false`, people come from `podcast:person`, and nothing per
+site is stored beyond the show row and its uploaded photos.
 
 ```ts
 type Hue = number & { __brand: 'Hue' }          // 0–360, OKLCH hue
@@ -64,15 +69,15 @@ type Plan =
   | { state: 'canceled' }
 
 type Deployment =
-  | { state: 'building'; id; target: 'preview' | 'production'; startedAt }
+  | { state: 'building'; id; target: 'preview' | 'production'; startedAt }  // ISO
   | { state: 'ready'; id; target; url }
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name
   | { source: 'own'; state: 'awaiting_dns'; records: DnsRecord[] }
   | { source: 'own'; state: 'live' }
-  | { source: 'purchase'; state: 'checkout'; quote: Price; stripeSessionId }
-  | { source: 'purchase'; state: 'registering'; orderId }
+  | { source: 'purchase'; state: 'checkout'; quote: Usd; stripeSessionId }
+  | { source: 'purchase'; state: 'registering'; orderId; paymentId }  // refundable
   | { source: 'purchase'; state: 'live'; renewsAt }
   | { source: 'purchase'; state: 'failed'; reason }   // payment refunded
 ```
@@ -91,9 +96,12 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   button both call the same `deploy(show, target)`; a rebuild with an
   unchanged feed and settings is skipped.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`STRIPE_SECRET_KEY`/
-  `RESEND_API_KEY`, the fake Platform runs: deployments resolve after a
-  delay, DNS verifies when a dev control says so, checkout returns at once,
-  sign-in links print to the console. The e2e suite runs on the fakes.
+  `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
+  (chosen only in `src/server/platform/index.ts`): deployments resolve
+  after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
+  checkout pays at once through `/api/dev/checkout/<id>` and emits the
+  same `BillingEvent` the Stripe webhook does, sign-in links print to the
+  console and land in `.data/mail.json`. The e2e suite runs on the fakes.
 
 ## Settings page
 
