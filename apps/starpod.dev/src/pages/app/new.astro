@@ -1,0 +1,13 @@
+---
+import Onboarding from '../../components/onboarding/Onboarding';
+import SignOut from '../../components/SignOut.astro';
+import Plain from '../../layouts/Plain.astro';
+import { SITES_DOMAIN } from '../../server/platform';
+
+export const prerender = false;
+---
+
+<Plain title="New site">
+  <SignOut slot="header" />
+  <Onboarding client:load sitesDomain={SITES_DOMAIN} />
+</Plain>
