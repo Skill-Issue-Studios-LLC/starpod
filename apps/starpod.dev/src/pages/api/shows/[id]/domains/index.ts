@@ -10,10 +10,7 @@ export const prerender = false;
 export const GET: APIRoute = async ({ params, request }) => {
   const owned = await ownedShow(request, params.id);
   if (owned instanceof Response) return owned;
-  return Response.json({
-    domains: await listDomains(owned.show),
-    email: owned.signedIn.user.email
-  });
+  return Response.json({ domains: await listDomains(owned.show) });
 };
 
 const ConnectSchema = v.object({ name: v.pipe(v.string(), v.maxLength(300)) });

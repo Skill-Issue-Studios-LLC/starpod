@@ -4,8 +4,8 @@ import { readJson, updateJson } from './files';
 const FILE = '.data/fake-billing.json';
 
 type Session = { event: BillingEvent; successUrl: string };
-type State = { sessions: Record<string, Session>; refunds: string[] };
-const empty: State = { sessions: {}, refunds: [] };
+type State = { sessions: Record<string, Session> };
+const empty: State = { sessions: {} };
 
 /**
  * Checkout goes to /api/dev/checkout/<id>, which emits the session's event
@@ -23,8 +23,6 @@ function startCheckout(event: BillingEvent, successUrl: string) {
 export const fakeCheckoutSession = (id: string): Session | undefined =>
   readJson(FILE, empty).sessions[id];
 
-export const fakeRefunds = (): string[] => readJson(FILE, empty).refunds;
-
 export const fakeBilling: Billing = {
   async checkoutSubscription({ showId, successUrl }) {
     const id = `sub_fake_${crypto.randomUUID().slice(0, 8)}`;
@@ -32,21 +30,6 @@ export const fakeBilling: Billing = {
       { type: 'subscription', showId, change: { type: 'subscribed', stripeSubscriptionId: id } },
       successUrl
     );
-  },
-  async checkoutDomain({ showId, domain, contact, successUrl }) {
-    return startCheckout(
-      {
-        type: 'domain_paid',
-        showId,
-        domain,
-        paymentId: `pi_fake_${crypto.randomUUID().slice(0, 8)}`,
-        contact
-      },
-      successUrl
-    );
-  },
-  async refund(paymentId) {
-    updateJson(FILE, empty, (state) => ({ ...state, refunds: [...state.refunds, paymentId] }));
   },
   /** A fake webhook body is `{ "checkout": "<session id>" }`. */
   async parseWebhook(request) {

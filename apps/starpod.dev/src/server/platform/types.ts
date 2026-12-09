@@ -1,9 +1,7 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
-import type * as v from 'valibot';
-
 import type { HostLookup } from '../../lib/dns-check';
-import type { ContactSchema, DnsRecord, Target, Usd } from '../model';
+import type { DnsRecord, Target } from '../model';
 import type { PlanEvent } from '../plan';
 
 /** A file of a site, as Vercel's createDeployment takes it. */
@@ -36,49 +34,10 @@ export interface Hosting {
   domainStatus(projectId: string, name: string): Promise<DomainStatus>;
 }
 
-export type DomainQuote =
-  | { name: string; available: true; price: Usd; renewalPrice: Usd }
-  | { name: string; available: false };
-
-/** The registrant: the customer, as the registrar needs them. */
-export type Contact = v.InferOutput<typeof ContactSchema>;
-
-export type BuyResult =
-  | { ok: true; orderId: string }
-  | {
-      ok: false;
-      reason: 'price_mismatch' | 'unavailable' | 'rejected';
-      message: string;
-    };
-
-export type OrderStatus =
-  | { state: 'pending' }
-  | { state: 'completed' }
-  | { state: 'failed'; reason: string };
-
-export interface Registrar {
-  search(names: string[]): Promise<DomainQuote[]>;
-  buy(
-    name: string,
-    years: number,
-    expectedPrice: Usd,
-    contact: Contact
-  ): Promise<BuyResult>;
-  orderStatus(orderId: string): Promise<OrderStatus>;
-}
-
 export type Checkout = { id: string; url: string };
 
 /** What a Stripe webhook means to us; everything else is dropped. */
-export type BillingEvent =
-  | { type: 'subscription'; showId: string; change: PlanEvent }
-  | {
-      type: 'domain_paid';
-      showId: string;
-      domain: string;
-      paymentId: string;
-      contact: Contact;
-    };
+export type BillingEvent = { type: 'subscription'; showId: string; change: PlanEvent };
 
 export interface Billing {
   checkoutSubscription(input: {
@@ -87,17 +46,6 @@ export interface Billing {
     successUrl: string;
     cancelUrl: string;
   }): Promise<Checkout>;
-  checkoutDomain(input: {
-    showId: string;
-    domain: string;
-    price: Usd;
-    email: string;
-    /** Carried through checkout to the payment event, for the registrar. */
-    contact: Contact;
-    successUrl: string;
-    cancelUrl: string;
-  }): Promise<Checkout>;
-  refund(paymentId: string): Promise<void>;
   /** The event a webhook request carries, or null for ones we ignore. */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
   portalUrl(stripeSubscriptionId: string, returnUrl: string): Promise<string>;
@@ -120,7 +68,6 @@ export interface Storage {
 
 export type Platform = {
   hosting: Hosting;
-  registrar: Registrar;
   dns: Dns;
   billing: Billing;
   mailer: Mailer;

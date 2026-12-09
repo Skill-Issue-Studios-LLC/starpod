@@ -41,21 +41,6 @@ function Mark({ tone }: { tone: Status['tone'] }) {
           />
         </svg>
       );
-    case 'failed':
-      return (
-        <svg
-          viewBox="0 0 20 20"
-          class="mt-0.5 size-5 shrink-0"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="10" r="10" class="fill-iris" />
-          <path
-            d="m7 7 6 6m0-6-6 6"
-            class="stroke-deep fill-none stroke-2"
-            stroke-linecap="round"
-          />
-        </svg>
-      );
   }
 }
 

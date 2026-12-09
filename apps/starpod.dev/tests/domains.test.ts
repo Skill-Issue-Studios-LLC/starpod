@@ -2,18 +2,16 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
 // The domain section's server side on the fake platform and a scratch
-// database: connect, verify, go live, buy, register, fail and refund.
+// database: connect, verify, go live and remove.
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
 let domains: typeof import('../src/server/domains');
-let billing: typeof import('../src/server/billing');
 let platform: typeof import('../src/server/platform');
-let fakeBilling: typeof import('../src/server/platform/fake/billing');
 
 const settings = {
   blurb: 'b',
@@ -43,18 +41,6 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   plan
 });
 
-const contact = {
-  firstName: 'Ada',
-  lastName: 'Lovelace',
-  email: 'ada@example.com',
-  phone: '+14155550123',
-  address1: '1 Main St',
-  city: 'San Francisco',
-  state: 'CA',
-  zip: '94107',
-  country: 'US'
-};
-
 beforeAll(async () => {
   for (const key of [
     'VERCEL_TOKEN',
@@ -76,13 +62,7 @@ beforeAll(async () => {
     .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
   store = await import('../src/server/db/store');
   domains = await import('../src/server/domains');
-  billing = await import('../src/server/billing');
   platform = await import('../src/server/platform');
-  fakeBilling = await import('../src/server/platform/fake/billing');
-});
-
-afterEach(() => {
-  vi.useRealTimers();
 });
 
 const fakeDeployments = () =>
@@ -130,7 +110,6 @@ test('an own apex domain shows its records, goes live once verified, and moves t
     expect.objectContaining({ siteUrl: 'https://myshow.fm' })
   ]);
   expect((await store.getDomain('myshow.fm'))!.domain).toEqual({
-    source: 'own',
     state: 'live'
   });
 
@@ -182,96 +161,4 @@ test('a stray record is named while DNS is wrong', async () => {
   expect(connected.ok && connected.value.status.title).toBe(
     'Found an old record pointing elsewhere — remove it'
   );
-});
-
-test('a bought domain registers, attaches and goes live', async () => {
-  const show = showFor('buyer', {
-    state: 'active',
-    stripeSubscriptionId: 'sub_2'
-  });
-  await store.saveShow(show);
-  const search = await domains.searchDomains(show, '');
-  expect(search.map((quote) => quote.name)).toContain('buyer.fm');
-  expect(await domains.searchDomains(show, 'takenshow.com')).toContainEqual({
-    name: 'takenshow.com',
-    available: false
-  });
-
-  const checkout = await domains.checkoutDomain(show, {
-    name: 'buyer.fm',
-    contact,
-    email: 'ada@example.com',
-    successUrl: 'http://localhost/back?domain=buyer.fm',
-    cancelUrl: 'http://localhost/back'
-  });
-  if (!checkout.ok) throw new Error(checkout.message);
-  const session = platform.fakeControls.checkoutSession!(
-    checkout.value.url.split('/').pop()!
-  )!;
-  await billing.handleBillingEvent(session.event);
-  expect((await domains.refreshDomain(show, 'buyer.fm'))?.status.title).toBe(
-    'Registering your domain…'
-  );
-
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(Date.now() + 5000);
-  const view = await domains.refreshDomain(show, 'buyer.fm');
-  expect(view).toMatchObject({
-    state: 'live',
-    removable: false,
-    status: { title: 'Connected — HTTPS is on' }
-  });
-  expect(fakeDeployments().at(-1)).toMatchObject({
-    target: 'production',
-    siteUrl: 'https://buyer.fm'
-  });
-  expect(await domains.removeDomain(show, 'buyer.fm')).toMatchObject({
-    ok: false,
-    status: 409
-  });
-});
-
-test('a price that moves after payment fails the purchase and refunds it', async () => {
-  const show = showFor('repriced', { state: 'trial' });
-  await store.saveShow(show);
-  const checkout = await domains.checkoutDomain(show, {
-    name: 'repricedshow.com',
-    contact,
-    email: 'ada@example.com',
-    successUrl: 'http://localhost/back',
-    cancelUrl: 'http://localhost/back'
-  });
-  if (!checkout.ok) throw new Error(checkout.message);
-  const session = platform.fakeControls.checkoutSession!(
-    checkout.value.url.split('/').pop()!
-  )!;
-  await billing.handleBillingEvent(session.event);
-  const view = await domains.refreshDomain(show, 'repricedshow.com');
-  expect(view).toMatchObject({
-    state: 'failed',
-    removable: true,
-    status: { tone: 'failed' }
-  });
-  expect(fakeBilling.fakeRefunds()).toContain(
-    session.event.type === 'domain_paid' && session.event.paymentId
-  );
-
-  // The failure gives way to the next attempt.
-  const again = await domains.connectDomain(show, 'repricedshow.org');
-  expect(again.ok).toBe(true);
-  expect(await store.getDomain('repricedshow.com')).toBeUndefined();
-});
-
-test('a taken name cannot be checked out', async () => {
-  const show = showFor('taken', { state: 'trial' });
-  await store.saveShow(show);
-  expect(
-    await domains.checkoutDomain(show, {
-      name: 'takenname.com',
-      contact,
-      email: 'ada@example.com',
-      successUrl: 'http://localhost/',
-      cancelUrl: 'http://localhost/'
-    })
-  ).toMatchObject({ ok: false, status: 409 });
 });

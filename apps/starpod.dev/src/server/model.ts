@@ -13,11 +13,6 @@ export const HueSchema = v.pipe(
 export type Hue = v.InferOutput<typeof HueSchema>;
 export const hue = (value: number): Hue => v.parse(HueSchema, value);
 
-/** US dollars, as the registrar quotes them. Stripe takes cents. */
-export const UsdSchema = v.pipe(v.number(), v.minValue(0), v.brand('Usd'));
-export type Usd = v.InferOutput<typeof UsdSchema>;
-export const usd = (value: number): Usd => v.parse(UsdSchema, value);
-
 export const ThemeSchema = v.object({
   accent: HueSchema,
   mode: v.picklist(['light', 'dark', 'system'])
@@ -130,56 +125,14 @@ export const DnsRecordSchema = v.object({
 });
 export type DnsRecord = v.InferOutput<typeof DnsRecordSchema>;
 
-export const DomainSchema = v.union([
+export const DomainSchema = v.variant('state', [
   v.object({
-    source: v.literal('own'),
     state: v.literal('awaiting_dns'),
     records: v.array(DnsRecordSchema)
   }),
-  v.object({ source: v.literal('own'), state: v.literal('live') }),
-  v.object({
-    source: v.literal('purchase'),
-    state: v.literal('checkout'),
-    quote: UsdSchema,
-    stripeSessionId: v.string()
-  }),
-  v.object({
-    source: v.literal('purchase'),
-    state: v.literal('registering'),
-    orderId: v.string(),
-    // Kept so a registration that fails after payment can be refunded.
-    paymentId: v.string()
-  }),
-  v.object({
-    source: v.literal('purchase'),
-    state: v.literal('live'),
-    renewsAt: v.string()
-  }),
-  v.object({
-    source: v.literal('purchase'),
-    state: v.literal('failed'),
-    reason: v.string()
-  })
+  v.object({ state: v.literal('live') })
 ]);
 export type Domain = v.InferOutput<typeof DomainSchema>;
-
-const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
-
-/** The registrant: the customer, as the registrar needs them. */
-export const ContactSchema = v.object({
-  firstName: text(80),
-  lastName: text(80),
-  email: v.pipe(v.string(), v.trim(), v.email(), v.maxLength(254)),
-  /** E.164, e.g. +14155550123 */
-  phone: v.pipe(v.string(), v.regex(/^\+[1-9]\d{6,14}$/)),
-  address1: text(200),
-  city: text(100),
-  /** Empty where a country has no states or provinces. */
-  state: v.pipe(v.string(), v.trim(), v.maxLength(100)),
-  zip: v.pipe(v.string(), v.trim(), v.maxLength(20)),
-  /** ISO 3166-1 alpha-2 */
-  country: v.pipe(v.string(), v.regex(/^[A-Z]{2}$/))
-});
 
 export type Show = {
   id: string;

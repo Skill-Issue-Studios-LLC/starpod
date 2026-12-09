@@ -5,12 +5,8 @@ import { ApiError, type DomainsApi, type DomainView } from './api';
 import RecordsTable from './RecordsTable';
 import StatusLine from './StatusLine';
 
-/** How often each state is checked: DNS changes slowly, an order quickly. */
-const POLL_MS: Partial<Record<DomainView['state'], number>> = {
-  awaiting_dns: 10_000,
-  checkout: 3_000,
-  registering: 3_000
-};
+/** How often a domain waiting for DNS is checked. */
+const POLL_MS = 10_000;
 
 function useSecondsSince(time: number | null) {
   const [now, setNow] = useState(() => Date.now());
@@ -21,7 +17,7 @@ function useSecondsSince(time: number | null) {
   return time === null ? null : Math.max(0, Math.round((now - time) / 1000));
 }
 
-/** Keeps checking the domain while something is pending, and when the tab comes back into view. */
+/** Keeps checking the domain while it waits for DNS, and when the tab comes back into view. */
 function usePolling(
   view: DomainView,
   api: DomainsApi,
@@ -29,10 +25,10 @@ function usePolling(
 ) {
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const busy = useRef(false);
-  const every = POLL_MS[view.state];
+  const waiting = view.state === 'awaiting_dns';
 
   useEffect(() => {
-    if (!every) return;
+    if (!waiting) return;
     const check = async () => {
       if (busy.current || document.visibilityState === 'hidden') return;
       busy.current = true;
@@ -45,7 +41,7 @@ function usePolling(
         busy.current = false;
       }
     };
-    const timer = setInterval(check, every);
+    const timer = setInterval(check, POLL_MS);
     const onVisible = () => document.visibilityState === 'visible' && check();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
@@ -54,60 +50,12 @@ function usePolling(
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [view.name, view.state, every]);
+  }, [view.name, waiting]);
 
-  return { checkedAt: every ? checkedAt : null };
+  return { checkedAt: waiting ? checkedAt : null };
 }
 
-const PURCHASE_STEPS = [
-  'Paid',
-  'Registered to you',
-  'Connected, HTTPS on'
-] as const;
-
-function PurchaseSteps({ state }: { state: DomainView['state'] }) {
-  const done = state === 'checkout' ? 0 : state === 'registering' ? 1 : 3;
-  return (
-    <ol
-      class="flex flex-wrap gap-x-6 gap-y-2 text-[15px]"
-      aria-label="Progress"
-    >
-      {PURCHASE_STEPS.map((step, i) => {
-        const current = i === done;
-        return (
-          <li
-            key={step}
-            class="flex items-center gap-2"
-            aria-current={current ? 'step' : undefined}
-          >
-            <span
-              class={`grid size-5 place-items-center rounded-full text-[11px] font-bold ${
-                i < done
-                  ? 'bg-aqua text-deep'
-                  : current
-                    ? 'text-aqua ring-aqua ring-1'
-                    : 'text-faint ring-hair-strong ring-1'
-              }`}
-              aria-hidden="true"
-            >
-              {i < done ? '✓' : i + 1}
-            </span>
-            <span
-              class={
-                i < done ? 'text-soft' : current ? 'text-ink' : 'text-faint'
-              }
-            >
-              {step}
-              {i < done && <span class="sr-only"> (done)</span>}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** One connected or purchased domain: its status, what to do next, and how to remove it. */
+/** One connected domain: its status, what to do next, and how to remove it. */
 export default function DomainCard({
   view,
   api,
@@ -147,9 +95,6 @@ export default function DomainCard({
 
   const live = view.state === 'live';
   const waitingDns = view.state === 'awaiting_dns';
-  const purchasing = view.state === 'checkout' || view.state === 'registering';
-  const hasTwin =
-    view.www && (waitingDns || live || view.state === 'registering');
 
   return (
     <article
@@ -165,7 +110,7 @@ export default function DomainCard({
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <p class="text-faint text-[13px] tracking-wide uppercase">
-            {view.source === 'own' ? 'Your domain' : 'Bought through Starpod'}
+            Your domain
           </p>
           <h3
             id="domain-name"
@@ -173,7 +118,7 @@ export default function DomainCard({
           >
             {view.name}
           </h3>
-          {hasTwin && (
+          {view.www && (
             <p class="text-faint mt-1 text-[13px]">
               <span class="font-mono">{view.www}</span> redirects here.
             </p>
@@ -190,17 +135,13 @@ export default function DomainCard({
               Visit site<span class="sr-only"> (opens in a new tab)</span> ↗
             </a>
           )}
-          {view.removable && !confirming && (
+          {!confirming && (
             <button
               type="button"
               onClick={() => setConfirming(true)}
               class="text-muted ring-hair-strong hover:text-ink hover:ring-iris rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition"
             >
-              {view.state === 'failed'
-                ? 'Dismiss'
-                : view.state === 'checkout'
-                  ? 'Cancel'
-                  : 'Remove'}
+              Remove
             </button>
           )}
         </div>
@@ -213,11 +154,9 @@ export default function DomainCard({
           aria-label="Confirm removal"
         >
           <p class="text-soft text-[15px]">
-            {view.state === 'live'
+            {live
               ? `Remove ${view.name}? Your site goes back to ${freeAddress}. You can connect it again any time.`
-              : view.state === 'awaiting_dns'
-                ? `Stop connecting ${view.name}? Remove the records you added for it, too.`
-                : `Drop ${view.name}?`}
+              : `Stop connecting ${view.name}? Remove the records you added for it, too.`}
           </p>
           <div class="flex gap-2">
             <button
@@ -243,8 +182,6 @@ export default function DomainCard({
           {problem}
         </p>
       )}
-
-      {purchasing && <PurchaseSteps state={view.state} />}
 
       <div aria-live="polite">
         <StatusLine status={view.status} />

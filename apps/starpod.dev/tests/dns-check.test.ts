@@ -149,7 +149,6 @@ describe('domainStatus', () => {
   test('waiting, in plain words', () => {
     expect(
       domainStatus({
-        source: 'own',
         state: 'awaiting_dns',
         records: check([false, false]),
         issues: [],
@@ -165,7 +164,6 @@ describe('domainStatus', () => {
   test('counts what it has found', () => {
     expect(
       domainStatus({
-        source: 'own',
         state: 'awaiting_dns',
         records: check([true, false]),
         issues: [],
@@ -174,7 +172,6 @@ describe('domainStatus', () => {
     ).toBe('Found 1 of 2 records — waiting for the rest…');
     expect(
       domainStatus({
-        source: 'own',
         state: 'awaiting_dns',
         records: check([true, true]),
         issues: [],
@@ -186,7 +183,6 @@ describe('domainStatus', () => {
   test('an issue comes before the count', () => {
     expect(
       domainStatus({
-        source: 'own',
         state: 'awaiting_dns',
         records: check([false, false]),
         issues: [
@@ -208,7 +204,6 @@ describe('domainStatus', () => {
   test('live says whether the site is on it yet', () => {
     expect(
       domainStatus({
-        source: 'own',
         state: 'live',
         name: 'myshow.fm',
         canGoLive: true
@@ -216,25 +211,10 @@ describe('domainStatus', () => {
     ).toBe('Connected — HTTPS is on');
     expect(
       domainStatus({
-        source: 'own',
         state: 'live',
         name: 'myshow.fm',
         canGoLive: false
       }).title
     ).toBe('Connected — goes live when you start Standard');
-  });
-
-  test('a failed purchase says why and that the money is back', () => {
-    expect(
-      domainStatus({
-        source: 'purchase',
-        state: 'failed',
-        reason: 'price_mismatch'
-      })
-    ).toMatchObject({
-      tone: 'failed',
-      title: expect.stringMatching(/price changed/),
-      detail: expect.stringMatching(/refunded/)
-    });
   });
 });

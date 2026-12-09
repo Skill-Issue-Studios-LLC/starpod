@@ -1,7 +1,7 @@
-// A show's custom domain, end to end: connect one it owns, buy one, keep
-// checking until it is live, then move the site to it. Every state change
-// goes through nextDomain and is saved with moveDomain, so the many tabs and
-// webhooks that poke at one domain apply each transition once.
+// A show's custom domain, end to end: connect one it owns, keep checking
+// until it is live, then move the site to it. Every state change goes
+// through nextDomain and is saved with moveDomain, so the many tabs that
+// poke at one domain apply each transition once.
 import {
   checkRecords,
   dnsProviderOf,
@@ -13,7 +13,7 @@ import {
   type RecordCheck,
   type Status
 } from '../lib/dns-check';
-import { apexOf, isApex, parseDomain, searchNames } from '../lib/domain-name';
+import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
   deleteDomain,
   domainsOf,
@@ -24,11 +24,11 @@ import {
   saveShow,
   type NamedDomain
 } from './db/store';
-import { domainCheckout, nextDomain, ownDomain } from './domain';
+import { nextDomain, ownDomain } from './domain';
 import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
-import type { Contact, DomainQuote, DomainStatus } from './platform/types';
+import type { DomainStatus } from './platform/types';
 import { deploy } from './publish';
 
 /** One domain as the domain section shows it. */
@@ -36,15 +36,12 @@ export type DomainView = {
   name: string;
   /** The www twin that redirects to an apex. */
   www: string | null;
-  source: Domain['source'];
   state: Domain['state'];
   /** While waiting for DNS: what to set, each marked found or not. */
   records: RecordCheck[];
   issues: Issue[];
   provider: DnsProvider | null;
   status: Status;
-  /** Whether the customer may remove it here. */
-  removable: boolean;
 };
 
 export type Outcome<T> =
@@ -57,11 +54,6 @@ const fail = (status: number, message: string): Outcome<never> => ({
 });
 
 const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
-
-/** A purchase that never completed: it gives way to the next attempt. */
-const isStale = (domain: Domain) =>
-  domain.source === 'purchase' &&
-  (domain.state === 'checkout' || domain.state === 'failed');
 
 async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
@@ -134,7 +126,6 @@ async function viewOf(
   const base = {
     name,
     www: wwwOf(name),
-    source: domain.source,
     state: domain.state,
     records: [] as RecordCheck[],
     issues: [] as Issue[],
@@ -151,48 +142,21 @@ async function viewOf(
         issues,
         provider,
         status: domainStatus({
-          source: 'own',
           state: 'awaiting_dns',
           records,
           issues,
           provider
-        }),
-        removable: true
+        })
       };
     }
     case 'live':
       return {
         ...base,
         status: domainStatus({
-          source: domain.source,
           state: 'live',
           name,
-          canGoLive: canGoLive(show.plan),
-          renewsAt: domain.source === 'purchase' ? domain.renewsAt : undefined
-        }),
-        removable: domain.source === 'own'
-      };
-    case 'checkout':
-      return {
-        ...base,
-        status: domainStatus({ source: 'purchase', state: 'checkout' }),
-        removable: true
-      };
-    case 'registering':
-      return {
-        ...base,
-        status: domainStatus({ source: 'purchase', state: 'registering' }),
-        removable: false
-      };
-    case 'failed':
-      return {
-        ...base,
-        status: domainStatus({
-          source: 'purchase',
-          state: 'failed',
-          reason: domain.reason
-        }),
-        removable: true
+          canGoLive: canGoLive(show.plan)
+        })
       };
   }
 }
@@ -214,16 +178,10 @@ async function republish(showId: string) {
   }
 }
 
-const oneYearFrom = (now: Date) => {
-  const next = new Date(now);
-  next.setUTCFullYear(next.getUTCFullYear() + 1);
-  return next.toISOString();
-};
-
 /**
- * Asks the host and registrar how a domain is doing and applies the answer.
- * Idempotent: tabs poll it every few seconds, and only the request that
- * moves the state runs what follows (deploy, refund).
+ * Asks the host how a domain is doing and applies the answer. Idempotent:
+ * tabs poll it every few seconds, and only the request that moves the state
+ * republishes.
  */
 export async function refreshDomain(
   show: Show,
@@ -235,40 +193,14 @@ export async function refreshDomain(
 
   if (domain.state === 'awaiting_dns') {
     const projectId = await projectOf(show);
-    const next = nextDomain(domain, {
-      type: 'dns_checked',
-      status: await hostStatus(projectId, name)
-    });
-    const changed = JSON.stringify(next.domain) !== JSON.stringify(domain);
+    const next = nextDomain(domain, await hostStatus(projectId, name));
+    const changed = JSON.stringify(next) !== JSON.stringify(domain);
     if (
       changed &&
-      (await moveDomain(name, 'awaiting_dns', next.domain)) &&
-      next.domain.state === 'live'
+      (await moveDomain(name, 'awaiting_dns', next)) &&
+      next.state === 'live'
     ) {
       await republish(show.id);
-    }
-  }
-
-  if (domain.state === 'registering') {
-    const order = await platform.registrar.orderStatus(domain.orderId);
-    if (order.state === 'completed') {
-      await attach(await projectOf(show), name);
-      const next = nextDomain(domain, {
-        type: 'order_completed',
-        renewsAt: oneYearFrom(new Date())
-      });
-      if (await moveDomain(name, 'registering', next.domain)) {
-        await republish(show.id);
-      }
-    } else if (order.state === 'failed') {
-      const next = nextDomain(domain, {
-        type: 'order_failed',
-        reason: order.reason
-      });
-      if (await moveDomain(name, 'registering', next.domain)) {
-        for (const effect of next.effects)
-          await platform.billing.refund(effect.paymentId);
-      }
     }
   }
 
@@ -283,26 +215,6 @@ export async function listDomains(show: Show): Promise<DomainView[]> {
   return views.filter((view) => view !== null);
 }
 
-/** Checks the name is free to use for this show, and clears failed attempts. */
-async function makeRoom(show: Show, name: string): Promise<Outcome<null>> {
-  const taken = await getDomain(name);
-  if (taken && taken.showId !== show.id) {
-    return fail(409, `${name} is already connected to another Starpod show.`);
-  }
-  const mine = await domainsOf(show.id);
-  const current = mine.find(({ domain }) => !isStale(domain));
-  if (current) {
-    return fail(
-      409,
-      `Your show already uses ${current.name}. Remove it first to use another domain.`
-    );
-  }
-  // An abandoned checkout is dropped too; if it is paid later, the payment
-  // finds no purchase and is refunded.
-  for (const stale of mine) await deleteDomain(stale.name);
-  return { ok: true, value: null };
-}
-
 export async function connectDomain(
   show: Show,
   input: string
@@ -311,12 +223,20 @@ export async function connectDomain(
   if (!parsed.ok) return fail(400, parsed.problem);
   const { name } = parsed.domain;
   const existing = await getDomain(name);
-  if (existing?.showId === show.id && existing.domain.source === 'own') {
+  if (existing?.showId === show.id) {
     const view = await refreshDomain(show, name);
     return view ? { ok: true, value: view } : fail(404, 'Not found');
   }
-  const room = await makeRoom(show, name);
-  if (!room.ok) return room;
+  if (existing) {
+    return fail(409, `${name} is already connected to another Starpod show.`);
+  }
+  const [current] = await domainsOf(show.id);
+  if (current) {
+    return fail(
+      409,
+      `Your show already uses ${current.name}. Remove it first to use another domain.`
+    );
+  }
 
   const projectId = await projectOf(show);
   await attach(projectId, name);
@@ -335,22 +255,10 @@ export async function removeDomain(
   const entry = await getDomain(name);
   if (!entry || entry.showId !== show.id)
     return fail(404, 'Your show has no such domain.');
-  const { domain } = entry;
-  if (
-    domain.source === 'purchase' &&
-    (domain.state === 'registering' || domain.state === 'live')
-  ) {
-    return fail(
-      409,
-      'A domain you bought stays with your show. Email us to transfer it elsewhere.'
-    );
-  }
-  if (domain.source === 'own' && show.projectId) {
-    await detach(show.projectId, name);
-  }
+  if (show.projectId) await detach(show.projectId, name);
   await deleteDomain(name);
   // The site moves back to its free address.
-  if (domain.state === 'live' && show.published && canGoLive(show.plan)) {
+  if (entry.domain.state === 'live' && show.published && canGoLive(show.plan)) {
     try {
       await deploy(show, 'production', show.published);
     } catch (error) {
@@ -358,47 +266,4 @@ export async function removeDomain(
     }
   }
   return { ok: true, value: null };
-}
-
-export async function searchDomains(
-  show: Show,
-  query: string
-): Promise<DomainQuote[]> {
-  const names = searchNames(query, show.slug);
-  return names.length > 0 ? platform.registrar.search(names) : [];
-}
-
-export async function checkoutDomain(
-  show: Show,
-  input: {
-    name: string;
-    contact: Contact;
-    email: string;
-    successUrl: string;
-    cancelUrl: string;
-  }
-): Promise<Outcome<{ url: string }>> {
-  const parsed = parseDomain(input.name, SITES_DOMAIN);
-  if (!parsed.ok) return fail(400, parsed.problem);
-  const { name } = parsed.domain;
-  if (!isApex(name))
-    return fail(400, 'Only a whole domain, like myshow.fm, can be bought.');
-
-  const [quote] = await platform.registrar.search([name]);
-  if (!quote?.available)
-    return fail(409, `${name} is not available any more. Try another name.`);
-  const room = await makeRoom(show, name);
-  if (!room.ok) return room;
-
-  const checkout = await platform.billing.checkoutDomain({
-    showId: show.id,
-    domain: name,
-    price: quote.price,
-    email: input.email,
-    contact: input.contact,
-    successUrl: input.successUrl,
-    cancelUrl: input.cancelUrl
-  });
-  await saveDomain(show.id, name, domainCheckout(quote.price, checkout.id));
-  return { ok: true, value: { url: checkout.url } };
 }

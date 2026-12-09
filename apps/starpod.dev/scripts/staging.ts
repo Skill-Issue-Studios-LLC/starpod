@@ -24,11 +24,6 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-if (process.env.REGISTRAR_PURCHASES) {
-  console.warn(`\nIgnoring REGISTRAR_PURCHASES=${process.env.REGISTRAR_PURCHASES}: staging never buys domains.`);
-  delete process.env.REGISTRAR_PURCHASES;
-}
-
 const port = process.env.STAGING_PORT || '4335';
 const runId = Date.now().toString(36);
 const apiKey = process.env.STRIPE_SECRET_KEY!;

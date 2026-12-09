@@ -108,8 +108,8 @@ export async function saveDomain(
   name: string,
   domain: Domain
 ): Promise<void> {
-  const { source, state, ...payload } = domain;
-  const row = { name, showId, source, state, payload };
+  const { state, ...payload } = domain;
+  const row = { name, showId, state, payload };
   await db
     .insert(t.domain)
     .values(row)
@@ -118,18 +118,18 @@ export async function saveDomain(
 
 /**
  * Saves the domain only if it is still in state `from`, and says whether it
- * did. Of several requests applying the same transition at once (tabs
- * polling, a repeated webhook), exactly one wins and runs its effects.
+ * did. Of several polling tabs applying the same transition at once,
+ * exactly one wins and runs what follows.
  */
 export async function moveDomain(
   name: string,
   from: Domain['state'],
   domain: Domain
 ): Promise<boolean> {
-  const { source, state, ...payload } = domain;
+  const { state, ...payload } = domain;
   const result = await db
     .update(t.domain)
-    .set({ source, state, payload })
+    .set({ state, payload })
     .where(and(eq(t.domain.name, name), eq(t.domain.state, from)));
   return result.rowsAffected > 0;
 }
@@ -139,7 +139,6 @@ const toDomain = (row: typeof t.domain.$inferSelect): NamedDomain => ({
   showId: row.showId,
   domain: v.parse(DomainSchema, {
     ...(row.payload as object),
-    source: row.source,
     state: row.state
   })
 });

@@ -203,28 +203,18 @@ export function dnsProviderOf(nameservers: string[]): DnsProvider | null {
 }
 
 /** What the domain section says about one domain. */
-export type Tone = 'waiting' | 'action' | 'done' | 'failed';
+export type Tone = 'waiting' | 'action' | 'done';
 export type Status = { tone: Tone; title: string; detail: string };
 
 /** The domain as the status line needs it: its machine state and what DNS shows. */
 export type StatusInput =
   | {
-      source: 'own';
       state: 'awaiting_dns';
       records: RecordCheck[];
       issues: Issue[];
       provider: DnsProvider | null;
     }
-  | {
-      source: 'own' | 'purchase';
-      state: 'live';
-      name: string;
-      canGoLive: boolean;
-      renewsAt?: string;
-    }
-  | { source: 'purchase'; state: 'checkout' }
-  | { source: 'purchase'; state: 'registering' }
-  | { source: 'purchase'; state: 'failed'; reason: string };
+  | { state: 'live'; name: string; canGoLive: boolean };
 
 const list = (values: string[]) => values.join(', ');
 
@@ -274,53 +264,17 @@ export function domainStatus(input: StatusInput): Status {
           'This usually takes a few minutes, sometimes longer. We keep checking every 10 seconds, so you can close this page and come back.'
       };
     }
-    case 'live': {
-      const renews = input.renewsAt
-        ? ` It renews on ${new Date(input.renewsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`
-        : '';
+    case 'live':
       return input.canGoLive
         ? {
             tone: 'done',
             title: 'Connected — HTTPS is on',
-            detail: `Your site is served at https://${input.name}.${renews}`
+            detail: `Your site is served at https://${input.name}.`
           }
         : {
             tone: 'done',
             title: 'Connected — goes live when you start Standard',
-            detail: `${input.name} is ready. Your site moves to it the moment you start Standard.${renews}`
+            detail: `${input.name} is ready. Your site moves to it the moment you start Standard.`
           };
-    }
-    case 'checkout':
-      return {
-        tone: 'waiting',
-        title: 'Waiting for your payment…',
-        detail:
-          'If you closed the checkout, remove this and choose the domain again.'
-      };
-    case 'registering':
-      return {
-        tone: 'waiting',
-        title: 'Registering your domain…',
-        detail:
-          'Payment received. Registration usually takes under a minute; then we connect it and turn on HTTPS. Nothing to do here.'
-      };
-    case 'failed':
-      return {
-        tone: 'failed',
-        title: failureTitle(input.reason),
-        detail:
-          'We refunded your payment in full. It reaches your card in 5–10 business days.'
-      };
-  }
-}
-
-function failureTitle(reason: string): string {
-  switch (reason) {
-    case 'price_mismatch':
-      return 'The registrar’s price changed after you paid, so we did not buy it';
-    case 'unavailable':
-      return 'Someone registered this domain moments before you';
-    default:
-      return 'The registrar turned the order down';
   }
 }

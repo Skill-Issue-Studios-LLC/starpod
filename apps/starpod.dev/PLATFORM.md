@@ -3,7 +3,8 @@
 Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
 Starpod site at `<slug>.starpod.dev` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
-domain they own or buys one at Vercel's price. Standard is $19 a month.
+domain they own. Standard is $19 a month and includes no domain: shows buy
+and renew theirs at any registrar, and we never sell one.
 
 ## Shape
 
@@ -17,13 +18,12 @@ starpod.dev (this app, Astro on Vercel)
   landing page            static
   /sign-in, /app/**       on demand; Better Auth sessions
   /api/auth/**            Better Auth
-  /api/stripe/webhook     subscription + domain payments
+  /api/stripe/webhook     subscription payments
   /api/cron/feeds         hourly: rebuild shows whose feed changed
         │
         │ Platform (one interface, real or fake by env)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
-  Registrar Vercel Registrar API: search price, buy, order status
   Billing   Stripe Checkout + webhooks
   Mailer    Resend (sign-in links)
   Storage   Vercel Blob (host photos)
@@ -73,13 +73,9 @@ type Deployment =
   | { state: 'ready'; id; target; url }
   | { state: 'error'; id; target; message }
 
-type Domain =                                    // keyed by name
-  | { source: 'own'; state: 'awaiting_dns'; records: DnsRecord[] }
-  | { source: 'own'; state: 'live' }
-  | { source: 'purchase'; state: 'checkout'; quote: Usd; stripeSessionId }
-  | { source: 'purchase'; state: 'registering'; orderId; paymentId }  // refundable
-  | { source: 'purchase'; state: 'live'; renewsAt }
-  | { source: 'purchase'; state: 'failed'; reason }   // payment refunded
+type Domain =                                    // keyed by name; one the show owns
+  | { state: 'awaiting_dns'; records: DnsRecord[] }
+  | { state: 'live' }
 ```
 
 Transitions live in one module per machine (`plan.ts`, `domain.ts`,
@@ -89,17 +85,13 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
 
 - **Boundaries.** Feeds, webhooks, form posts and Vercel/Stripe responses are
   parsed with valibot where they arrive. Inside, types are trusted.
-- **Money before purchase.** A domain is bought only after Stripe confirms
-  payment, with `expectedPrice` set to the quoted price; a price mismatch
-  refunds and marks the domain `failed`. The registrant is the customer.
-- **Domains.** One per show. An apex gets its `www` twin, which redirects
+- **Domains.** Bring your own, one per show. An apex gets its `www` twin, which redirects
   to it. A domain connects and is checked on any plan, but the site is
   published to it only while `canGoLive`: going live redeploys production,
   and starting Standard publishes through `siteUrl`, which picks the live
   domain. Every change goes through `nextDomain` and is saved with
-  `moveDomain` (compare-and-set), so polling tabs and repeated webhooks
-  apply each transition, and its deploy or refund, once. A payment that
-  finds no purchase waiting is refunded.
+  `moveDomain` (compare-and-set), so polling tabs apply each transition,
+  and its deploy, once.
 - **Idempotent deploys.** `siteFiles` is pure, so the cron and the Publish
   button both call the same `deploy(show, target)`; a rebuild with an
   unchanged feed and settings is skipped.
@@ -110,9 +102,6 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Stripe webhook does, sign-in links print to the
   console and land in `.data/mail.json`. The e2e suite runs on the fakes.
-  Domain purchases are real only with `REGISTRAR_PURCHASES=live` as well
-  as `VERCEL_TOKEN`; without it, search is real and the fake takes the
-  order at the quoted price.
 
 ## Settings page
 
@@ -126,7 +115,7 @@ site on the right (desktop and phone):
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | hosts: name, bio, photo, links | filled from `podcast:person`; drag to reorder |
 | Navigation | extra links | icon picked from the URL |
-| Domain | connect your own / buy one | records worked out for apex or subdomain, checked every few seconds, plain-language status |
+| Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Search & sharing | share card preview, indexable, analytics | the actual card a link unfurls to |
 
 Edits autosave to the draft. One bar says what changed and publishes it;
@@ -147,7 +136,6 @@ then runs `stripe listen` forwarding to the app and the app's dev server on
 | Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
 | Billing | Stripe test mode: hosted Checkout with 4242 4242 4242 4242, webhooks through `stripe listen`, a test clock for renewal | go-live, lifecycle |
 | DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
-| Registrar | search real; buying **fake** (the runner strips `REGISTRAR_PURCHASES`) | registrar |
 | Storage, database | a staging Blob store and Turso database | go-live, all |
 
 Prerequisites: the Stripe CLI (`brew install stripe/stripe-cli/stripe`; no
@@ -157,6 +145,6 @@ database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and
 `pnpm staging:clean` removes leftovers older than a day.
 
-Cost: Stripe test mode is free. Each run makes about seven Vercel builds
+Cost: Stripe test mode is free. Each run makes about six Vercel builds
 (build minutes on the staging team's plan). Resend's free tier covers the
-handful of emails. Registrar search is free, and purchases are off.
+handful of emails.

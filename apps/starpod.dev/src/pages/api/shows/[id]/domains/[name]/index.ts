@@ -5,7 +5,7 @@ import { ownedShow, problem } from '../../../../../../server/owner';
 
 export const prerender = false;
 
-/** Disconnects a domain the customer owns, or drops a purchase that did not go through. */
+/** Disconnects a domain the customer owns. */
 export const DELETE: APIRoute = async ({ params, request }) => {
   const owned = await ownedShow(request, params.id);
   if (owned instanceof Response) return owned;

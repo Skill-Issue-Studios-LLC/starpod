@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import {
-  apexOf,
-  labelOf,
-  parseDomain,
-  searchNames
-} from '../src/lib/domain-name';
+import { apexOf, parseDomain } from '../src/lib/domain-name';
 
 const parse = (input: string) => parseDomain(input, 'starpod.dev');
 
@@ -49,35 +44,4 @@ test('apexOf knows two-level suffixes', () => {
   expect(apexOf('a.b.example.com')).toBe('example.com');
   expect(apexOf('podcast.example.co.uk')).toBe('example.co.uk');
   expect(apexOf('example.fm')).toBe('example.fm');
-});
-
-test('labelOf turns a title into one label', () => {
-  expect(labelOf('The Big Show!')).toBe('thebigshow');
-  expect(labelOf('Café Talk')).toBe('cafetalk');
-  expect(labelOf('--x--')).toBe('x');
-});
-
-describe('searchNames', () => {
-  test('an empty box suggests the show slug at each ending', () => {
-    expect(searchNames('', 'whiskey')).toEqual([
-      'whiskey.com',
-      'whiskey.fm',
-      'whiskey.show',
-      'whiskey.co',
-      'whiskey.net',
-      'whiskey.audio'
-    ]);
-  });
-
-  test('a full name comes first, then its label elsewhere', () => {
-    expect(searchNames('greatpod.io', 'whiskey').slice(0, 3)).toEqual([
-      'greatpod.io',
-      'greatpod.com',
-      'greatpod.fm'
-    ]);
-  });
-
-  test('a word searches that word', () => {
-    expect(searchNames('Night Owls', 'whiskey')[0]).toBe('nightowls.com');
-  });
 });

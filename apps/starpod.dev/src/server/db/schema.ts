@@ -97,7 +97,6 @@ export const domain = sqliteTable('domain', {
   showId: text('show_id')
     .notNull()
     .references(() => show.id, { onDelete: 'cascade' }),
-  source: text('source').notNull(),
   state: text('state').notNull(),
   payload: text('payload', { mode: 'json' }).notNull(),
   ...timestamps

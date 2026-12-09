@@ -62,17 +62,6 @@ const productionUrls = () =>
 const unique = () =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
-const registrant = async (page: Page) => {
-  await page.getByLabel('First name').fill('Ada');
-  await page.getByLabel('Last name').fill('Lovelace');
-  await page.getByLabel('Phone').fill('(415) 555-0123');
-  await page.getByLabel('Street address').fill('1 Main Street');
-  await page.getByLabel('City').fill('San Francisco');
-  await page.getByLabel('State or region').fill('CA');
-  await page.getByLabel('Postal code').fill('94107');
-  await page.getByLabel('Country').selectOption('US');
-};
-
 test('connects a domain the show owns and moves the site to it', async ({
   page
 }) => {
@@ -148,77 +137,4 @@ test('names a stray record and the provider to fix it at', async ({ page }) => {
     )
   ).toBeVisible();
   await shot(page, '5-cloudflare-proxy');
-});
-
-test('buys a domain: search, registrant, checkout, registering, live', async ({
-  page
-}) => {
-  await signIn(page, 'active');
-  const label = `e2ebuy${unique()}`;
-  await page.getByLabel('Search for a name').fill(label);
-  const results = page.locator('#domain-results');
-  await expect(results).toContainText(`${label}.com`);
-  await expect(results).toContainText('$11.25 a year');
-  await expect(results).toContainText(`${label}.audio`);
-  await shot(page, '6-search');
-
-  await page
-    .getByRole('button', { name: `Choose ${label}.fm for $89.00 a year` })
-    .click();
-  await expect(
-    page.getByText('Domains are registered to you, so these are your details.')
-  ).toBeVisible();
-  await expect(page.getByLabel('Email')).not.toHaveValue('');
-  await registrant(page);
-  await expect(page.getByText('We will send +14155550123.')).toBeVisible();
-  await shot(page, '7-registrant');
-  await page.getByRole('button', { name: 'Pay $89.00 and register' }).click();
-
-  const status = page.getByTestId('domain-status');
-  await expect(status).toHaveText('Registering your domain…');
-  await expect(page).not.toHaveURL(/domain=/);
-  await shot(page, '8-registering');
-  await expect(status).toHaveText('Connected — HTTPS is on', {
-    timeout: 15_000
-  });
-  await expect(page.getByText(/It renews on/)).toBeVisible();
-  await shot(page, '9-bought-live');
-  expect(productionUrls()).toContain(`https://${label}.fm`);
-  await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
-});
-
-test('shows a taken name as unavailable', async ({ page }) => {
-  await signIn(page, 'trial');
-  const label = `taken${unique()}`;
-  await page.getByLabel('Search for a name').fill(label);
-  const row = page.locator('#domain-results li', { hasText: `${label}.com` });
-  await expect(row).toContainText('Taken');
-  await expect(row.getByRole('button')).toHaveCount(0);
-});
-
-test('a price that moved after payment fails clearly and refunds', async ({
-  page
-}) => {
-  await signIn(page, 'trial');
-  const label = `repriced${unique()}`;
-  await page.getByLabel('Search for a name').fill(label);
-  await page.getByRole('button', { name: `Choose ${label}.com` }).click();
-  await registrant(page);
-  await page.getByRole('button', { name: 'Pay $11.25 and register' }).click();
-
-  await expect(page.getByTestId('domain-status')).toHaveText(
-    'The registrar’s price changed after you paid, so we did not buy it'
-  );
-  await expect(
-    page.getByText(/We refunded your payment in full/)
-  ).toBeVisible();
-  // The two ways to get a domain are back, to try another name.
-  await expect(
-    page.getByRole('heading', { name: 'Find a new domain' })
-  ).toBeVisible();
-  await shot(page, '10-price-mismatch');
-  expect(
-    readJson<{ refunds: string[] }>('.data/fake-billing.json', { refunds: [] })
-      .refunds.length
-  ).toBeGreaterThan(0);
 });

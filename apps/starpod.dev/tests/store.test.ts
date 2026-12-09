@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { beforeAll, expect, test } from 'vitest';
 
-import { hue, usd, type Show } from '../src/server/model';
+import { hue, type Show } from '../src/server/model';
 
 let store: typeof import('../src/server/db/store');
 
@@ -68,15 +68,11 @@ test('deployments and domains come back as their unions', async () => {
     { state: 'ready', id: 'd1', target: 'preview', url: 'https://d1.example' }
   ]);
 
-  await store.saveDomain('s1', 'fixture.fm', {
-    source: 'purchase',
-    state: 'checkout',
-    quote: usd(12),
-    stripeSessionId: 'cs_1'
-  });
+  const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
+  await store.saveDomain('s1', 'fixture.fm', { state: 'awaiting_dns', records });
   expect(await store.getDomain('fixture.fm')).toEqual({
     name: 'fixture.fm',
     showId: 's1',
-    domain: { source: 'purchase', state: 'checkout', quote: 12, stripeSessionId: 'cs_1' }
+    domain: { state: 'awaiting_dns', records }
   });
 });

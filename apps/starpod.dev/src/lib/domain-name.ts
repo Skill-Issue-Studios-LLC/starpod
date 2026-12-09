@@ -1,6 +1,5 @@
 // Pure domain-name handling, shared by the domain settings island and the
-// server: what someone types becomes one name we connect, and a show's slug
-// becomes a few names worth searching.
+// server: what someone types becomes one name we connect.
 
 /** Suffixes under which a registrable name has three labels, not two. */
 const TWO_LEVEL_SUFFIXES = new Set([
@@ -97,41 +96,4 @@ export function parseDomain(input: string, sitesDomain: string): ParsedDomain {
     ok: true,
     domain: { name: host, www: isApex(host) ? `www.${host}` : null }
   };
-}
-
-/** The endings we suggest, in the order we show them. */
-export const SUGGESTED_TLDS = [
-  'com',
-  'fm',
-  'show',
-  'co',
-  'net',
-  'audio'
-] as const;
-
-/** A search box's text as a single domain label: "The Big Show!" → `thebigshow`. */
-export const labelOf = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9-]+/g, '')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 63);
-
-/**
- * The names to ask the registrar about: what was typed, if it is a full
- * name, then its label (or the show's slug) at each suggested ending.
- */
-export function searchNames(query: string, slug: string): string[] {
-  const typed = query.trim().toLowerCase();
-  const exact = typed.includes('.') ? parseDomain(typed, '') : null;
-  const name = exact?.ok ? exact.domain.name : null;
-  const label = labelOf(name ? name.split('.')[0] : typed) || labelOf(slug);
-  if (!label) return [];
-  const names = [
-    ...(name ? [name] : []),
-    ...SUGGESTED_TLDS.map((tld) => `${label}.${tld}`)
-  ];
-  return [...new Set(names)];
 }

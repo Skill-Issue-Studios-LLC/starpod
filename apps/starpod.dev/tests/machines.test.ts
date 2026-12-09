@@ -1,55 +1,19 @@
 import { describe, expect, test } from 'vitest';
 
 import { nextDeployment, startDeployment } from '../src/server/deployment';
-import { domainCheckout, nextDomain, ownDomain } from '../src/server/domain';
-import { usd, type Domain } from '../src/server/model';
+import { nextDomain, ownDomain } from '../src/server/domain';
+import type { Domain } from '../src/server/model';
 import { canGoLive, nextPlan } from '../src/server/plan';
 
 const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
 
-describe('domain purchase', () => {
-  const checkout = domainCheckout(usd(11.25), 'cs_1');
-
-  test('paid, registered, live', () => {
-    const registering = nextDomain(checkout, { type: 'bought', orderId: 'o1', paymentId: 'pi_1' });
-    expect(registering).toEqual({
-      domain: { source: 'purchase', state: 'registering', orderId: 'o1', paymentId: 'pi_1' },
-      effects: []
-    });
-    expect(nextDomain(registering.domain, { type: 'order_completed', renewsAt: '2027-12-08' })).toEqual({
-      domain: { source: 'purchase', state: 'live', renewsAt: '2027-12-08' },
-      effects: []
-    });
-  });
-
-  test('a price mismatch fails the domain and refunds the payment', () => {
-    expect(nextDomain(checkout, { type: 'buy_failed', reason: 'price_mismatch', paymentId: 'pi_1' })).toEqual({
-      domain: { source: 'purchase', state: 'failed', reason: 'price_mismatch' },
-      effects: [{ type: 'refund', paymentId: 'pi_1' }]
-    });
-  });
-
-  test('an order that fails after payment refunds it', () => {
-    const { domain } = nextDomain(checkout, { type: 'bought', orderId: 'o1', paymentId: 'pi_1' });
-    expect(nextDomain(domain, { type: 'order_failed', reason: 'invalid-contact' }).effects).toEqual([
-      { type: 'refund', paymentId: 'pi_1' }
-    ]);
-  });
-
-  test('a repeated payment webhook neither buys nor refunds twice', () => {
-    const { domain } = nextDomain(checkout, { type: 'bought', orderId: 'o1', paymentId: 'pi_1' });
-    expect(nextDomain(domain, { type: 'bought', orderId: 'o2', paymentId: 'pi_1' }).domain).toBe(domain);
-    expect(nextDomain(domain, { type: 'buy_failed', reason: 'x', paymentId: 'pi_1' }).effects).toEqual([]);
-  });
-});
-
 describe('own domain', () => {
   const awaiting: Domain = ownDomain(records);
   const check = (verified: boolean, misconfigured: boolean) =>
-    nextDomain(awaiting, { type: 'dns_checked', status: { verified, misconfigured, records } }).domain;
+    nextDomain(awaiting, { verified, misconfigured, records });
 
   test('goes live only when verified and correctly configured', () => {
-    expect(check(true, false)).toEqual({ source: 'own', state: 'live' });
+    expect(check(true, false)).toEqual({ state: 'live' });
     expect(check(true, true).state).toBe('awaiting_dns');
     expect(check(false, false).state).toBe('awaiting_dns');
   });
@@ -57,7 +21,7 @@ describe('own domain', () => {
   test('keeps the latest records to show while waiting', () => {
     const cname = [{ type: 'CNAME' as const, name: 'www', value: 'cname.vercel-dns.com' }];
     expect(
-      nextDomain(awaiting, { type: 'dns_checked', status: { verified: false, misconfigured: true, records: cname } }).domain
+      nextDomain(awaiting, { verified: false, misconfigured: true, records: cname })
     ).toEqual(ownDomain(cname));
   });
 });

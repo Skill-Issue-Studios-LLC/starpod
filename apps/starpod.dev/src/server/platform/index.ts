@@ -5,31 +5,15 @@ import { dohDns } from './doh-dns';
 import { fakeBilling, fakeCheckoutSession } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
-import { fakeRegistrar } from './fake/registrar';
 import { fakeStorage } from './fake/storage';
 import { resendMailer } from './resend-mailer';
 import { stripeBilling } from './stripe-billing';
-import type { Platform, Registrar } from './types';
+import type { Platform } from './types';
 import { vercelHosting } from './vercel-hosting';
-import { vercelRegistrar } from './vercel-registrar';
 
 // The one place that decides real or fake: each system is real when its key
 // is set. Nothing else reads these variables.
 const env = process.env;
-
-/**
- * Searching Vercel's registrar is free, so it is real whenever Vercel is.
- * Buying spends the team's money, so it is real only with
- * REGISTRAR_PURCHASES=live; otherwise the fake takes the order at the price
- * the real search quoted.
- */
-function registrar(): Registrar {
-  if (!env.VERCEL_TOKEN) return fakeRegistrar;
-  const real = vercelRegistrar(env.VERCEL_TOKEN, env.VERCEL_TEAM_ID);
-  return env.REGISTRAR_PURCHASES === 'live'
-    ? real
-    : { search: real.search, buy: fakeRegistrar.buy, orderStatus: fakeRegistrar.orderStatus };
-}
 
 /** The dashboard's own origin: the only page allowed to restyle a preview. */
 export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.dev').origin;
@@ -43,7 +27,6 @@ export const platform: Platform = {
   hosting: vercel
     ? vercelHosting(vercel, env.VERCEL_TEAM_ID, SITES_DOMAIN)
     : fakeHosting(env.FAKE_SITE_URL ?? 'https://whiskey.fm'),
-  registrar: registrar(),
   // Real DNS only makes sense for domains the real host knows about.
   dns: vercel ? dohDns : fakeDns,
   billing: env.STRIPE_SECRET_KEY
