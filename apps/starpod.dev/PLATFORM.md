@@ -99,7 +99,11 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Polar is
-  sandbox unless `POLAR_ENVIRONMENT=production`. Merchants of record do not
+  sandbox unless `POLAR_ENVIRONMENT=production`. The app is pinned to
+  Polar's API version 2026-10 through the SDK's `@polar-sh/sdk/2026-10`
+  import, and the webhook endpoint in Polar's dashboard must be set to the
+  same version, or the payloads won't match what `validateEvent` parses.
+  Moving versions means changing every import and the endpoint together. Merchants of record do not
   sell other companies' services, so we never sell domains, and custom
   work is invoiced outside the app.
 - **Idempotent deploys.** `siteFiles` is pure, so the cron and the Publish
