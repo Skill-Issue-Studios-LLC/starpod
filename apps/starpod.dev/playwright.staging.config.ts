@@ -1,8 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-// The staging suite: real Stripe (test mode), Resend, Vercel, Blob and
+// The staging suite: Polar's sandbox, Resend, Vercel, Blob and
 // Turso. Run it with `pnpm test:staging`, which checks the prerequisites,
-// loads .env.staging, forwards Stripe's webhooks and sets STAGING_RUN_ID.
+// loads .env.staging, forwards Polar's webhooks and sets STAGING_RUN_ID.
 if (!process.env.STAGING_RUN_ID) {
   throw new Error('Run the staging suite with `pnpm test:staging`, not playwright directly.');
 }

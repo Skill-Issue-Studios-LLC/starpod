@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
-import type { Deployment, ShowSettings } from '../../server/model';
+import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
 import { useBuilds } from './builds';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
 import PeopleSection from './PeopleSection';
+import PlanSection from './PlanSection';
 import Preview from './Preview';
 import PublishBar from './PublishBar';
 import SharingSection from './SharingSection';
@@ -25,6 +26,7 @@ export type SettingsProps = {
   /** The settings the feed suggests, for "from your feed" and reset. */
   fromFeed: ShowSettings;
   canGoLive: boolean;
+  plan: Plan['state'];
   siteUrl: string;
   /** The newest build that finished, for the preview. */
   preview: { url: string } | null;
@@ -43,7 +45,8 @@ const SECTIONS = [
   ['people', 'People'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
-  ['domain', 'Domain']
+  ['domain', 'Domain'],
+  ['plan', 'Plan']
 ] as const;
 
 function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
@@ -167,6 +170,7 @@ export default function Settings(props: SettingsProps) {
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}
         </Section>
+        <PlanSection showId={show.id} plan={props.plan} />
 
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar

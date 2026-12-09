@@ -9,7 +9,7 @@ const empty: State = { sessions: {} };
 
 /**
  * Checkout goes to /api/dev/checkout/<id>, which emits the session's event
- * (as Stripe's webhook would after payment) and redirects to successUrl.
+ * (as Polar's webhook would after payment) and redirects to successUrl.
  */
 function startCheckout(event: BillingEvent, successUrl: string) {
   const id = `cs_fake_${crypto.randomUUID().slice(0, 8)}`;
@@ -27,7 +27,7 @@ export const fakeBilling: Billing = {
   async checkoutSubscription({ showId, successUrl }) {
     const id = `sub_fake_${crypto.randomUUID().slice(0, 8)}`;
     return startCheckout(
-      { type: 'subscription', showId, change: { type: 'subscribed', stripeSubscriptionId: id } },
+      { showId, change: { type: 'subscribed', subscriptionId: id } },
       successUrl
     );
   },

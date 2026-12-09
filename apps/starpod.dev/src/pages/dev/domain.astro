@@ -62,7 +62,7 @@ if (plan === 'active' || plan === 'trial') {
     ...show,
     plan:
       plan === 'active'
-        ? { state: 'active', stripeSubscriptionId: 'sub_dev' }
+        ? { state: 'active', subscriptionId: 'sub_dev' }
         : { state: 'trial' }
   };
   await saveShow(show);

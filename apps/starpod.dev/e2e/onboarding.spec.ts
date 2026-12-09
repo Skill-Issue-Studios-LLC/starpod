@@ -107,6 +107,14 @@ for (const { width, height, name } of [
       await expect(page.getByRole('listitem').filter({ hasText: /^Tagline$/ })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
       await shot(page, `${name}-9-changes`);
+
+      // The plan says Standard, and Manage billing goes to the billing portal
+      // (the fake's portal returns straight to the page).
+      await expect(page.getByText(/^Standard, \$19 a month\./)).toBeVisible();
+      await page.locator('#plan').scrollIntoViewIfNeeded();
+      await shot(page, `${name}-10-plan`);
+      await page.getByRole('link', { name: 'Manage billing' }).click();
+      await expect(page).toHaveURL(new RegExp(`/app/${slug}#plan$`));
     });
   });
 }

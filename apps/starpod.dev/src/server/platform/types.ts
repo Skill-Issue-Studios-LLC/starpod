@@ -36,8 +36,8 @@ export interface Hosting {
 
 export type Checkout = { id: string; url: string };
 
-/** What a Stripe webhook means to us; everything else is dropped. */
-export type BillingEvent = { type: 'subscription'; showId: string; change: PlanEvent };
+/** What a billing webhook means to a show's plan; everything else is dropped. */
+export type BillingEvent = { showId: string; change: PlanEvent };
 
 export interface Billing {
   checkoutSubscription(input: {
@@ -46,9 +46,13 @@ export interface Billing {
     successUrl: string;
     cancelUrl: string;
   }): Promise<Checkout>;
-  /** The event a webhook request carries, or null for ones we ignore. */
+  /**
+   * The event a webhook request carries, or null for ones we ignore. Throws
+   * when the request is not signed by the billing provider.
+   */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
-  portalUrl(stripeSubscriptionId: string, returnUrl: string): Promise<string>;
+  /** Where the customer manages their card, receipts and cancellation. */
+  portalUrl(subscriptionId: string, returnUrl: string): Promise<string>;
 }
 
 /** Public DNS as any resolver sees it, to tell people what is in the way. */

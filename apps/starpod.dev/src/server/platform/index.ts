@@ -6,8 +6,8 @@ import { fakeBilling, fakeCheckoutSession } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
+import { polarBilling } from './polar-billing';
 import { resendMailer } from './resend-mailer';
-import { stripeBilling } from './stripe-billing';
 import type { Platform } from './types';
 import { vercelHosting } from './vercel-hosting';
 
@@ -29,8 +29,14 @@ export const platform: Platform = {
     : fakeHosting(env.FAKE_SITE_URL ?? 'https://whiskey.fm'),
   // Real DNS only makes sense for domains the real host knows about.
   dns: vercel ? dohDns : fakeDns,
-  billing: env.STRIPE_SECRET_KEY
-    ? stripeBilling(env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET ?? '')
+  billing: env.POLAR_ACCESS_TOKEN
+    ? polarBilling({
+        accessToken: env.POLAR_ACCESS_TOKEN,
+        webhookSecret: env.POLAR_WEBHOOK_SECRET ?? '',
+        productId: env.POLAR_PRODUCT_ID ?? '',
+        // Real money only when asked for by name.
+        environment: env.POLAR_ENVIRONMENT === 'production' ? 'production' : 'sandbox'
+      })
     : fakeBilling,
   mailer: env.RESEND_API_KEY
     ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM ?? 'Starpod <hello@starpod.dev>')
@@ -44,5 +50,5 @@ export const platform: Platform = {
  */
 export const fakeControls = {
   verifyDomain: vercel ? undefined : verifyFakeDomain,
-  checkoutSession: env.STRIPE_SECRET_KEY ? undefined : fakeCheckoutSession
+  checkoutSession: env.POLAR_ACCESS_TOKEN ? undefined : fakeCheckoutSession
 };

@@ -41,14 +41,14 @@ const show: Show = {
   },
   published: null,
   projectId: null,
-  plan: { state: 'active', stripeSubscriptionId: 'sub_1' }
+  plan: { state: 'active', subscriptionId: 'sub_1' }
 };
 
 test('a show comes back as it went in', async () => {
   await store.saveShow(show);
   expect(await store.getShow('s1')).toEqual(show);
-  await store.saveShow({ ...show, plan: { state: 'canceled' } });
-  expect((await store.showsOf('u1'))[0].plan).toEqual({ state: 'canceled' });
+  await store.saveShow({ ...show, plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  expect((await store.showsOf('u1'))[0].plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
 });
 
 test('deployments and domains come back as their unions', async () => {

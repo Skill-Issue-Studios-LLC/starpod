@@ -1,6 +1,6 @@
 // `pnpm staging:clean`: removes what staging runs left behind more than a
-// day ago (Vercel projects and DNS records, Blob photos, Stripe test
-// customers and clocks, Turso rows), all found by their `stg-` tag.
+// day ago (Vercel projects and DNS records, Blob photos, Polar sandbox
+// customers, Turso rows), all found by their `stg-` tag.
 import { existsSync } from 'node:fs';
 
 import { cleanUp } from '../e2e-staging/cleanup.ts';

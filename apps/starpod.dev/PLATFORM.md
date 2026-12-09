@@ -18,13 +18,13 @@ starpod.dev (this app, Astro on Vercel)
   landing page            static
   /sign-in, /app/**       on demand; Better Auth sessions
   /api/auth/**            Better Auth
-  /api/stripe/webhook     subscription payments
+  /api/billing/webhook    Polar subscription events
   /api/cron/feeds         hourly: rebuild shows whose feed changed
         │
         │ Platform (one interface, real or fake by env)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
-  Billing   Stripe Checkout + webhooks
+  Billing   Polar (merchant of record): checkout, webhooks, portal
   Mailer    Resend (sign-in links)
   Storage   Vercel Blob (host photos)
 ```
@@ -64,9 +64,9 @@ type Show = {
 
 type Plan =
   | { state: 'trial' }                           // can preview, not go live
-  | { state: 'active'; stripeSubscriptionId }
-  | { state: 'past_due'; stripeSubscriptionId }
-  | { state: 'canceled' }
+  | { state: 'active'; subscriptionId }
+  | { state: 'past_due'; subscriptionId }          // still live while Polar retries
+  | { state: 'canceled'; subscriptionId }          // that subscription never returns
 
 type Deployment =
   | { state: 'building'; id; target: 'preview' | 'production'; startedAt }  // ISO
@@ -83,7 +83,7 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
 
 ## Rules
 
-- **Boundaries.** Feeds, webhooks, form posts and Vercel/Stripe responses are
+- **Boundaries.** Feeds, webhooks, form posts and Vercel/Polar responses are
   parsed with valibot where they arrive. Inside, types are trusted.
 - **Domains.** Bring your own, one per show. An apex gets its `www` twin, which redirects
   to it. A domain connects and is checked on any plan, but the site is
@@ -92,15 +92,25 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   domain. Every change goes through `nextDomain` and is saved with
   `moveDomain` (compare-and-set), so polling tabs apply each transition,
   and its deploy, once.
+- **Billing.** Skill Issue Studios LLC sells Standard through Polar, the
+  merchant of record, so Polar collects and files sales tax and VAT.
+  Checkout carries `showId` in its metadata, which Polar copies onto the
+  subscription. `subscription.active` (start, or a late payment recovered)
+  makes the plan active, `subscription.past_due` makes it past due, and
+  `subscription.revoked` ends it; `subscription.canceled` only schedules
+  the end, so the site stays live until the period runs out. Polar is
+  sandbox unless `POLAR_ENVIRONMENT=production`. Merchants of record do not
+  sell other companies' services, so we never sell domains, and custom
+  work is invoiced outside the app.
 - **Idempotent deploys.** `siteFiles` is pure, so the cron and the Publish
   button both call the same `deploy(show, target)`; a rebuild with an
   unchanged feed and settings is skipped.
-- **Fakes are first-class.** With no `VERCEL_TOKEN`/`STRIPE_SECRET_KEY`/
+- **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
-  same `BillingEvent` the Stripe webhook does, sign-in links print to the
+  same `BillingEvent` the Polar webhook does, sign-in links print to the
   console and land in `.data/mail.json`. The e2e suite runs on the fakes.
 
 ## Settings page
@@ -116,6 +126,7 @@ site on the right (desktop and phone):
 | People | hosts: name, bio, photo, links | filled from `podcast:person`; drag to reorder |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
+| Plan | Standard status, Manage billing | Polar's portal for card, receipts and cancelling; a past-due notice that says what to do |
 | Search & sharing | share card preview, indexable, analytics | the actual card a link unfurls to |
 
 Edits autosave to the draft. One bar says what changed and publishes it;
@@ -126,25 +137,26 @@ deploy progress shows in the bar.
 `pnpm test:staging` runs `e2e-staging/` against the real services in their
 test modes, one flow at a time. It loads `.env.staging` (copy
 `.env.staging.example`; every variable says where to get it), prints a
-checklist and starts nothing if a variable or the Stripe CLI is missing,
-then runs `stripe listen` forwarding to the app and the app's dev server on
+checklist and starts nothing if a variable or the Polar CLI is missing,
+then runs `polar webhook listen` forwarding to the app and the app's dev server on
 `STAGING_PORT` (4335).
 
 | System | In staging | Specs |
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
 | Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
-| Billing | Stripe test mode: hosted Checkout with 4242 4242 4242 4242, webhooks through `stripe listen`, a test clock for renewal | go-live, lifecycle |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live |
 | DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
 | Storage, database | a staging Blob store and Turso database | go-live, all |
 
-Prerequisites: the Stripe CLI (`brew install stripe/stripe-cli/stripe`; no
-login, the runner passes the key), a Vercel team with a domain on Vercel
+Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
+the runner passes the token), a Polar sandbox organization with a $19
+monthly product, a Vercel team with a domain on Vercel
 DNS, a Resend domain and full-access key, a Blob store and a Turso
 database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and
 `pnpm staging:clean` removes leftovers older than a day.
 
-Cost: Stripe test mode is free. Each run makes about six Vercel builds
+Cost: Polar's sandbox is free. Each run makes about six Vercel builds
 (build minutes on the staging team's plan). Resend's free tier covers the
 handful of emails.

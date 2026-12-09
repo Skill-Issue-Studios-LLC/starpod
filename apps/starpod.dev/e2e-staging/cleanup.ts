@@ -1,12 +1,12 @@
 // Deletes what staging runs created. Everything a run makes carries its tag,
 // `stg-<run id>-`: show slugs (so Vercel projects are `starpod-stg-…`),
-// DNS record names, test clock names and sign-in addresses
+// DNS record names and sign-in addresses
 // (`delivered+stg-…@resend.dev`). The global teardown cleans one run's tag;
 // `pnpm staging:clean` cleans every `stg-` leftover older than a day.
 import { createClient, type Client } from '@libsql/client';
 import { del, list } from '@vercel/blob';
 import { Vercel } from '@vercel/sdk';
-import Stripe from 'stripe';
+import { createPolar } from '@polar-sh/sdk/2026-10';
 
 export type Sweep = {
   /** `stg-<run id>-` for one run, `stg-` for every run. */
@@ -85,20 +85,16 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     } while (cursor);
   }
 
-  // Stripe, test mode: deleting a customer cancels its subscriptions, and
-  // deleting a test clock deletes the customers on it.
-  const stripe = new Stripe(required('STRIPE_SECRET_KEY'));
-  if (!required('STRIPE_SECRET_KEY').startsWith('sk_test_')) {
-    throw new Error('Refusing to clean up with a live Stripe key');
-  }
+  // Polar's sandbox, never production: end each tagged customer's
+  // subscriptions, then delete the customer.
+  const polar = createPolar({ accessToken: required('POLAR_ACCESS_TOKEN'), environment: 'sandbox' });
   for (const { email } of users) {
-    for (const customer of (await stripe.customers.list({ email, limit: 100 })).data) {
-      await attempt(`Stripe customer ${customer.id} (${email})`, () => stripe.customers.del(customer.id));
-    }
-  }
-  for await (const clock of stripe.testHelpers.testClocks.list({ limit: 100 })) {
-    if (clock.name?.startsWith(prefix) && clock.created * 1000 < cutoff) {
-      await attempt(`Stripe test clock ${clock.name}`, () => stripe.testHelpers.testClocks.del(clock.id));
+    for (const customer of (await polar.customers.list({ email, limit: 100 })).items) {
+      const { items: subscriptions } = await polar.subscriptions.list({ customer_id: customer.id, active: true, limit: 100 });
+      for (const subscription of subscriptions) {
+        await attempt(`Polar subscription ${subscription.id} (${email})`, () => polar.subscriptions.revoke(subscription.id));
+      }
+      await attempt(`Polar customer ${customer.id} (${email})`, () => polar.customers.delete(customer.id));
     }
   }
 

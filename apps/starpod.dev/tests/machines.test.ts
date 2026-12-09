@@ -27,17 +27,27 @@ describe('own domain', () => {
 });
 
 describe('plan', () => {
-  test('trial, active, past due, recovered, canceled', () => {
-    let plan = nextPlan({ state: 'trial' }, { type: 'subscribed', stripeSubscriptionId: 'sub_1' });
-    expect(plan).toEqual({ state: 'active', stripeSubscriptionId: 'sub_1' });
+  test('trial, active, past due, recovered, ended', () => {
+    let plan = nextPlan({ state: 'trial' }, { type: 'subscribed', subscriptionId: 'sub_1' });
+    expect(plan).toEqual({ state: 'active', subscriptionId: 'sub_1' });
     plan = nextPlan(plan, { type: 'payment_failed' });
-    expect(plan).toEqual({ state: 'past_due', stripeSubscriptionId: 'sub_1' });
+    expect(plan).toEqual({ state: 'past_due', subscriptionId: 'sub_1' });
     expect(canGoLive(plan)).toBe(true);
-    plan = nextPlan(plan, { type: 'payment_recovered' });
+    plan = nextPlan(plan, { type: 'subscribed', subscriptionId: 'sub_1' });
     expect(plan.state).toBe('active');
-    plan = nextPlan(plan, { type: 'canceled' });
-    expect(plan).toEqual({ state: 'canceled' });
+    plan = nextPlan(plan, { type: 'ended', subscriptionId: 'sub_1' });
+    expect(plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
     expect(canGoLive(plan)).toBe(false);
+  });
+
+  test('a late event for an old subscription does not undo a newer one', () => {
+    const ended = nextPlan({ state: 'active', subscriptionId: 'sub_1' }, { type: 'ended', subscriptionId: 'sub_1' });
+    // A retried "active" for the subscription that already ended.
+    expect(nextPlan(ended, { type: 'subscribed', subscriptionId: 'sub_1' })).toEqual(ended);
+    // Subscribing again starts a new one; the old one's end arriving late leaves it be.
+    const again = nextPlan(ended, { type: 'subscribed', subscriptionId: 'sub_2' });
+    expect(again).toEqual({ state: 'active', subscriptionId: 'sub_2' });
+    expect(nextPlan(again, { type: 'ended', subscriptionId: 'sub_1' })).toEqual(again);
   });
 
   test('a trial cannot go live or fall past due', () => {

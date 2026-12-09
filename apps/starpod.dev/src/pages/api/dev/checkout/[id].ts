@@ -5,7 +5,7 @@ import { fakeControls } from '../../../../server/platform';
 
 export const prerender = false;
 
-/** The fake Stripe Checkout: pays at once and goes back to the app. */
+/** The fake checkout: pays at once and goes back to the app. */
 export const GET: APIRoute = async ({ params, redirect }) => {
   const session = params.id && fakeControls.checkoutSession?.(params.id);
   if (!session) {

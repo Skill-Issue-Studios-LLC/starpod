@@ -1,0 +1,78 @@
+import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
+import * as v from 'valibot';
+
+import type { PlanEvent } from '../plan';
+import type { Billing, BillingEvent } from './types';
+
+/**
+ * Polar is the merchant of record: it sells Standard to the show, and
+ * collects and files the sales tax and VAT. Standard is one product in the
+ * Polar organization; checkout metadata names the show and is copied onto
+ * the subscription, so each subscription event says whose plan it is.
+ *
+ * The SDK checks the signature but not the payload's shape, so the fields
+ * read here are parsed.
+ */
+const SubscriptionEvent = v.object({
+  type: v.picklist(['subscription.active', 'subscription.past_due', 'subscription.revoked']),
+  data: v.object({ id: v.string(), metadata: v.object({ showId: v.string() }) })
+});
+
+export function toBillingEvent(payload: unknown): BillingEvent | null {
+  const parsed = v.safeParse(SubscriptionEvent, payload);
+  if (!parsed.success) return null;
+  const { type, data } = parsed.output;
+  const change: PlanEvent =
+    // Sent when a subscription starts, and again when a late payment recovers it.
+    type === 'subscription.active'
+      ? { type: 'subscribed', subscriptionId: data.id }
+      : type === 'subscription.past_due'
+        ? { type: 'payment_failed' }
+        : // Access ends: at the end of a canceled period, or when retries run out.
+          // `subscription.canceled` only schedules that, so the site stays live until then.
+          { type: 'ended', subscriptionId: data.id };
+  return { showId: data.metadata.showId, change };
+}
+
+export function polarBilling(options: {
+  accessToken: string;
+  webhookSecret: string;
+  productId: string;
+  environment: 'sandbox' | 'production';
+}): Billing {
+  const polar = createPolar({ accessToken: options.accessToken, environment: options.environment });
+
+  return {
+    async checkoutSubscription({ showId, email, successUrl, cancelUrl }) {
+      const checkout = await polar.checkouts.create({
+        products: [options.productId],
+        customer_email: email,
+        success_url: successUrl,
+        return_url: cancelUrl,
+        metadata: { showId }
+      });
+      return { id: checkout.id, url: checkout.url };
+    },
+
+    async parseWebhook(request) {
+      let event: unknown;
+      try {
+        event = await webhooks.validateEvent(
+          new Uint8Array(await request.arrayBuffer()),
+          Object.fromEntries(request.headers),
+          options.webhookSecret
+        );
+      } catch (error) {
+        // A signed event of a type this SDK does not know yet is not ours to handle.
+        if (error instanceof webhooks.PolarWebhookUnknownTypeError) return null;
+        throw error;
+      }
+      return toBillingEvent(event);
+    },
+
+    async portalUrl(subscriptionId, returnUrl) {
+      const { customer_id } = await polar.subscriptions.get(subscriptionId);
+      return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    }
+  };
+}

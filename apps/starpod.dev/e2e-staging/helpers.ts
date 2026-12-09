@@ -1,11 +1,11 @@
 // What the staging specs share: tagged names, sign-in through Resend's API,
-// creating a show through the UI, paying on Stripe's hosted Checkout, and
+// creating a show through the UI, paying on Polar's sandbox checkout, and
 // reading back what Vercel built and what our database stored.
 import { createClient } from '@libsql/client';
+import { createPolar } from '@polar-sh/sdk/2026-10';
 import { expect, type Page } from '@playwright/test';
 import { Vercel } from '@vercel/sdk';
 import { Resend } from 'resend';
-import Stripe from 'stripe';
 
 import { staging } from './env';
 
@@ -20,7 +20,7 @@ export const inbox = (label: string) => `delivered+${tag(label)}@resend.dev`;
 
 export const vercel = () => new Vercel({ bearerToken: staging.env('VERCEL_TOKEN') });
 export const teamId = () => staging.env('VERCEL_TEAM_ID');
-export const stripe = () => new Stripe(staging.env('STRIPE_SECRET_KEY'));
+export const polar = () => createPolar({ accessToken: staging.env('POLAR_ACCESS_TOKEN'), environment: 'sandbox' });
 
 /**
  * The sign-in link Resend sent to `email` since `since`: the newest matching
@@ -71,21 +71,23 @@ export async function createShow(page: Page, label: string) {
   return { email, slug, projectName: `starpod-${slug}` };
 }
 
-/** Pays on Stripe's hosted Checkout page with the 4242 test card. */
+/**
+ * Pays on Polar's sandbox checkout with the 4242 test card. The card fields
+ * are Stripe's Payment Element, inside an iframe on Polar's page.
+ */
 export async function payWithTestCard(page: Page) {
-  await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 60_000 });
-  // With more than one payment method on the account, card sits in an accordion.
-  const card = page.getByTestId('card-accordion-item-button');
-  if (await card.isVisible({ timeout: 5_000 }).catch(() => false)) await card.click();
-  await page.locator('#cardNumber').fill('4242 4242 4242 4242');
-  await page.locator('#cardExpiry').fill('12 / 34');
-  await page.locator('#cardCvc').fill('123');
-  await page.locator('#billingName').fill('Staging Tester');
-  const country = page.locator('#billingCountry');
+  await expect(page).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
+  const card = page.locator('iframe[title*="payment" i]').first().contentFrame();
+  await card.getByLabel(/card number/i).fill('4242 4242 4242 4242');
+  await card.getByLabel(/expiration|expiry/i).fill('12 / 34');
+  await card.getByLabel(/security code|cvc/i).fill('123');
+  const country = card.getByLabel(/country/i);
   if (await country.isVisible().catch(() => false)) await country.selectOption('US');
-  const postal = page.locator('#billingPostalCode');
+  const postal = card.getByLabel(/zip|postal/i);
   if (await postal.isVisible().catch(() => false)) await postal.fill('94107');
-  await page.getByTestId('hosted-payment-submit-button').click();
+  const name = page.getByLabel(/cardholder name|name on card/i);
+  if (await name.isVisible().catch(() => false)) await name.fill('Staging Tester');
+  await page.getByRole('button', { name: /subscribe|pay/i }).click();
 }
 
 /** The newest deployment of a project for a target, once Vercel calls it READY. */
@@ -146,15 +148,15 @@ export async function storedPlan(slug: string) {
     return {
       id: String(row.id),
       state: String(row.plan_state),
-      ...(JSON.parse(String(row.plan)) as { stripeSubscriptionId?: string })
+      ...(JSON.parse(String(row.plan)) as { subscriptionId?: string })
     };
   } finally {
     db.close();
   }
 }
 
-/** Sets a show's stored plan, for specs that start from a subscription made outside Checkout. */
-export async function seedActivePlan(slug: string, stripeSubscriptionId: string) {
+/** Sets a show's stored plan, for specs that need Standard without paying for it. */
+export async function seedActivePlan(slug: string, subscriptionId: string) {
   const db = createClient({
     url: staging.env('TURSO_DATABASE_URL'),
     authToken: staging.env('TURSO_AUTH_TOKEN')
@@ -162,7 +164,7 @@ export async function seedActivePlan(slug: string, stripeSubscriptionId: string)
   try {
     await db.execute({
       sql: "update show set plan_state = 'active', plan = ? where slug = ?",
-      args: [JSON.stringify({ stripeSubscriptionId }), slug]
+      args: [JSON.stringify({ subscriptionId }), slug]
     });
   } finally {
     db.close();

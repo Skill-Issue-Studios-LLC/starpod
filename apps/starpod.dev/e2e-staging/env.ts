@@ -13,9 +13,12 @@ type Requirement = {
 
 export const REQUIRED: Requirement[] = [
   {
-    name: 'STRIPE_SECRET_KEY',
-    hint: 'Stripe dashboard, test mode: Developers → API keys → Secret key (sk_test_…)',
-    refuse: (value) => (value.startsWith('sk_test_') ? null : 'must be a test-mode key (sk_test_…)')
+    name: 'POLAR_ACCESS_TOKEN',
+    hint: 'sandbox.polar.sh → your sandbox organization → Settings → Developers → New token (a production token does not work in the sandbox)'
+  },
+  {
+    name: 'POLAR_PRODUCT_ID',
+    hint: 'sandbox.polar.sh → Products → New product: "Starpod Standard", $19 monthly; copy its ID'
   },
   {
     name: 'RESEND_API_KEY',
@@ -72,11 +75,11 @@ export function checkPrerequisites(env: NodeJS.ProcessEnv): Check[] {
       ? { label: `${name} (${problem})`, ok: false, hint }
       : { label: name, ok: true, hint };
   });
-  const stripe = spawnSync('stripe', ['--version'], { encoding: 'utf8' });
+  const polar = spawnSync('polar', ['--version'], { encoding: 'utf8' });
   checks.push({
-    label: 'Stripe CLI on PATH (forwards webhooks to the app)',
-    ok: stripe.status === 0,
-    hint: 'brew install stripe/stripe-cli/stripe (or https://docs.stripe.com/stripe-cli). No login needed: the suite passes STRIPE_SECRET_KEY.'
+    label: 'Polar CLI on PATH (forwards webhooks to the app)',
+    ok: polar.status === 0,
+    hint: 'npm install -g @polar-sh/cli. No login needed: the suite passes POLAR_ACCESS_TOKEN.'
   });
   return checks;
 }

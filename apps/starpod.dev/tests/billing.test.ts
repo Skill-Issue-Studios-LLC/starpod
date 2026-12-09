@@ -34,7 +34,7 @@ const show: Show = {
 };
 
 beforeAll(async () => {
-  for (const key of ['VERCEL_TOKEN', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) {
     delete process.env[key];
   }
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-fakes-')));

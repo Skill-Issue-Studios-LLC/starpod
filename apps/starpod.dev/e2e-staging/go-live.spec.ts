@@ -8,15 +8,21 @@ import {
   createShow,
   fetchSite,
   payWithTestCard,
+  polar,
   readyDeployment,
   storedPlan,
   tag
 } from './helpers';
 
-// (c) Start Standard on Stripe's real Checkout with the 4242 card; the
-// webhook (forwarded by `stripe listen`) makes the plan active, and the
-// production build on Vercel carries the edited tagline, the chosen accent
-// and a host photo stored in Vercel Blob.
+// (c) Start Standard on Polar's sandbox checkout with the 4242 card; the
+// webhook (forwarded by `polar webhook listen`) makes the plan active, and
+// the production build on Vercel carries the edited tagline, the chosen
+// accent and a host photo stored in Vercel Blob. Then Manage billing opens
+// Polar's customer portal, and ending the subscription in Polar ends the
+// plan through the webhook.
+//
+// The sandbox has no clock to fast-forward a renewal, so a failed renewal
+// (past due) is covered by tests/polar.test.ts with signed payloads instead.
 test.afterAll(() => cleanUp({ prefix: tag('golive') }));
 
 // A 1×1 PNG.
@@ -25,7 +31,7 @@ const PNG = Buffer.from(
   'base64'
 );
 
-test('subscribes through Stripe Checkout and publishes the edits to production', async ({ page }) => {
+test('subscribes through Polar, publishes the edits to production, and ends', async ({ page }) => {
   test.setTimeout(2 * BUILD_MS + 10 * 60_000);
   const { slug, projectName } = await createShow(page, 'golive');
   const tagline = `Staging run ${staging.runId}, built for real.`;
@@ -50,11 +56,12 @@ test('subscribes through Stripe Checkout and publishes the edits to production',
   await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
   await payWithTestCard(page);
 
-  // Back from Checkout: the page waits for the webhook, then publishes.
+  // Back from checkout: the page waits for the webhook, then publishes.
   await expect(page).toHaveURL(new RegExp(`/app/${slug}`), { timeout: 60_000 });
   await expect(page.getByText('You’re on Standard. Thank you.')).toBeVisible();
   await expect.poll(async () => (await storedPlan(slug)).state, { timeout: 60_000 }).toBe('active');
-  expect((await storedPlan(slug)).stripeSubscriptionId).toMatch(/^sub_/);
+  const { subscriptionId } = await storedPlan(slug);
+  expect(subscriptionId).toBeTruthy();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: BUILD_MS });
 
   const { url } = await readyDeployment(projectName, 'production', paidAt);
@@ -70,4 +77,15 @@ test('subscribes through Stripe Checkout and publishes the edits to production',
       intervals: [10_000]
     })
     .toBe(true);
+
+  // Manage billing opens Polar's portal, signed in as this customer.
+  await page.reload();
+  await page.getByRole('link', { name: 'Manage billing' }).click();
+  await expect(page).toHaveURL(/sandbox\.polar\.sh\/.*portal/, { timeout: 60_000 });
+
+  // Polar ends the subscription; its webhook ends the plan.
+  await polar().subscriptions.revoke(subscriptionId!);
+  await expect.poll(async () => (await storedPlan(slug)).state, { timeout: 2 * 60_000 }).toBe('canceled');
+  await page.goto(`/app/${slug}`);
+  await expect(page.getByText('Standard has ended.', { exact: false })).toBeVisible();
 });

@@ -44,7 +44,7 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
 beforeAll(async () => {
   for (const key of [
     'VERCEL_TOKEN',
-    'STRIPE_SECRET_KEY',
+    'POLAR_ACCESS_TOKEN',
     'RESEND_API_KEY',
     'BLOB_READ_WRITE_TOKEN'
   ]) {
@@ -74,7 +74,7 @@ const fakeDeployments = () =>
 test('an own apex domain shows its records, goes live once verified, and moves the site', async () => {
   const show = showFor('own', {
     state: 'active',
-    stripeSubscriptionId: 'sub_1'
+    subscriptionId: 'sub_1'
   });
   await store.saveShow(show);
 

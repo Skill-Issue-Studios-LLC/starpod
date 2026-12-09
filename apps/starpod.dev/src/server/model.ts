@@ -87,9 +87,9 @@ export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
 
 export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial') }),
-  v.object({ state: v.literal('active'), stripeSubscriptionId: v.string() }),
-  v.object({ state: v.literal('past_due'), stripeSubscriptionId: v.string() }),
-  v.object({ state: v.literal('canceled') })
+  v.object({ state: v.literal('active'), subscriptionId: v.string() }),
+  v.object({ state: v.literal('past_due'), subscriptionId: v.string() }),
+  v.object({ state: v.literal('canceled'), subscriptionId: v.string() })
 ]);
 export type Plan = v.InferOutput<typeof PlanSchema>;
 

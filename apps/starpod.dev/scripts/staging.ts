@@ -1,8 +1,8 @@
 // `pnpm test:staging [playwright args]`: the real-services suite. Loads
 // .env.staging, checks every prerequisite and prints what is missing, then
-// starts `stripe listen` forwarding to the app and runs
-// playwright.staging.config.ts, whose webServer starts the app with this
-// environment.
+// starts `polar webhook listen` forwarding the sandbox's webhooks to the app
+// and runs playwright.staging.config.ts, whose webServer starts the app with
+// this environment.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -26,28 +26,20 @@ if (missing.length > 0) {
 
 const port = process.env.STAGING_PORT || '4335';
 const runId = Date.now().toString(36);
-const apiKey = process.env.STRIPE_SECRET_KEY!;
-// The CLI's signing secret is fixed per account, so it can be asked for up front.
+// Polar's sandbox, always: the CLI and the app both read POLAR_ENVIRONMENT.
+const polarEnv = { ...process.env, POLAR_ENVIRONMENT: 'sandbox' };
+// The CLI signs what it forwards with a secret it can print up front.
 const webhookSecret =
-  process.env.STRIPE_WEBHOOK_SECRET ||
-  execFileSync('stripe', ['listen', '--api-key', apiKey, '--print-secret'], { encoding: 'utf8' }).trim();
+  process.env.POLAR_WEBHOOK_SECRET ||
+  execFileSync('polar', ['webhook', 'listen', '--print-secret'], { encoding: 'utf8', env: polarEnv }).trim();
 
-const env = { ...process.env, STAGING_RUN_ID: runId, STAGING_PORT: port, STRIPE_WEBHOOK_SECRET: webhookSecret };
+const env = { ...polarEnv, STAGING_RUN_ID: runId, STAGING_PORT: port, POLAR_WEBHOOK_SECRET: webhookSecret };
 console.log(`\nRun ${runId}: everything it creates is tagged stg-${runId}-.\n`);
 
-const listen = spawn(
-  'stripe',
-  [
-    'listen',
-    '--api-key',
-    apiKey,
-    '--events',
-    'checkout.session.completed,customer.subscription.updated,customer.subscription.deleted',
-    '--forward-to',
-    `localhost:${port}/api/stripe/webhook`
-  ],
-  { stdio: ['ignore', 'inherit', 'inherit'], env }
-);
+const listen = spawn('polar', ['webhook', 'listen', `http://localhost:${port}/api/billing/webhook`], {
+  stdio: ['ignore', 'inherit', 'inherit'],
+  env
+});
 
 const suite = spawn(
   'pnpm',
