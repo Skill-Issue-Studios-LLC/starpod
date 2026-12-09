@@ -34,10 +34,15 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
   return { showId: data.metadata.showId, change };
 }
 
+/** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
+const STANDARD_PRODUCT = {
+  production: '8a6c1b3c-b393-4660-b0e1-6a0111329e72',
+  sandbox: '1a9ddff0-7549-49ab-9f69-843917f83fca'
+} as const;
+
 export function polarBilling(options: {
   accessToken: string;
   webhookSecret: string;
-  productId: string;
   environment: 'sandbox' | 'production';
 }): Billing {
   const polar = createPolar({ accessToken: options.accessToken, environment: options.environment });
@@ -45,7 +50,7 @@ export function polarBilling(options: {
   return {
     async checkoutSubscription({ showId, email, successUrl, cancelUrl }) {
       const checkout = await polar.checkouts.create({
-        products: [options.productId],
+        products: [STANDARD_PRODUCT[options.environment]],
         customer_email: email,
         success_url: successUrl,
         return_url: cancelUrl,

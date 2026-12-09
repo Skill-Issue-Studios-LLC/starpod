@@ -7,7 +7,7 @@ import { polarBilling } from '../src/server/platform/polar-billing';
 // Polar's webhooks, signed the way Polar signs them (Standard Webhooks:
 // HMAC-SHA256 of "<id>.<timestamp>.<body>" with the secret's base64 key).
 const secret = `whsec_${Buffer.from('a test signing key').toString('base64')}`;
-const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, productId: 'unused', environment: 'sandbox' });
+const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox' });
 
 function delivery(payload: object, signingSecret = secret) {
   const body = JSON.stringify(payload);

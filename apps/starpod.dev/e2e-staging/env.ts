@@ -17,10 +17,6 @@ export const REQUIRED: Requirement[] = [
     hint: 'sandbox.polar.sh → your sandbox organization → Settings → Developers → New token (a production token does not work in the sandbox)'
   },
   {
-    name: 'POLAR_PRODUCT_ID',
-    hint: 'sandbox.polar.sh → Products → New product: "Starpod Standard", $19 monthly; copy its ID'
-  },
-  {
     name: 'RESEND_API_KEY',
     hint: 'resend.com → API Keys → Create, with Full access (the suite reads sent emails back)'
   },

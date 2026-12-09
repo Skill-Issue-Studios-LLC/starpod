@@ -99,7 +99,9 @@ Transitions live in one module per machine (`plan.ts`, `domain.ts`,
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Polar is
-  sandbox unless `POLAR_ENVIRONMENT=production`. The app is pinned to
+  sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
+  picks the Standard product: both IDs are in `polar-billing.ts`, since
+  they aren't secret and each belongs to one environment. The app is pinned to
   Polar's API version 2026-10 through the SDK's `@polar-sh/sdk/2026-10`
   import, and the webhook endpoint in Polar's dashboard must be set to the
   same version, or the payloads won't match what `validateEvent` parses.
@@ -154,8 +156,8 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | Storage, database | a staging Blob store and Turso database | go-live, all |
 
 Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
-the runner passes the token), a Polar sandbox organization with a $19
-monthly product, a Vercel team with a domain on Vercel
+the runner passes the token), a token for Skill Issue Studios' Polar
+sandbox organization, a Vercel team with a domain on Vercel
 DNS, a Resend domain and full-access key, a Blob store and a Turso
 database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and

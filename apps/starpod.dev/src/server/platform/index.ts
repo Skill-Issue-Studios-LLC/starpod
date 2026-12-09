@@ -33,7 +33,6 @@ export const platform: Platform = {
     ? polarBilling({
         accessToken: env.POLAR_ACCESS_TOKEN,
         webhookSecret: env.POLAR_WEBHOOK_SECRET ?? '',
-        productId: env.POLAR_PRODUCT_ID ?? '',
         // Real money only when asked for by name.
         environment: env.POLAR_ENVIRONMENT === 'production' ? 'production' : 'sandbox'
       })
