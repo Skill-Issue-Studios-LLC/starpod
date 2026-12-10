@@ -46,7 +46,7 @@ export const REQUIRED: Requirement[] = [
   },
   {
     name: 'BLOB_READ_WRITE_TOKEN',
-    hint: 'Staging team → Storage → Create a Blob store → .env.local tab (vercel_blob_rw_…)'
+    hint: 'Staging team: create a Blob store, connect it to the starpod-studio-staging project (Development), then vercel env pull (vercel_blob_rw_…)'
   },
   {
     name: 'TURSO_DATABASE_URL',
