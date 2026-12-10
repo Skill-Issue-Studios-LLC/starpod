@@ -9,6 +9,16 @@ const status = (error: unknown) => (error as { statusCode?: number }).statusCode
 const urlOf = (deployment: object) =>
   'url' in deployment && typeof deployment.url === 'string' ? `https://${deployment.url}` : '';
 
+const NOT_LIVE_YET = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not live yet</title>
+<p>This podcast's site is not live yet.</p>
+</html>
+`;
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -29,6 +39,19 @@ export function vercelHosting(
       const project = await vercel.projects.createProject({
         teamId,
         requestBody: { name, framework: 'astro', ssoProtection: null }
+      });
+      // Vercel builds a new project's first deployment for production whatever
+      // target it is given. A placeholder takes that slot, so the show's first
+      // build is a real preview and every address serves only this until it goes live.
+      await vercel.deployments.createDeployment({
+        teamId,
+        requestBody: {
+          name: 'starpod-site',
+          project: project.id,
+          target: 'production',
+          files: [{ file: 'index.html', data: NOT_LIVE_YET }],
+          projectSettings: { framework: null }
+        }
       });
       await vercel.projects.addProjectDomain({
         idOrName: project.id,

@@ -83,12 +83,19 @@ export async function payWithTestCard(page: Page) {
   await card.getByLabel(/card number/i).fill('4242 4242 4242 4242');
   await card.getByLabel(/expiration|expiry/i).fill('12 / 34');
   await card.getByRole('textbox', { name: /security code|cvc/i }).fill('123');
-  const country = card.getByLabel(/country/i);
-  if (await country.isVisible().catch(() => false)) await country.selectOption('US');
-  const postal = card.getByLabel(/zip|postal/i);
-  if (await postal.isVisible().catch(() => false)) await postal.fill('94107');
   const name = page.getByLabel(/cardholder name|name on card/i);
   if (await name.isVisible().catch(() => false)) await name.fill('Staging Tester');
+  // The billing address is Polar's own, on the page: a country picker, then the
+  // fields that country asks for, which Polar needs to work out the tax.
+  await page.getByRole('combobox').filter({ hasText: /country/i }).click();
+  await page.getByRole('option', { name: 'United States', exact: true }).click();
+  const postal = page.getByLabel(/zip|postal/i);
+  if (await postal.isVisible().catch(() => false)) await postal.fill('94107');
+  const state = page.getByRole('combobox').filter({ hasText: /state/i });
+  if (await state.isVisible().catch(() => false)) {
+    await state.click();
+    await page.getByRole('option', { name: 'California', exact: true }).click();
+  }
   await page.getByRole('button', { name: /subscribe|pay/i }).click();
 }
 
