@@ -38,7 +38,7 @@ export const platform: Platform = {
       })
     : fakeBilling,
   mailer: env.RESEND_API_KEY
-    ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM ?? 'Starpod <hello@starpod.dev>')
+    ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.dev>')
     : fakeMailer,
   storage: env.BLOB_READ_WRITE_TOKEN ? blobStorage(env.BLOB_READ_WRITE_TOKEN) : fakeStorage
 };
