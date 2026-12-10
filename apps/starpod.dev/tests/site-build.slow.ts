@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { expect, test } from 'vitest';
 
+import { parseEpisodes } from '../src/server/feed';
 import { hue } from '../src/server/model';
 import { siteFiles } from '../src/server/site/files';
 
@@ -22,14 +23,28 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
       new Uint8Array(readFileSync(join(fixture, 'src/img/people', name)))
     ])
   );
+  // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70.
+  const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
+  const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
     { url: 'https://fixture.starpod.dev' },
     {
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',
-      hosts: [
-        { name: 'Ada Host', bio: 'Hosts the fixture show.', img: 'ada-host.jpg' },
-        { name: 'Grace Byte', bio: 'Also hosts it.', img: 'grace-byte.jpg' }
+      people: [
+        { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: 'ada-host.jpg', hosting: {}, exceptions: {} },
+        {
+          id: 'grace-byte',
+          name: 'Grace Byte',
+          bio: 'Hosted it.',
+          photo: 'grace-byte.jpg',
+          hosting: { until: idOf('35') },
+          exceptions: {}
+        },
+        { id: 'jane', name: 'Jane Guest', bio: '', photo: null, exceptions: { [idOf('70')]: 'guest' } }
+      ],
+      sponsors: [
+        { id: 'acme', name: 'Acme Hosting', url: 'https://acme.example', logo: null, episodes: [idOf('70')] }
       ],
       platforms: {},
       rssFeed: 'https://feed.fixture.example/show.xml',
@@ -37,7 +52,8 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
       analytics: true,
       indexable: false
     },
-    photos
+    photos,
+    episodes
   );
 
   rmSync(out, { recursive: true, force: true });
@@ -72,4 +88,14 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
   const home = readFileSync(join(statics, 'index.html'), 'utf8');
   expect(home).toContain('<meta name="robots" content="noindex">');
   expect(home).toContain('starpod:theme');
+
+  // Each episode's people and sponsors come from cast.json. (The search
+  // dialog on every page lists everyone, so it is left out.)
+  const page = (number: string) =>
+    readFileSync(join(statics, number, 'index.html'), 'utf8').replace(/<astro-island[^>]*SearchDialog[^>]*>/, '');
+  expect(page('70')).toContain('Jane Guest');
+  expect(page('70')).toContain('Acme Hosting');
+  expect(page('20')).toContain('Grace Byte');
+  expect(page('20')).not.toContain('Acme Hosting');
+  expect(page('40')).not.toContain('Grace Byte');
 });

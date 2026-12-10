@@ -19,6 +19,9 @@ export const PersonSchema = v.object({
   name: v.string(),
   bio: v.string(),
   photo: v.nullable(v.string()),
+  github: v.optional(v.string()),
+  twitter: v.optional(v.string()),
+  website: v.optional(v.string()),
   /** Hosts every episode from `from` to `until`, inclusive; a missing end is open. */
   hosting: v.optional(
     v.object({ from: v.optional(EpisodeIdSchema), until: v.optional(EpisodeIdSchema) })
@@ -40,7 +43,23 @@ export const SponsorSchema = v.object({
 });
 export type Sponsor = v.InferOutput<typeof SponsorSchema>;
 
+/** An id for a person or sponsor: their name as a slug, unique among `taken`. */
+export function personId(name: string, taken: ReadonlySet<string> = new Set()): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'person';
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 export type CastMember = { personId: string; role: Role };
+
+/**
+ * The show's hosts now: everyone whose run is still open. They are the site's
+ * hosts (its About page) and, through Starpod, the cast of any episode
+ * nothing else names.
+ */
+export const currentHosts = (people: readonly Person[]) =>
+  people.filter((person) => person.hosting && person.hosting.until === undefined);
 
 /** Each episode's position, oldest first. */
 type Order = ReadonlyMap<EpisodeId, number>;

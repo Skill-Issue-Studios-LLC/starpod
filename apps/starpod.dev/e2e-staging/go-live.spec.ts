@@ -42,7 +42,10 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
   const uploaded = page.waitForResponse((response) => response.url().endsWith('/photo'), {
     timeout: 60_000
   });
-  await page.locator('#people input[type="file"]').first().setInputFiles({
+  // A host's photo is set on their own page.
+  await page.locator('#people li a').first().click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/people/`));
+  await page.locator('input[type="file"]').first().setInputFiles({
     name: 'host.png',
     mimeType: 'image/png',
     buffer: PNG
@@ -53,6 +56,7 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
   expect(stored.status).toBe(200);
   expect(Buffer.from(await stored.arrayBuffer()).equals(PNG)).toBe(true);
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await page.getByRole('link', { name: 'All people' }).click();
 
   const paidAt = Date.now();
   await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();

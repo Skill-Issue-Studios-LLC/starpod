@@ -1,7 +1,8 @@
 ---
 // Dev only: the domain section on its own, for a show of the signed-in
 // user, until the settings page mounts it. 404 when the real host runs.
-// ?plan=active|trial sets the show's plan. Remove once settings ships.
+// ?plan=active|trial sets the show's plan; ?feed= its feed, which publishing
+// reads. Remove once settings ships.
 import DomainSettings from '../../components/domain/DomainSettings';
 import Plain from '../../layouts/Plain.astro';
 import { deploymentsOf, saveShow, showsOf } from '../../server/db/store';
@@ -26,9 +27,10 @@ if (!show) {
   const settings = {
     blurb: 'A show about everything.',
     description: 'A show about everything, made to try the domain section.',
-    hosts: [{ name: 'Ada', bio: 'Host.', img: 'ada.jpg' }],
+    people: [{ id: 'ada', name: 'Ada', bio: 'Host.', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+    sponsors: [],
     platforms: {},
-    rssFeed: 'https://example.com/feed.xml',
+    rssFeed: Astro.url.searchParams.get('feed') ?? 'https://example.com/feed.xml',
     theme: { accent: hue(292), mode: 'dark' as const },
     analytics: false,
     indexable: false

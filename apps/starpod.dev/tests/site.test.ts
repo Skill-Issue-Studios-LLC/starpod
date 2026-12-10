@@ -7,7 +7,8 @@ import { themeCss } from '../src/server/site/theme';
 const settings: ShowSettings = {
   blurb: 'A show.',
   description: 'About the show.',
-  hosts: [{ name: 'Ada', bio: '', img: 'ada.jpg' }],
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  sponsors: [],
   platforms: {},
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(70), mode: 'dark' },
@@ -20,12 +21,14 @@ test('a site is the template plus its config, theme and photos', () => {
   const files = siteFiles(
     { url: 'https://show.starpod.dev', dashboard: 'http://localhost:4335' },
     settings,
-    { 'ada.jpg': photo }
+    { 'ada.jpg': photo },
+    [{ id: 'ep-1', title: 'One', published: 1, people: [] }]
   );
   const byName = new Map(files.map(({ file, data }) => [file, data]));
 
   expect([...byName.keys()].sort()).toEqual([
     'astro.config.mjs',
+    'cast.json',
     'package.json',
     'src/content.config.ts',
     'src/img/people/ada.jpg',
@@ -46,12 +49,18 @@ test('a site is the template plus its config, theme and photos', () => {
       rssFeed: 'https://example.com/feed.xml'
     }
   });
+  expect(JSON.parse(byName.get('cast.json') as string)).toEqual({
+    people: [{ id: 'ada', name: 'Ada', img: 'ada.jpg' }],
+    appearances: [{ episode: 'ep-1', personId: 'ada', isHost: true }],
+    sponsors: [],
+    sponsorships: []
+  });
   expect(byName.get('theme.css')).toBe(themeCss(settings.theme));
   expect(byName.get('src/img/people/ada.jpg')).toBe(photo);
 });
 
 test('a site that would not build is refused before it deploys', () => {
-  expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, hosts: [] }, {})).toThrow(
+  expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, people: [] }, {}, [])).toThrow(
     /add at least one host/
   );
 });

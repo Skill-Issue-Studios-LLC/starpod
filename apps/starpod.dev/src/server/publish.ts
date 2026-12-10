@@ -3,6 +3,8 @@
 import { domainsOf, getDeployment, getShow, saveDeployment, saveShow } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
 import type { Deployment, Show, ShowSettings, Target } from './model';
+import { currentHosts } from './cast';
+import { fetchEpisodes } from './feed';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { siteFiles } from './site/files';
@@ -19,24 +21,27 @@ const fileName = (name: string, type: string) =>
   }`;
 
 /**
- * Host photos are stored as URLs; the site needs them as files. Fetches each
- * and points the host's `img` at its file name. A host with no photo keeps a
- * file name Starpod renders as initials.
+ * Photos are stored as URLs. The site's hosts need theirs as files, so each
+ * current host's is fetched and their `photo` becomes its file name; one
+ * with no photo gets a file name Starpod renders as initials. Everyone
+ * else's photo, and sponsor logos, stay URLs the site loads as they are.
  */
 async function withPhotoFiles(settings: ShowSettings) {
   const photos: Record<string, Uint8Array> = {};
-  const hosts = await Promise.all(
-    settings.hosts.map(async (host) => {
-      if (!/^(https?:|data:)/.test(host.img)) {
-        return { ...host, img: host.img || fileName(host.name, 'jpg') };
+  const hosts = new Set(currentHosts(settings.people).map((person) => person.id));
+  const people = await Promise.all(
+    settings.people.map(async (person) => {
+      if (!hosts.has(person.id)) return person;
+      if (!person.photo || !/^(https?:|data:)/.test(person.photo)) {
+        return { ...person, photo: person.photo || fileName(person.name, 'jpg') };
       }
-      const response = await fetch(host.img);
-      const name = fileName(host.name, response.headers.get('content-type') ?? '');
+      const response = await fetch(person.photo);
+      const name = fileName(person.name, response.headers.get('content-type') ?? '');
       photos[name] = new Uint8Array(await response.arrayBuffer());
-      return { ...host, img: name };
+      return { ...person, photo: name };
     })
   );
-  return { settings: { ...settings, hosts }, photos };
+  return { settings: { ...settings, people }, photos };
 }
 
 export class CannotGoLive extends Error {}
@@ -55,7 +60,13 @@ export async function deploy(
   }
   const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
   const site = await withPhotoFiles(settings);
-  const files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, site.settings, site.photos);
+  const episodes = await fetchEpisodes(settings.rssFeed);
+  const files = siteFiles(
+    { url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN },
+    site.settings,
+    site.photos,
+    episodes
+  );
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment = startDeployment(id, target, new Date());
   await saveDeployment(show.id, deployment);

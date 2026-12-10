@@ -74,10 +74,11 @@ test('a draft is filled in from the feed', () => {
     blurb: 'The Fixture Show is a made-up podcast that exists to test Starpod.',
     description:
       'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
-    hosts: [
-      { name: 'AdaTheHost', bio: '', img: 'adathehost.jpg', website: 'https://example.com/ada' },
-      { name: 'Grace Byte', bio: '', img: 'grace-byte.jpg', website: 'https://example.com/grace' }
+    people: [
+      { id: 'adathehost', name: 'AdaTheHost', bio: '', photo: null, website: 'https://example.com/ada', hosting: {}, exceptions: {} },
+      { id: 'grace-byte', name: 'Grace Byte', bio: '', photo: null, website: 'https://example.com/grace', hosting: {}, exceptions: {} }
     ],
+    sponsors: [],
     platforms: {
       apple: 'https://podcasts.apple.com/podcast/id123',
       appleIdNumber: '123',
@@ -92,7 +93,9 @@ test('a draft is filled in from the feed', () => {
 
 test('with no people, the author hosts', () => {
   const feed = parseFeed(channelXml.replace(/<podcast:person[^]*?<\/podcast:person>/g, ''), 'u');
-  expect(draftFromFeed(feed).hosts).toEqual([{ name: 'Tea Co', bio: '', img: 'tea-co.jpg' }]);
+  expect(draftFromFeed(feed).people).toEqual([
+    { id: 'tea-co', name: 'Tea Co', bio: '', photo: null, hosting: {}, exceptions: {} }
+  ]);
 });
 
 test('a host’s photo in the feed becomes their photo', () => {
@@ -100,5 +103,5 @@ test('a host’s photo in the feed becomes their photo', () => {
     channelXml.replace('<podcast:person>Mo Chai', '<podcast:person img="https://example.com/mo.jpg">Mo Chai'),
     'u'
   );
-  expect(draftFromFeed(feed).hosts[0].img).toBe('https://example.com/mo.jpg');
+  expect(draftFromFeed(feed).people[0].photo).toBe('https://example.com/mo.jpg');
 });

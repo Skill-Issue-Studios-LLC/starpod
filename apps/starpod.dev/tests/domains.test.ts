@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
@@ -16,13 +16,21 @@ let platform: typeof import('../src/server/platform');
 const settings = {
   blurb: 'b',
   description: 'd',
-  hosts: [{ name: 'Ada', bio: '', img: 'ada.jpg' }],
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  sponsors: [],
   platforms: {},
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(292), mode: 'system' as const },
   analytics: true,
   indexable: true
 };
+
+// Publishing reads the feed's episodes to write the site's cast.json.
+const feedXml = `<rss><channel><title>Fixture</title><item><guid>ep-1</guid><title>One</title></item></channel></rss>`;
+const realFetch = globalThis.fetch;
+vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
+  String(input) === settings.rssFeed ? Promise.resolve(new Response(feedXml)) : realFetch(input, init)
+);
 
 const showFor = (id: string, plan: Show['plan']): Show => ({
   id,

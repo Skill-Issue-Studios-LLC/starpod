@@ -2,7 +2,8 @@
 // words the settings page uses for each field.
 import type { ShowSettings } from '../server/model';
 
-type Host = ShowSettings['hosts'][number];
+type Person = ShowSettings['people'][number];
+type Sponsor = ShowSettings['sponsors'][number];
 
 const PLATFORMS = [
   ['apple', 'Apple Podcasts link'],
@@ -12,9 +13,10 @@ const PLATFORMS = [
   ['pocketCasts', 'Pocket Casts link']
 ] as const;
 
-const HOST_FIELDS = [
+const PERSON_FIELDS = [
+  ['name', 'name'],
   ['bio', 'bio'],
-  ['img', 'photo'],
+  ['photo', 'photo'],
   ['website', 'website'],
   ['twitter', 'X link'],
   ['github', 'GitHub link']
@@ -22,29 +24,40 @@ const HOST_FIELDS = [
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-function hostChanges(before: Host[], after: Host[]): string[] {
-  const named = (hosts: Host[]) => new Map(hosts.map((host) => [host.name, host]));
-  const was = named(before);
-  const now = named(after);
+/** Added, removed and edited entries of a list kept by id. */
+function listChanges<T extends { id: string; name: string }>(
+  before: T[],
+  after: T[],
+  noun: string,
+  plural: string,
+  edits: (old: T, now: T) => string[]
+): string[] {
+  const was = new Map(before.map((item) => [item.id, item]));
+  const now = new Set(after.map((item) => item.id));
   const out: string[] = [];
-  for (const host of after) {
-    const old = was.get(host.name);
-    if (!old) {
-      out.push(`Added ${host.name || 'a host'}`);
-      continue;
-    }
-    for (const [key, label] of HOST_FIELDS) {
-      if (!same(old[key], host[key])) out.push(`${host.name}’s ${label}`);
-    }
+  for (const item of after) {
+    const old = was.get(item.id);
+    out.push(...(old ? edits(old, item) : [`Added ${item.name || `a ${noun}`}`]));
   }
-  for (const host of before) {
-    if (!now.has(host.name)) out.push(`Removed ${host.name || 'a host'}`);
+  for (const item of before) {
+    if (!now.has(item.id)) out.push(`Removed ${item.name || `a ${noun}`}`);
   }
-  const kept = (hosts: Host[], other: Map<string, Host>) =>
-    hosts.filter((host) => other.has(host.name)).map((host) => host.name);
-  if (!same(kept(before, now), kept(after, was))) out.push('Order of hosts');
+  const order = (items: T[]) => items.filter((item) => was.has(item.id) && now.has(item.id)).map((i) => i.id);
+  if (!same(order(before), order(after))) out.push(`Order of ${plural}`);
   return out;
 }
+
+const personEdits = (old: Person, now: Person) => [
+  ...PERSON_FIELDS.filter(([key]) => !same(old[key], now[key])).map(([, label]) => `${now.name}’s ${label}`),
+  ...(same(old.hosting, now.hosting) && same(old.exceptions, now.exceptions) ? [] : [`${now.name}’s episodes`])
+];
+
+const sponsorEdits = (old: Sponsor, now: Sponsor) => [
+  ...(old.name !== now.name ? [`${now.name}’s name`] : []),
+  ...(old.url !== now.url ? [`${now.name}’s link`] : []),
+  ...(old.logo !== now.logo ? [`${now.name}’s logo`] : []),
+  ...(same([...old.episodes].sort(), [...now.episodes].sort()) ? [] : [`${now.name}’s episodes`])
+];
 
 /** Each change from `before` to `after`, as a short label. */
 export function changes(before: ShowSettings, after: ShowSettings): string[] {
@@ -56,7 +69,8 @@ export function changes(before: ShowSettings, after: ShowSettings): string[] {
   for (const [key, label] of PLATFORMS) {
     if (!same(before.platforms[key], after.platforms[key])) out.push(label);
   }
-  out.push(...hostChanges(before.hosts, after.hosts));
+  out.push(...listChanges(before.people, after.people, 'person', 'people', personEdits));
+  out.push(...listChanges(before.sponsors, after.sponsors, 'sponsor', 'sponsors', sponsorEdits));
   if (!same(before.links ?? [], after.links ?? [])) out.push('Navigation links');
   if (before.indexable !== after.indexable) out.push('Search engine indexing');
   if (before.analytics !== after.analytics) out.push('Analytics');

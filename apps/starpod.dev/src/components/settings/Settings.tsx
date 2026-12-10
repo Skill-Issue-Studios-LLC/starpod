@@ -11,12 +11,16 @@ import { useBuilds } from './builds';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
+import type { EpisodeOption } from './episodes';
 import PeopleSection from './PeopleSection';
+import PersonPage from './PersonPage';
 import PlanSection from './PlanSection';
 import Preview from './Preview';
 import PublishBar from './PublishBar';
 import SharingSection from './SharingSection';
 import ShowSection from './ShowSection';
+import SponsorPage from './SponsorPage';
+import SponsorsSection from './SponsorsSection';
 import { CheckIcon, Section, Spinner } from './ui';
 
 export type SettingsProps = {
@@ -34,6 +38,10 @@ export type SettingsProps = {
   building: Deployment | null;
   /** Back from Standard's checkout. */
   subscribed: 'paid' | 'pending' | null;
+  /** The feed's episodes, oldest first, for the people and sponsor pages. */
+  episodes: EpisodeOption[];
+  /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
+  view: string;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -43,6 +51,7 @@ const SECTIONS = [
   ['look', 'Look'],
   ['listen', 'Listen'],
   ['people', 'People'],
+  ['sponsors', 'Sponsors'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
   ['domain', 'Domain'],
@@ -81,6 +90,25 @@ export default function Settings(props: SettingsProps) {
     return () => query.removeEventListener('change', change);
   }, []);
   const save = useAutosave(show.id, draft);
+
+  // People and sponsors have pages of their own, at their own addresses.
+  const base = `/app/${show.slug}`;
+  const [view, setView] = useState(props.view);
+  const open = (path: string, hash = '') => {
+    history.pushState(null, '', `${base}${path && `/${path}`}${hash}`);
+    setView(path);
+    if (hash) requestAnimationFrame(() => document.querySelector(hash)?.scrollIntoView());
+    else scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    const back = () => setView(location.pathname.slice(base.length + 1));
+    addEventListener('popstate', back);
+    return () => removeEventListener('popstate', back);
+  }, [base]);
+  const [kind, id] = view.split('/');
+  const person = kind === 'people' ? draft.people.find((p) => p.id === id) : undefined;
+  const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
+  const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   const builds = useBuilds(show.id, props.building, {
     beforeStart: save.flush,
@@ -123,6 +151,18 @@ export default function Settings(props: SettingsProps) {
           </a>
         </div>
         <div class="sticky top-0 z-20 -mx-6 mt-4 flex items-center gap-3 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+          {view ? (
+            <a
+              href={`${base}#${kind}`}
+              onClick={(event) => {
+                event.preventDefault();
+                open('', `#${kind}`);
+              }}
+              class="min-w-0 flex-1 truncate text-[14px] text-muted hover:text-ink"
+            >
+              <span aria-hidden="true">‹ </span>All {kind === 'sponsors' ? 'sponsors' : 'people'}
+            </a>
+          ) : (
           <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
             {SECTIONS.map(([id, label]) => (
               <a
@@ -134,6 +174,7 @@ export default function Settings(props: SettingsProps) {
               </a>
             ))}
           </nav>
+          )}
           <SaveState state={save.state} />
           <button
             type="button"
@@ -161,16 +202,53 @@ export default function Settings(props: SettingsProps) {
           </div>
         )}
 
+        {view ? (
+          person ? (
+            <>
+              <h2 class="display mt-8 text-2xl">{person.name || 'Unnamed'}</h2>
+              <PersonPage
+                key={person.id}
+                showId={show.id}
+                person={person}
+                episodes={props.episodes}
+                update={setDraft}
+                onRemoved={() => open('', '#people')}
+              />
+            </>
+          ) : sponsor ? (
+            <>
+              <h2 class="display mt-8 text-2xl">{sponsor.name || 'Unnamed'}</h2>
+              <SponsorPage
+                key={sponsor.id}
+                showId={show.id}
+                sponsor={sponsor}
+                episodes={props.episodes}
+                update={setDraft}
+                onRemoved={() => open('', '#sponsors')}
+              />
+            </>
+          ) : (
+            <p class="py-10 text-[15px] text-muted">
+              Nothing is here. It may have been removed.{' '}
+              <a href={base} onClick={(event) => (event.preventDefault(), open(''))} class="text-aqua underline-offset-4 hover:underline">
+                Back to settings
+              </a>
+            </p>
+          )
+        ) : null}
+        <div hidden={Boolean(view)}>
         <ShowSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
         <LookSection showId={show.id} artwork={show.artwork} draft={draft} update={setDraft} />
         <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
-        <PeopleSection showId={show.id} draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
+        <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={props.siteUrl} update={setDraft} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}
         </Section>
         <PlanSection showId={show.id} plan={props.plan} />
+        </div>
 
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar

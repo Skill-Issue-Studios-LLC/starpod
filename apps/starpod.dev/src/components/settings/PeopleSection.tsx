@@ -1,201 +1,140 @@
-// Hosts: filled from the feed's podcast:person tags, each with a photo
-// shown whole, a bio and links. Order here is the order on the site.
-import { useId, useState } from 'preact/hooks';
+// Everyone on the show, hosts first, each a link to their own page. The
+// order of current hosts is their order on the site.
+import { useId, useMemo, useState } from 'preact/hooks';
 
-import { urlProblem } from '../../lib/fields';
-import type { ShowSettings } from '../../server/model';
+import { type Person, personId, roleOn } from '../../server/cast';
+import type { EpisodeOption } from './episodes';
+import { Avatar } from './Photo';
 import type { Update } from './ShowSection';
-import { FeedIcon, Field, inputClass, Pill, quietButton, Section, Spinner, textButton } from './ui';
+import { inputClass, quietButton, Section } from './ui';
 
-type Host = ShowSettings['hosts'][number];
-type LinkKey = 'website' | 'twitter' | 'github';
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-const LINKS: Array<{ key: LinkKey; label: string; example: string }> = [
-  { key: 'website', label: 'Website', example: 'https://yoursite.com' },
-  { key: 'twitter', label: 'X', example: 'https://x.com/you' },
-  { key: 'github', label: 'GitHub', example: 'https://github.com/you' }
-];
-
-const isPhoto = (img: string) => /^(https?:|data:)/.test(img);
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase())
-    .join('') || '?';
-
-function Photo(props: { showId: string; host: Host; onPhoto: (url: string) => void }) {
-  const [state, setState] = useState<{ uploading: boolean; error?: string }>({ uploading: false });
-  const inputId = useId();
-
-  async function upload(file: File) {
-    setState({ uploading: true });
-    const form = new FormData();
-    form.set('photo', file);
-    const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form }).catch(() => null);
-    const body = (await response?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined;
-    if (response?.ok && body?.url) {
-      props.onPhoto(body.url);
-      setState({ uploading: false });
-    } else {
-      setState({ uploading: false, error: body?.error ?? 'The upload failed. Try again.' });
-    }
+function summary(person: Person, ids: readonly string[]) {
+  let hosted = 0;
+  let guest = 0;
+  for (const id of ids) {
+    const role = roleOn(person, id, ids);
+    if (role === 'host') hosted++;
+    if (role === 'guest') guest++;
   }
+  const current = person.hosting && person.hosting.until === undefined;
+  const parts = [
+    current ? 'Hosts now' : hosted && `Hosted ${plural(hosted, 'episode')}`,
+    current && hosted && plural(hosted, 'episode'),
+    guest && `guest on ${guest}`
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Not on an episode yet';
+}
 
+/** A name, then Add: the new entry opens on its own page. */
+export function AddByName(props: { label: string; onAdd: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const id = useId();
   return (
-    <div class="flex w-28 shrink-0 flex-col items-center gap-2">
-      <div class="relative grid size-28 place-items-center overflow-hidden rounded-2xl bg-panel ring-1 ring-hair-strong">
-        {isPhoto(props.host.img) ? (
-          <img src={props.host.img} alt={`Photo of ${props.host.name}`} class="size-full object-contain" />
-        ) : (
-          <span class="font-display text-3xl text-muted" aria-hidden="true">
-            {initials(props.host.name)}
-          </span>
-        )}
-        {state.uploading && (
-          <span class="absolute inset-0 grid place-items-center bg-deep/70">
-            <Spinner />
-          </span>
-        )}
+    <form
+      class="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) props.onAdd(name.trim());
+        setName('');
+      }}
+    >
+      <div class="min-w-48 flex-1 space-y-2">
+        <label for={id} class="text-[15px] font-medium text-soft">
+          {props.label}
+        </label>
+        <input id={id} value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Name" class={inputClass} />
       </div>
-      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2`}>
-        {isPhoto(props.host.img) ? 'Change photo' : 'Add photo'}
-        <input
-          id={inputId}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          class="sr-only"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (file) upload(file);
-            event.currentTarget.value = '';
-          }}
-        />
-      </label>
-      {state.error && <p class="text-center text-[13px] text-iris" role="alert">{state.error}</p>}
-    </div>
+      <button type="submit" class={quietButton} disabled={!name.trim()}>
+        Add
+      </button>
+    </form>
   );
 }
 
 export default function PeopleSection(props: {
-  showId: string;
-  draft: ShowSettings;
-  fromFeed: ShowSettings;
+  base: string;
+  people: Person[];
+  episodes: readonly EpisodeOption[];
   update: Update;
+  open: (path: string) => void;
 }) {
-  const { draft, fromFeed, update } = props;
-  const [touched, setTouched] = useState<Set<string>>(new Set());
-  const touch = (field: string) => setTouched((fields) => new Set(fields).add(field));
-
-  const setHost = (index: number, change: Partial<Host>) =>
-    update((d) => ({ ...d, hosts: d.hosts.map((host, i) => (i === index ? { ...host, ...change } : host)) }));
-  const move = (index: number, by: number) =>
-    update((d) => {
-      const hosts = [...d.hosts];
-      const [host] = hosts.splice(index, 1);
-      hosts.splice(index + by, 0, host);
-      return { ...d, hosts };
+  const ids = useMemo(() => props.episodes.map((episode) => episode.id), [props.episodes]);
+  const isCurrent = (p: Person) => Boolean(p.hosting && p.hosting.until === undefined);
+  const ordered = [...props.people.filter(isCurrent), ...props.people.filter((p) => !isCurrent(p))];
+  const hosts = ordered.filter(isCurrent);
+  const move = (person: Person, by: number) =>
+    props.update((d) => {
+      const current = d.people.filter(isCurrent);
+      const at = current.findIndex((p) => p.id === person.id);
+      const swap = current[at + by];
+      if (!swap) return d;
+      return {
+        ...d,
+        people: d.people.map((p) => (p.id === person.id ? swap : p.id === swap.id ? person : p))
+      };
     });
-  const feedNames = new Set(fromFeed.hosts.map((host) => host.name));
-  const missing = fromFeed.hosts.filter((host) => !draft.hosts.some((h) => h.name === host.name));
 
   return (
-    <Section id="people" title="People" lede="Who hosts the show. They appear on your About page and beside every episode.">
-      <ol class="space-y-5">
-        {draft.hosts.map((host, index) => (
-          <li key={index} class="rounded-2xl bg-panel/60 p-5 ring-1 ring-hair" aria-label={host.name || `Host ${index + 1}`}>
-            <div class="flex flex-col gap-5 sm:flex-row">
-              <Photo showId={props.showId} host={host} onPhoto={(img) => setHost(index, { img })} />
-              <div class="min-w-0 flex-1 space-y-4">
-                <Field
-                  label="Name"
-                  error={touched.has(`${index}.name`) && !host.name.trim() ? 'Add a name.' : null}
-                  aside={feedNames.has(host.name) && host.name ? <Pill><FeedIcon /> From your feed</Pill> : undefined}
-                >
-                  {(control) => (
-                    <input
-                      id={control.id}
-                      aria-describedby={control.describedBy}
-                      aria-invalid={control.invalid}
-                      value={host.name}
-                      onInput={(event) => setHost(index, { name: event.currentTarget.value })}
-                      onBlur={() => touch(`${index}.name`)}
-                      class={inputClass}
-                    />
-                  )}
-                </Field>
-                <Field label="Bio" hint="A sentence or two.">
-                  {(control) => (
-                    <textarea
-                      id={control.id}
-                      aria-describedby={control.describedBy}
-                      rows={2}
-                      value={host.bio}
-                      onInput={(event) => setHost(index, { bio: event.currentTarget.value })}
-                      class={`${inputClass} field-sizing-content min-h-20 resize-y`}
-                    />
-                  )}
-                </Field>
-                <div class="grid gap-4">
-                  {LINKS.map(({ key, label, example }) => (
-                    <Field key={key} label={label} error={touched.has(`${index}.${key}`) ? urlProblem(host[key]) : null}>
-                      {(control) => (
-                        <input
-                          id={control.id}
-                          type="url"
-                          spellcheck={false}
-                          aria-describedby={control.describedBy}
-                          aria-invalid={control.invalid}
-                          placeholder={example}
-                          value={host[key] ?? ''}
-                          onInput={(event) => setHost(index, { [key]: event.currentTarget.value.trim() || undefined })}
-                          onBlur={() => touch(`${index}.${key}`)}
-                          class={`${inputClass} font-mono text-[13px]`}
-                        />
-                      )}
-                    </Field>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div class="mt-4 flex flex-wrap justify-end gap-2 border-t border-hair pt-4">
-              <button type="button" class={quietButton} disabled={index === 0} onClick={() => move(index, -1)}>
-                Move up
-              </button>
-              <button type="button" class={quietButton} disabled={index === draft.hosts.length - 1} onClick={() => move(index, 1)}>
-                Move down
-              </button>
-              <button
-                type="button"
-                class={`${quietButton} hover:text-iris hover:ring-iris`}
-                onClick={() => update((d) => ({ ...d, hosts: d.hosts.filter((_, i) => i !== index) }))}
+    <Section
+      id="people"
+      title="People"
+      lede="Your hosts, past and present, and your guests. Each episode shows who was on it; one nobody is listed for shows your current hosts."
+    >
+      <ul class="divide-y divide-hair rounded-2xl bg-panel/60 ring-1 ring-hair">
+        {ordered.map((person) => {
+          const hostIndex = hosts.indexOf(person);
+          return (
+            <li key={person.id} class="flex items-center gap-3 px-4 py-3">
+              <Avatar src={person.photo} name={person.name} />
+              <a
+                href={`${props.base}/people/${person.id}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  props.open(`people/${person.id}`);
+                }}
+                class="group min-w-0 flex-1"
               >
-                Remove {host.name || 'host'}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div class="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          class={quietButton}
-          onClick={() => update((d) => ({ ...d, hosts: [...d.hosts, { name: '', bio: '', img: '' }] }))}
-        >
-          Add a host
-        </button>
-        {missing.map((host) => (
-          <button
-            key={host.name}
-            type="button"
-            class={quietButton}
-            onClick={() => update((d) => ({ ...d, hosts: [...d.hosts, host] }))}
-          >
-            Add {host.name} back
-          </button>
-        ))}
-      </div>
+                <span class="block truncate text-[15px] font-medium text-ink group-hover:text-aqua">
+                  {person.name || 'Unnamed'}
+                </span>
+                <span class="block truncate text-[14px] text-muted">{summary(person, ids)}</span>
+              </a>
+              {hostIndex >= 0 && hosts.length > 1 && (
+                <span class="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
+                    disabled={hostIndex === 0}
+                    aria-label={`Move ${person.name} up`}
+                    onClick={() => move(person, -1)}
+                  >
+                    Up
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
+                    disabled={hostIndex === hosts.length - 1}
+                    aria-label={`Move ${person.name} down`}
+                    onClick={() => move(person, 1)}
+                  >
+                    Down
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <AddByName
+        label="Add a person"
+        onAdd={(name) => {
+          const id = personId(name, new Set(props.people.map((p) => p.id)));
+          props.update((d) => ({ ...d, people: [...d.people, { id, name, bio: '', photo: null, exceptions: {} }] }));
+          props.open(`people/${id}`);
+        }}
+      />
     </Section>
   );
 }

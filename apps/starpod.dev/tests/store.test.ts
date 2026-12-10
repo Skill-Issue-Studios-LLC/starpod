@@ -32,7 +32,8 @@ const show: Show = {
   draft: {
     blurb: 'A show.',
     description: 'A show.',
-    hosts: [],
+    people: [],
+    sponsors: [],
     platforms: {},
     rssFeed: 'https://example.com/feed.xml',
     theme: { accent: hue(292), mode: 'system' },

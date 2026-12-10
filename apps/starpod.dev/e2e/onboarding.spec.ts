@@ -23,6 +23,7 @@ for (const { width, height, name } of [
 
       // No shows yet: straight to onboarding.
       await expect(page).toHaveURL(/\/app\/new$/);
+      await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
       await shot(page, `${name}-1-paste`);
       await page.getByLabel('Paste your podcast’s RSS feed').fill('not a feed');
       await page.getByRole('button', { name: 'Find my show' }).click();
@@ -49,7 +50,7 @@ for (const { width, height, name } of [
       // Filled in from the feed, with the first preview building.
       const tagline = page.getByLabel('Tagline');
       await expect(tagline).toHaveValue('The Fixture Show is a made-up podcast that exists to test Starpod.');
-      await expect(page.getByRole('listitem', { name: 'AdaTheHost' })).toBeVisible();
+      await expect(page.getByRole('link', { name: /AdaTheHost/ })).toBeVisible();
       await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
       await shot(page, `${name}-3-settings`);
 

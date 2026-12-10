@@ -12,7 +12,7 @@ const TYPES: Record<string, string> = {
 };
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** Stores a host photo and answers with its URL, for the draft's `img`. */
+/** Stores a person's photo or a sponsor's logo and answers with its URL. */
 export const POST: APIRoute = async ({ params, request, locals }) => {
   const show = await ownedShow(locals, params.id);
   if (show instanceof Response) return show;

@@ -1,13 +1,13 @@
 ---
-import DomainSettings from '../../components/domain/DomainSettings';
-import Settings from '../../components/settings/Settings';
-import SignOut from '../../components/SignOut.astro';
-import Plain from '../../layouts/Plain.astro';
-import { deploymentsOf, getShowBySlug } from '../../server/db/store';
-import { draftFromFeed } from '../../server/feed';
-import { canGoLive } from '../../server/plan';
-import { SITES_DOMAIN } from '../../server/platform';
-import { siteUrl } from '../../server/publish';
+import DomainSettings from '../../../components/domain/DomainSettings';
+import Settings from '../../../components/settings/Settings';
+import SignOut from '../../../components/SignOut.astro';
+import Plain from '../../../layouts/Plain.astro';
+import { deploymentsOf, getShowBySlug } from '../../../server/db/store';
+import { draftFromFeed, fetchEpisodes } from '../../../server/feed';
+import { canGoLive } from '../../../server/plan';
+import { SITES_DOMAIN } from '../../../server/platform';
+import { siteUrl } from '../../../server/publish';
 
 export const prerender = false;
 
@@ -19,6 +19,13 @@ const deployments = owned ? await deploymentsOf(owned.id) : [];
 const ready = deployments.find((d) => d.state === 'ready');
 const [latest] = deployments;
 const live = owned && canGoLive(owned.plan);
+// The people and sponsor pages pick from these; settings still work without them.
+const episodes = owned
+  ? await fetchEpisodes(owned.draft.rssFeed)
+      .then((list) => list.map(({ id, title, number, published }) => ({ id, title, number, published })))
+      .catch(() => [])
+  : [];
+const view = Astro.params.view ?? '';
 ---
 
 <Plain title={owned ? owned.feed.title : 'Not found'} wide>
@@ -37,6 +44,8 @@ const live = owned && canGoLive(owned.plan);
         preview={ready?.state === 'ready' ? { url: ready.url } : null}
         building={latest?.state === 'building' ? latest : null}
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
+        episodes={episodes}
+        view={view}
       >
         <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} />
       </Settings>

@@ -2,6 +2,7 @@
 // Overcast from Apple, and which fields would stop the site building.
 import type { NavLink } from 'starpod/config';
 
+import { currentHosts } from '../server/cast';
 import type { ShowSettings } from '../server/model';
 
 export type NavLinkIcon = NonNullable<NavLink['icon']>;
@@ -80,21 +81,31 @@ export function draftProblems(draft: ShowSettings): Problem[] {
     const message = urlProblem(draft.platforms[key as keyof typeof PLATFORMS]);
     if (message) problems.push({ section: 'listen', field: key, message: `${name}: ${message}` });
   }
-  if (!draft.hosts.length) {
-    problems.push({ section: 'people', field: 'hosts', message: 'Add at least one host.' });
+  if (!currentHosts(draft.people).length) {
+    problems.push({ section: 'people', field: 'people', message: 'Mark at least one person as a current host.' });
   }
-  draft.hosts.forEach((host, index) => {
-    const who = host.name.trim() || `Host ${index + 1}`;
-    if (!host.name.trim()) {
-      problems.push({ section: 'people', field: `hosts.${index}.name`, message: `${who} needs a name.` });
+  for (const person of draft.people) {
+    const who = person.name.trim() || 'Someone';
+    if (!person.name.trim()) {
+      problems.push({ section: 'people', field: `people.${person.id}.name`, message: `${who} needs a name.` });
     }
     for (const key of ['website', 'twitter', 'github'] as const) {
-      const message = urlProblem(host[key]);
+      const message = urlProblem(person[key]);
       if (message) {
-        problems.push({ section: 'people', field: `hosts.${index}.${key}`, message: `${who}: ${message}` });
+        problems.push({ section: 'people', field: `people.${person.id}.${key}`, message: `${who}: ${message}` });
       }
     }
-  });
+  }
+  for (const sponsor of draft.sponsors) {
+    const who = sponsor.name.trim() || 'A sponsor';
+    if (!sponsor.name.trim()) {
+      problems.push({ section: 'sponsors', field: `sponsors.${sponsor.id}.name`, message: `${who} needs a name.` });
+    }
+    const message = sponsor.url.trim() ? urlProblem(sponsor.url) : 'add the link listeners should visit.';
+    if (message) {
+      problems.push({ section: 'sponsors', field: `sponsors.${sponsor.id}.url`, message: `${who}: ${message}` });
+    }
+  }
   (draft.links ?? []).forEach((link, index) => {
     if (!link.label.trim() || !link.href.trim()) {
       problems.push({

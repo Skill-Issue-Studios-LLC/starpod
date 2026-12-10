@@ -4,13 +4,16 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
+import { extractGuids, extractPeopleByGuid } from 'starpod/src/lib/feed-media.ts';
+
+import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
 
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@',
   htmlEntities: true,
-  isArray: (name) => name === 'item' || name === 'podcast:person'
+  isArray: (name) => name === 'item' || name === 'podcast:person' || name === 'enclosure'
 });
 
 // fast-xml-parser gives a plain string for a bare element, or an object
@@ -37,6 +40,13 @@ const Person = v.object({
 const Item = v.object({
   guid: v.optional(Text),
   title: v.optional(Text),
+  pubDate: v.optional(Text),
+  'itunes:episode': v.optional(Text),
+  'itunes:episodeType': v.optional(Text),
+  enclosure: v.optional(
+    v.array(v.object({ '@url': v.optional(v.string()), '@type': v.optional(v.string()) })),
+    []
+  ),
   'podcast:person': v.optional(v.array(v.union([Person, Text])))
 });
 
@@ -93,6 +103,47 @@ export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId
     people: people.length ? people : toPeople(latest?.['podcast:person']),
     fingerprint: `${latest?.guid || latest?.title || ''}:${channel.item.length}`
   };
+}
+
+/** An episode as the people and sponsors pages list it. */
+export type FeedEpisode = {
+  id: EpisodeId;
+  title: string;
+  number?: string;
+  /** Milliseconds since the epoch; 0 when the feed gives no date. */
+  published: number;
+  /** The episode's own `<podcast:person>` tags. */
+  people: FeedPerson[];
+};
+
+/**
+ * Every episode, oldest first, keyed exactly as Starpod keys them: the
+ * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
+ * left out, as Starpod leaves them off the site.
+ */
+export function parseEpisodes(xml: string): FeedEpisode[] {
+  const { channel } = v.parse(Feed, parser.parse(xml)).rss;
+  const guids = extractGuids(xml);
+  const peopleOf = extractPeopleByGuid(xml);
+  return channel.item
+    .flatMap((item, index) => {
+      if (item['itunes:episodeType']?.toLowerCase() === 'trailer') return [];
+      const guid = guids[index];
+      const audio = item.enclosure.find((e) => e['@type']?.toLowerCase().startsWith('audio/')) ?? item.enclosure[0];
+      const id = guid ?? audio?.['@url'];
+      if (!id) return [];
+      const published = Date.parse(item.pubDate ?? '');
+      return [
+        {
+          id,
+          title: item.title ?? '',
+          ...(item['itunes:episode'] && { number: item['itunes:episode'] }),
+          published: Number.isNaN(published) ? 0 : published,
+          people: (guid && peopleOf.get(guid)) || []
+        }
+      ];
+    })
+    .toSorted((a, b) => a.published - b.published);
 }
 
 const AppleSearch = v.object({
@@ -167,6 +218,23 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
   }
 }
 
+const episodeLists = new Map<string, { at: number; episodes: Promise<FeedEpisode[]> }>();
+
+/** The feed's episodes, read at most every five minutes per feed. */
+export function fetchEpisodes(url: string): Promise<FeedEpisode[]> {
+  const cached = episodeLists.get(url);
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.episodes;
+  const episodes = fetch(url, { signal: AbortSignal.timeout(15_000) })
+    .then((response) => {
+      if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
+      return response.text();
+    })
+    .then(parseEpisodes);
+  episodes.catch(() => episodeLists.delete(url));
+  episodeLists.set(url, { at: Date.now(), episodes });
+  return episodes;
+}
+
 export async function readFeed(url: string): Promise<FeedSnapshot> {
   const snapshot = await fetchFeed(url);
   const appleId = await findAppleId(snapshot.title, url);
@@ -175,12 +243,6 @@ export async function readFeed(url: string): Promise<FeedSnapshot> {
 
 /** How many episodes the feed held when it was read. */
 export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
-
-const fileName = (name: string) =>
-  `${name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'host'}.jpg`;
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
@@ -192,12 +254,23 @@ export function draftFromFeed(feed: FeedSnapshot): ShowSettings {
   return {
     blurb: firstSentence(description),
     description,
-    hosts: hosts.map(({ name, href, img }) => ({
-      name,
-      bio: '',
-      img: img ?? fileName(name),
-      ...(href && { website: href })
-    })),
+    // The feed's hosts host every episode until told otherwise.
+    people: hosts.reduce<Person[]>(
+      (people, { name, href, img }) => [
+        ...people,
+        {
+          id: personId(name, new Set(people.map((p) => p.id))),
+          name,
+          bio: '',
+          photo: img ?? null,
+          ...(href && { website: href }),
+          hosting: {},
+          exceptions: {}
+        }
+      ],
+      []
+    ),
+    sponsors: [],
     platforms: feed.appleId
       ? {
           apple: `https://podcasts.apple.com/podcast/id${feed.appleId}`,

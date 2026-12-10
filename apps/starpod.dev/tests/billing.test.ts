@@ -21,7 +21,8 @@ const show: Show = {
   draft: {
     blurb: 'b',
     description: 'd',
-    hosts: [],
+    people: [],
+    sponsors: [],
     platforms: {},
     rssFeed: 'https://example.com/feed.xml',
     theme: { accent: hue(292), mode: 'system' },

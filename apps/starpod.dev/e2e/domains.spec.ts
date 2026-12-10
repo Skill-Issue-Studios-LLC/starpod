@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+import { expect, test } from './fixture';
 
 // The domain section on the fake platform, through the dev page that
 // mounts it (/dev/domain). Start the dev server first, as the sign-in spec
@@ -29,7 +31,7 @@ async function shot(page: Page, name: string) {
 }
 
 /** Signs a new user in through the fake mailer and opens the domain section. */
-async function signIn(page: Page, plan: 'active' | 'trial') {
+async function signIn(page: Page, plan: 'active' | 'trial', feed: string) {
   const email = `domains-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(email);
@@ -41,7 +43,7 @@ async function signIn(page: Page, plan: 'active' | 'trial') {
     readJson<Record<string, string>>('.data/mail.json', {})[email]
   );
   await expect(page).toHaveURL(/\/app\/new$/);
-  await page.goto(`/dev/domain?plan=${plan}`);
+  await page.goto(`/dev/domain?${new URLSearchParams({ plan, feed })}`);
   await expect(
     page.getByRole('heading', { name: 'Domain', exact: true })
   ).toBeVisible();
@@ -62,10 +64,8 @@ const productionUrls = () =>
 const unique = () =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
-test('connects a domain the show owns and moves the site to it', async ({
-  page
-}) => {
-  await signIn(page, 'active');
+test('connects a domain the show owns and moves the site to it', async ({ page, feedUrl }) => {
+  await signIn(page, 'active', feedUrl);
   await expect(
     page.getByText(/Standard doesn’t include a domain/)
   ).toBeVisible();
@@ -112,8 +112,8 @@ test('connects a domain the show owns and moves the site to it', async ({
   ).toBeVisible();
 });
 
-test('names a stray record and the provider to fix it at', async ({ page }) => {
-  await signIn(page, 'trial');
+test('names a stray record and the provider to fix it at', async ({ page, feedUrl }) => {
+  await signIn(page, 'trial', feedUrl);
   await page.getByLabel('Your domain').fill(`stray${unique()}.com`);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByTestId('domain-status')).toHaveText(

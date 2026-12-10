@@ -10,10 +10,11 @@ import { schemes } from '../src/server/site/theme';
 const draft: ShowSettings = {
   blurb: 'Tea, slowly.',
   description: 'Two friends talk tea.',
-  hosts: [
-    { name: 'Mo', bio: '', img: 'mo.jpg' },
-    { name: 'Pat', bio: '', img: 'pat.jpg' }
+  people: [
+    { id: 'mo', name: 'Mo', bio: '', photo: 'mo.jpg', hosting: {}, exceptions: {} },
+    { id: 'pat', name: 'Pat', bio: '', photo: 'pat.jpg', hosting: {}, exceptions: {} }
   ],
+  sponsors: [],
   platforms: {},
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(292), mode: 'system' },
@@ -92,14 +93,14 @@ test('draft problems name the field to fix', () => {
     ...draft,
     blurb: ' ',
     platforms: { spotify: 'spotify' },
-    hosts: [{ name: '', bio: '', img: '', website: 'nope' }],
+    people: [{ ...draft.people[0], name: '', website: 'nope' }],
     links: [{ label: 'Store', href: '' }]
   };
   expect(draftProblems(broken).map((p) => p.field)).toEqual([
     'blurb',
     'spotify',
-    'hosts.0.name',
-    'hosts.0.website',
+    'people.mo.name',
+    'people.mo.website',
     'links.0'
   ]);
 });
@@ -111,9 +112,9 @@ test('changes are listed in the settings page’s words', () => {
     blurb: 'Tea, quickly.',
     theme: { accent: hue(40), mode: 'dark' },
     platforms: { spotify: 'https://open.spotify.com/show/1' },
-    hosts: [
-      { name: 'Pat', bio: 'Brews.', img: 'pat.jpg' },
-      { name: 'Sam', bio: '', img: '' }
+    people: [
+      { ...draft.people[1], bio: 'Brews.' },
+      { id: 'sam', name: 'Sam', bio: '', photo: null, hosting: {}, exceptions: {} }
     ],
     links: [{ label: 'Store', href: 'https://store.example.com' }],
     indexable: false
@@ -129,8 +130,8 @@ test('changes are listed in the settings page’s words', () => {
     'Navigation links',
     'Search engine indexing'
   ]);
-  const reordered = { ...draft, hosts: [...draft.hosts].reverse() };
-  expect(changes(draft, reordered)).toEqual(['Order of hosts']);
+  const reordered = { ...draft, people: [...draft.people].reverse() };
+  expect(changes(draft, reordered)).toEqual(['Order of people']);
 });
 
 test('Overcast follows Apple until you set your own', () => {

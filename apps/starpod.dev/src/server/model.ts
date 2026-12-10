@@ -4,6 +4,8 @@
 import type { StarpodConfig } from 'starpod/config';
 import * as v from 'valibot';
 
+import { PersonSchema as CastPersonSchema, type Person, type Sponsor, SponsorSchema } from './cast';
+
 export const HueSchema = v.pipe(
   v.number(),
   v.minValue(0),
@@ -19,21 +21,14 @@ export const ThemeSchema = v.object({
 });
 export type Theme = v.InferOutput<typeof ThemeSchema>;
 
-const HostSchema = v.object({
-  name: v.string(),
-  bio: v.string(),
-  img: v.string(),
-  github: v.optional(v.string()),
-  twitter: v.optional(v.string()),
-  website: v.optional(v.string())
-});
-
 // The shape of a draft. Starpod's own validation (non-empty blurb, at least
-// one host) runs when a site is built, since a draft may be mid-edit.
+// one current host) runs when a site is built, since a draft may be mid-edit.
 export const ShowSettingsSchema = v.object({
   blurb: v.string(),
   description: v.string(),
-  hosts: v.array(HostSchema),
+  /** Everyone on the show: its hosts, past and present, and its guests. */
+  people: v.array(CastPersonSchema),
+  sponsors: v.array(SponsorSchema),
   platforms: v.object({
     apple: v.optional(v.string()),
     appleIdNumber: v.optional(v.string()),
@@ -58,7 +53,9 @@ export const ShowSettingsSchema = v.object({
   analytics: v.boolean(),
   indexable: v.boolean()
 });
-export type ShowSettings = StarpodConfig & {
+export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
+  people: Person[];
+  sponsors: Sponsor[];
   theme: Theme;
   analytics: boolean;
   indexable: boolean;
