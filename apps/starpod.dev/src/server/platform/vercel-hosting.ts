@@ -44,7 +44,9 @@ export function vercelHosting(
         requestBody: {
           name: 'starpod-site',
           project: projectId,
-          target,
+          // Vercel has no 'preview' target: leaving it out makes a preview, while any
+          // other value (even 'preview') builds for production.
+          ...(target === 'production' ? { target: 'production' } : {}),
           files: files.map(({ file, data }) => ({
             file,
             data: Buffer.from(data).toString('base64'),

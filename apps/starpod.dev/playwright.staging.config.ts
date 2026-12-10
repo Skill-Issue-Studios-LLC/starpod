@@ -27,7 +27,7 @@ export default defineConfig({
     navigationTimeout: 60_000
   },
   webServer: {
-    command: `pnpm db:migrate && pnpm exec astro dev --port ${port}`,
+    command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,
     url: `http://localhost:${port}/sign-in`,
     // Never a server started without the staging environment.
     reuseExistingServer: false,

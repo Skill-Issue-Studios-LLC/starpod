@@ -10,7 +10,7 @@ export default defineConfig({
   workers: 1,
   use: { baseURL: `http://localhost:${port}`, channel: 'chrome' },
   webServer: {
-    command: `pnpm db:migrate && pnpm exec astro dev --port ${port}`,
+    command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,
     url: `http://localhost:${port}/sign-in`,
     reuseExistingServer: !process.env.CI
   }

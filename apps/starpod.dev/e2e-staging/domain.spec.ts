@@ -61,7 +61,7 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
     })
     .toBe(true);
 
-  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, remove it' }).click();
   await expect(page.getByRole('heading', { name: 'Connect a domain you own' })).toBeVisible();
 });

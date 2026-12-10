@@ -61,6 +61,8 @@ export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
   const slug = tag(label);
   await expect(page).toHaveURL(/\/app\/new$/);
+  // Typing before the island hydrates is lost when it does: Astro drops `ssr` once hydrated.
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
   await page.getByLabel('Paste your podcast’s RSS feed').fill(staging.feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await expect(page.getByLabel('Your site’s address')).toBeVisible({ timeout: 60_000 });
@@ -80,7 +82,7 @@ export async function payWithTestCard(page: Page) {
   const card = page.locator('iframe[title*="payment" i]').first().contentFrame();
   await card.getByLabel(/card number/i).fill('4242 4242 4242 4242');
   await card.getByLabel(/expiration|expiry/i).fill('12 / 34');
-  await card.getByLabel(/security code|cvc/i).fill('123');
+  await card.getByRole('textbox', { name: /security code|cvc/i }).fill('123');
   const country = card.getByLabel(/country/i);
   if (await country.isVisible().catch(() => false)) await country.selectOption('US');
   const postal = card.getByLabel(/zip|postal/i);
