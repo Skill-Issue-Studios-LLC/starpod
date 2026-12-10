@@ -48,6 +48,12 @@ const latestLink = (email: string): string | undefined => {
   }
 };
 
+/** Islands on the page, and all of them hydrated. */
+export async function hydrated(page: Page) {
+  await expect(page.locator('astro-island').first()).toBeAttached();
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+}
+
 export async function signIn(page: Page, email: string) {
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(email);

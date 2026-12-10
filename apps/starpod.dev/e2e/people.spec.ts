@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, signIn, test } from './fixture';
+import { expect, hydrated, signIn, test } from './fixture';
 
 // The people and sponsor pages, through the cast whiskey.fm has: a host who
 // left halfway, a host who joined later after guest-hosting and guesting
@@ -10,16 +10,22 @@ import { expect, signIn, test } from './fixture';
 async function createShow(page: Page, feedUrl: string) {
   const slug = `people-${Date.now()}`;
   await signIn(page, `${slug}@example.com`);
+  await expect(page).toHaveURL(/\/app\/new$/);
+  await hydrated(page);
   await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
   await page.getByRole('button', { name: 'Create my site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+  await hydrated(page);
   return slug;
 }
 
+// SHOTS=<dir> saves a screenshot at each step, for looking at the pages.
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/people-${name}.png`, fullPage: true });
+};
 const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 const summary = (page: Page, name: string) => page.locator('#people li').filter({ hasText: name });
 const list = (page: Page, label: string) => page.getByRole('group', { name: label, exact: true });
@@ -73,16 +79,20 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await expect(hosted).toContainText('11 episodes');
   await expect(guest).toContainText(`${partEights + 1} episodes`);
   await saved(page);
+  await guest.getByRole('searchbox').fill('Part');
+  await shot(page, '1-person');
+  await guest.getByRole('searchbox').fill('');
 
   // The page is a real address: reloading it keeps everything.
   await page.reload();
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+  await hydrated(page);
   await expect(page.getByRole('heading', { name: 'Adam' })).toBeVisible();
   await expect(list(page, 'Guest on')).toContainText(`${partEights + 1} episodes`);
 
   // And Back returns to the list.
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}#people$`));
+  await shot(page, '2-list');
   await expect(summary(page, 'Adam')).toContainText(`Hosts now, 11 episodes, guest on ${partEights + 1}`);
   await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 69 episodes');
 
@@ -95,6 +105,7 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await presents.getByRole('searchbox').fill('Part 8');
   await presents.getByRole('button', { name: /^Add all \d+$/ }).click();
   await expect(presents).toContainText(`${partEights} episodes`);
+  await shot(page, '3-sponsor');
   await page.getByRole('link', { name: 'All sponsors' }).click();
   await expect(page.locator('#sponsors li').filter({ hasText: 'Acme Hosting' })).toContainText(
     `Presents ${partEights} episodes`

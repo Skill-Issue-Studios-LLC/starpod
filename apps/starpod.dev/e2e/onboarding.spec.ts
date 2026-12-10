@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, signIn, test } from './fixture';
+import { expect, hydrated, signIn, test } from './fixture';
 
 // SHOTS=<dir> saves a screenshot at each step, for looking at the pages.
 const shot = async (page: Page, name: string, fullPage = false) => {
@@ -23,7 +23,7 @@ for (const { width, height, name } of [
 
       // No shows yet: straight to onboarding.
       await expect(page).toHaveURL(/\/app\/new$/);
-      await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+      await hydrated(page);
       await shot(page, `${name}-1-paste`);
       await page.getByLabel('Paste your podcast’s RSS feed').fill('not a feed');
       await page.getByRole('button', { name: 'Find my show' }).click();

@@ -57,12 +57,18 @@ export async function signIn(page: Page, label: string): Promise<string> {
 }
 
 /** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
+/** Islands on the page, and all of them hydrated. */
+async function hydrated(page: Page) {
+  await expect(page.locator('astro-island').first()).toBeAttached({ timeout: 60_000 });
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
+}
+
 export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
   const slug = tag(label);
   await expect(page).toHaveURL(/\/app\/new$/);
   // Typing before the island hydrates is lost when it does: Astro drops `ssr` once hydrated.
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
+  await hydrated(page);
   await page.getByLabel('Paste your podcast’s RSS feed').fill(staging.feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await expect(page.getByLabel('Your site’s address')).toBeVisible({ timeout: 60_000 });
@@ -70,7 +76,7 @@ export async function createShow(page: Page, label: string) {
   await expect(page.getByText('Available.')).toBeVisible();
   await page.getByRole('button', { name: 'Create my site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
+  await hydrated(page);
   return { email, slug, projectName: `starpod-${slug}` };
 }
 
