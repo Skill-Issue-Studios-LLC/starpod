@@ -15,7 +15,8 @@
     "test:site": "SITE_BUILD=1 vitest run",
     "test:e2e": "playwright test",
     "test:staging": "node scripts/staging.ts",
-    "staging:clean": "node scripts/staging-clean.ts"
+    "staging:clean": "node scripts/staging-clean.ts",
+    "staging:secrets": "node scripts/staging-secrets.ts"
   },
   "dependencies": {
     "@astrojs/preact": "^6.1.6",

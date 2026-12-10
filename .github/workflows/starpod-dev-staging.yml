@@ -1,0 +1,84 @@
+name: starpod.dev staging
+# The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
+# Resend, a staging Vercel team, Blob and Turso. Each run does real Vercel
+# builds, so it runs nightly, on request, and on pull requests that touch the
+# code those services meet, not on every push. Its values are the `staging`
+# environment's secrets; `pnpm staging:secrets` copies them from .env.staging.
+on:
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/starpod.dev/src/server/**'
+      - 'apps/starpod.dev/src/pages/api/**'
+      - 'apps/starpod.dev/e2e-staging/**'
+      - 'apps/starpod.dev/playwright.staging.config.ts'
+      - 'apps/starpod.dev/scripts/staging*.ts'
+      - '.github/workflows/starpod-dev-staging.yml'
+
+# One run at a time: runs share the staging domain and team.
+concurrency:
+  group: starpod-dev-staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    # Forks get no secrets, and their schedules would fail.
+    if: github.repository == 'shipshapecode/starpod' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    environment: staging
+    defaults:
+      run:
+        working-directory: apps/starpod.dev
+    env:
+      POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+      POLAR_WEBHOOK_SECRET: ${{ secrets.POLAR_WEBHOOK_SECRET }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      MAIL_FROM: ${{ secrets.MAIL_FROM }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+      STAGING_DOMAIN: ${{ secrets.STAGING_DOMAIN }}
+      SITES_DOMAIN: ${{ secrets.SITES_DOMAIN }}
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      STAGING_FEED_URL: ${{ secrets.STAGING_FEED_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .tool-versions
+      - uses: pnpm/action-setup@v4
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v4
+        name: Setup pnpm cache
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies
+        run: pnpm install
+      # The suite drives Chrome (channel: 'chrome'), which the runner image ships.
+      - name: Install Chrome's system dependencies
+        run: pnpm exec playwright install-deps chromium
+      # Forwards the sandbox's webhooks to the app; it dials out, so a runner works.
+      - name: Install the Polar CLI
+        run: npm install -g @polar-sh/cli
+      - name: Run the staging suite
+        run: pnpm test:staging
+      # The global teardown cleans this run; this sweeps anything older a crashed run left.
+      - name: Sweep leftovers from earlier runs
+        if: always()
+        run: pnpm staging:clean
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: staging-report
+          path: apps/starpod.dev/playwright-report/
+          retention-days: 14

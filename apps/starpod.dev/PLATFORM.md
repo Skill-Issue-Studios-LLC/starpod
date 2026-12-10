@@ -163,6 +163,13 @@ database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and
 `pnpm staging:clean` removes leftovers older than a day.
 
+In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
+nightly, on request from the Actions tab, and on pull requests that touch
+`src/server`, `src/pages/api` or the suite itself, one run at a time. Its
+values are secrets in the repository's `staging` environment:
+`pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
+so the file stays the one place they are edited.
+
 Cost: Polar's sandbox is free. Each run makes about six Vercel builds
 (build minutes on the staging team's plan). Resend's free tier covers the
 handful of emails.

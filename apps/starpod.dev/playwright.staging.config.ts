@@ -18,7 +18,8 @@ export default defineConfig({
   timeout: 15 * 60_000,
   expect: { timeout: 30_000 },
   globalTeardown: './e2e-staging/global-teardown.ts',
-  reporter: [['list']],
+  // In CI, failures are annotated on the run and the report (with traces) is uploaded.
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: `http://localhost:${port}`,
     channel: 'chrome',
