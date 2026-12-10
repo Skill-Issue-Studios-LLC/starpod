@@ -50,12 +50,12 @@ export const REQUIRED: Requirement[] = [
   },
   {
     name: 'TURSO_DATABASE_URL',
-    hint: 'turso db create starpod-staging; turso db show starpod-staging --url (libsql://…)',
+    hint: 'turso db create starpod-studio-staging; turso db show starpod-studio-staging --url (libsql://…)',
     refuse: (value) => (value.startsWith('libsql://') ? null : 'must be a remote libsql:// URL')
   },
   {
     name: 'TURSO_AUTH_TOKEN',
-    hint: 'turso db tokens create starpod-staging'
+    hint: 'turso db tokens create starpod-studio-staging'
   }
 ];
 
