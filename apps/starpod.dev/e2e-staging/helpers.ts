@@ -70,6 +70,7 @@ export async function createShow(page: Page, label: string) {
   await expect(page.getByText('Available.')).toBeVisible();
   await page.getByRole('button', { name: 'Create my site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
   return { email, slug, projectName: `starpod-${slug}` };
 }
 
@@ -89,13 +90,12 @@ export async function payWithTestCard(page: Page) {
   // fields that country asks for, which Polar needs to work out the tax.
   await page.getByRole('combobox').filter({ hasText: /country/i }).click();
   await page.getByRole('option', { name: 'United States', exact: true }).click();
-  const postal = page.getByLabel(/zip|postal/i);
-  if (await postal.isVisible().catch(() => false)) await postal.fill('94107');
-  const state = page.getByRole('combobox').filter({ hasText: /state/i });
-  if (await state.isVisible().catch(() => false)) {
-    await state.click();
-    await page.getByRole('option', { name: 'California', exact: true }).click();
-  }
+  // For the US, Polar then asks for the full address.
+  await page.getByRole('textbox', { name: 'Street address' }).fill('1 Market St');
+  await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
+  await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
+  await page.getByRole('combobox').filter({ hasText: /^State$/ }).click();
+  await page.getByRole('option', { name: 'California', exact: true }).click();
   await page.getByRole('button', { name: /subscribe|pay/i }).click();
 }
 

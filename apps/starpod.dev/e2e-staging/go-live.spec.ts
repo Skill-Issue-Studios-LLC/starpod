@@ -39,7 +39,9 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
   await page.getByLabel('Tagline').fill(tagline);
   await page.getByRole('radio', { name: 'Coral' }).click();
 
-  const uploaded = page.waitForResponse((response) => response.url().endsWith('/photo'));
+  const uploaded = page.waitForResponse((response) => response.url().endsWith('/photo'), {
+    timeout: 60_000
+  });
   await page.locator('#people input[type="file"]').first().setInputFiles({
     name: 'host.png',
     mimeType: 'image/png',
