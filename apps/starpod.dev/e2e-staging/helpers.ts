@@ -86,23 +86,33 @@ export async function createShow(page: Page, label: string) {
  */
 export async function payWithTestCard(page: Page) {
   await expect(page).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
+  // The billing address is Polar's own, on the page: a country picker, then the
+  // fields that country asks for, which Polar needs to work out the tax. It
+  // goes first: once a card number is in, Stripe's Link prompt can take the
+  // focus, which closes an open picker.
+  await pick(page, /country/i, 'United States');
+  // For the US, Polar then asks for the full address.
+  await page.getByRole('textbox', { name: 'Street address' }).fill('1 Market St');
+  await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
+  await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
+  await pick(page, /^State$/, 'California');
   const card = page.locator('iframe[title*="payment" i]').first().contentFrame();
   await card.getByLabel(/card number/i).fill('4242 4242 4242 4242');
   await card.getByLabel(/expiration|expiry/i).fill('12 / 34');
   await card.getByRole('textbox', { name: /security code|cvc/i }).fill('123');
   const name = page.getByLabel(/cardholder name|name on card/i);
   if (await name.isVisible().catch(() => false)) await name.fill('Staging Tester');
-  // The billing address is Polar's own, on the page: a country picker, then the
-  // fields that country asks for, which Polar needs to work out the tax.
-  await page.getByRole('combobox').filter({ hasText: /country/i }).click();
-  await page.getByRole('option', { name: 'United States', exact: true }).click();
-  // For the US, Polar then asks for the full address.
-  await page.getByRole('textbox', { name: 'Street address' }).fill('1 Market St');
-  await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
-  await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
-  await page.getByRole('combobox').filter({ hasText: /^State$/ }).click();
-  await page.getByRole('option', { name: 'California', exact: true }).click();
+  await expect(page.getByRole('combobox').filter({ hasText: 'California' })).toBeVisible();
   await page.getByRole('button', { name: /subscribe|pay/i }).click();
+}
+
+/** Chooses `option` in the picker showing `label`, reopening it if it closed first. */
+async function pick(page: Page, label: RegExp, option: string) {
+  await expect(async () => {
+    const picker = page.getByRole('combobox').filter({ hasText: label });
+    if (await picker.isVisible()) await picker.click();
+    await page.getByRole('option', { name: option, exact: true }).click({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /** The newest deployment of a project for a target, once Vercel calls it READY. */
