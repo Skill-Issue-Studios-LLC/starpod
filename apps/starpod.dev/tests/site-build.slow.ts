@@ -15,6 +15,7 @@ import { siteFiles } from '../src/server/site/files';
 const fixture = resolve('../../tests/fixture-site');
 const out = resolve('.data/site-build');
 const accent = hue(160);
+const LOGO = 'https://art.fixture.example/episode-plum.png';
 
 test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () => {
   const photos = Object.fromEntries(
@@ -23,7 +24,8 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
       new Uint8Array(readFileSync(join(fixture, 'src/img/people', name)))
     ])
   );
-  // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70.
+  // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70
+  // with a logo uploaded to storage, which the build gets as a URL.
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
   const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
@@ -44,7 +46,7 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
         { id: 'jane', name: 'Jane Guest', bio: '', photo: null, exceptions: { [idOf('70')]: 'guest' } }
       ],
       sponsors: [
-        { id: 'acme', name: 'Acme Hosting', url: 'https://acme.example', logo: null, episodes: [idOf('70')] }
+        { id: 'acme', name: 'Acme Hosting', url: 'https://acme.example', logo: LOGO, episodes: [idOf('70')] }
       ],
       platforms: {},
       rssFeed: 'https://feed.fixture.example/show.xml',
@@ -95,6 +97,7 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
     readFileSync(join(statics, number, 'index.html'), 'utf8').replace(/<astro-island[^>]*SearchDialog[^>]*>/, '');
   expect(page('70')).toContain('Jane Guest');
   expect(page('70')).toContain('Acme Hosting');
+  expect(page('70')).toContain(`src="${LOGO}"`);
   expect(page('20')).toContain('Grace Byte');
   expect(page('20')).not.toContain('Acme Hosting');
   expect(page('40')).not.toContain('Grace Byte');
