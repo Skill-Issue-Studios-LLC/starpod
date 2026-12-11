@@ -1,6 +1,7 @@
 // A picture you upload: a person's photo or a sponsor's logo, shown whole.
 import { useId, useState } from 'preact/hooks';
 
+import type { ImageKind } from '../../server/images';
 import { Spinner, textButton } from './ui';
 
 export const initials = (name: string) =>
@@ -33,8 +34,7 @@ export default function Photo(props: {
   showId: string;
   src: string | null;
   name: string;
-  /** "photo" or "logo". */
-  noun: string;
+  noun: ImageKind;
   onChange: (url: string) => void;
 }) {
   const [state, setState] = useState<{ uploading: boolean; error?: string }>({ uploading: false });
@@ -44,6 +44,7 @@ export default function Photo(props: {
     setState({ uploading: true });
     const form = new FormData();
     form.set('photo', file);
+    form.set('kind', props.noun);
     const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form }).catch(() => null);
     const body = (await response?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined;
     if (response?.ok && body?.url) {
@@ -69,7 +70,7 @@ export default function Photo(props: {
         <input
           id={inputId}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={props.noun === 'logo' ? 'image/svg+xml,image/png' : 'image/jpeg,image/png,image/webp'}
           class="sr-only"
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
@@ -78,6 +79,9 @@ export default function Photo(props: {
           }}
         />
       </label>
+      {props.noun === 'logo' && !state.error && (
+        <p class="text-center text-[13px] text-muted">Square SVG, or PNG</p>
+      )}
       {state.error && (
         <p class="text-center text-[13px] text-iris" role="alert">
           {state.error}

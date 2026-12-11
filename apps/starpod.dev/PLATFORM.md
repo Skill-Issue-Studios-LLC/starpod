@@ -26,7 +26,7 @@ starpod.dev (this app, Astro on Vercel)
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
   Mailer    Resend (sign-in links)
-  Storage   Vercel Blob (host photos)
+  Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
@@ -129,7 +129,8 @@ site on the right (desktop and phone):
 | Show | blurb, description | filled from the feed; "from your feed" with reset |
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
-| People | hosts: name, bio, photo, links | filled from `podcast:person`; drag to reorder |
+| People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
+| Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and cancelling; a past-due notice that says what to do |

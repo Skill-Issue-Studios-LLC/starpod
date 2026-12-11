@@ -101,6 +101,24 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await page.locator('#sponsors').getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/sponsors/acme-hosting$`));
   await page.getByLabel('Link').fill('https://acme.example/fixture');
+  // A logo must be square: a wide one is refused with its size, a square one is kept.
+  const logoFile = page.locator('input[type="file"]');
+  await expect(page.getByText('Square SVG, or PNG')).toBeVisible();
+  await logoFile.setInputFiles({
+    name: 'wide.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 675"/>')
+  });
+  await expect(page.getByRole('alert')).toHaveText('Use a square logo. This one is 744 × 675.');
+  await logoFile.setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="purple"/></svg>'
+    )
+  });
+  await expect(page.getByText('Change logo')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   const presents = list(page, 'Presents');
   await presents.getByRole('searchbox').fill('Part 8');
   await presents.getByRole('button', { name: /^Add all \d+$/ }).click();
