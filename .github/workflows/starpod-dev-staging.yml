@@ -25,7 +25,7 @@ concurrency:
 jobs:
   staging:
     # Forks get no secrets, and their schedules would fail.
-    if: github.repository == 'shipshapecode/starpod' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'Skill-Issue-Studios-LLC/starpod' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     environment: staging
