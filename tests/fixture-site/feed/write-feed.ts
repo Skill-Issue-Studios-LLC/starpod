@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import cast from '../cast';
+import cast from '../cast/index';
 import {
   AUDIO,
   AUDIO_BYTES,

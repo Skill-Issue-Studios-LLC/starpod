@@ -3,7 +3,7 @@
     {
       "id": "ada-host",
       "name": "AdaTheHost",
-      "img": "ada-host.jpg"
+      "img": "ada-host.webp"
     },
     {
       "id": "grace-byte",
@@ -18,7 +18,7 @@
     {
       "id": "devonray",
       "name": "Devon Ray",
-      "img": null
+      "img": "https://art.fixture.example/devon-ray.svg"
     },
     {
       "id": "priyanewcomer",
