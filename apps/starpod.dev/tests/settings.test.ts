@@ -19,7 +19,6 @@ const draft: ShowSettings = {
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(292), mode: 'system' },
   analytics: true,
-  indexable: true
 };
 
 test('a title suggests an address', () => {
@@ -117,7 +116,6 @@ test('changes are listed in the settings page’s words', () => {
       { id: 'sam', name: 'Sam', bio: '', photo: null, hosting: {}, exceptions: {} }
     ],
     links: [{ label: 'Store', href: 'https://store.example.com' }],
-    indexable: false
   };
   expect(changes(draft, after)).toEqual([
     'Tagline',
@@ -127,8 +125,7 @@ test('changes are listed in the settings page’s words', () => {
     'Pat’s bio',
     'Added Sam',
     'Removed Mo',
-    'Navigation links',
-    'Search engine indexing'
+    'Navigation links'
   ]);
   const reordered = { ...draft, people: [...draft.people].reverse() };
   expect(changes(draft, reordered)).toEqual(['Order of people']);

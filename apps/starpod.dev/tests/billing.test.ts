@@ -27,7 +27,6 @@ const show: Show = {
     rssFeed: 'https://example.com/feed.xml',
     theme: { accent: hue(292), mode: 'system' },
     analytics: true,
-    indexable: true
   },
   published: null,
   projectId: null,

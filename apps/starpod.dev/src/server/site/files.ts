@@ -35,7 +35,7 @@ export function siteFiles(
   photos: Record<string, Uint8Array>,
   episodes: readonly FeedEpisode[]
 ): SiteFile[] {
-  const { theme, analytics, indexable, people, sponsors, ...rest } = settings;
+  const { theme, analytics, people, sponsors, ...rest } = settings;
   // The site's hosts are the show's current ones, their photos as files.
   const hosts = currentHosts(people).map(({ name, bio, photo, github, twitter, website }) => ({
     name,
@@ -49,7 +49,6 @@ export function siteFiles(
     url: show.url,
     dashboard: show.dashboard ?? 'https://starpod.dev',
     analytics,
-    indexable,
     config: validateStarpodConfig({ ...rest, hosts })
   };
   const cast = castFileOf(people, sponsors, episodes);

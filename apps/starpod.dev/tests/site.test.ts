@@ -13,7 +13,6 @@ const settings: ShowSettings = {
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(70), mode: 'dark' },
   analytics: false,
-  indexable: false
 };
 
 test('a site is the template plus its config, theme and photos', () => {
@@ -40,7 +39,6 @@ test('a site is the template plus its config, theme and photos', () => {
     url: 'https://show.starpod.dev',
     dashboard: 'http://localhost:4335',
     analytics: false,
-    indexable: false,
     config: {
       blurb: 'A show.',
       description: 'About the show.',

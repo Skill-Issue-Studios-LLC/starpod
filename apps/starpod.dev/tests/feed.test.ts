@@ -87,7 +87,6 @@ test('a draft is filled in from the feed', () => {
     rssFeed: fixtureUrl,
     theme: { accent: 292, mode: 'system' },
     analytics: true,
-    indexable: true
   });
 });
 

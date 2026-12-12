@@ -50,15 +50,13 @@ export const ShowSettingsSchema = v.object({
     )
   ),
   theme: ThemeSchema,
-  analytics: v.boolean(),
-  indexable: v.boolean()
+  analytics: v.boolean()
 });
 export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
   people: Person[];
   sponsors: Sponsor[];
   theme: Theme;
   analytics: boolean;
-  indexable: boolean;
 };
 
 export const PersonSchema = v.object({

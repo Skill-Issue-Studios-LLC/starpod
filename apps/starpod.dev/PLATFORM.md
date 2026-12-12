@@ -50,7 +50,6 @@ type Theme = { accent: Hue; mode: 'light' | 'dark' | 'system' }
 type ShowSettings = StarpodConfig & {            // blurb, description, hosts,
   theme: Theme                                   // platforms, rssFeed, links
   analytics: boolean                             // Vercel Web Analytics
-  indexable: boolean                             // false → noindex
 }
 
 type Show = {
@@ -134,7 +133,7 @@ site on the right (desktop and phone):
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and cancelling; a past-due notice that says what to do |
-| Search & sharing | share card preview, indexable, analytics | the actual card a link unfurls to |
+| Search & sharing | share card preview, analytics | the actual card a link unfurls to |
 
 Edits autosave to the draft. One bar says what changed and publishes it;
 deploy progress shows in the bar.

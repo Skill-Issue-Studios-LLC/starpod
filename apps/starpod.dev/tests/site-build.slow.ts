@@ -17,7 +17,7 @@ const out = resolve('.data/site-build');
 const accent = hue(160);
 const LOGO = 'https://art.fixture.example/episode-plum.png';
 
-test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () => {
+test('a generated site builds, themed, with the preview bridge', { timeout: 600_000 }, () => {
   const photos = Object.fromEntries(
     ['ada-host.jpg', 'grace-byte.jpg'].map((name) => [
       name,
@@ -52,7 +52,6 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
       rssFeed: 'https://feed.fixture.example/show.xml',
       theme: { accent, mode: 'light' },
       analytics: true,
-      indexable: false
     },
     photos,
     episodes
@@ -88,7 +87,7 @@ test('a generated site builds, themed and noindexed', { timeout: 600_000 }, () =
   expect(css.indexOf('--accent:var(--iris-500)')).toBeGreaterThan(-1);
 
   const home = readFileSync(join(statics, 'index.html'), 'utf8');
-  expect(home).toContain('<meta name="robots" content="noindex">');
+  expect(home).not.toContain('noindex');
   expect(home).toContain('starpod:theme');
 
   // Each episode's people and sponsors come from cast.json. (The search

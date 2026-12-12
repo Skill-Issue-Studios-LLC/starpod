@@ -72,7 +72,6 @@ export function changes(before: ShowSettings, after: ShowSettings): string[] {
   out.push(...listChanges(before.people, after.people, 'person', 'people', personEdits));
   out.push(...listChanges(before.sponsors, after.sponsors, 'sponsor', 'sponsors', sponsorEdits));
   if (!same(before.links ?? [], after.links ?? [])) out.push('Navigation links');
-  if (before.indexable !== after.indexable) out.push('Search engine indexing');
   if (before.analytics !== after.analytics) out.push('Analytics');
   if (before.rssFeed !== after.rssFeed) out.push('Feed address');
   return out;

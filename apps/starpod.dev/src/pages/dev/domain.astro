@@ -33,7 +33,6 @@ if (!show) {
     rssFeed: Astro.url.searchParams.get('feed') ?? 'https://example.com/feed.xml',
     theme: { accent: hue(292), mode: 'dark' as const },
     analytics: false,
-    indexable: false
   };
   const local = signedIn.user.email
     .split('@')[0]

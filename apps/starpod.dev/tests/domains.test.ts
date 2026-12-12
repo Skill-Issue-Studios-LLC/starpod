@@ -22,7 +22,6 @@ const settings = {
   rssFeed: 'https://example.com/feed.xml',
   theme: { accent: hue(292), mode: 'system' as const },
   analytics: true,
-  indexable: true
 };
 
 // Publishing reads the feed's episodes to write the site's cast.json.

@@ -78,12 +78,6 @@ export default function SharingSection(props: {
         <MessagesCard {...card} />
       </div>
       <Toggle
-        label="Show up in search engines"
-        description="Lets Google and others list your site. Turn off while you’re getting it ready."
-        checked={draft.indexable}
-        onChange={(indexable) => update((d) => ({ ...d, indexable }))}
-      />
-      <Toggle
         label="Count visitors"
         description="Private, cookie-free page view counts from Vercel Web Analytics."
         checked={draft.analytics}

@@ -281,6 +281,5 @@ export function draftFromFeed(feed: FeedSnapshot): ShowSettings {
     rssFeed: feed.url,
     theme: { accent: hue(292), mode: 'system' },
     analytics: true,
-    indexable: true
   };
 }

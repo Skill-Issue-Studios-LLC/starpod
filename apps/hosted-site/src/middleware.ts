@@ -27,8 +27,7 @@ const bridge = `(() => {
   parent.postMessage({ type: 'starpod:ready' }, origin);
 })();`;
 
-const head =
-  (site.indexable ? '' : '<meta name="robots" content="noindex">') + `<script>${bridge}</script>`;
+const head = `<script>${bridge}</script>`;
 
 // Starpod has no hook for head tags, so they are added to every HTML page
 // on its way out (at build time for prerendered pages).
