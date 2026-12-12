@@ -247,7 +247,8 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
         ),
         options: optional(
           custom<JsonValue>(isJson, 'cast.options must be JSON (it is written into the build)')
-        )
+        ),
+        keys: optional(picklist(['slug'], "cast.keys is 'slug', or left out"))
       },
       CAST_MESSAGE
     )
