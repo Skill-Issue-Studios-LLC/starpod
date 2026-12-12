@@ -184,25 +184,12 @@ Then, after 3.0 ships, the platform branch moves `apps/hosted-site` to the
 - `head` in place of its middleware;
 - no override.
 
-## Before PR 4 publishes
+## Decisions
 
-- **The `@starpod` npm scope.** `@starpod/turso` isn't on npm. Someone
-  has to own the `starpod` org on npmjs.com, or we pick an unscoped name
-  like `starpod-turso`.
-- **Trusted publishing.** `publish.yml` publishes through OIDC
-  (`id-token: write`, no token). npm configures a trusted publisher per
-  package, and the package has to exist first. So `@starpod/turso`'s first
-  version must be published by hand, or the workflow needs a token for that
-  one release.
-
-## Holding the release
-
-#142 stays open and release-plan keeps it current. Until 3.0 ships,
-`apps/hosted-site` can't build against npm, because it already uses
-`cast`. Choose one:
-
-- **(a)** Publish a `3.0.0-alpha` from a branch by hand.
-- **(b)** Pin hosted-site to a git commit with `pnpm`'s `github:` and
-  `path:` support.
-
-(a) is closer to what we'll ship.
+- **npm scope.** The `starpod` org exists on npm, so the package is
+  `@starpod/turso`.
+- **First publish.** `@starpod/turso`'s first version is published by hand.
+  Its trusted publisher is configured after that, and release-plan
+  publishes it from then on.
+- **No alpha.** The hosted platform isn't live, so nothing needs 3.0 before
+  it ships. #142 stays open until PRs 1–7 are merged.
