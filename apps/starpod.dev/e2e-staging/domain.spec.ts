@@ -54,8 +54,15 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
   const { url } = await readyDeployment(projectName, 'production', connectedAt);
   const built = await fetchSite(url);
   expect(built.html).toContain(`https://${name}`);
+  // Served from the domain itself: a redirect to the deployment URL would
+  // show the same page without the domain working.
+  const servedHome = async () => {
+    const response = await fetch(`https://${name}`).catch(() => null);
+    if (!response?.ok || new URL(response.url).origin !== `https://${name}`) return false;
+    return (await response.text()).includes(`https://${name}`);
+  };
   await expect
-    .poll(async () => (await fetch(`https://${name}`).then((r) => r.text()).catch(() => '')).includes(`https://${name}`), {
+    .poll(servedHome, {
       timeout: 5 * 60_000,
       intervals: [10_000]
     })

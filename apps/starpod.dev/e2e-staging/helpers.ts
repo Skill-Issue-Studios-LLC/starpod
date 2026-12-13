@@ -28,14 +28,24 @@ export const polar = () => createPolar({ accessToken: staging.env('POLAR_ACCESS_
  */
 export async function sentLink(email: string, since: Date): Promise<string | undefined> {
   const resend = new Resend(staging.env('RESEND_API_KEY'));
+  // Rate limits and outages are retried by the caller's poll, within its
+  // deadline; anything else (a bad key) fails at once.
+  const retryable = (error: { name?: string; statusCode?: number | null }) =>
+    error.name === 'rate_limit_exceeded' || error.statusCode === 429 || (error.statusCode ?? 0) >= 500;
   const { data, error } = await resend.emails.list({ limit: 50 });
-  if (error) throw new Error(`Resend list: ${error.message}`);
+  if (error) {
+    if (retryable(error)) return undefined;
+    throw new Error(`Resend list: ${error.message}`);
+  }
   const sent = data.data.find(
     (mail) => mail.to.includes(email) && new Date(mail.created_at).getTime() >= since.getTime() - 5_000
   );
   if (!sent) return undefined;
   const { data: mail, error: getError } = await resend.emails.get(sent.id);
-  if (getError) throw new Error(`Resend get: ${getError.message}`);
+  if (getError) {
+    if (retryable(getError)) return undefined;
+    throw new Error(`Resend get: ${getError.message}`);
+  }
   return /https?:\/\/\S+/.exec(mail.text ?? mail.html ?? '')?.[0];
 }
 
