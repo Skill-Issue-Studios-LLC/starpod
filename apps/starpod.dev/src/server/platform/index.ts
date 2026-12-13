@@ -46,10 +46,13 @@ export const platform: Platform = {
 };
 
 /**
- * Dev controls for the fakes in use, for the /api/dev routes and e2e tests.
- * Each is absent when the real system runs.
+ * Dev controls for the fakes, for the /api/dev routes and e2e tests. Only
+ * while hosting and billing are both fake: a fake checkout with real hosting
+ * would publish real sites unpaid, and a fake domain page with real billing
+ * would grant plans Polar never sold.
  */
+const allFake = !vercel && !env.POLAR_ACCESS_TOKEN;
 export const fakeControls = {
-  verifyDomain: vercel ? undefined : verifyFakeDomain,
-  checkoutSession: env.POLAR_ACCESS_TOKEN ? undefined : fakeCheckoutSession
+  verifyDomain: allFake ? verifyFakeDomain : undefined,
+  checkoutSession: allFake ? fakeCheckoutSession : undefined
 };
