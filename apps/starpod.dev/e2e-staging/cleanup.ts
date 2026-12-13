@@ -122,20 +122,21 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   if (unlisted) for (const show of shows) keptShows.add(show.id);
   for (const project of projects) {
     if (
-      project.name.startsWith(`starpod-${prefix}`) &&
+      !project.name.startsWith(`starpod-${prefix}`) ||
+      staying.has(project.name)
+    )
+      continue;
+    const owner = shows.find((show) => `starpod-${show.slug}` === project.name);
+    // Onboarding saves the show before it makes the project, so the cutoff
+    // can fall between them: a project too new to delete keeps its show.
+    const gone =
       (project.createdAt ?? 0) < cutoff &&
-      !staying.has(project.name)
-    ) {
-      const failed = await failedWhile(() =>
+      !(await failedWhile(() =>
         attempt(`Vercel project ${project.name}`, () =>
           vercel.projects.deleteProject({ idOrName: project.id, teamId })
         )
-      );
-      const owner = shows.find(
-        (show) => `starpod-${show.slug}` === project.name
-      );
-      if (failed && owner) keptShows.add(owner.id);
-    }
+      ));
+    if (!gone && owner) keptShows.add(owner.id);
   }
   const domain = required('STAGING_DOMAIN');
   await listing(`DNS records of ${domain}`, async () => {
@@ -164,15 +165,14 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     } while (until);
   });
 
-  // Blob: host photos are stored under photos/people/<show id>/. The
-  // staging store holds nothing else, so a sweep also takes any old photo.
+  // Blob: host photos are stored under photos/people/<show id>/, and only
+  // the selected shows' folders are touched. A photo too new to delete, or
+  // one that could not be listed or deleted, keeps its show, which is the
+  // only record of where the photo is.
   const token = required('BLOB_READ_WRITE_TOKEN');
-  const prefixes = shows.map((show) => ({
-    show: show.id,
-    blobPrefix: `photos/people/${show.id}/`
-  }));
-  if (before) prefixes.push({ show: '', blobPrefix: 'photos/' });
-  for (const { show, blobPrefix } of prefixes) {
+  for (const { id: show } of shows) {
+    const blobPrefix = `photos/people/${show}/`;
+    let newer = false;
     const failed = await failedWhile(() =>
       listing(`Blob objects under ${blobPrefix}`, async () => {
         let cursor: string | undefined;
@@ -181,6 +181,7 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
           const old = page.blobs
             .filter((blob) => blob.uploadedAt.getTime() < cutoff)
             .map((blob) => blob.url);
+          if (old.length < page.blobs.length) newer = true;
           if (old.length > 0) {
             await attempt(
               `${old.length} Blob object(s) under ${blobPrefix}`,
@@ -191,7 +192,7 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
         } while (cursor);
       })
     );
-    if (failed && show) keptShows.add(show);
+    if (failed || newer) keptShows.add(show);
   }
 
   // Polar's sandbox, never production: end each tagged customer's
