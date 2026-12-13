@@ -1,8 +1,10 @@
 // Fetches a URL someone gave us (a feed, its artwork) without letting it
 // reach the server's own network: only http(s), only public addresses, every
 // redirect checked the same way, and the body capped as it streams.
-import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
+
+import { Agent } from 'undici';
 
 const blocked = new BlockList();
 for (const [network, prefix] of [
@@ -41,26 +43,45 @@ function isBlocked(address: string): boolean {
   return blocked.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4');
 }
 
-/** Throws NotPublic unless every address the URL's host resolves to is public. */
-export async function assertPublic(url: URL): Promise<void> {
+/** Throws NotPublic unless the URL is http(s) and, if its host is an IP, a public one. */
+export function assertPublic(url: URL): void {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new NotPublic(`${url.protocol} addresses aren't fetched`);
   }
-  // Local dev and the e2e suite serve feeds from 127.0.0.1. Never in
-  // production: assertProductionEnv refuses it.
-  if (process.env.FETCH_PRIVATE_ADDRESSES === '1') return;
+  if (allowPrivate()) return;
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  // A name that doesn't resolve is left to fetch, which can't reach it
-  // either (and in tests, MSW answers made-up hosts before any socket).
-  const addresses = isIP(host)
-    ? [host]
-    : await lookup(host, { all: true }).then((all) => all.map((a) => a.address), () => []);
-  if (addresses.some(isBlocked)) {
+  if (isIP(host) && isBlocked(host)) {
     throw new NotPublic(`${url.hostname} is not a public address`);
   }
 }
 
+// Local dev and the e2e suite serve feeds from 127.0.0.1. Never in
+// production: assertProductionEnv refuses it.
+const allowPrivate = () => process.env.FETCH_PRIVATE_ADDRESSES === '1';
+
+/**
+ * A host name is resolved once, when the socket connects, and the socket
+ * goes to an address only if every address the name has is public. Checking
+ * first and letting fetch resolve again would let the name answer
+ * differently the second time. TLS still verifies the original host name.
+ */
+const publicLookup: LookupFunction = (hostname, options, callback) => {
+  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, '', 0);
+    if (addresses.some((a) => isBlocked(a.address))) {
+      return callback(new NotPublic(`${hostname} is not a public address`), '', 0);
+    }
+    if (options.all) return (callback as (e: null, all: LookupAddress[]) => void)(null, addresses);
+    callback(null, addresses[0].address, addresses[0].family);
+  });
+};
+
+const publicOnly = new Agent({ connect: { lookup: publicLookup } });
+
 const MAX_REDIRECTS = 5;
+
+// Statuses whose Response must have a null body.
+const NULL_BODY = new Set([204, 205, 304]);
 
 /**
  * `fetch` for a URL from outside: the response with its whole body read,
@@ -73,10 +94,15 @@ export async function fetchPublic(
   { timeout, maxBytes }: { timeout: number; maxBytes: number }
 ): Promise<Response> {
   const signal = AbortSignal.timeout(timeout);
+  const dispatcher = allowPrivate() ? undefined : publicOnly;
   let url = new URL(input);
   for (let hop = 0; ; hop++) {
-    await assertPublic(url);
-    const response = await fetch(url, { signal, redirect: 'manual' });
+    assertPublic(url);
+    const response = await fetch(url, { signal, redirect: 'manual', dispatcher } as RequestInit).catch(
+      (error: unknown) => {
+        throw error instanceof Error && error.cause instanceof NotPublic ? error.cause : error;
+      }
+    );
     const location = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && location) {
       await response.body?.cancel();
@@ -84,7 +110,8 @@ export async function fetchPublic(
       url = new URL(location, url);
       continue;
     }
-    return new Response(await readCapped(response, maxBytes), {
+    const body = await readCapped(response, maxBytes);
+    return new Response(NULL_BODY.has(response.status) ? null : body, {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers
