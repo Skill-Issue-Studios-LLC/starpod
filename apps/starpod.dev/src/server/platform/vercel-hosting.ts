@@ -24,41 +24,67 @@ export function vercelHosting(
   teamId: string | undefined,
   sitesDomain: string
 ): Hosting {
+  async function addDomain(projectId: string, name: string, redirectTo?: string) {
+    try {
+      await vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId });
+      return;
+    } catch (error) {
+      if (status(error) !== 404) {
+        throw error;
+      }
+    }
+    await vercel.projects.addProjectDomain({
+      idOrName: projectId,
+      teamId,
+      requestBody: redirectTo ? { name, redirect: redirectTo, redirectStatusCode: 308 } : { name }
+    });
+  }
+
+  async function findProject(name: string): Promise<string | null> {
+    try {
+      return (await vercel.projects.getProject({ idOrName: name, teamId })).id;
+    } catch (error) {
+      if (status(error) !== 404) {
+        throw error;
+      }
+      return null;
+    }
+  }
+
   return {
+    // Also finishes a project an earlier call created but did not set up:
+    // the show has no projectId until this returns, so it is called again.
     async ensureProject(slug) {
       const name = `starpod-${slug}`;
-      try {
-        return (await vercel.projects.getProject({ idOrName: name, teamId })).id;
-      } catch (error) {
-        if (status(error) !== 404) {
-          throw error;
-        }
-      }
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
-      const project = await vercel.projects.createProject({
-        teamId,
-        requestBody: { name, framework: 'astro', ssoProtection: null }
-      });
+      const projectId =
+        (await findProject(name)) ??
+        (
+          await vercel.projects.createProject({
+            teamId,
+            requestBody: { name, framework: 'astro', ssoProtection: null }
+          })
+        ).id;
       // Vercel builds a new project's first deployment for production whatever
       // target it is given. A placeholder takes that slot, so the show's first
-      // build is a real preview and every address serves only this until it goes live.
-      await vercel.deployments.createDeployment({
-        teamId,
-        requestBody: {
-          name: 'starpod-site',
-          project: project.id,
-          target: 'production',
-          files: [{ file: 'index.html', data: NOT_LIVE_YET }],
-          projectSettings: { framework: null }
-        }
-      });
-      await vercel.projects.addProjectDomain({
-        idOrName: project.id,
-        teamId,
-        requestBody: { name: `${slug}.${sitesDomain}` }
-      });
-      return project.id;
+      // build is a real preview and every address serves only this until it
+      // goes live. A project with any deployment already has its first one.
+      const { deployments } = await vercel.deployments.getDeployments({ projectId, teamId, limit: 1 });
+      if (deployments.length === 0) {
+        await vercel.deployments.createDeployment({
+          teamId,
+          requestBody: {
+            name: 'starpod-site',
+            project: projectId,
+            target: 'production',
+            files: [{ file: 'index.html', data: NOT_LIVE_YET }],
+            projectSettings: { framework: null }
+          }
+        });
+      }
+      await addDomain(projectId, `${slug}.${sitesDomain}`);
+      return projectId;
     },
 
     async deploy(projectId, files, target) {
@@ -99,21 +125,7 @@ export function vercelHosting(
       }
     },
 
-    async addDomain(projectId, name, redirectTo) {
-      try {
-        await vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId });
-        return;
-      } catch (error) {
-        if (status(error) !== 404) {
-          throw error;
-        }
-      }
-      await vercel.projects.addProjectDomain({
-        idOrName: projectId,
-        teamId,
-        requestBody: redirectTo ? { name, redirect: redirectTo, redirectStatusCode: 308 } : { name }
-      });
-    },
+    addDomain,
 
     async removeDomain(projectId, name) {
       try {
@@ -142,13 +154,27 @@ export function vercelHosting(
         const cname = preferred(config.recommendedCNAME)?.value;
         if (cname) records.push({ type: 'CNAME', name: label, value: cname });
       }
-      // A domain used by another Vercel account also needs a TXT record.
-      for (const challenge of domain.verification ?? []) {
-        if (challenge.type === 'TXT') {
-          records.push({ type: 'TXT', name: challenge.domain, value: challenge.value });
+      // Vercel checks a domain's TXT challenge only when asked to; until it
+      // passes (Vercel answers 400), the record stays on the list.
+      let verified = domain.verified;
+      if (!verified) {
+        try {
+          verified = (await vercel.projects.verifyProjectDomain({ idOrName: projectId, domain: name, teamId })).verified;
+        } catch (error) {
+          if (status(error) !== 400) {
+            throw error;
+          }
         }
       }
-      return { verified: domain.verified, misconfigured: config.misconfigured, records };
+      // A domain used by another Vercel account also needs a TXT record.
+      if (!verified) {
+        for (const challenge of domain.verification ?? []) {
+          if (challenge.type === 'TXT') {
+            records.push({ type: 'TXT', name: challenge.domain, value: challenge.value });
+          }
+        }
+      }
+      return { verified, misconfigured: config.misconfigured, records };
     }
   };
 }
