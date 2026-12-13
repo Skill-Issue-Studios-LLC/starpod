@@ -96,6 +96,7 @@ for (const { width, height, name } of [
 
       // What was published is what comes back.
       await page.reload();
+      await hydrated(page);
       await expect(page.getByLabel('Tagline')).toHaveValue('Five minutes of silence, every week.');
       await expect(page.getByRole('radio', { name: 'Coral' })).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByLabel('Label')).toHaveValue('Store');
@@ -123,6 +124,7 @@ for (const { width, height, name } of [
 test('another account’s show is not found', async ({ page, feedUrl }) => {
   const slug = `fixture-owner-${Date.now()}`;
   await signIn(page, `owner-${Date.now()}@example.com`);
+  await hydrated(page);
   await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
