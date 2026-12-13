@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { ownedShow } from '../../../../server/http';
+import { fetchPublic } from '../../../../server/public-fetch';
 
 export const prerender = false;
 
@@ -15,7 +16,11 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const show = await ownedShow(locals, params.id);
   if (show instanceof Response) return show;
   if (!show.feed.artwork) return new Response(null, { status: 404 });
-  const response = await fetch(show.feed.artwork, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  // The artwork URL comes from the feed: public addresses only, at most 10 MB.
+  const response = await fetchPublic(show.feed.artwork, {
+    timeout: 10_000,
+    maxBytes: 10 * 1024 * 1024
+  }).catch(() => null);
   const type = response?.headers.get('content-type') ?? '';
   if (!response?.ok || !RASTER.test(type)) {
     await response?.body?.cancel();
