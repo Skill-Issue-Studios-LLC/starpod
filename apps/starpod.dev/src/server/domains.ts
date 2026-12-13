@@ -17,15 +17,17 @@ import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
   addDomain,
   deleteDomain,
+  dropAttach,
+  finishAttach,
   deploymentsOf,
   domainsOf,
   getDomain,
   getShow,
   moveDomain,
-  saveDomain,
+  takeOverAttach,
   type NamedDomain
 } from './db/store';
-import { nextDomain, ownDomain } from './domain';
+import { nextDomain } from './domain';
 import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
@@ -184,7 +186,7 @@ export async function refreshDomain(
   if (!entry || entry.showId !== show.id) return null;
   const { domain } = entry;
 
-  if (domain.state === 'awaiting_dns') {
+  if (domain.state === 'awaiting_dns' && !domain.attaching) {
     const projectId = await projectOf(show);
     const next = nextDomain(domain, await hostStatus(projectId, name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
@@ -208,6 +210,18 @@ export async function listDomains(show: Show): Promise<DomainView[]> {
   return views.filter((view) => view !== null);
 }
 
+/** Whether a lapsed plan bars the show from gaining a domain: see connectDomain. */
+async function barredFromNewDomains(show: Show): Promise<boolean> {
+  // A site that stays up after its plan ended keeps its addresses, but
+  // gains no new one until the plan may go live again. A production build
+  // counts before it's recorded as published: it serves once it's ready.
+  if (canGoLive(show.plan)) return false;
+  return Boolean(
+    show.published ||
+      (await deploymentsOf(show.id)).some((d) => d.target === 'production' && d.state !== 'error')
+  );
+}
+
 export async function connectDomain(
   show: Show,
   input: string
@@ -217,19 +231,19 @@ export async function connectDomain(
   const { name } = parsed.domain;
   const existing = await getDomain(name);
   if (existing?.showId === show.id) {
+    // An attempt that stopped before it finished attaching: take it over.
+    const { domain } = existing;
+    if (domain.state === 'awaiting_dns' && domain.attaching) {
+      const claim = crypto.randomUUID();
+      if (await takeOverAttach(name, domain.attaching, claim)) return attachClaimed(show, name, claim);
+    }
     const view = await refreshDomain(show, name);
     return view ? { ok: true, value: view } : fail(404, 'Not found');
   }
   if (existing) {
     return fail(409, `${name} is already connected to another Starpod show.`);
   }
-  // A site that stays up after its plan ended keeps its addresses, but
-  // gains no new one until the plan may go live again. A production build
-  // counts before it's recorded as published: it serves once it's ready.
-  const hasSite =
-    show.published ||
-    (await deploymentsOf(show.id)).some((d) => d.target === 'production' && d.state !== 'error');
-  if (hasSite && !canGoLive(show.plan)) {
+  if (await barredFromNewDomains(show)) {
     return fail(402, 'Renew Standard to connect a domain to your site.');
   }
   const [current] = await domainsOf(show.id);
@@ -240,21 +254,41 @@ export async function connectDomain(
     );
   }
 
-  const projectId = await projectOf(show);
-  // Recorded before the host hears of it, so any address attached is one
-  // Studio can list and remove; and two tabs connecting at once can't both
-  // pass the one-domain check above.
-  if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [] }))) {
+  // Recorded, with this attempt's claim, before the host hears of it: any
+  // address attached is one Studio can list and remove, and two tabs
+  // connecting at once can't both pass the one-domain check above.
+  const claim = crypto.randomUUID();
+  if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: claim }))) {
     return fail(409, 'That domain, or another for your show, was just connected. Reload to see it.');
   }
+  // The plan again, now the name is held: a revocation may have landed.
+  const fresh = await getShow(show.id);
+  if (!fresh || (await barredFromNewDomains(fresh))) {
+    await dropAttach(name, claim);
+    return fail(402, 'Renew Standard to connect a domain to your site.');
+  }
+  return attachClaimed(fresh, name, claim);
+}
+
+/**
+ * Attaches a claimed domain to the host and records its DNS records. Each
+ * step that touches the row holds the claim, so a removal, or a newer
+ * attempt that took the claim over, always wins: this attempt then undoes
+ * its attachment only if the domain is gone.
+ */
+async function attachClaimed(show: Show, name: string, claim: string): Promise<Outcome<DomainView>> {
+  const projectId = await projectOf(show);
+  let records: DnsRecord[];
   try {
     await attach(projectId, name);
-    const status = await hostStatus(projectId, name);
-    await saveDomain(show.id, name, ownDomain(status.records));
+    records = (await hostStatus(projectId, name)).records;
   } catch (error) {
-    await detach(projectId, name).catch(() => {});
-    await deleteDomain(name);
+    if (await dropAttach(name, claim)) await detach(projectId, name).catch(() => {});
     throw error;
+  }
+  if (!(await finishAttach(name, claim, records))) {
+    if (!(await getDomain(name))) await detach(projectId, name).catch(() => {});
+    return fail(409, `${name} was removed or reconnected while it was connecting.`);
   }
   const view = await refreshDomain(show, name);
   return view

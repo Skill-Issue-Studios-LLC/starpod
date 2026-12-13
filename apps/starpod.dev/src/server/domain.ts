@@ -1,10 +1,5 @@
-import type { DnsRecord, Domain } from './model';
+import type { Domain } from './model';
 import type { DomainStatus } from './platform/types';
-
-export const ownDomain = (records: DnsRecord[]): Domain => ({
-  state: 'awaiting_dns',
-  records
-});
 
 /**
  * Applies the host's latest view of the domain's DNS. A live domain stays

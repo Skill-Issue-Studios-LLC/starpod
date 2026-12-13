@@ -158,7 +158,12 @@ export type DnsRecord = v.InferOutput<typeof DnsRecordSchema>;
 export const DomainSchema = v.variant('state', [
   v.object({
     state: v.literal('awaiting_dns'),
-    records: v.array(DnsRecordSchema)
+    records: v.array(DnsRecordSchema),
+    /**
+     * Set while a connect attempt attaches the domain to the host: that
+     * attempt's claim. Gone once attached; a retry takes the claim over.
+     */
+    attaching: v.optional(v.string())
   }),
   v.object({ state: v.literal('live') })
 ]);

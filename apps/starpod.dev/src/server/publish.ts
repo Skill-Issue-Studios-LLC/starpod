@@ -11,6 +11,7 @@ import {
   publishIfNewer,
   recordSubmitted,
   releaseSubmitLock,
+  renewSubmitLock,
   saveDeployment,
   takeSubmitLock,
   updateShow
@@ -28,12 +29,26 @@ export async function siteUrl(show: Show): Promise<string> {
   return `https://${live?.name ?? `${show.slug}.${SITES_DOMAIN}`}`;
 }
 
-/** The show's hosting project, made and saved the first time it's needed. */
+/**
+ * The show's hosting project, made and saved the first time it's needed.
+ * Made under the submit lock: setting a project up sends a placeholder to
+ * production, which must not land after a real build.
+ */
 export async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
-  const projectId = await platform.hosting.ensureProject(show.slug);
-  await updateShow(show.id, { projectId });
-  return projectId;
+  const token = crypto.randomUUID();
+  if (!(await waitForSubmitLock(show.id, token, 30_000))) {
+    throw new Busy('Your site is being set up. Try again in a moment.');
+  }
+  try {
+    const current = await getShow(show.id);
+    if (current?.projectId) return current.projectId;
+    const projectId = await platform.hosting.ensureProject(show.slug);
+    await updateShow(show.id, { projectId });
+    return projectId;
+  } finally {
+    await releaseLock(show, token);
+  }
 }
 
 export class CannotGoLive extends Error {}
@@ -102,6 +117,13 @@ export async function deploy(
     const publishes = { seq, build, settings, siteUrl: url, fingerprint };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);
+    // Still ours, renewed: a holder that stalled past the lease must not
+    // submit after the one that took the lock over.
+    if (!(await renewSubmitLock(show.id, token))) {
+      await deleteDeployment(pending.id);
+      if (rebuilds !== undefined) throw new Superseded();
+      throw new Busy('Another build of your site is starting. Try again in a moment.');
+    }
     let id: string;
     try {
       ({ id } = await platform.hosting.deploy(projectId, files, target));
@@ -116,11 +138,14 @@ export async function deploy(
     await recordSubmitted(show.id, pending.id, deployment);
     return deployment;
   } finally {
-    await releaseSubmitLock(show.id, token).catch((error: unknown) =>
-      console.error(`[publish] could not release the submit lock of ${show.slug}`, error)
-    );
+    await releaseLock(show, token);
   }
 }
+
+const releaseLock = (show: Show, token: string) =>
+  releaseSubmitLock(show.id, token).catch((error: unknown) =>
+    console.error(`[publish] could not release the submit lock of ${show.slug}`, error)
+  );
 
 const PENDING = 'pending:';
 const pendingId = (token: string) => `${PENDING}${token}`;

@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'vitest';
 
 import { nextDeployment, startDeployment } from '../src/server/deployment';
-import { nextDomain, ownDomain } from '../src/server/domain';
+import { nextDomain } from '../src/server/domain';
 import type { Domain } from '../src/server/model';
 import { canGoLive, nextPlan } from '../src/server/plan';
 
 const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
 
 describe('own domain', () => {
-  const awaiting: Domain = ownDomain(records);
+  const awaiting: Domain = { state: 'awaiting_dns', records };
   const check = (verified: boolean, misconfigured: boolean) =>
     nextDomain(awaiting, { verified, misconfigured, records });
 
@@ -22,7 +22,7 @@ describe('own domain', () => {
     const cname = [{ type: 'CNAME' as const, name: 'www', value: 'cname.vercel-dns.com' }];
     expect(
       nextDomain(awaiting, { verified: false, misconfigured: true, records: cname })
-    ).toEqual(ownDomain(cname));
+    ).toEqual({ state: 'awaiting_dns', records: cname });
   });
 });
 

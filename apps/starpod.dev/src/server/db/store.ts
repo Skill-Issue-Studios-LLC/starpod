@@ -12,6 +12,7 @@ import {
   PublicationSchema,
   ShowSettingsSchema,
   type Deployment,
+  type DnsRecord,
   type Domain,
   type Plan,
   type Publication,
@@ -163,6 +164,16 @@ export async function takeSubmitLock(showId: string, token: string): Promise<boo
   return rows.length > 0;
 }
 
+/** Renews the lock's lease, if `token` still holds it. */
+export async function renewSubmitLock(showId: string, token: string): Promise<boolean> {
+  const rows = await db
+    .update(t.show)
+    .set({ submitLockAt: Date.now() })
+    .where(and(eq(t.show.id, showId), eq(t.show.submitLock, token)))
+    .returning({ id: t.show.id });
+  return rows.length > 0;
+}
+
 export async function releaseSubmitLock(showId: string, token: string): Promise<void> {
   await db
     .update(t.show)
@@ -262,7 +273,41 @@ export async function moveDomain(
   const result = await db
     .update(t.domain)
     .set({ state, payload })
-    .where(and(eq(t.domain.name, name), eq(t.domain.state, from)));
+    .where(
+      and(
+        eq(t.domain.name, name),
+        eq(t.domain.state, from),
+        // A domain still being attached moves only through finishAttach.
+        sql`json_extract(${t.domain.payload}, '$.attaching') is null`
+      )
+    );
+  return result.rowsAffected > 0;
+}
+
+const claimed = (name: string, claim: string) =>
+  and(eq(t.domain.name, name), sql`json_extract(${t.domain.payload}, '$.attaching') = ${claim}`);
+
+/** Hands an unfinished attachment's claim to a new attempt, if `from` still holds it. */
+export async function takeOverAttach(name: string, from: string, to: string): Promise<boolean> {
+  const result = await db
+    .update(t.domain)
+    .set({ payload: sql`json_set(${t.domain.payload}, '$.attaching', ${to})` })
+    .where(claimed(name, from));
+  return result.rowsAffected > 0;
+}
+
+/** Ends an attachment: the records to show, if `claim` still holds it. */
+export async function finishAttach(name: string, claim: string, records: DnsRecord[]): Promise<boolean> {
+  const result = await db
+    .update(t.domain)
+    .set({ state: 'awaiting_dns', payload: { records } })
+    .where(claimed(name, claim));
+  return result.rowsAffected > 0;
+}
+
+/** Deletes the domain, if `claim` still holds its attachment. */
+export async function dropAttach(name: string, claim: string): Promise<boolean> {
+  const result = await db.delete(t.domain).where(claimed(name, claim));
   return result.rowsAffected > 0;
 }
 

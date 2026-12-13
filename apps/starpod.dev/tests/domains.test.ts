@@ -190,6 +190,26 @@ test('two tabs connecting different domains at once get one', async () => {
   expect(await store.domainsOf('racing')).toHaveLength(1);
 });
 
+test('a removal while connecting wins, and an interrupted attach resumes on retry', async () => {
+  const show = showFor('claimed', { state: 'trial' });
+  await store.saveShow(show);
+  // An attempt that stopped after reserving the name, before attaching it.
+  await store.addDomain('claimed', 'claimedshow.com', { state: 'awaiting_dns', records: [], attaching: 'stalled' });
+  const resumed = await domains.connectDomain(show, 'claimedshow.com');
+  expect(resumed).toMatchObject({ ok: true, value: { name: 'claimedshow.com', state: 'awaiting_dns' } });
+  expect((await store.getDomain('claimedshow.com'))!.domain).not.toHaveProperty('attaching');
+  // The stalled attempt can no longer finish, or roll back, over it.
+  expect(await store.finishAttach('claimedshow.com', 'stalled', [])).toBe(false);
+  expect(await store.dropAttach('claimedshow.com', 'stalled')).toBe(false);
+
+  // Removed while another attempt is attaching: that attempt can't recreate it.
+  await domains.removeDomain(show, 'claimedshow.com');
+  await store.addDomain('claimed', 'claimedshow.com', { state: 'awaiting_dns', records: [], attaching: 'racing' });
+  await store.deleteDomain('claimedshow.com');
+  expect(await store.finishAttach('claimedshow.com', 'racing', [])).toBe(false);
+  expect(await store.getDomain('claimedshow.com')).toBeUndefined();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);
@@ -268,7 +288,8 @@ test('a rebuild of published settings gives way to a newer publish', async () =>
 
 test('a rebuild yields while a Publish is being submitted, and a Publish waits its turn', async () => {
   const { deploy, rebuildPublished } = await import('../src/server/publish');
-  const show = showFor('locked', { state: 'active', subscriptionId: 'sub_1' });
+  // Published, so its project exists.
+  const show = { ...showFor('locked', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_locked' };
   await store.saveShow(show);
   // A Publish holds the lock: submitted to the host, its row not yet saved.
   expect(await store.takeSubmitLock('locked', 'publish')).toBe(true);
