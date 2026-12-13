@@ -35,7 +35,7 @@ test('a paid, failed or ended subscription moves that show’s plan', async () =
   });
   expect(await billing.parseWebhook(delivery(subscription('subscription.past_due')))).toEqual({
     showId: 's1',
-    change: { type: 'payment_failed' }
+    change: { type: 'payment_failed', subscriptionId: 'sub_1' }
   });
   expect(await billing.parseWebhook(delivery(subscription('subscription.revoked')))).toEqual({
     showId: 's1',

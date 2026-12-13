@@ -27,7 +27,7 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
     type === 'subscription.active'
       ? { type: 'subscribed', subscriptionId: data.id }
       : type === 'subscription.past_due'
-        ? { type: 'payment_failed' }
+        ? { type: 'payment_failed', subscriptionId: data.id }
         : // Access ends: at the end of a canceled period, or when retries run out.
           // `subscription.canceled` only schedules that, so the site stays live until then.
           { type: 'ended', subscriptionId: data.id };

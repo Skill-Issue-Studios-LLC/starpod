@@ -61,11 +61,11 @@ type Show = {
   plan: Plan
 }
 
-type Plan =
+type Plan =                                      // ended?: earlier subscriptions, never to return
   | { state: 'trial' }                           // can preview, not go live
-  | { state: 'active'; subscriptionId }
-  | { state: 'past_due'; subscriptionId }          // still live while Polar retries
-  | { state: 'canceled'; subscriptionId }          // that subscription never returns
+  | { state: 'active'; subscriptionId; ended? }
+  | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
+  | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
   | { state: 'building'; id; target: 'preview' | 'production'; startedAt }  // ISO

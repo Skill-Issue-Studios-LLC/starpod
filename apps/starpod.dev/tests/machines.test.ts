@@ -30,7 +30,7 @@ describe('plan', () => {
   test('trial, active, past due, recovered, ended', () => {
     let plan = nextPlan({ state: 'trial' }, { type: 'subscribed', subscriptionId: 'sub_1' });
     expect(plan).toEqual({ state: 'active', subscriptionId: 'sub_1' });
-    plan = nextPlan(plan, { type: 'payment_failed' });
+    plan = nextPlan(plan, { type: 'payment_failed', subscriptionId: 'sub_1' });
     expect(plan).toEqual({ state: 'past_due', subscriptionId: 'sub_1' });
     expect(canGoLive(plan)).toBe(true);
     plan = nextPlan(plan, { type: 'subscribed', subscriptionId: 'sub_1' });
@@ -46,13 +46,39 @@ describe('plan', () => {
     expect(nextPlan(ended, { type: 'subscribed', subscriptionId: 'sub_1' })).toEqual(ended);
     // Subscribing again starts a new one; the old one's end arriving late leaves it be.
     const again = nextPlan(ended, { type: 'subscribed', subscriptionId: 'sub_2' });
-    expect(again).toEqual({ state: 'active', subscriptionId: 'sub_2' });
+    expect(again).toEqual({ state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] });
     expect(nextPlan(again, { type: 'ended', subscriptionId: 'sub_1' })).toEqual(again);
+  });
+
+  test('an old subscription stays ended after a newer one replaces it', () => {
+    const ended = nextPlan({ state: 'active', subscriptionId: 'sub_1' }, { type: 'ended', subscriptionId: 'sub_1' });
+    const again = nextPlan(ended, { type: 'subscribed', subscriptionId: 'sub_2' });
+    expect(again).toEqual({ state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] });
+    // A delayed "active" for sub_1 does not take over, so sub_2's end still applies.
+    expect(nextPlan(again, { type: 'subscribed', subscriptionId: 'sub_1' })).toEqual(again);
+    expect(nextPlan(again, { type: 'ended', subscriptionId: 'sub_2' })).toEqual({
+      state: 'canceled',
+      subscriptionId: 'sub_2',
+      ended: ['sub_1']
+    });
+  });
+
+  test('an unrelated end leaves a canceled plan its own subscription', () => {
+    const canceled = { state: 'canceled' as const, subscriptionId: 'sub_2' };
+    const late = nextPlan(canceled, { type: 'ended', subscriptionId: 'sub_1' });
+    expect(late).toEqual({ ...canceled, ended: ['sub_1'] });
+    expect(nextPlan(late, { type: 'subscribed', subscriptionId: 'sub_2' })).toEqual(late);
+    expect(nextPlan(late, { type: 'subscribed', subscriptionId: 'sub_1' })).toEqual(late);
+  });
+
+  test("another subscription's failed payment leaves the plan active", () => {
+    const active = { state: 'active' as const, subscriptionId: 'sub_2' };
+    expect(nextPlan(active, { type: 'payment_failed', subscriptionId: 'sub_1' })).toEqual(active);
   });
 
   test('a trial cannot go live or fall past due', () => {
     expect(canGoLive({ state: 'trial' })).toBe(false);
-    expect(nextPlan({ state: 'trial' }, { type: 'payment_failed' })).toEqual({ state: 'trial' });
+    expect(nextPlan({ state: 'trial' }, { type: 'payment_failed', subscriptionId: 'sub_1' })).toEqual({ state: 'trial' });
   });
 });
 
