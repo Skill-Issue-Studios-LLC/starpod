@@ -21,11 +21,13 @@ const update = (change: (state: State) => State) => updateJson(FILE, empty, chan
 
 const id = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
-// Two labels is an apex here; the real host asks Vercel instead.
-const recordsFor = (name: string): DnsRecord[] =>
-  name.split('.').length === 2
+// The real host asks Vercel instead.
+const recordsFor = (name: string): DnsRecord[] => {
+  const apex = apexOf(name);
+  return name === apex
     ? [{ type: 'A', name: '@', value: '76.76.21.21' }]
-    : [{ type: 'CNAME', name: name.split('.')[0], value: 'cname.vercel-dns.com' }];
+    : [{ type: 'CNAME', name: name.slice(0, -(apex.length + 1)), value: 'cname.vercel-dns.com' }];
+};
 
 const siteUrlOf = (files: SiteFile[]) => {
   const config = files.find((file) => file.file === 'starpod.json');
@@ -98,8 +100,8 @@ export const fakeDns: Dns = {
 export function fakeHosting(siteUrl: string): Hosting {
   return {
     async ensureProject(slug) {
-      const existing = read().projects[slug];
-      if (existing) return existing;
+      const { projects } = read();
+      if (Object.hasOwn(projects, slug)) return projects[slug];
       const projectId = id('prj');
       update((state) => ({ ...state, projects: { ...state.projects, [slug]: projectId } }));
       return projectId;

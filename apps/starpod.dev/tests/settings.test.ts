@@ -102,6 +102,9 @@ test('draft problems name the field to fix', () => {
     'people.mo.website',
     'links.0'
   ]);
+  // A path on the site is a fine link; a feed needs a web address.
+  expect(draftProblems({ ...draft, links: [{ label: 'About', href: '/about' }] })).toEqual([]);
+  expect(draftProblems({ ...draft, rssFeed: 'not a url' }).map((p) => p.field)).toEqual(['rssFeed']);
 });
 
 test('changes are listed in the settings page’s words', () => {

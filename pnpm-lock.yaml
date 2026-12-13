@@ -159,6 +159,9 @@ importers:
       starpod:
         specifier: workspace:*
         version: link:../../packages/starpod
+      tldts:
+        specifier: ^7.4.2
+        version: 7.4.2
       valibot:
         specifier: ^1.4.1
         version: 1.4.1(typescript@5.9.3)

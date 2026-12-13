@@ -1,40 +1,13 @@
 // Pure domain-name handling, shared by the domain settings island and the
 // server: what someone types becomes one name we connect.
+import { getDomain } from 'tldts';
 
-/** Suffixes under which a registrable name has three labels, not two. */
-const TWO_LEVEL_SUFFIXES = new Set([
-  'co.uk',
-  'org.uk',
-  'me.uk',
-  'ltd.uk',
-  'plc.uk',
-  'ac.uk',
-  'com.au',
-  'net.au',
-  'org.au',
-  'co.nz',
-  'net.nz',
-  'org.nz',
-  'co.za',
-  'com.br',
-  'com.mx',
-  'com.ar',
-  'co.jp',
-  'co.in',
-  'co.kr',
-  'com.sg',
-  'com.tr',
-  'com.cn',
-  'com.hk',
-  'com.tw',
-  'co.il'
-]);
-
-/** The registrable part of a host name: `podcast.example.co.uk` → `example.co.uk`. */
+/**
+ * The registrable part of a host name, by the public suffix list:
+ * `podcast.example.co.uk` → `example.co.uk`, `example.co.id` → itself.
+ */
 export function apexOf(name: string): string {
-  const labels = name.split('.');
-  const lastTwo = labels.slice(-2).join('.');
-  return labels.slice(TWO_LEVEL_SUFFIXES.has(lastTwo) ? -3 : -2).join('.');
+  return getDomain(name) ?? name.split('.').slice(-2).join('.');
 }
 
 export const isApex = (name: string): boolean => apexOf(name) === name;

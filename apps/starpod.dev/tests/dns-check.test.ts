@@ -77,6 +77,25 @@ describe('checkRecords', () => {
     ]);
   });
 
+  test('an old A record is named even beside ours', () => {
+    const { records, issues } = checkRecords(
+      'myshow.fm',
+      [apexRecords[0]],
+      observed({ 'myshow.fm': { ...emptyLookup, a: ['76.76.21.21', '203.0.113.1'] } })
+    );
+    expect(records.map((r) => r.found)).toEqual([true]);
+    expect(issues).toEqual([{ type: 'stray', host: 'myshow.fm', recordType: 'A', values: ['203.0.113.1'] }]);
+  });
+
+  test('a leftover AAAA is named where a CNAME should be', () => {
+    const { issues } = checkRecords(
+      'podcast.example.com',
+      [{ type: 'CNAME', name: 'podcast', value: 'cname.vercel-dns.com' }],
+      observed({ 'podcast.example.com': { ...emptyLookup, aaaa: ['2001:db8::7'] } })
+    );
+    expect(issues).toEqual([{ type: 'aaaa', host: 'podcast.example.com', values: ['2001:db8::7'] }]);
+  });
+
   test('an apex flattened onto Vercel is not in the way', () => {
     const { issues } = checkRecords(
       'myshow.fm',

@@ -40,8 +40,9 @@ describe('parseDomain', () => {
   });
 });
 
-test('apexOf knows two-level suffixes', () => {
+test('apexOf follows the public suffix list', () => {
   expect(apexOf('a.b.example.com')).toBe('example.com');
   expect(apexOf('podcast.example.co.uk')).toBe('example.co.uk');
   expect(apexOf('example.fm')).toBe('example.fm');
+  expect(apexOf('podcast.example.co.id')).toBe('example.co.id');
 });

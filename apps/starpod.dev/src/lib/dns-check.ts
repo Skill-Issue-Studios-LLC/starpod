@@ -93,14 +93,14 @@ export function checkRecords(
     ].map(clean);
     const found = pool.includes(want);
 
-    if (record.type === 'A' && !found) {
+    if (record.type === 'A') {
       const proxied =
         observed.nameservers.some((ns) => ns.endsWith('.ns.cloudflare.com')) &&
         seen.a.length > 0 &&
         seen.a.every(isCloudflareIp);
-      if (proxied) {
+      if (!found && proxied) {
         issues.push({ type: 'proxied', host });
-      } else if (seen.cname.length > 0) {
+      } else if (!found && seen.cname.length > 0) {
         issues.push({
           type: 'stray',
           host,
@@ -108,12 +108,14 @@ export function checkRecords(
           values: seen.cname
         });
       } else {
+        // Checked even when ours is there: an old address alongside it still
+        // gets some of the visits.
         const others = seen.a.filter((ip) => !isVercelIp(ip));
         if (others.length > 0)
           issues.push({ type: 'stray', host, recordType: 'A', values: others });
       }
     }
-    if (record.type === 'A' && seen.aaaa.length > 0) {
+    if ((record.type === 'A' || record.type === 'CNAME') && seen.aaaa.length > 0) {
       issues.push({ type: 'aaaa', host, values: seen.aaaa });
     }
     if (record.type === 'CNAME' && !found) {

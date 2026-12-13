@@ -77,6 +77,10 @@ export function draftProblems(draft: ShowSettings): Problem[] {
   if (!draft.description.trim()) {
     problems.push({ section: 'show', field: 'description', message: 'Add a description.' });
   }
+  const feed = draft.rssFeed.trim() ? urlProblem(draft.rssFeed) : 'add its address.';
+  if (feed) {
+    problems.push({ section: 'show', field: 'rssFeed', message: `Feed: ${feed}` });
+  }
   for (const [key, name] of Object.entries(PLATFORMS)) {
     const message = urlProblem(draft.platforms[key as keyof typeof PLATFORMS]);
     if (message) problems.push({ section: 'listen', field: key, message: `${name}: ${message}` });
@@ -114,7 +118,9 @@ export function draftProblems(draft: ShowSettings): Problem[] {
         message: `Link ${index + 1} needs a label and an address.`
       });
     } else {
-      const message = urlProblem(link.href);
+      // A path on the site itself, like /about, needs no checking.
+      const local = link.href.startsWith('/') && !link.href.startsWith('//');
+      const message = local ? null : urlProblem(link.href);
       if (message) {
         problems.push({ section: 'navigation', field: `links.${index}`, message: `${link.label}: ${message}` });
       }

@@ -34,11 +34,15 @@ export async function slugAvailable(slug: string): Promise<boolean> {
 /** The title's address, else the first free one with a number on the end. */
 export async function suggestSlug(title: string): Promise<string> {
   const words = slugify(title) || 'show';
-  const base = (words.length < 3 ? `${words}-show` : words).slice(0, SLUG_MAX - 3).replace(/-+$/, '');
+  // Room for the longest suffix, a dash and four random characters.
+  const base = (words.length < 3 ? `${words}-show` : words).slice(0, SLUG_MAX - 5).replace(/-+$/, '');
   for (const candidate of [base, `${base}-fm`, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}-${n}`)]) {
     if (await slugAvailable(candidate)) return candidate;
   }
-  return `${base}-${crypto.randomUUID().slice(0, 4)}`;
+  for (;;) {
+    const candidate = `${base}-${crypto.randomUUID().slice(0, 4)}`;
+    if (await slugAvailable(candidate)) return candidate;
+  }
 }
 
 /** Creates the show on a trial with its settings drafted from the feed. */
