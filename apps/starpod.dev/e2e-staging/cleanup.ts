@@ -59,14 +59,21 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     }
   }
   const domain = required('STAGING_DOMAIN');
-  const records = await vercel.dns.getRecords({ domain, teamId, limit: '100' });
-  for (const record of typeof records === 'object' ? records.records : []) {
-    if (record.name.startsWith(prefix) && (record.createdAt ?? 0) < cutoff) {
-      await attempt(`DNS record ${record.name}.${domain}`, () =>
-        vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
-      );
+  let until: string | undefined;
+  do {
+    const page = await vercel.dns.getRecords({ domain, teamId, limit: '100', until });
+    if (typeof page !== 'object') break;
+    for (const record of page.records) {
+      if (record.name.startsWith(prefix) && (record.createdAt ?? 0) < cutoff) {
+        await attempt(`DNS record ${record.name}.${domain}`, () =>
+          vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+        );
+      }
     }
-  }
+    // Vercel pages back in time: the next page is everything until `next`.
+    const next = 'pagination' in page ? page.pagination.next : null;
+    until = next === null ? undefined : String(next);
+  } while (until);
 
   // Blob: host photos are stored under photos/people/<show id>/. The
   // staging store holds nothing else, so a sweep also takes any old photo.
@@ -86,21 +93,28 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   }
 
   // Polar's sandbox, never production: end each tagged customer's
-  // subscriptions, then delete the customer.
+  // subscriptions, then delete the customer. The user's email is the only
+  // way back to its customers, so a user whose Polar cleanup failed keeps
+  // its row for the next sweep to retry.
   const polar = createPolar({ accessToken: required('POLAR_ACCESS_TOKEN'), environment: 'sandbox' });
-  for (const { email } of users) {
-    for (const customer of (await polar.customers.list({ email, limit: 100 })).items) {
-      const { items: subscriptions } = await polar.subscriptions.list({ customer_id: customer.id, active: true, limit: 100 });
-      for (const subscription of subscriptions) {
-        await attempt(`Polar subscription ${subscription.id} (${email})`, () => polar.subscriptions.revoke(subscription.id));
+  const kept = new Set<string>();
+  for (const { id, email } of users) {
+    const failed = failures.length;
+    await attempt(`Polar customers of ${email}`, async () => {
+      for (const customer of (await polar.customers.list({ email, limit: 100 })).items) {
+        const { items: subscriptions } = await polar.subscriptions.list({ customer_id: customer.id, active: true, limit: 100 });
+        for (const subscription of subscriptions) {
+          await attempt(`Polar subscription ${subscription.id} (${email})`, () => polar.subscriptions.revoke(subscription.id));
+        }
+        await attempt(`Polar customer ${customer.id} (${email})`, () => polar.customers.delete(customer.id));
       }
-      await attempt(`Polar customer ${customer.id} (${email})`, () => polar.customers.delete(customer.id));
-    }
+    });
+    if (failures.length > failed) kept.add(id);
   }
 
   // The database last, once nothing above needs to look a row up.
   const showIds = shows.map((show) => show.id);
-  const userIds = users.map((user) => user.id);
+  const userIds = users.map((user) => user.id).filter((id) => !kept.has(id));
   await attempt(`${showIds.length} show(s) and ${userIds.length} user(s) in Turso`, () =>
     db.batch(
       [
