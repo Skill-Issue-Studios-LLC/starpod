@@ -57,8 +57,13 @@ export function useBuilds(
         setBuild({ state: 'error', id, target, message });
         return;
       }
-      if (response?.ok) {
-        const { published, ...next } = (await response.json()) as Deployment & { published?: ShowSettings | null };
+      // A body cut off mid-read counts as no answer: ask again.
+      const body = response?.ok
+        ? ((await response.json().catch(() => null)) as (Deployment & { published?: ShowSettings | null }) | null)
+        : null;
+      if (stopped) return;
+      if (body) {
+        const { published, ...next } = body;
         if (next.state !== 'building') {
           setBuild(next);
           if (next.state === 'ready') events.ready(next, published);
@@ -74,10 +79,18 @@ export function useBuilds(
     };
   }, [id]);
 
-  async function start(target: Target) {
+  /**
+   * Starts a build of the saved draft. With `only`, starts it only if the
+   * saved draft is exactly that, and answers whether it started.
+   */
+  async function start(target: Target, only?: ShowSettings): Promise<boolean> {
     setBuild({ state: 'starting', target });
     const clicked = events.current();
     const saved = await events.beforeStart();
+    if (saved && only && !sameSettings(saved, only)) {
+      setBuild({ state: 'idle' });
+      return false;
+    }
     if (!saved) {
       setBuild({
         state: 'error',
@@ -85,7 +98,7 @@ export function useBuilds(
         target,
         message: 'Your latest changes are not saved yet. We keep trying; try again in a moment.'
       });
-      return;
+      return false;
     }
     // The server builds exactly what was saved, so what `started` records is what is built.
     const response = await fetch(`/api/shows/${showId}/${target === 'production' ? 'publish' : 'preview'}`, {
@@ -95,18 +108,23 @@ export function useBuilds(
     }).catch(() => null);
     if (!response?.ok) {
       setBuild({ state: 'error', id: '', target, message: await errorOf(response) });
-      return;
+      return false;
     }
-    const body = (await response.json()) as Deployment | { checkout: string };
+    const body = (await response.json().catch(() => null)) as Deployment | { checkout: string } | null;
+    if (!body) {
+      setBuild({ state: 'error', id: '', target, message: await errorOf(null) });
+      return false;
+    }
     if ('checkout' in body) {
       // What was on screen at the click, not a later edit the save picked up.
       rememberCheckoutIntent(showId, clicked);
       setBuild({ state: 'checkout' });
       location.assign(body.checkout);
-      return;
+      return false;
     }
     setBuild(body);
     events.started(body, saved);
+    return true;
   }
 
   return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
@@ -133,4 +151,20 @@ export function takeCheckoutIntent(showId: string): ShowSettings | null {
   } catch {
     return null;
   }
+}
+
+/** Every field equal, however the keys are ordered: a checkout intent is all or nothing. */
+export function sameSettings(a: ShowSettings, b: ShowSettings): boolean {
+  const canonical = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .filter(([, v]) => v !== undefined)
+              .toSorted(([x], [y]) => (x < y ? -1 : 1))
+              .map(([k, v]) => [k, canonical(v)])
+          )
+        : value;
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }

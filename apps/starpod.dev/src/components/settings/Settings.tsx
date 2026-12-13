@@ -136,10 +136,14 @@ export default function Settings(props: SettingsProps) {
     if (!props.subscribed) return;
     history.replaceState(null, '', location.pathname);
     if (props.subscribed === 'paid') {
+      // Published only if what is saved when the build starts is exactly
+      // the draft Publish was pressed on, every field of it.
       const intended = takeCheckoutIntent(show.id);
-      if (intended && changes(intended, props.draft).length === 0) {
+      if (intended) {
         setReturnPublish('started');
-        builds.start('production');
+        void builds.start('production', intended).then((started) => {
+          if (!started) setReturnPublish('left');
+        });
       } else {
         setReturnPublish('left');
       }
