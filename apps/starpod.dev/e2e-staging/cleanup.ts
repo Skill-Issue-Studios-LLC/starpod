@@ -206,26 +206,40 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const kept = new Set<string>();
   for (const { id, email } of users) {
     const failed = failures.length;
+    // Billing is held to the cutoff too: checkout can finish after the user
+    // and show were made. A customer or subscription too new to delete keeps
+    // the user, the only way back to it.
+    let younger = false;
+    const old = (createdAt: string) => Date.parse(createdAt) < cutoff;
     await attempt(`Polar customers of ${email}`, async () => {
       for (const customer of (await polar.customers.list({ email, limit: 100 }))
         .items) {
+        if (!old(customer.created_at)) {
+          younger = true;
+          continue;
+        }
         const { items: subscriptions } = await polar.subscriptions.list({
           customer_id: customer.id,
           active: true,
           limit: 100
         });
         for (const subscription of subscriptions) {
+          if (!old(subscription.created_at)) {
+            younger = true;
+            continue;
+          }
           await attempt(
             `Polar subscription ${subscription.id} (${email})`,
             () => polar.subscriptions.revoke(subscription.id)
           );
         }
+        if (younger) continue;
         await attempt(`Polar customer ${customer.id} (${email})`, () =>
           polar.customers.delete(customer.id)
         );
       }
     });
-    if (failures.length > failed) kept.add(id);
+    if (younger || failures.length > failed) kept.add(id);
   }
 
   // The database last, once nothing above needs to look a row up.
