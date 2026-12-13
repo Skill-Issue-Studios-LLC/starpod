@@ -3,6 +3,7 @@ import * as v from 'valibot';
 
 import Plain from '../layouts/Plain.astro';
 import { auth } from '../server/auth';
+import { sendSignInLink } from '../server/sign-in-link';
 
 export const prerender = false;
 
@@ -13,11 +14,12 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), form.get('email'));
   if (email.success) {
-    await auth.api.signInMagicLink({
-      body: { email: email.output, callbackURL: '/app' },
-      headers: Astro.request.headers
-    });
-    sentTo = email.output;
+    if (await sendSignInLink(auth, Astro.request, email.output)) {
+      sentTo = email.output;
+    } else {
+      Astro.response.status = 429;
+      problem = 'Too many sign-in requests. Wait a minute and try again.';
+    }
   } else {
     problem = 'That does not look like an email address.';
   }
