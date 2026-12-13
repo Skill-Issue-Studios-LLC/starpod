@@ -38,11 +38,15 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 70 episodes');
   await expect(summary(page, 'Grace Byte')).toContainText('Hosts now, 70 episodes');
 
-  // Grace left after episode 35: the run ends there.
+  // Grace left after episode 35: the run ends there. The newest episode's
+  // own feed tags still name her as a host, as its published page will.
   await page.getByRole('link', { name: /Grace Byte/ }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/people/grace-byte$`));
   // Newest first, after "Still hosting": index 36 is episode 35.
   await page.getByLabel('Until').selectOption({ index: 36 });
+  await expect(list(page, 'Hosted')).toContainText('36 episodes');
+  // And she can be taken off it, which the feed's tag then does not undo.
+  await list(page, 'Hosted').getByRole('button', { name: /^Remove/ }).first().click();
   await expect(list(page, 'Hosted')).toContainText('35 episodes');
   await page.getByRole('link', { name: 'All people' }).click();
   await expect(summary(page, 'Grace Byte')).toContainText('Hosted 35 episodes');

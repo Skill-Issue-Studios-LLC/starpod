@@ -3,10 +3,11 @@
 import { useId, useMemo, useState } from 'preact/hooks';
 
 import type { EpisodeId } from '../../server/cast';
+import type { FeedEpisode } from '../../server/feed';
 import { inputClass, textButton } from './ui';
 
-/** An episode from the feed, without its people. */
-export type EpisodeOption = { id: EpisodeId; title: string; number?: string; published: number };
+/** An episode from the feed, with its `<podcast:person>` tags, which publication counts too. */
+export type EpisodeOption = FeedEpisode;
 
 const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 

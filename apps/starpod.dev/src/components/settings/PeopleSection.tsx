@@ -2,7 +2,8 @@
 // order of current hosts is their order on the site.
 import { useId, useMemo, useState } from 'preact/hooks';
 
-import { castOf, type Person, personId } from '../../server/cast';
+import { type Person, personId } from '../../server/cast';
+import { castFileOf } from '../../server/site/cast-file';
 import type { EpisodeOption } from './episodes';
 import { Avatar } from './Photo';
 import type { Update } from './ShowSection';
@@ -12,15 +13,13 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 type Counts = { host: number; guest: number };
 
-/** How many episodes each person hosted and guested on. */
-function countsOf(people: readonly Person[], ids: readonly string[]) {
+/** How many episodes each person hosted and guested on, as the published site counts them. */
+function countsOf(people: readonly Person[], episodes: readonly EpisodeOption[]) {
   const counts = new Map<string, Counts>();
-  for (const cast of castOf(people, ids).values()) {
-    for (const { personId, role } of cast) {
-      const count = counts.get(personId) ?? { host: 0, guest: 0 };
-      count[role]++;
-      counts.set(personId, count);
-    }
+  for (const { personId, isHost } of castFileOf(people, [], episodes).appearances) {
+    const count = counts.get(personId) ?? { host: 0, guest: 0 };
+    count[isHost ? 'host' : 'guest']++;
+    counts.set(personId, count);
   }
   return counts;
 }
@@ -68,8 +67,7 @@ export default function PeopleSection(props: {
   update: Update;
   open: (path: string) => void;
 }) {
-  const ids = useMemo(() => props.episodes.map((episode) => episode.id), [props.episodes]);
-  const counts = useMemo(() => countsOf(props.people, ids), [props.people, ids]);
+  const counts = useMemo(() => countsOf(props.people, props.episodes), [props.people, props.episodes]);
   const isCurrent = (p: Person) => Boolean(p.hosting && p.hosting.until === undefined);
   const ordered = [...props.people.filter(isCurrent), ...props.people.filter((p) => !isCurrent(p))];
   const hosts = ordered.filter(isCurrent);

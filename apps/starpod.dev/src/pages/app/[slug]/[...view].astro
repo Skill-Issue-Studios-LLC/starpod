@@ -20,11 +20,7 @@ const ready = deployments.find((d) => d.state === 'ready');
 const [latest] = deployments;
 const live = owned && canGoLive(owned.plan);
 // The people and sponsor pages pick from these; settings still work without them.
-const episodes = owned
-  ? await fetchEpisodes(owned.draft.rssFeed)
-      .then((list) => list.map(({ id, title, number, published }) => ({ id, title, number, published })))
-      .catch(() => [])
-  : [];
+const episodes = owned ? await fetchEpisodes(owned.draft.rssFeed).catch(() => []) : [];
 const view = Astro.params.view ?? '';
 ---
 

@@ -4,7 +4,8 @@
 import { useMemo, useState } from 'preact/hooks';
 
 import { urlProblem } from '../../lib/fields';
-import { castOf, type EpisodeId, type Person, type Role, withHosting, withRole } from '../../server/cast';
+import { type EpisodeId, type Person, type Role, withHosting, withRole } from '../../server/cast';
+import { castFileOf } from '../../server/site/cast-file';
 import { EpisodeList, type EpisodeOption, EpisodeSelect } from './episodes';
 import Photo from './Photo';
 import type { Update } from './ShowSection';
@@ -36,9 +37,15 @@ export default function PersonPage(props: {
   const setRole = (changed: EpisodeId[], role: Role | null) =>
     change((p) => changed.reduce((next, id) => withRole(next, ids, id, role), p));
 
+  // As publication works it out: an episode's own feed tags count where nothing here decides it.
   const roles = useMemo(
-    () => new Map([...castOf([person], ids)].map(([id, [member]]) => [id, member?.role ?? null])),
-    [person, ids]
+    () =>
+      new Map(
+        castFileOf([person], [], episodes)
+          .appearances.filter((a) => a.personId === person.id)
+          .map((a): [EpisodeId, Role] => [a.episode, a.isHost ? 'host' : 'guest'])
+      ),
+    [person, episodes]
   );
   const having = (role: Role) => new Set(ids.filter((id) => roles.get(id) === role));
   const hosting = person.hosting;
