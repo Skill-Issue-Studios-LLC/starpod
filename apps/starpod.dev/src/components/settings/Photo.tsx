@@ -1,5 +1,5 @@
 // A picture you upload: a person's photo or a sponsor's logo, shown whole.
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import type { ImageKind } from '../../server/images';
 import { Spinner, textButton } from './ui';
@@ -39,14 +39,21 @@ export default function Photo(props: {
 }) {
   const [state, setState] = useState<{ uploading: boolean; error?: string }>({ uploading: false });
   const inputId = useId();
+  // Leaving the page cancels an upload, so it cannot land over a picture chosen after coming back.
+  const aborts = useRef(new AbortController());
+  useEffect(() => () => aborts.current.abort(), []);
 
   async function upload(file: File) {
     setState({ uploading: true });
     const form = new FormData();
     form.set('photo', file);
     form.set('kind', props.noun);
-    const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form }).catch(() => null);
+    const { signal } = aborts.current;
+    const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form, signal }).catch(
+      () => null
+    );
     const body = (await response?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined;
+    if (signal.aborted) return;
     if (response?.ok && body?.url) {
       props.onChange(body.url);
       setState({ uploading: false });

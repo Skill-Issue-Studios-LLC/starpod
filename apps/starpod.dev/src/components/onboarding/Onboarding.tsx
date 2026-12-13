@@ -60,7 +60,13 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
       setStep({ kind: 'paste', error: await errorOf(response) });
       return;
     }
-    setStep({ kind: 'found', feed: (await response.json()) as Found, creating: false });
+    // The body can still fail to arrive after good headers; let them try again.
+    const feed = (await response.json().catch(() => null)) as Found | null;
+    if (!feed) {
+      setStep({ kind: 'paste', error: 'We could not reach Starpod. Check your connection and try again.' });
+      return;
+    }
+    setStep({ kind: 'found', feed, creating: false });
   }
 
   return (

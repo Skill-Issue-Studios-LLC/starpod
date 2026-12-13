@@ -26,25 +26,27 @@ function usePolling(
   paused: boolean
 ) {
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
-  const busy = useRef(false);
+  /** The check on its way, if one is. */
+  const out = useRef<Promise<void> | null>(null);
   const waiting = view.state === 'awaiting_dns' && !paused;
 
   useEffect(() => {
     if (!waiting) return;
     let stopped = false;
-    const check = async () => {
-      if (busy.current || document.visibilityState === 'hidden') return;
-      busy.current = true;
-      try {
-        const next = await api.refresh(view.name);
-        if (stopped) return;
-        onChange(next);
-        setCheckedAt(Date.now());
-      } catch {
-        // A missed check is retried on the next tick.
-      } finally {
-        busy.current = false;
-      }
+    const check = () => {
+      if (out.current || document.visibilityState === 'hidden') return;
+      out.current = (async () => {
+        try {
+          const next = await api.refresh(view.name);
+          if (stopped) return;
+          onChange(next);
+          setCheckedAt(Date.now());
+        } catch {
+          // A missed check is retried on the next tick.
+        } finally {
+          out.current = null;
+        }
+      })();
     };
     const timer = setInterval(check, POLL_MS);
     const onVisible = () => document.visibilityState === 'visible' && check();
@@ -58,7 +60,15 @@ function usePolling(
     };
   }, [view.name, waiting]);
 
-  return { checkedAt: waiting ? checkedAt : null };
+  return {
+    checkedAt: waiting ? checkedAt : null,
+    /**
+     * Waits for a check still out. A check can take the domain live and
+     * rebuild the site with it; removal must come after, so the server sees
+     * it live and rebuilds on the free address.
+     */
+    settled: () => out.current ?? Promise.resolve()
+  };
 }
 
 /** One connected domain: its status, what to do next, and how to remove it. */
@@ -79,7 +89,7 @@ export default function DomainCard({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const { checkedAt } = usePolling(view, api, onChange, removing);
+  const { checkedAt, settled } = usePolling(view, api, onChange, removing);
   const seconds = useSecondsSince(checkedAt);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -87,6 +97,7 @@ export default function DomainCard({
     setRemoving(true);
     setProblem(null);
     try {
+      await settled();
       await api.remove(view.name);
       onRemoved();
     } catch (error) {
@@ -176,7 +187,8 @@ export default function DomainCard({
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              class="text-muted ring-hair-strong hover:text-ink rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition"
+              disabled={removing}
+              class="text-muted ring-hair-strong hover:text-ink rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition disabled:opacity-60"
             >
               Keep it
             </button>

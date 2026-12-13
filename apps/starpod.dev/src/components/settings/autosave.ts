@@ -16,7 +16,8 @@ export function useAutosave(showId: string, draft: ShowSettings) {
   const latest = useRef(draft);
   const stored = useRef({ body: JSON.stringify(draft), draft });
   const chain = useRef<Promise<ShowSettings | null>>(Promise.resolve(draft));
-  const writing = useRef(false);
+  /** The body of the save on its way, if one is. */
+  const sending = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   latest.current = draft;
@@ -30,13 +31,13 @@ export function useAutosave(showId: string, draft: ShowSettings) {
         setState('saved');
         return current;
       }
-      writing.current = true;
+      sending.current = body;
       const response = await fetch(`/api/shows/${showId}/draft`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body
       }).catch(() => null);
-      writing.current = false;
+      sending.current = null;
       if (response?.ok) {
         stored.current = { body, draft: current };
         if (JSON.stringify(latest.current) === body) setState('saved');
@@ -52,7 +53,7 @@ export function useAutosave(showId: string, draft: ShowSettings) {
   useEffect(() => {
     clearTimeout(timer.current);
     // Back to what is stored, with nothing on its way: nothing to send.
-    if (!writing.current && JSON.stringify(draft) === stored.current.body) {
+    if (sending.current === null && JSON.stringify(draft) === stored.current.body) {
       setState('saved');
       return;
     }
@@ -60,10 +61,11 @@ export function useAutosave(showId: string, draft: ShowSettings) {
     timer.current = setTimeout(save, WAIT_MS);
   }, [draft]);
 
-  // Leaving with an edit not yet sent: send it now.
+  // Leaving with an edit not yet sent, a revert while a save is on its way
+  // included: send it now. Compared with what the server ends up holding.
   useEffect(() => {
     const leave = () => {
-      if (JSON.stringify(latest.current) !== stored.current.body) {
+      if (JSON.stringify(latest.current) !== (sending.current ?? stored.current.body)) {
         navigator.sendBeacon?.(
           `/api/shows/${showId}/draft`,
           new Blob([JSON.stringify(latest.current)], { type: 'application/json' })
