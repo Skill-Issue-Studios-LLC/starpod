@@ -30,8 +30,12 @@ const realFetch = globalThis.fetch;
 // A feed of its own for the cron test, which takes it down for a while.
 const cronFeed = 'https://example.com/cron.xml';
 let cronFeedDown = false;
-vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
-  String(input) === cronFeed && cronFeedDown
+// A feed that, while it's read, has the show's subscription end.
+const cancelFeed = 'https://example.com/cancel.xml';
+vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) =>
+  String(input) === cancelFeed
+    ? store.updateShow('canceling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } }).then(() => new Response(feedXml))
+    : String(input) === cronFeed && cronFeedDown
     ? Promise.resolve(new Response('', { status: 503 }))
     : String(input) === settings.rssFeed || String(input) === cronFeed
       ? Promise.resolve(new Response(feedXml))
@@ -191,4 +195,11 @@ test('a feed rebuild that fails is tried again on the next pass', async () => {
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
   expect(await redeployIfFeedChanged('cron', 'g:2')).toMatchObject({ target: 'production' });
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:2');
+});
+
+test('a production build is refused if the plan ends while it is prepared', async () => {
+  const { deploy, CannotGoLive } = await import('../src/server/publish');
+  const show = showFor('canceling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  await expect(deploy(show, 'production', { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
 });

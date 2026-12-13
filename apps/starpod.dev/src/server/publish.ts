@@ -25,12 +25,17 @@ export async function deploy(
   target: Target,
   settings: ShowSettings = show.draft
 ): Promise<Deployment> {
-  if (target === 'production' && !canGoLive(show.plan)) {
-    throw new CannotGoLive('Subscribe to Standard to publish your site.');
-  }
+  const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
+  if (target === 'production' && !canGoLive(show.plan)) throw refuse();
   const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
   const episodes = await fetchEpisodes(settings.rssFeed);
   const files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  // The plan again, just before the build goes out: a cancellation may have
+  // landed while the feed was fetched.
+  if (target === 'production') {
+    const current = await getShow(show.id);
+    if (!current || !canGoLive(current.plan)) throw refuse();
+  }
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment = startDeployment(id, target, new Date());
   await saveDeployment(show.id, deployment);
