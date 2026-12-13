@@ -1,0 +1,76 @@
+---
+import * as v from 'valibot';
+
+import Plain from '../layouts/Plain.astro';
+import { auth } from '../server/auth';
+
+export const prerender = false;
+
+let sentTo: string | undefined;
+let problem: string | undefined;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), form.get('email'));
+  if (email.success) {
+    await auth.api.signInMagicLink({
+      body: { email: email.output, callbackURL: '/app' },
+      headers: Astro.request.headers
+    });
+    sentTo = email.output;
+  } else {
+    problem = 'That does not look like an email address.';
+  }
+}
+---
+
+<Plain title="Sign in">
+  <section class="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center pb-24">
+    {
+      sentTo ? (
+        <div class="space-y-4" role="status">
+          <h1 class="display text-4xl">Check your email</h1>
+          <p class="text-lede text-soft">
+            We sent a sign-in link to <span class="text-ink">{sentTo}</span>. It works once and
+            expires in five minutes.
+          </p>
+          <a href="/sign-in" class="inline-block text-[15px] text-aqua underline-offset-4 hover:underline">
+            Use a different address
+          </a>
+        </div>
+      ) : (
+        <form method="post" class="space-y-6">
+          <div class="space-y-3">
+            <h1 class="display text-4xl">Sign in to Starpod</h1>
+            <p class="text-soft">We will email you a link. No password to remember.</p>
+          </div>
+          <div class="space-y-2">
+            <label for="email" class="block text-[15px] text-muted">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autocomplete="email"
+              autofocus
+              aria-describedby={problem ? 'email-problem' : undefined}
+              class="w-full rounded-xl bg-panel px-4 py-3 text-ink ring-1 ring-hair-strong transition outline-none placeholder:text-faint focus:ring-2 focus:ring-aqua"
+              placeholder="you@yourshow.fm"
+            />
+            {problem && (
+              <p id="email-problem" class="text-[15px] text-iris">
+                {problem}
+              </p>
+            )}
+          </div>
+          <button
+            type="submit"
+            class="w-full rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+          >
+            Email me a link
+          </button>
+        </form>
+      )
+    }
+  </section>
+</Plain>
