@@ -16,12 +16,12 @@ import {
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
   deleteDomain,
+  deploymentsOf,
   domainsOf,
   getDomain,
   getShow,
   moveDomain,
   saveDomain,
-  updateShow,
   type NamedDomain
 } from './db/store';
 import { nextDomain, ownDomain } from './domain';
@@ -29,7 +29,7 @@ import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
 import type { DomainStatus } from './platform/types';
-import { deploy } from './publish';
+import { projectOf, rebuildPublished } from './publish';
 
 /** One domain as the domain section shows it. */
 export type DomainView = {
@@ -54,13 +54,6 @@ const fail = (status: number, message: string): Outcome<never> => ({
 });
 
 const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
-
-async function projectOf(show: Show): Promise<string> {
-  if (show.projectId) return show.projectId;
-  const projectId = await platform.hosting.ensureProject(show.slug);
-  await updateShow(show.id, { projectId });
-  return projectId;
-}
 
 /** Serves the domain, and points its www twin at it. */
 async function attach(projectId: string, name: string) {
@@ -169,7 +162,8 @@ async function republish(showId: string) {
   const show = await getShow(showId);
   if (!show || !canGoLive(show.plan)) return;
   try {
-    await deploy(show, 'production', show.published ?? show.draft);
+    // Only what the owner published: a domain is never a first publish.
+    await rebuildPublished(show);
   } catch (error) {
     // The domain is live either way; the hourly pass (redeployIfStale) rebuilds for it.
     console.error(`[domains] could not republish ${show.slug}`, error);
@@ -229,8 +223,12 @@ export async function connectDomain(
     return fail(409, `${name} is already connected to another Starpod show.`);
   }
   // A site that stays up after its plan ended keeps its addresses, but
-  // gains no new one until the plan may go live again.
-  if (show.published && !canGoLive(show.plan)) {
+  // gains no new one until the plan may go live again. A production build
+  // counts before it's recorded as published: it serves once it's ready.
+  const hasSite =
+    show.published ||
+    (await deploymentsOf(show.id)).some((d) => d.target === 'production' && d.state !== 'error');
+  if (hasSite && !canGoLive(show.plan)) {
     return fail(402, 'Renew Standard to connect a domain to your site.');
   }
   const [current] = await domainsOf(show.id);
@@ -263,7 +261,7 @@ export async function removeDomain(
   // The site moves back to its free address.
   if (entry.domain.state === 'live' && show.published && canGoLive(show.plan)) {
     try {
-      await deploy(show, 'production', show.published);
+      await rebuildPublished(show);
     } catch (error) {
       // The hourly pass (redeployIfStale) rebuilds for the free address.
       console.error(`[domains] could not republish ${show.slug}`, error);

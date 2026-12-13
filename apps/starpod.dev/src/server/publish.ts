@@ -1,9 +1,19 @@
 // The one way a show's site gets built: Publish, the preview button, a
 // domain going live and the feed cron all call deploy().
-import { buildingDeploymentIds, deploymentsOf, domainsOf, getDeployment, getShow, saveDeployment, updateShow } from './db/store';
+import {
+  buildingDeploymentIds,
+  deploymentsOf,
+  domainsOf,
+  getDeployment,
+  getShow,
+  nextBuildSeq,
+  publishIfNewer,
+  saveDeployment,
+  updateShow
+} from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
-import type { Deployment, Show, ShowSettings, Target } from './model';
-import { fetchEpisodes } from './feed';
+import { readEpisodes } from './feed';
+import type { Deployment, Publication, Show, ShowSettings, Target } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { siteFiles } from './site/files';
@@ -14,47 +24,84 @@ export async function siteUrl(show: Show): Promise<string> {
   return `https://${live?.name ?? `${show.slug}.${SITES_DOMAIN}`}`;
 }
 
+/** The show's hosting project, made and saved the first time it's needed. */
+export async function projectOf(show: Show): Promise<string> {
+  if (show.projectId) return show.projectId;
+  const projectId = await platform.hosting.ensureProject(show.slug);
+  await updateShow(show.id, { projectId });
+  return projectId;
+}
+
 export class CannotGoLive extends Error {}
 
+/** A rebuild of the published settings that a newer publish overtook. */
+export class Superseded extends Error {}
+
 /**
- * Builds the show's draft. Production needs a plan that may go live, and
- * marks the settings published (and the feed's fingerprint seen) once the
- * build is ready: see refreshDeployment.
+ * Builds the show. A preview builds the given settings, the draft by
+ * default. A production build either publishes new settings, or, given
+ * `rebuilds` (the publication they came from, null for none recorded),
+ * rebuilds the published ones for a new episode or address. Production
+ * needs a plan that may go live, and publishes once the build is ready:
+ * see refreshDeployment.
  */
 export async function deploy(
   show: Show,
   target: Target,
   settings: ShowSettings = show.draft,
-  fingerprint?: string
+  rebuilds?: Publication | null
 ): Promise<Deployment> {
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
   if (target === 'production' && !canGoLive(show.plan)) throw refuse();
-  const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
-  const episodes = await fetchEpisodes(settings.rssFeed);
+  const projectId = await projectOf(show);
+  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
   const url = await siteUrl(show);
   // A preview counts no visitors: the owner may not have seen the switch yet.
   const built = target === 'preview' ? { ...settings, analytics: false } : settings;
   const files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
-  // The plan again, just before the build goes out: a cancellation may have
-  // landed while the feed was fetched.
+  let seq = 0;
   if (target === 'production') {
+    // Again just before the build goes out: a cancellation, or a newer
+    // publish, may have landed while the feed was read.
     const current = await getShow(show.id);
     if (!current || !canGoLive(current.plan)) throw refuse();
+    if (rebuilds === undefined) {
+      seq = await nextBuildSeq(show.id);
+    } else {
+      const newer = (await deploymentsOf(show.id)).some(
+        (d) => d.state === 'building' && (d.publishes?.seq ?? 0) > (rebuilds?.seq ?? 0)
+      );
+      if (newer || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+      seq = rebuilds?.seq ?? 0;
+    }
   }
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment: Deployment = {
     ...startDeployment(id, target, new Date()),
-    ...(target === 'production' && { publishes: { settings, siteUrl: url, fingerprint } })
+    ...(target === 'production' && { publishes: { seq, settings, siteUrl: url, fingerprint } })
   };
   await saveDeployment(show.id, deployment);
-  await updateShow(show.id, { projectId });
   return deployment;
 }
 
 /**
+ * Rebuilds what is published, never the unpublished draft. Null when
+ * nothing is published, or a newer publish is on its way or live.
+ */
+export async function rebuildPublished(show: Show): Promise<Deployment | null> {
+  if (!show.published) return null;
+  try {
+    return await deploy(show, 'production', show.published, show.publication);
+  } catch (error) {
+    if (error instanceof Superseded) return null;
+    throw error;
+  }
+}
+
+/**
  * Asks the host how a building deployment is doing and stores the answer.
- * A production build that turns ready publishes its settings, unless a
- * newer production build is already live.
+ * A production build that turns ready publishes its settings, unless
+ * newer settings are published already.
  */
 export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
   const stored = await getDeployment(id);
@@ -64,27 +111,10 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   const next = nextDeployment(deployment, await platform.hosting.deploymentStatus(id));
   if (next === deployment) return next;
   if (next.state === 'ready' && deployment.publishes) {
-    await publishReady(showId, deployment);
+    await publishIfNewer(showId, deployment.publishes);
   }
   await saveDeployment(showId, next);
   return next;
-}
-
-async function publishReady(
-  showId: string,
-  { id, publishes }: Extract<Deployment, { state: 'building' }>
-) {
-  const [show, deployments] = await Promise.all([getShow(showId), deploymentsOf(showId)]);
-  if (!show || !publishes) return;
-  // Newest first: those ahead of this one started after it.
-  const at = deployments.findIndex((d) => d.id === id);
-  const newer = at < 0 ? deployments : deployments.slice(0, at);
-  if (newer.some((d) => d.target === 'production' && d.state === 'ready')) return;
-  const { settings, fingerprint } = publishes;
-  await updateShow(showId, {
-    published: settings,
-    ...(fingerprint && { feed: { ...show.feed, fingerprint } })
-  });
 }
 
 /**
@@ -100,19 +130,20 @@ export async function refreshBuildingDeployments(): Promise<void> {
 
 /**
  * Rebuilds a live show whose site is out of date: its published feed has a
- * new episode, or its address changed since the last ready build (a domain
- * went live or was removed, and that rebuild failed). What is seen is saved
- * only once the build is ready, so a failed build is tried again on the
- * next pass.
+ * new episode, or its address changed since its published build (a domain
+ * went live or was removed, and that rebuild failed). The fingerprint and
+ * address are saved only once the build is ready, so a failed build is
+ * tried again on the next pass.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
   if (!show?.published || !canGoLive(show.plan)) return null;
-  const production = (await deploymentsOf(showId)).filter((d) => d.target === 'production');
-  if (production.some((d) => d.state === 'building')) return null;
-  const lastReady = production.find((d) => d.state === 'ready');
-  const moved = lastReady?.publishes?.siteUrl !== (await siteUrl(show));
+  // One rebuild at a time: the next pass looks again once it settles.
+  const building = (await deploymentsOf(showId)).some(
+    (d) => d.target === 'production' && d.state === 'building'
+  );
+  if (building) return null;
+  const moved = show.publication?.siteUrl !== (await siteUrl(show));
   if (show.feed.fingerprint === fingerprint && !moved) return null;
-  // Rebuild what is published, not the unpublished draft.
-  return deploy(show, 'production', show.published, fingerprint);
+  return rebuildPublished(show);
 }

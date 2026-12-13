@@ -40,6 +40,7 @@ const show: Show = {
     analytics: true,
   },
   published: null,
+  publication: null,
   projectId: null,
   plan: { state: 'active', subscriptionId: 'sub_1' }
 };
@@ -55,12 +56,28 @@ test('an update writes only its own fields', async () => {
   await store.saveShow(show);
   // Billing cancels while a deploy holds the older, active show.
   await store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
-  await store.updateShow('s1', { projectId: 'prj_1', published: show.draft });
+  await store.updateShow('s1', { projectId: 'prj_1' });
   expect(await store.getShow('s1')).toEqual({
     ...show,
     projectId: 'prj_1',
-    published: show.draft,
     plan: { state: 'canceled', subscriptionId: 'sub_1' }
+  });
+});
+
+test('builds are numbered in order, and only the highest number publishes', async () => {
+  await store.saveShow(show);
+  const [a, b] = [await store.nextBuildSeq('s1'), await store.nextBuildSeq('s1')];
+  expect(b).toBeGreaterThan(a);
+  const publish = (seq: number, blurb: string) =>
+    store.publishIfNewer('s1', { seq, settings: { ...show.draft, blurb }, siteUrl: 'https://x', fingerprint: `f${seq}` });
+  expect(await publish(b, 'b')).toBe(true);
+  expect(await publish(a, 'a')).toBe(false);
+  // A rebuild of the same settings publishes again.
+  expect(await publish(b, 'b')).toBe(true);
+  expect(await store.getShow('s1')).toMatchObject({
+    published: { blurb: 'b' },
+    publication: { seq: b, siteUrl: 'https://x' },
+    feed: { fingerprint: `f${b}` }
   });
 });
 

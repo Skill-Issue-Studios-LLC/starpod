@@ -85,6 +85,10 @@ export const show = sqliteTable('show', {
   feed: text('feed', { mode: 'json' }).notNull(),
   draft: text('draft', { mode: 'json' }).notNull(),
   published: text('published', { mode: 'json' }),
+  /** Which build `published` came from, and the address it was built for. */
+  publication: text('publication', { mode: 'json' }),
+  /** Counts production builds: each takes the next number, in order. */
+  buildSeq: integer('build_seq').notNull().default(0),
   projectId: text('project_id'),
   planState: text('plan_state').notNull(),
   plan: text('plan', { mode: 'json' }).notNull(),

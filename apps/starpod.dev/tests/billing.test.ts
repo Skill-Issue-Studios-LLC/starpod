@@ -29,6 +29,7 @@ const show: Show = {
     analytics: true,
   },
   published: null,
+  publication: null,
   projectId: null,
   plan: { state: 'trial' }
 };

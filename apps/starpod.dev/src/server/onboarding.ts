@@ -54,6 +54,7 @@ export async function createShow(ownerId: string, slug: string, feed: FeedSnapsh
     feed,
     draft: draftFromFeed(feed),
     published: null,
+    publication: null,
     projectId: null,
     plan: { state: 'trial' }
   };

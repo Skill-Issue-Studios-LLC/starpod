@@ -56,6 +56,7 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   draft: settings,
   // A trial cannot publish, so only a subscribed (or once subscribed) show has a site.
   published: plan.state === 'trial' ? null : settings,
+  publication: null,
   projectId: null,
   plan
 });
@@ -186,28 +187,33 @@ test('a stray record is named while DNS is wrong', async () => {
   );
 });
 
+// The fingerprint of feedXml, which every build here reads.
+const READ = 'ep-1:1';
+
 test('a feed rebuild that fails is tried again on the next pass', async () => {
   const { redeployIfStale, refreshDeployment } = await import('../src/server/publish');
   const show = showFor('cron', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow({ ...show, published: { ...settings, rssFeed: cronFeed } });
   cronFeedDown = true;
-  await expect(redeployIfStale('cron', 'g:2')).rejects.toThrow();
+  await expect(redeployIfStale('cron', READ)).rejects.toThrow();
   cronFeedDown = false;
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
 
   // Submitted, then failed while building: still not seen.
-  const failed = (await redeployIfStale('cron', 'g:2'))!;
+  const failed = (await redeployIfStale('cron', READ))!;
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
   await refreshDeployment(failed.id);
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
 
-  const retried = (await redeployIfStale('cron', 'g:2'))!;
-  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+  const retried = (await redeployIfStale('cron', READ))!;
+  // One production build at a time.
+  expect(await redeployIfStale('cron', READ)).toBeNull();
   status.mockResolvedValueOnce({ state: 'ready', url: 'https://cron.example' });
   await refreshDeployment(retried.id);
-  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:2');
-  expect(await redeployIfStale('cron', 'g:2')).toBeNull();
+  // What is seen is what the build read.
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe(READ);
+  expect(await redeployIfStale('cron', READ)).toBeNull();
   status.mockRestore();
 });
 
@@ -221,10 +227,30 @@ test('settings are published once their build is ready, and an older build never
 
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://ordered.example' });
-  await refreshDeployment(second.id);
+  // Both turn ready at once, the newer one first.
+  await Promise.all([refreshDeployment(second.id), refreshDeployment(first.id)]);
   expect((await store.getShow('ordered'))!.published?.blurb).toBe('second');
-  await refreshDeployment(first.id);
-  expect((await store.getShow('ordered'))!.published?.blurb).toBe('second');
+  status.mockRestore();
+});
+
+test('a rebuild of published settings gives way to a newer publish', async () => {
+  const { deploy, rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('overtaken', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://overtaken.example' });
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'old' })).id);
+  const held = (await store.getShow('overtaken'))!;
+
+  // The owner publishes while a rebuild still holds the old publication.
+  await refreshDeployment((await deploy(held, 'production', { ...settings, blurb: 'new' })).id);
+  expect(await rebuildPublished(held)).toBeNull();
+  expect((await store.getShow('overtaken'))!.published?.blurb).toBe('new');
+
+  // A rebuild of what is published now goes out, and keeps it published.
+  const current = (await store.getShow('overtaken'))!;
+  await refreshDeployment((await rebuildPublished(current))!.id);
+  expect((await store.getShow('overtaken'))!.published?.blurb).toBe('new');
   status.mockRestore();
 });
 
@@ -247,17 +273,27 @@ test('a site still built for its old address is rebuilt by the next pass', async
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://moved.example' });
-  await refreshDeployment((await deploy(show, 'production', settings, 'g:1')).id);
-  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
+  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  expect(await redeployIfStale('moved', READ)).toBeNull();
 
   // The domain went live but its rebuild never happened.
   await store.saveDomain('moved', 'movedshow.com', { state: 'live' });
-  const rebuilt = (await redeployIfStale('moved', 'g:1'))!;
+  const rebuilt = (await redeployIfStale('moved', READ))!;
   expect(rebuilt).toMatchObject({ target: 'production' });
-  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
   await refreshDeployment(rebuilt.id);
-  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
+  expect((await store.getShow('moved'))!.publication?.siteUrl).toBe('https://movedshow.com');
+  expect(await redeployIfStale('moved', READ)).toBeNull();
   status.mockRestore();
+});
+
+test('a production build not yet recorded as published still counts as a site', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const show = { ...showFor('pending', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await deploy(show, 'production', settings);
+  const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
+  await store.updateShow('pending', { plan: lapsed.plan });
+  expect(await domains.connectDomain(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
 });
 
 test('a site whose plan ended connects no new domain', async () => {

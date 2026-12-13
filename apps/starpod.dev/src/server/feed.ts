@@ -228,22 +228,28 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
   }
 }
 
-const episodeLists = new Map<string, { at: number; episodes: Promise<FeedEpisode[]> }>();
+const episodeLists = new Map<string, { at: number; read: Promise<EpisodeRead> }>();
+
+/** A feed's episodes, and the fingerprint of the same read. */
+export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
 
 /** The feed's episodes, read at most every five minutes per feed. */
-export function fetchEpisodes(url: string): Promise<FeedEpisode[]> {
+export function readEpisodes(url: string): Promise<EpisodeRead> {
   const cached = episodeLists.get(url);
-  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.episodes;
-  const episodes = getFeed(url)
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.read;
+  const read = getFeed(url)
     .then((response) => {
       if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
       return response.text();
     })
-    .then(parseEpisodes);
-  episodes.catch(() => episodeLists.delete(url));
-  episodeLists.set(url, { at: Date.now(), episodes });
-  return episodes;
+    .then((xml) => ({ episodes: parseEpisodes(xml), fingerprint: parseFeed(xml, url).fingerprint }));
+  read.catch(() => episodeLists.delete(url));
+  episodeLists.set(url, { at: Date.now(), read });
+  return read;
 }
+
+export const fetchEpisodes = (url: string): Promise<FeedEpisode[]> =>
+  readEpisodes(url).then((read) => read.episodes);
 
 export async function readFeed(url: string): Promise<FeedSnapshot> {
   const snapshot = await fetchFeed(url);

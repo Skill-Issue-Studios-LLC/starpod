@@ -104,10 +104,20 @@ export type Target = v.InferOutput<typeof TargetSchema>;
  * build that fails changes neither.
  */
 const PublishesSchema = v.object({
+  /**
+   * The settings' version: a new number for each Publish, and for a rebuild
+   * the number of the published settings it rebuilds. A build publishes
+   * only if no higher number is published already.
+   */
+  seq: v.number(),
   settings: ShowSettingsSchema,
   siteUrl: v.string(),
-  fingerprint: v.optional(v.string())
+  fingerprint: v.string()
 });
+
+export const PublicationSchema = v.object({ seq: v.number(), siteUrl: v.string() });
+/** Which build the published settings came from, and the address it was built for. */
+export type Publication = v.InferOutput<typeof PublicationSchema>;
 
 export const DeploymentSchema = v.variant('state', [
   v.object({
@@ -157,6 +167,7 @@ export type Show = {
   feed: FeedSnapshot;
   draft: ShowSettings;
   published: ShowSettings | null;
+  publication: Publication | null;
   projectId: string | null;
   plan: Plan;
 };

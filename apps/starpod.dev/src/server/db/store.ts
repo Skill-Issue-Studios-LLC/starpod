@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -9,11 +9,14 @@ import {
   DomainSchema,
   FeedSnapshotSchema,
   PlanSchema,
+  PublicationSchema,
   ShowSettingsSchema,
   type Deployment,
   type Domain,
   type Plan,
-  type Show
+  type Publication,
+  type Show,
+  type ShowSettings
 } from '../model';
 import { db } from './index';
 import * as t from './schema';
@@ -28,6 +31,7 @@ function toShow(row: typeof t.show.$inferSelect): Show {
     feed: v.parse(FeedSnapshotSchema, row.feed),
     draft: settings(row.draft),
     published: row.published === null ? null : settings(row.published),
+    publication: row.publication === null ? null : v.parse(PublicationSchema, row.publication),
     projectId: row.projectId,
     plan: v.parse(PlanSchema, {
       ...(row.plan as object),
@@ -71,7 +75,8 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'published' | 'projectId' | 'plan'>>;
+// Publication changes only through publishIfNewer.
+export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
 
 /**
  * Writes only the given fields. Billing, publishing, the feed cron and the
@@ -138,6 +143,44 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
     orderBy: desc(t.deployment.createdAt)
   });
   return rows.map(toDeployment);
+}
+
+/** The next production build's number for the show. */
+export async function nextBuildSeq(showId: string): Promise<number> {
+  const [row] = await db
+    .update(t.show)
+    .set({ buildSeq: sql`${t.show.buildSeq} + 1` })
+    .where(eq(t.show.id, showId))
+    .returning({ seq: t.show.buildSeq });
+  if (!row) throw new Error(`No show ${showId}`);
+  return row.seq;
+}
+
+/**
+ * Publishes a ready build's settings, in one write that lands only if no
+ * build with a higher settings number is published: two builds turning
+ * ready at once can't leave the older one published.
+ */
+export async function publishIfNewer(
+  showId: string,
+  { seq, settings: published, siteUrl, fingerprint }: { seq: number; settings: ShowSettings; siteUrl: string; fingerprint: string }
+): Promise<boolean> {
+  const publication: Publication = { seq, siteUrl };
+  const rows = await db
+    .update(t.show)
+    .set({
+      published,
+      publication,
+      feed: sql`json_set(${t.show.feed}, '$.fingerprint', ${fingerprint})`
+    })
+    .where(
+      and(
+        eq(t.show.id, showId),
+        sql`coalesce(json_extract(${t.show.publication}, '$.seq'), -1) <= ${seq}`
+      )
+    )
+    .returning({ id: t.show.id });
+  return rows.length > 0;
 }
 
 /** The deployments still building, oldest first. */
