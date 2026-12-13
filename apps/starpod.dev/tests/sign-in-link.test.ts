@@ -12,8 +12,9 @@ function setup() {
   const auth = betterAuth({
     baseURL: ORIGIN,
     secret: 'a-test-secret-that-is-long-enough-to-pass',
-    database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
-    rateLimit: { enabled: true },
+    database: memoryAdapter({ user: [], session: [], account: [], verification: [], rateLimit: [] }),
+    // As in production (src/server/auth.ts): counted in the database.
+    rateLimit: { enabled: true, storage: 'database' },
     plugins: [magicLink({ sendMagicLink: ({ email }) => void sent.push(email) })]
   });
   return { auth, sent };
