@@ -46,6 +46,9 @@ export async function assertPublic(url: URL): Promise<void> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new NotPublic(`${url.protocol} addresses aren't fetched`);
   }
+  // Local dev and the e2e suite serve feeds from 127.0.0.1. Never in
+  // production: assertProductionEnv refuses it.
+  if (process.env.FETCH_PRIVATE_ADDRESSES === '1') return;
   const host = url.hostname.replace(/^\[|\]$/g, '');
   // A name that doesn't resolve is left to fetch, which can't reach it
   // either (and in tests, MSW answers made-up hosts before any socket).

@@ -32,6 +32,10 @@ test("production refuses Polar's sandbox", () => {
   expect(() => assertProductionEnv({ ...real, POLAR_ENVIRONMENT: undefined })).toThrow(/POLAR_ENVIRONMENT/);
 });
 
+test('production refuses fetching private addresses', () => {
+  expect(() => assertProductionEnv({ ...real, FETCH_PRIVATE_ADDRESSES: '1' })).toThrow(/FETCH_PRIVATE_ADDRESSES/);
+});
+
 test('previews and local dev may run on fakes', () => {
   expect(() => assertProductionEnv({ VERCEL_ENV: 'preview' })).not.toThrow();
   expect(() => assertProductionEnv({})).not.toThrow();
