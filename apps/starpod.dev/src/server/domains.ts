@@ -1,0 +1,269 @@
+// A show's custom domain, end to end: connect one it owns, keep checking
+// until it is live, then move the site to it. Every state change goes
+// through nextDomain and is saved with moveDomain, so the many tabs that
+// poke at one domain apply each transition once.
+import {
+  checkRecords,
+  dnsProviderOf,
+  domainStatus,
+  hostOf,
+  type DnsProvider,
+  type Issue,
+  type Observed,
+  type RecordCheck,
+  type Status
+} from '../lib/dns-check';
+import { apexOf, isApex, parseDomain } from '../lib/domain-name';
+import {
+  deleteDomain,
+  domainsOf,
+  getDomain,
+  getShow,
+  moveDomain,
+  saveDomain,
+  saveShow,
+  type NamedDomain
+} from './db/store';
+import { nextDomain, ownDomain } from './domain';
+import type { DnsRecord, Domain, Show } from './model';
+import { canGoLive } from './plan';
+import { platform, SITES_DOMAIN } from './platform';
+import type { DomainStatus } from './platform/types';
+import { deploy } from './publish';
+
+/** One domain as the domain section shows it. */
+export type DomainView = {
+  name: string;
+  /** The www twin that redirects to an apex. */
+  www: string | null;
+  state: Domain['state'];
+  /** While waiting for DNS: what to set, each marked found or not. */
+  records: RecordCheck[];
+  issues: Issue[];
+  provider: DnsProvider | null;
+  status: Status;
+};
+
+export type Outcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: number; message: string };
+const fail = (status: number, message: string): Outcome<never> => ({
+  ok: false,
+  status,
+  message
+});
+
+const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
+
+async function projectOf(show: Show): Promise<string> {
+  if (show.projectId) return show.projectId;
+  const projectId = await platform.hosting.ensureProject(show.slug);
+  // Re-read so a draft saved meanwhile is not overwritten.
+  const fresh = (await getShow(show.id)) ?? show;
+  await saveShow({ ...fresh, projectId });
+  return projectId;
+}
+
+/** Serves the domain, and points its www twin at it. */
+async function attach(projectId: string, name: string) {
+  await platform.hosting.addDomain(projectId, name);
+  const www = wwwOf(name);
+  if (www) await platform.hosting.addDomain(projectId, www, name);
+}
+
+async function detach(projectId: string, name: string) {
+  const www = wwwOf(name);
+  if (www) await platform.hosting.removeDomain(projectId, www);
+  await platform.hosting.removeDomain(projectId, name);
+}
+
+/** The domain's status, with its www twin's records alongside its own. */
+async function hostStatus(
+  projectId: string,
+  name: string
+): Promise<DomainStatus> {
+  const www = wwwOf(name);
+  const [main, twin] = await Promise.all([
+    platform.hosting.domainStatus(projectId, name),
+    www ? platform.hosting.domainStatus(projectId, www) : null
+  ]);
+  const records: DnsRecord[] = [];
+  for (const record of [...main.records, ...(twin?.records ?? [])]) {
+    if (
+      !records.some(
+        (r) =>
+          r.type === record.type &&
+          r.name === record.name &&
+          r.value === record.value
+      )
+    ) {
+      records.push(record);
+    }
+  }
+  return {
+    verified: main.verified,
+    misconfigured: main.misconfigured,
+    records
+  };
+}
+
+async function observe(name: string, records: DnsRecord[]): Promise<Observed> {
+  const hosts = [...new Set(records.map((record) => hostOf(record, name)))];
+  const [nameservers, ...lookups] = await Promise.all([
+    platform.dns.nameservers(apexOf(name)),
+    ...hosts.map((host) => platform.dns.lookup(host, ['A', 'AAAA', 'TXT']))
+  ]);
+  return {
+    nameservers,
+    hosts: Object.fromEntries(hosts.map((host, i) => [host, lookups[i]]))
+  };
+}
+
+async function viewOf(
+  show: Show,
+  { name, domain }: NamedDomain
+): Promise<DomainView> {
+  const base = {
+    name,
+    www: wwwOf(name),
+    state: domain.state,
+    records: [] as RecordCheck[],
+    issues: [] as Issue[],
+    provider: null as DnsProvider | null
+  };
+  switch (domain.state) {
+    case 'awaiting_dns': {
+      const observed = await observe(name, domain.records);
+      const { records, issues } = checkRecords(name, domain.records, observed);
+      const provider = dnsProviderOf(observed.nameservers);
+      return {
+        ...base,
+        records,
+        issues,
+        provider,
+        status: domainStatus({
+          state: 'awaiting_dns',
+          records,
+          issues,
+          provider
+        })
+      };
+    }
+    case 'live':
+      return {
+        ...base,
+        status: domainStatus({
+          state: 'live',
+          name,
+          canGoLive: canGoLive(show.plan)
+        })
+      };
+  }
+}
+
+/**
+ * Moves the site to its new address. The rule: a domain connects and gets
+ * checked on any plan, but the site is only published to it while the plan
+ * may go live; starting Standard publishes, and that publish picks the live
+ * domain up through siteUrl.
+ */
+async function republish(showId: string) {
+  const show = await getShow(showId);
+  if (!show || !canGoLive(show.plan)) return;
+  try {
+    await deploy(show, 'production', show.published ?? show.draft);
+  } catch (error) {
+    // The domain is live either way; the next publish uses it.
+    console.error(`[domains] could not republish ${show.slug}`, error);
+  }
+}
+
+/**
+ * Asks the host how a domain is doing and applies the answer. Idempotent:
+ * tabs poll it every few seconds, and only the request that moves the state
+ * republishes.
+ */
+export async function refreshDomain(
+  show: Show,
+  name: string
+): Promise<DomainView | null> {
+  const entry = await getDomain(name);
+  if (!entry || entry.showId !== show.id) return null;
+  const { domain } = entry;
+
+  if (domain.state === 'awaiting_dns') {
+    const projectId = await projectOf(show);
+    const next = nextDomain(domain, await hostStatus(projectId, name));
+    const changed = JSON.stringify(next) !== JSON.stringify(domain);
+    if (
+      changed &&
+      (await moveDomain(name, 'awaiting_dns', next)) &&
+      next.state === 'live'
+    ) {
+      await republish(show.id);
+    }
+  }
+
+  const latest = await getDomain(name);
+  return latest ? viewOf((await getShow(show.id)) ?? show, latest) : null;
+}
+
+export async function listDomains(show: Show): Promise<DomainView[]> {
+  const views = await Promise.all(
+    (await domainsOf(show.id)).map(({ name }) => refreshDomain(show, name))
+  );
+  return views.filter((view) => view !== null);
+}
+
+export async function connectDomain(
+  show: Show,
+  input: string
+): Promise<Outcome<DomainView>> {
+  const parsed = parseDomain(input, SITES_DOMAIN);
+  if (!parsed.ok) return fail(400, parsed.problem);
+  const { name } = parsed.domain;
+  const existing = await getDomain(name);
+  if (existing?.showId === show.id) {
+    const view = await refreshDomain(show, name);
+    return view ? { ok: true, value: view } : fail(404, 'Not found');
+  }
+  if (existing) {
+    return fail(409, `${name} is already connected to another Starpod show.`);
+  }
+  const [current] = await domainsOf(show.id);
+  if (current) {
+    return fail(
+      409,
+      `Your show already uses ${current.name}. Remove it first to use another domain.`
+    );
+  }
+
+  const projectId = await projectOf(show);
+  await attach(projectId, name);
+  const status = await hostStatus(projectId, name);
+  await saveDomain(show.id, name, ownDomain(status.records));
+  const view = await refreshDomain(show, name);
+  return view
+    ? { ok: true, value: view }
+    : fail(500, 'The domain vanished as it was added.');
+}
+
+export async function removeDomain(
+  show: Show,
+  name: string
+): Promise<Outcome<null>> {
+  const entry = await getDomain(name);
+  if (!entry || entry.showId !== show.id)
+    return fail(404, 'Your show has no such domain.');
+  if (show.projectId) await detach(show.projectId, name);
+  await deleteDomain(name);
+  // The site moves back to its free address.
+  if (entry.domain.state === 'live' && show.published && canGoLive(show.plan)) {
+    try {
+      await deploy(show, 'production', show.published);
+    } catch (error) {
+      console.error(`[domains] could not republish ${show.slug}`, error);
+    }
+  }
+  return { ok: true, value: null };
+}

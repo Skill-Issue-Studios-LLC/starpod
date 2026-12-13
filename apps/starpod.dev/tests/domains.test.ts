@@ -1,0 +1,171 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { beforeAll, expect, test, vi } from 'vitest';
+
+import { hue, type Show } from '../src/server/model';
+
+// The domain section's server side on the fake platform and a scratch
+// database: connect, verify, go live and remove.
+const migrations = resolve('drizzle');
+let store: typeof import('../src/server/db/store');
+let domains: typeof import('../src/server/domains');
+let platform: typeof import('../src/server/platform');
+
+const settings = {
+  blurb: 'b',
+  description: 'd',
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  sponsors: [],
+  platforms: {},
+  rssFeed: 'https://example.com/feed.xml',
+  theme: { accent: hue(292), mode: 'system' as const },
+  analytics: true,
+};
+
+// Publishing reads the feed's episodes to write the site's cast.json.
+const feedXml = `<rss><channel><title>Fixture</title><item><guid>ep-1</guid><title>One</title></item></channel></rss>`;
+const realFetch = globalThis.fetch;
+vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
+  String(input) === settings.rssFeed ? Promise.resolve(new Response(feedXml)) : realFetch(input, init)
+);
+
+const showFor = (id: string, plan: Show['plan']): Show => ({
+  id,
+  ownerId: 'u1',
+  slug: id,
+  feed: {
+    url: 'https://example.com/feed.xml',
+    title: 'Fixture',
+    description: '',
+    people: [],
+    fingerprint: 'g:1'
+  },
+  draft: settings,
+  published: settings,
+  projectId: null,
+  plan
+});
+
+beforeAll(async () => {
+  for (const key of [
+    'VERCEL_TOKEN',
+    'POLAR_ACCESS_TOKEN',
+    'RESEND_API_KEY',
+    'BLOB_READ_WRITE_TOKEN'
+  ]) {
+    delete process.env[key];
+  }
+  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-domains-')));
+  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  const { db } = await import('../src/server/db');
+  await (
+    await import('drizzle-orm/libsql/migrator')
+  ).migrate(db, { migrationsFolder: migrations });
+  const { user } = await import('../src/server/db/schema');
+  await db
+    .insert(user)
+    .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  store = await import('../src/server/db/store');
+  domains = await import('../src/server/domains');
+  platform = await import('../src/server/platform');
+});
+
+const fakeDeployments = () =>
+  Object.values(
+    JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8'))
+      .deployments as Record<string, { target: string; siteUrl?: string }>
+  );
+
+test('an own apex domain shows its records, goes live once verified, and moves the site', async () => {
+  const show = showFor('own', {
+    state: 'active',
+    subscriptionId: 'sub_1'
+  });
+  await store.saveShow(show);
+
+  const connected = await domains.connectDomain(show, 'https://www.MyShow.fm/');
+  if (!connected.ok) throw new Error(connected.message);
+  expect(connected.value).toMatchObject({
+    name: 'myshow.fm',
+    www: 'www.myshow.fm',
+    state: 'awaiting_dns',
+    status: { tone: 'waiting', title: 'Waiting for your DNS…' }
+  });
+  expect(
+    connected.value.records.map(({ type, name, found }) => ({
+      type,
+      name,
+      found
+    }))
+  ).toEqual([
+    { type: 'A', name: '@', found: false },
+    { type: 'CNAME', name: 'www', found: false }
+  ]);
+
+  platform.fakeControls.verifyDomain!('myshow.fm');
+  // Many tabs poll at once: one transition, one deploy.
+  const views = await Promise.all(
+    [1, 2, 3].map(() => domains.refreshDomain(show, 'myshow.fm'))
+  );
+  expect(views.map((view) => view?.status.title)).toEqual(
+    Array(3).fill('Connected — HTTPS is on')
+  );
+  const production = fakeDeployments().filter((d) => d.target === 'production');
+  expect(production).toEqual([
+    expect.objectContaining({ siteUrl: 'https://myshow.fm' })
+  ]);
+  expect((await store.getDomain('myshow.fm'))!.domain).toEqual({
+    state: 'live'
+  });
+
+  // Removing it moves the site back to its free address.
+  expect(
+    await domains.removeDomain((await store.getShow('own'))!, 'myshow.fm')
+  ).toEqual({ ok: true, value: null });
+  expect(fakeDeployments().at(-1)).toMatchObject({
+    target: 'production',
+    siteUrl: 'https://own.starpod.dev'
+  });
+});
+
+test('on a trial the domain connects but the site is not published to it', async () => {
+  const show = showFor('trial', { state: 'trial' });
+  await store.saveShow(show);
+  const before = fakeDeployments().length;
+  await domains.connectDomain(show, 'trialshow.fm');
+  platform.fakeControls.verifyDomain!('trialshow.fm');
+  const view = await domains.refreshDomain(show, 'trialshow.fm');
+  expect(view?.status.title).toBe(
+    'Connected — goes live when you start Standard'
+  );
+  expect(fakeDeployments().length).toBe(before);
+});
+
+test('one domain per show, and never another show’s', async () => {
+  const other = showFor('other', { state: 'trial' });
+  await store.saveShow(other);
+  expect(await domains.connectDomain(other, 'trialshow.fm')).toMatchObject({
+    ok: false,
+    status: 409
+  });
+  const trial = (await store.getShow('trial'))!;
+  expect(await domains.connectDomain(trial, 'second.fm')).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('already uses trialshow.fm')
+  });
+  expect(await domains.connectDomain(trial, 'not a domain')).toMatchObject({
+    ok: false,
+    status: 400
+  });
+});
+
+test('a stray record is named while DNS is wrong', async () => {
+  const show = showFor('stray', { state: 'trial' });
+  await store.saveShow(show);
+  const connected = await domains.connectDomain(show, 'strayshow.com');
+  expect(connected.ok && connected.value.status.title).toBe(
+    'Found an old record pointing elsewhere — remove it'
+  );
+});

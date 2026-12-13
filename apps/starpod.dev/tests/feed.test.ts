@@ -1,0 +1,106 @@
+import { readFileSync } from 'node:fs';
+
+import { expect, test } from 'vitest';
+
+import { draftFromFeed, parseFeed } from '../src/server/feed';
+
+const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
+const fixtureUrl = 'https://feed.fixture.example/show.xml';
+
+test('reads the fixture feed', () => {
+  expect(parseFeed(fixtureXml, fixtureUrl)).toEqual({
+    url: fixtureUrl,
+    title: 'The Fixture Show',
+    description:
+      'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
+    artwork: 'https://art.fixture.example/show.jpg',
+    // No people on the channel, so the newest episode's.
+    people: [
+      { name: 'AdaTheHost', role: 'host', href: 'https://example.com/ada' },
+      { name: 'Grace Byte', role: 'host', href: 'https://example.com/grace' },
+      {
+        name: 'Feed Guest',
+        role: 'guest',
+        img: 'https://art.fixture.example/person-feed.jpg',
+        href: 'https://example.com/feed-guest'
+      }
+    ],
+    fingerprint: 'fixture-hero:71'
+  });
+});
+
+const channelXml = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+<channel>
+  <title>Tea &amp; Code</title>
+  <description><![CDATA[<p>Two friends talk <b>tea</b>! And code.</p>]]></description>
+  <itunes:author>Tea Co</itunes:author>
+  <itunes:image href="https://example.com/art.jpg"/>
+  <podcast:person>Mo Chai</podcast:person>
+  <podcast:person role="Guest">Pat Leaf</podcast:person>
+  <item><guid>ep-2</guid><title>Two</title></item>
+  <item><guid>ep-1</guid><title>One</title></item>
+</channel>
+</rss>`;
+
+test('channel people win, roles default to host, HTML and entities are cleaned', () => {
+  const feed = parseFeed(channelXml, 'https://example.com/feed.xml');
+  expect(feed).toMatchObject({
+    title: 'Tea & Code',
+    description: 'Two friends talk tea! And code.',
+    author: 'Tea Co',
+    artwork: 'https://example.com/art.jpg',
+    people: [
+      { name: 'Mo Chai', role: 'host' },
+      { name: 'Pat Leaf', role: 'guest' }
+    ],
+    fingerprint: 'ep-2:2'
+  });
+});
+
+test('a new episode changes the fingerprint', () => {
+  const before = parseFeed(channelXml, 'u').fingerprint;
+  const after = parseFeed(channelXml.replace('<item>', '<item><guid>ep-3</guid></item><item>'), 'u').fingerprint;
+  expect(after).not.toBe(before);
+});
+
+test('anything but an RSS feed is refused', () => {
+  expect(() => parseFeed('<html><body>Not a feed</body></html>', 'u')).toThrow();
+});
+
+test('a draft is filled in from the feed', () => {
+  const draft = draftFromFeed({ ...parseFeed(fixtureXml, fixtureUrl), appleId: '123' });
+  expect(draft).toEqual({
+    blurb: 'The Fixture Show is a made-up podcast that exists to test Starpod.',
+    description:
+      'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
+    people: [
+      { id: 'adathehost', name: 'AdaTheHost', bio: '', photo: null, website: 'https://example.com/ada', hosting: {}, exceptions: {} },
+      { id: 'grace-byte', name: 'Grace Byte', bio: '', photo: null, website: 'https://example.com/grace', hosting: {}, exceptions: {} }
+    ],
+    sponsors: [],
+    platforms: {
+      apple: 'https://podcasts.apple.com/podcast/id123',
+      appleIdNumber: '123',
+      overcast: 'https://overcast.fm/itunes123'
+    },
+    rssFeed: fixtureUrl,
+    theme: { accent: 292, mode: 'system' },
+    analytics: true,
+  });
+});
+
+test('with no people, the author hosts', () => {
+  const feed = parseFeed(channelXml.replace(/<podcast:person[^]*?<\/podcast:person>/g, ''), 'u');
+  expect(draftFromFeed(feed).people).toEqual([
+    { id: 'tea-co', name: 'Tea Co', bio: '', photo: null, hosting: {}, exceptions: {} }
+  ]);
+});
+
+test('a host’s photo in the feed becomes their photo', () => {
+  const feed = parseFeed(
+    channelXml.replace('<podcast:person>Mo Chai', '<podcast:person img="https://example.com/mo.jpg">Mo Chai'),
+    'u'
+  );
+  expect(draftFromFeed(feed).people[0].photo).toBe('https://example.com/mo.jpg');
+});

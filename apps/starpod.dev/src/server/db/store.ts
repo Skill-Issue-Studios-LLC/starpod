@@ -1,0 +1,160 @@
+// Reads and writes the platform's rows. Unions go in as a discriminant
+// column plus a JSON payload and come out parsed, so callers only ever hold
+// the types in ../model.
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import * as v from 'valibot';
+
+import {
+  DeploymentSchema,
+  DomainSchema,
+  FeedSnapshotSchema,
+  PlanSchema,
+  ShowSettingsSchema,
+  type Deployment,
+  type Domain,
+  type Show
+} from '../model';
+import { db } from './index';
+import * as t from './schema';
+
+const settings = (json: unknown) => v.parse(ShowSettingsSchema, json);
+
+function toShow(row: typeof t.show.$inferSelect): Show {
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    slug: row.slug,
+    feed: v.parse(FeedSnapshotSchema, row.feed),
+    draft: settings(row.draft),
+    published: row.published === null ? null : settings(row.published),
+    projectId: row.projectId,
+    plan: v.parse(PlanSchema, {
+      ...(row.plan as object),
+      state: row.planState
+    })
+  };
+}
+
+export async function getShow(id: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.id, id) });
+  return row && toShow(row);
+}
+
+export async function getShowBySlug(slug: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.slug, slug) });
+  return row && toShow(row);
+}
+
+export async function showsOf(ownerId: string): Promise<Show[]> {
+  const rows = await db.query.show.findMany({
+    where: eq(t.show.ownerId, ownerId),
+    orderBy: desc(t.show.createdAt)
+  });
+  return rows.map(toShow);
+}
+
+/** Every show with a published site: what the feed cron walks. */
+export async function publishedShows(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({ where: isNotNull(t.show.published) });
+  return rows.map(toShow);
+}
+
+export async function saveShow(show: Show): Promise<void> {
+  const { state: planState, ...plan } = show.plan;
+  const row = { ...show, planState, plan };
+  await db
+    .insert(t.show)
+    .values(row)
+    .onConflictDoUpdate({ target: t.show.id, set: row });
+}
+
+export async function saveDeployment(
+  showId: string,
+  deployment: Deployment
+): Promise<void> {
+  const { state, ...payload } = deployment;
+  const row = { id: deployment.id, showId, state, payload };
+  await db
+    .insert(t.deployment)
+    .values(row)
+    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload } });
+}
+
+const toDeployment = (row: typeof t.deployment.$inferSelect): Deployment =>
+  v.parse(DeploymentSchema, { ...(row.payload as object), state: row.state });
+
+export async function getDeployment(
+  id: string
+): Promise<(Deployment & { showId: string }) | undefined> {
+  const row = await db.query.deployment.findFirst({
+    where: eq(t.deployment.id, id)
+  });
+  return row && { ...toDeployment(row), showId: row.showId };
+}
+
+/** Newest first. */
+export async function deploymentsOf(showId: string): Promise<Deployment[]> {
+  const rows = await db.query.deployment.findMany({
+    where: eq(t.deployment.showId, showId),
+    orderBy: desc(t.deployment.createdAt)
+  });
+  return rows.map(toDeployment);
+}
+
+export type NamedDomain = { name: string; showId: string; domain: Domain };
+
+export async function saveDomain(
+  showId: string,
+  name: string,
+  domain: Domain
+): Promise<void> {
+  const { state, ...payload } = domain;
+  const row = { name, showId, state, payload };
+  await db
+    .insert(t.domain)
+    .values(row)
+    .onConflictDoUpdate({ target: t.domain.name, set: row });
+}
+
+/**
+ * Saves the domain only if it is still in state `from`, and says whether it
+ * did. Of several polling tabs applying the same transition at once,
+ * exactly one wins and runs what follows.
+ */
+export async function moveDomain(
+  name: string,
+  from: Domain['state'],
+  domain: Domain
+): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const result = await db
+    .update(t.domain)
+    .set({ state, payload })
+    .where(and(eq(t.domain.name, name), eq(t.domain.state, from)));
+  return result.rowsAffected > 0;
+}
+
+const toDomain = (row: typeof t.domain.$inferSelect): NamedDomain => ({
+  name: row.name,
+  showId: row.showId,
+  domain: v.parse(DomainSchema, {
+    ...(row.payload as object),
+    state: row.state
+  })
+});
+
+export async function getDomain(name: string): Promise<NamedDomain | undefined> {
+  const row = await db.query.domain.findFirst({ where: eq(t.domain.name, name) });
+  return row && toDomain(row);
+}
+
+export async function domainsOf(showId: string): Promise<NamedDomain[]> {
+  const rows = await db.query.domain.findMany({
+    where: eq(t.domain.showId, showId)
+  });
+  return rows.map(toDomain);
+}
+
+export async function deleteDomain(name: string): Promise<void> {
+  await db.delete(t.domain).where(eq(t.domain.name, name));
+}
