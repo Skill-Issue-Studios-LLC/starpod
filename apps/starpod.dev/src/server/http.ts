@@ -3,7 +3,7 @@
 import * as v from 'valibot';
 
 import { getShow } from './db/store';
-import type { Show, Target } from './model';
+import type { Show, ShowSettings, Target } from './model';
 import { deploy } from './publish';
 
 export const problem = (error: string, status: number) => Response.json({ error }, { status });
@@ -31,12 +31,14 @@ export async function parseBody<S extends v.GenericSchema>(
   return result.success ? result.output : problem(v.summarize(result.issues), 400);
 }
 
-/** Deploys the owner's show and answers with the building deployment, or why it could not start. */
-export async function build(locals: App.Locals, id: string | undefined, target: Target) {
-  const show = await ownedShow(locals, id);
-  if (show instanceof Response) return show;
+/**
+ * Deploys `settings` for the show and answers with the building deployment,
+ * or why it could not start. Publish and Preview pass the draft the settings
+ * page saved and sent, so another save landing meanwhile isn't what builds.
+ */
+export async function build(show: Show, target: Target, settings: ShowSettings) {
   try {
-    return Response.json(await deploy(show, target), { status: 202 });
+    return Response.json(await deploy(show, target, settings), { status: 202 });
   } catch (error) {
     // Starpod's config check. The settings page names these fields before
     // Publish is pressed, so this is the backstop for one it missed.
