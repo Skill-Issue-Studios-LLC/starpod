@@ -15,6 +15,7 @@ import {
 } from '../lib/dns-check';
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
+  addDomain,
   deleteDomain,
   deploymentsOf,
   domainsOf,
@@ -240,9 +241,21 @@ export async function connectDomain(
   }
 
   const projectId = await projectOf(show);
-  await attach(projectId, name);
-  const status = await hostStatus(projectId, name);
-  await saveDomain(show.id, name, ownDomain(status.records));
+  // Recorded before the host hears of it, so any address attached is one
+  // Studio can list and remove; and two tabs connecting at once can't both
+  // pass the one-domain check above.
+  if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [] }))) {
+    return fail(409, 'That domain, or another for your show, was just connected. Reload to see it.');
+  }
+  try {
+    await attach(projectId, name);
+    const status = await hostStatus(projectId, name);
+    await saveDomain(show.id, name, ownDomain(status.records));
+  } catch (error) {
+    await detach(projectId, name).catch(() => {});
+    await deleteDomain(name);
+    throw error;
+  }
   const view = await refreshDomain(show, name);
   return view
     ? { ok: true, value: view }

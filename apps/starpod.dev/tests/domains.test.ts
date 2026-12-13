@@ -178,6 +178,18 @@ test('one domain per show, and never another show’s', async () => {
   });
 });
 
+test('two tabs connecting different domains at once get one', async () => {
+  const show = showFor('racing', { state: 'trial' });
+  await store.saveShow(show);
+  const results = await Promise.all([
+    domains.connectDomain(show, 'racing-one.com'),
+    domains.connectDomain(show, 'racing-two.com')
+  ]);
+  expect(results.filter((r) => r.ok)).toHaveLength(1);
+  expect(results.find((r) => !r.ok)).toMatchObject({ status: 409 });
+  expect(await store.domainsOf('racing')).toHaveLength(1);
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);
@@ -269,6 +281,37 @@ test('a rebuild yields while a Publish is being submitted, and a Publish waits i
   // Released after use: the next one goes straight out.
   expect(await store.takeSubmitLock('locked', 'next')).toBe(true);
   await store.releaseSubmitLock('locked', 'next');
+});
+
+test('a Publish the host took but Studio never recorded holds off rebuilds, then counts as failed', async () => {
+  const { rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('unrecorded', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const pending = (startedAt: Date) => ({
+    state: 'building' as const,
+    id: `pending:${startedAt.getTime()}`,
+    target: 'production' as const,
+    startedAt: startedAt.toISOString(),
+    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.dev', fingerprint: READ }
+  });
+  const fresh = pending(new Date());
+  await store.saveDeployment('unrecorded', fresh);
+  expect(await rebuildPublished(show)).toBeNull();
+  expect(await refreshDeployment(fresh.id)).toMatchObject({ state: 'building' });
+
+  const stale = pending(new Date(Date.now() - 11 * 60_000));
+  await store.saveDeployment('unrecorded', stale);
+  expect(await refreshDeployment(stale.id)).toMatchObject({ state: 'error' });
+});
+
+test('a Publish the host refuses leaves nothing pending', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const show = showFor('refused', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const submit = vi.spyOn(platform.platform.hosting, 'deploy').mockRejectedValueOnce(new Error('Vercel is down'));
+  await expect(deploy(show, 'production', settings)).rejects.toThrow('Vercel is down');
+  submit.mockRestore();
+  expect(await store.deploymentsOf('refused')).toEqual([]);
 });
 
 test('builds nobody watched are settled by the sweep', async () => {

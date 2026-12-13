@@ -210,6 +210,19 @@ export async function publishIfNewer(
   return rows.length > 0;
 }
 
+export async function deleteDeployment(id: string): Promise<void> {
+  await db.delete(t.deployment).where(eq(t.deployment.id, id));
+}
+
+/** Replaces a pending production build's row with the host's, in one batch. */
+export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<void> {
+  const { state, ...payload } = deployment;
+  await db.batch([
+    db.delete(t.deployment).where(eq(t.deployment.id, pendingId)),
+    db.insert(t.deployment).values({ id: deployment.id, showId, state, payload })
+  ]);
+}
+
 /** The deployments still building, oldest first. */
 export async function buildingDeploymentIds(): Promise<string[]> {
   const rows = await db.query.deployment.findMany({
@@ -272,6 +285,20 @@ export async function domainsOf(showId: string): Promise<NamedDomain[]> {
     where: eq(t.domain.showId, showId)
   });
   return rows.map(toDomain);
+}
+
+/**
+ * Records a new domain, or answers false when the name, or another domain
+ * for the show, is already recorded.
+ */
+export async function addDomain(showId: string, name: string, domain: Domain): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const rows = await db
+    .insert(t.domain)
+    .values({ name, showId, state, payload })
+    .onConflictDoNothing()
+    .returning({ name: t.domain.name });
+  return rows.length > 0;
 }
 
 export async function deleteDomain(name: string): Promise<void> {

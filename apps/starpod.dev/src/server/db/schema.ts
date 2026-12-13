@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Better Auth's tables, with the columns its drizzle adapter expects.
 const timestamps = {
@@ -112,12 +112,17 @@ export const deployment = sqliteTable('deployment', {
   ...timestamps
 });
 
-export const domain = sqliteTable('domain', {
-  name: text('name').primaryKey(),
-  showId: text('show_id')
-    .notNull()
-    .references(() => show.id, { onDelete: 'cascade' }),
-  state: text('state').notNull(),
-  payload: text('payload', { mode: 'json' }).notNull(),
-  ...timestamps
-});
+export const domain = sqliteTable(
+  'domain',
+  {
+    name: text('name').primaryKey(),
+    showId: text('show_id')
+      .notNull()
+      .references(() => show.id, { onDelete: 'cascade' }),
+    state: text('state').notNull(),
+    payload: text('payload', { mode: 'json' }).notNull(),
+    ...timestamps
+  },
+  // One domain per show, however many tabs connect at once.
+  (table) => [uniqueIndex('domain_show_id_unique').on(table.showId)]
+);

@@ -2,12 +2,14 @@
 // domain going live and the feed cron all call deploy().
 import {
   buildingDeploymentIds,
+  deleteDeployment,
   deploymentsOf,
   domainsOf,
   getDeployment,
   getShow,
   nextBuildSeq,
   publishIfNewer,
+  recordSubmitted,
   releaseSubmitLock,
   saveDeployment,
   takeSubmitLock,
@@ -57,10 +59,10 @@ export async function deploy(
   if (target === 'production' && !canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
   const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
-  const url = await siteUrl(show);
+  let url = await siteUrl(show);
   // A preview counts no visitors: the owner may not have seen the switch yet.
   const built = target === 'preview' ? { ...settings, analytics: false } : settings;
-  const files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
   if (target === 'preview') {
     const { id } = await platform.hosting.deploy(projectId, files, target);
     const deployment = startDeployment(id, target, new Date());
@@ -68,8 +70,9 @@ export async function deploy(
     return deployment;
   }
 
-  // Production is submitted and recorded under the show's submit lock, so
-  // a rebuild's check below always sees a Publish that went out before it.
+  // Production is checked and recorded under the show's submit lock, and
+  // recorded as pending before the host hears of it, so a rebuild's check
+  // sees every Publish that may have gone out before it, recorded or not.
   // A Publish waits its turn; a rebuild yields, and the cron tries again.
   const token = crypto.randomUUID();
   if (!(await waitForSubmitLock(show.id, token, rebuilds === undefined ? 30_000 : 0))) {
@@ -77,29 +80,52 @@ export async function deploy(
     throw new Busy('Another build of your site is starting. Try again in a moment.');
   }
   try {
-    // Again now: a cancellation, or a newer publish, may have landed while
-    // the feed was read.
+    // Again now: a cancellation, a newer publish or another address may have
+    // landed while the feed was read. Builds first, then the publication: a
+    // build that turned ready in between shows up in one or the other.
+    const deployments = await deploymentsOf(show.id);
     const current = await getShow(show.id);
     if (!current || !canGoLive(current.plan)) throw refuse();
     if (rebuilds !== undefined) {
-      const newer = (await deploymentsOf(show.id)).some(
+      const newer = deployments.some(
         (d) => d.state === 'building' && (d.publishes?.seq ?? 0) > (rebuilds?.seq ?? 0)
       );
       if (newer || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
     }
+    const nowUrl = await siteUrl(current);
+    if (nowUrl !== url) {
+      url = nowUrl;
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
+    }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
-    const { id } = await platform.hosting.deploy(projectId, files, target);
-    const deployment: Deployment = {
-      ...startDeployment(id, target, new Date()),
-      publishes: { seq, build, settings, siteUrl: url, fingerprint }
-    };
-    await saveDeployment(show.id, deployment);
+    const publishes = { seq, build, settings, siteUrl: url, fingerprint };
+    const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
+    await saveDeployment(show.id, pending);
+    let id: string;
+    try {
+      ({ id } = await platform.hosting.deploy(projectId, files, target));
+    } catch (error) {
+      // The host refused it: nothing went out.
+      await deleteDeployment(pending.id);
+      throw error;
+    }
+    const deployment: Deployment = { ...startDeployment(id, target, new Date()), publishes };
+    // If this fails the pending row stays, holding off rebuilds until the
+    // cron gives up on it.
+    await recordSubmitted(show.id, pending.id, deployment);
     return deployment;
   } finally {
-    await releaseSubmitLock(show.id, token);
+    await releaseSubmitLock(show.id, token).catch((error: unknown) =>
+      console.error(`[publish] could not release the submit lock of ${show.slug}`, error)
+    );
   }
 }
+
+const PENDING = 'pending:';
+const pendingId = (token: string) => `${PENDING}${token}`;
+/** How long a pending production build holds off rebuilds before it counts as failed. */
+const PENDING_MS = 10 * 60_000;
 
 /** Another production build of the show is being submitted. */
 export class Busy extends Error {}
@@ -137,7 +163,13 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   if (!stored) return undefined;
   const { showId, ...deployment } = stored;
   if (deployment.state !== 'building') return deployment;
-  const next = nextDeployment(deployment, await platform.hosting.deploymentStatus(id));
+  const status = id.startsWith(PENDING)
+    ? // Submitted but never recorded: the host's ID is unknown.
+      Date.now() - Date.parse(deployment.startedAt) < PENDING_MS
+      ? ({ state: 'building' } as const)
+      : ({ state: 'error', message: 'This build was never recorded. Publish again.' } as const)
+    : await platform.hosting.deploymentStatus(id);
+  const next = nextDeployment(deployment, status);
   if (next === deployment) return next;
   if (next.state === 'ready' && deployment.publishes) {
     await publishIfNewer(showId, deployment.publishes);
