@@ -8,11 +8,12 @@ export const prerender = false;
 
 /**
  * Hourly (vercel.json): rebuilds each published show whose feed has a new
- * episode. Vercel sends CRON_SECRET as a bearer token when it is set.
+ * episode. Vercel sends CRON_SECRET as a bearer token. Without one set, only
+ * `astro dev` answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
   const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
   const results = await Promise.allSettled(

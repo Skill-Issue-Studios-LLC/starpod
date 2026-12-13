@@ -21,14 +21,15 @@ export const GET: APIRoute = async ({ params, locals }) => {
     timeout: 10_000,
     maxBytes: 10 * 1024 * 1024
   }).catch(() => null);
-  const type = response?.headers.get('content-type') ?? '';
-  if (!response?.ok || !RASTER.test(type)) {
+  const raster = RASTER.exec((response?.headers.get('content-type') ?? '').trim().toLowerCase());
+  if (!response?.ok || !raster) {
     await response?.body?.cancel();
     return new Response(null, { status: 502 });
   }
   return new Response(response.body, {
     headers: {
-      'content-type': type,
+      // Only the one type checked: a combined upstream value could name another after it.
+      'content-type': `image/${raster[1]}`,
       'cache-control': 'private, max-age=3600',
       'x-content-type-options': 'nosniff'
     }
