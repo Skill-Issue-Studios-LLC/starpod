@@ -89,6 +89,13 @@ export const show = sqliteTable('show', {
   publication: text('publication', { mode: 'json' }),
   /** Counts production builds: each takes the next number, in order. */
   buildSeq: integer('build_seq').notNull().default(0),
+  /**
+   * Held while a production build is submitted and recorded, so a rebuild's
+   * check and a Publish's submission can't interleave. Lapses after two
+   * minutes, for a holder that never let go.
+   */
+  submitLock: text('submit_lock'),
+  submitLockAt: integer('submit_lock_at'),
   projectId: text('project_id'),
   planState: text('plan_state').notNull(),
   plan: text('plan', { mode: 'json' }).notNull(),

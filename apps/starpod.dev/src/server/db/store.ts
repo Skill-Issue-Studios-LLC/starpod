@@ -145,6 +145,31 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
   return rows.map(toDeployment);
 }
 
+const LOCK_MS = 2 * 60_000;
+
+/** Takes the show's submit lock for `token`, unless someone else holds it. */
+export async function takeSubmitLock(showId: string, token: string): Promise<boolean> {
+  const now = Date.now();
+  const rows = await db
+    .update(t.show)
+    .set({ submitLock: token, submitLockAt: now })
+    .where(
+      and(
+        eq(t.show.id, showId),
+        sql`(${t.show.submitLock} is null or ${t.show.submitLockAt} < ${now - LOCK_MS})`
+      )
+    )
+    .returning({ id: t.show.id });
+  return rows.length > 0;
+}
+
+export async function releaseSubmitLock(showId: string, token: string): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ submitLock: null, submitLockAt: null })
+    .where(and(eq(t.show.id, showId), eq(t.show.submitLock, token)));
+}
+
 /** The next production build's number for the show. */
 export async function nextBuildSeq(showId: string): Promise<number> {
   const [row] = await db

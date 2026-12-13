@@ -254,6 +254,23 @@ test('a rebuild of published settings gives way to a newer publish', async () =>
   status.mockRestore();
 });
 
+test('a rebuild yields while a Publish is being submitted, and a Publish waits its turn', async () => {
+  const { deploy, rebuildPublished } = await import('../src/server/publish');
+  const show = showFor('locked', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  // A Publish holds the lock: submitted to the host, its row not yet saved.
+  expect(await store.takeSubmitLock('locked', 'publish')).toBe(true);
+  expect(await rebuildPublished(show)).toBeNull();
+  expect(await store.deploymentsOf('locked')).toEqual([]);
+
+  setTimeout(() => void store.releaseSubmitLock('locked', 'publish'), 700);
+  const waited = await deploy(show, 'production', settings);
+  expect(waited).toMatchObject({ target: 'production', state: 'building' });
+  // Released after use: the next one goes straight out.
+  expect(await store.takeSubmitLock('locked', 'next')).toBe(true);
+  await store.releaseSubmitLock('locked', 'next');
+});
+
 test('builds nobody watched are settled by the sweep', async () => {
   const { deploy, refreshBuildingDeployments } = await import('../src/server/publish');
   const show = { ...showFor('unwatched', { state: 'active', subscriptionId: 'sub_1' }), published: null };

@@ -29,6 +29,13 @@
       "when": 1797198888315,
       "tag": "0003_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797202128308,
+      "tag": "0004_submit_lock",
+      "breakpoints": true
     }
   ]
 }

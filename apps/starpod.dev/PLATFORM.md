@@ -114,7 +114,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Publishing.** `siteFiles` is pure, and the cron, domains and the
   Publish button all call `deploy`. Each Publish takes the show's next
   build number; a rebuild (new episode or address) carries the number of
-  the published settings it rebuilds, and gives way to newer settings. A
+  the published settings it rebuilds, and gives way to newer settings.
+  Production builds are submitted and recorded under the show's submit
+  lock, so that check always sees a Publish that went out first. A
   production build publishes only once it is ready, through
   `publishIfNewer`, one conditional write that never replaces a higher
   number. The hourly cron settles builds no tab watched, then rebuilds a

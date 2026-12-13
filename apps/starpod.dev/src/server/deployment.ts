@@ -1,7 +1,11 @@
 import type { Deployment, Target } from './model';
 import type { DeploymentStatus } from './platform/types';
 
-export const startDeployment = (id: string, target: Target, now: Date): Deployment => ({
+export const startDeployment = (
+  id: string,
+  target: Target,
+  now: Date
+): Extract<Deployment, { state: 'building' }> => ({
   state: 'building',
   id,
   target,

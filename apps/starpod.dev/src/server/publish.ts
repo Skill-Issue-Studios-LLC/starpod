@@ -8,7 +8,9 @@ import {
   getShow,
   nextBuildSeq,
   publishIfNewer,
+  releaseSubmitLock,
   saveDeployment,
+  takeSubmitLock,
   updateShow
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
@@ -59,31 +61,56 @@ export async function deploy(
   // A preview counts no visitors: the owner may not have seen the switch yet.
   const built = target === 'preview' ? { ...settings, analytics: false } : settings;
   const files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
-  let seq = 0;
-  let build = 0;
-  if (target === 'production') {
-    // Again just before the build goes out: a cancellation, or a newer
-    // publish, may have landed while the feed was read.
+  if (target === 'preview') {
+    const { id } = await platform.hosting.deploy(projectId, files, target);
+    const deployment = startDeployment(id, target, new Date());
+    await saveDeployment(show.id, deployment);
+    return deployment;
+  }
+
+  // Production is submitted and recorded under the show's submit lock, so
+  // a rebuild's check below always sees a Publish that went out before it.
+  // A Publish waits its turn; a rebuild yields, and the cron tries again.
+  const token = crypto.randomUUID();
+  if (!(await waitForSubmitLock(show.id, token, rebuilds === undefined ? 30_000 : 0))) {
+    if (rebuilds !== undefined) throw new Superseded();
+    throw new Busy('Another build of your site is starting. Try again in a moment.');
+  }
+  try {
+    // Again now: a cancellation, or a newer publish, may have landed while
+    // the feed was read.
     const current = await getShow(show.id);
     if (!current || !canGoLive(current.plan)) throw refuse();
-    build = await nextBuildSeq(show.id);
-    if (rebuilds === undefined) {
-      seq = build;
-    } else {
+    if (rebuilds !== undefined) {
       const newer = (await deploymentsOf(show.id)).some(
         (d) => d.state === 'building' && (d.publishes?.seq ?? 0) > (rebuilds?.seq ?? 0)
       );
       if (newer || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-      seq = rebuilds?.seq ?? 0;
     }
+    const build = await nextBuildSeq(show.id);
+    const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
+    const { id } = await platform.hosting.deploy(projectId, files, target);
+    const deployment: Deployment = {
+      ...startDeployment(id, target, new Date()),
+      publishes: { seq, build, settings, siteUrl: url, fingerprint }
+    };
+    await saveDeployment(show.id, deployment);
+    return deployment;
+  } finally {
+    await releaseSubmitLock(show.id, token);
   }
-  const { id } = await platform.hosting.deploy(projectId, files, target);
-  const deployment: Deployment = {
-    ...startDeployment(id, target, new Date()),
-    ...(target === 'production' && { publishes: { seq, build, settings, siteUrl: url, fingerprint } })
-  };
-  await saveDeployment(show.id, deployment);
-  return deployment;
+}
+
+/** Another production build of the show is being submitted. */
+export class Busy extends Error {}
+
+async function waitForSubmitLock(showId: string, token: string, patienceMs: number): Promise<boolean> {
+  const until = Date.now() + patienceMs;
+  for (;;) {
+    if (await takeSubmitLock(showId, token)) return true;
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 /**
