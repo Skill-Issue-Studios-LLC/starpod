@@ -210,6 +210,32 @@ test('a removal while connecting wins, and an interrupted attach resumes on retr
   expect(await store.getDomain('claimedshow.com')).toBeUndefined();
 });
 
+test('an attach that fails is undone, and a retry connects cleanly', async () => {
+  const show = showFor('undone', { state: 'trial' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  await expect(domains.connectDomain(show, 'undoneshow.com')).rejects.toThrow('Vercel hiccup');
+  expect(detach).toHaveBeenCalledWith(expect.any(String), 'undoneshow.com');
+  expect(await store.getDomain('undoneshow.com')).toBeUndefined();
+  status.mockRestore();
+  detach.mockRestore();
+  expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
+});
+
+test('a stale undo leaves a newer connection’s binding alone', async () => {
+  const show = showFor('fenced', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'fencedshow.com')).toMatchObject({ ok: true });
+  // An older attempt's claim is long gone; its finish fails and it undoes.
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await store.finishAttach('fencedshow.com', 'old', [])).toBe(false);
+  // The name is held by the newer connection, so the undo cannot reserve it.
+  expect(await store.addDomain('fenced', 'fencedshow.com', { state: 'awaiting_dns', records: [], attaching: 'undo:old' })).toBe(false);
+  expect(detach).not.toHaveBeenCalled();
+  detach.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

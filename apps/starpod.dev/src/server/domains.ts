@@ -233,9 +233,14 @@ export async function connectDomain(
   if (existing?.showId === show.id) {
     // An attempt that stopped before it finished attaching: take it over.
     const { domain } = existing;
-    if (domain.state === 'awaiting_dns' && domain.attaching) {
+    if (domain.state === 'awaiting_dns' && domain.attaching && !domain.attaching.startsWith(UNDO)) {
+      // Resuming adds an address: the plan rule applies as to a new one.
+      const fresh = await getShow(show.id);
+      if (!fresh || (await barredFromNewDomains(fresh))) {
+        return fail(402, 'Renew Standard to connect a domain to your site.');
+      }
       const claim = crypto.randomUUID();
-      if (await takeOverAttach(name, domain.attaching, claim)) return attachClaimed(show, name, claim);
+      if (await takeOverAttach(name, domain.attaching, claim)) return attachClaimed(fresh, name, claim);
     }
     const view = await refreshDomain(show, name);
     return view ? { ok: true, value: view } : fail(404, 'Not found');
@@ -270,6 +275,30 @@ export async function connectDomain(
   return attachClaimed(fresh, name, claim);
 }
 
+const UNDO = 'undo:';
+
+/**
+ * Takes back an attachment this attempt made. The name is held while the
+ * host lets go of it: by this attempt's claim if it still has it, else by a
+ * fresh reservation. With neither, a newer connection holds the name, and
+ * the host's binding is now its own, so it is left alone. If letting go
+ * fails, the row stays, so Remove can finish the job.
+ */
+async function undoAttach(show: Show, projectId: string, name: string, claim: string) {
+  const undo = `${UNDO}${claim}`;
+  const held =
+    (await takeOverAttach(name, claim, undo)) ||
+    (await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: undo }));
+  if (!held) return;
+  try {
+    await detach(projectId, name);
+  } catch (error) {
+    console.error(`[domains] could not detach ${name}; Remove finishes it`, error);
+    return;
+  }
+  await dropAttach(name, undo);
+}
+
 /**
  * Attaches a claimed domain to the host and records its DNS records. Each
  * step that touches the row holds the claim, so a removal, or a newer
@@ -283,11 +312,11 @@ async function attachClaimed(show: Show, name: string, claim: string): Promise<O
     await attach(projectId, name);
     records = (await hostStatus(projectId, name)).records;
   } catch (error) {
-    if (await dropAttach(name, claim)) await detach(projectId, name).catch(() => {});
+    await undoAttach(show, projectId, name, claim);
     throw error;
   }
   if (!(await finishAttach(name, claim, records))) {
-    if (!(await getDomain(name))) await detach(projectId, name).catch(() => {});
+    await undoAttach(show, projectId, name, claim);
     return fail(409, `${name} was removed or reconnected while it was connecting.`);
   }
   const view = await refreshDomain(show, name);
