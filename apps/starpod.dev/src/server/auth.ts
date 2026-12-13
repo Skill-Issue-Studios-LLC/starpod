@@ -15,6 +15,8 @@ export const auth = betterAuth({
     protocol: 'http'
   },
   database: drizzleAdapter(db, { provider: 'sqlite', schema }),
+  // Counted in the database, so the limit holds across server instances.
+  rateLimit: { storage: 'database' },
   plugins: [
     magicLink({
       sendMagicLink: ({ email, url }) => platform.mailer.sendSignInLink(email, url)

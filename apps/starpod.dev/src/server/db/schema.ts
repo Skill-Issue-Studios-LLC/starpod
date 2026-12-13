@@ -63,6 +63,15 @@ export const verification = sqliteTable('verification', {
   ...timestamps
 });
 
+// Better Auth's rate-limit counts, so every server instance shares one limit
+// (in memory, each Vercel instance would count on its own).
+export const rateLimit = sqliteTable('rate_limit', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  count: integer('count').notNull(),
+  lastRequest: integer('last_request').notNull()
+});
+
 // The platform's tables. Each union (Plan, Deployment, Domain) is stored as
 // its discriminant in a column plus the rest as JSON; src/server/db/store.ts
 // joins them back and parses them, so nothing else reads these columns.
