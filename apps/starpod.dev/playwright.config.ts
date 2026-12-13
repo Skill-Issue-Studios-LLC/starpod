@@ -12,6 +12,8 @@ export default defineConfig({
   webServer: {
     command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,
     url: `http://localhost:${port}/sign-in`,
+    // The specs serve their feed from 127.0.0.1 (e2e/fixture.ts).
+    env: { FETCH_PRIVATE_ADDRESSES: '1' },
     reuseExistingServer: !process.env.CI
   }
 });
