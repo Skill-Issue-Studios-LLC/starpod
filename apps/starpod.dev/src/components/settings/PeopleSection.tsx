@@ -1,0 +1,140 @@
+// Everyone on the show, hosts first, each a link to their own page. The
+// order of current hosts is their order on the site.
+import { useId, useMemo, useState } from 'preact/hooks';
+
+import { type Person, personId, roleOn } from '../../server/cast';
+import type { EpisodeOption } from './episodes';
+import { Avatar } from './Photo';
+import type { Update } from './ShowSection';
+import { inputClass, quietButton, Section } from './ui';
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+function summary(person: Person, ids: readonly string[]) {
+  let hosted = 0;
+  let guest = 0;
+  for (const id of ids) {
+    const role = roleOn(person, id, ids);
+    if (role === 'host') hosted++;
+    if (role === 'guest') guest++;
+  }
+  const current = person.hosting && person.hosting.until === undefined;
+  const parts = [
+    current ? 'Hosts now' : hosted && `Hosted ${plural(hosted, 'episode')}`,
+    current && hosted && plural(hosted, 'episode'),
+    guest && `guest on ${guest}`
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Not on an episode yet';
+}
+
+/** A name, then Add: the new entry opens on its own page. */
+export function AddByName(props: { label: string; onAdd: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const id = useId();
+  return (
+    <form
+      class="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) props.onAdd(name.trim());
+        setName('');
+      }}
+    >
+      <div class="min-w-48 flex-1 space-y-2">
+        <label for={id} class="text-[15px] font-medium text-soft">
+          {props.label}
+        </label>
+        <input id={id} value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Name" class={inputClass} />
+      </div>
+      <button type="submit" class={quietButton} disabled={!name.trim()}>
+        Add
+      </button>
+    </form>
+  );
+}
+
+export default function PeopleSection(props: {
+  base: string;
+  people: Person[];
+  episodes: readonly EpisodeOption[];
+  update: Update;
+  open: (path: string) => void;
+}) {
+  const ids = useMemo(() => props.episodes.map((episode) => episode.id), [props.episodes]);
+  const isCurrent = (p: Person) => Boolean(p.hosting && p.hosting.until === undefined);
+  const ordered = [...props.people.filter(isCurrent), ...props.people.filter((p) => !isCurrent(p))];
+  const hosts = ordered.filter(isCurrent);
+  const move = (person: Person, by: number) =>
+    props.update((d) => {
+      const current = d.people.filter(isCurrent);
+      const at = current.findIndex((p) => p.id === person.id);
+      const swap = current[at + by];
+      if (!swap) return d;
+      return {
+        ...d,
+        people: d.people.map((p) => (p.id === person.id ? swap : p.id === swap.id ? person : p))
+      };
+    });
+
+  return (
+    <Section
+      id="people"
+      title="People"
+      lede="Your hosts, past and present, and your guests. Each episode shows who was on it; one nobody is listed for shows your current hosts."
+    >
+      <ul class="divide-y divide-hair rounded-2xl bg-panel/60 ring-1 ring-hair">
+        {ordered.map((person) => {
+          const hostIndex = hosts.indexOf(person);
+          return (
+            <li key={person.id} class="flex items-center gap-3 px-4 py-3">
+              <Avatar src={person.photo} name={person.name} />
+              <a
+                href={`${props.base}/people/${person.id}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  props.open(`people/${person.id}`);
+                }}
+                class="group min-w-0 flex-1"
+              >
+                <span class="block truncate text-[15px] font-medium text-ink group-hover:text-aqua">
+                  {person.name || 'Unnamed'}
+                </span>
+                <span class="block truncate text-[14px] text-muted">{summary(person, ids)}</span>
+              </a>
+              {hostIndex >= 0 && hosts.length > 1 && (
+                <span class="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
+                    disabled={hostIndex === 0}
+                    aria-label={`Move ${person.name} up`}
+                    onClick={() => move(person, -1)}
+                  >
+                    Up
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
+                    disabled={hostIndex === hosts.length - 1}
+                    aria-label={`Move ${person.name} down`}
+                    onClick={() => move(person, 1)}
+                  >
+                    Down
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <AddByName
+        label="Add a person"
+        onAdd={(name) => {
+          const id = personId(name, new Set(props.people.map((p) => p.id)));
+          props.update((d) => ({ ...d, people: [...d.people, { id, name, bio: '', photo: null, exceptions: {} }] }));
+          props.open(`people/${id}`);
+        }}
+      />
+    </Section>
+  );
+}

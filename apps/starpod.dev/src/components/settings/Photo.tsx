@@ -1,0 +1,92 @@
+// A picture you upload: a person's photo or a sponsor's logo, shown whole.
+import { useId, useState } from 'preact/hooks';
+
+import type { ImageKind } from '../../server/images';
+import { Spinner, textButton } from './ui';
+
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase())
+    .join('') || '?';
+
+const isPicture = (src: string | null) => Boolean(src && /^(https?:|data:)/.test(src));
+
+export function Avatar(props: { src: string | null; name: string; class?: string }) {
+  return (
+    <span
+      class={`grid shrink-0 place-items-center overflow-hidden bg-panel ring-1 ring-hair-strong ${props.class ?? 'size-11 rounded-full'}`}
+    >
+      {isPicture(props.src) ? (
+        <img src={props.src!} alt="" class="size-full object-contain" />
+      ) : (
+        <span class="font-display text-[15px] text-muted" aria-hidden="true">
+          {initials(props.name)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default function Photo(props: {
+  showId: string;
+  src: string | null;
+  name: string;
+  noun: ImageKind;
+  onChange: (url: string) => void;
+}) {
+  const [state, setState] = useState<{ uploading: boolean; error?: string }>({ uploading: false });
+  const inputId = useId();
+
+  async function upload(file: File) {
+    setState({ uploading: true });
+    const form = new FormData();
+    form.set('photo', file);
+    form.set('kind', props.noun);
+    const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form }).catch(() => null);
+    const body = (await response?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined;
+    if (response?.ok && body?.url) {
+      props.onChange(body.url);
+      setState({ uploading: false });
+    } else {
+      setState({ uploading: false, error: body?.error ?? 'The upload failed. Try again.' });
+    }
+  }
+
+  return (
+    <div class="flex w-28 shrink-0 flex-col items-center gap-2">
+      <div class="relative">
+        <Avatar src={props.src} name={props.name} class="size-28 rounded-2xl" />
+        {state.uploading && (
+          <span class="absolute inset-0 grid place-items-center rounded-2xl bg-deep/70">
+            <Spinner />
+          </span>
+        )}
+      </div>
+      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2`}>
+        {isPicture(props.src) ? `Change ${props.noun}` : `Add ${props.noun}`}
+        <input
+          id={inputId}
+          type="file"
+          accept={props.noun === 'logo' ? 'image/svg+xml,image/png' : 'image/jpeg,image/png,image/webp'}
+          class="sr-only"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            if (file) upload(file);
+            event.currentTarget.value = '';
+          }}
+        />
+      </label>
+      {props.noun === 'logo' && !state.error && (
+        <p class="text-center text-[13px] text-muted">Square SVG, or PNG</p>
+      )}
+      {state.error && (
+        <p class="text-center text-[13px] text-iris" role="alert">
+          {state.error}
+        </p>
+      )}
+    </div>
+  );
+}

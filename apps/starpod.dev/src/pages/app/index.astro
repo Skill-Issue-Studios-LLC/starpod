@@ -1,0 +1,47 @@
+---
+import SignOut from '../../components/SignOut.astro';
+import Plain from '../../layouts/Plain.astro';
+import { showsOf } from '../../server/db/store';
+import { SITES_DOMAIN } from '../../server/platform';
+
+export const prerender = false;
+
+// Most people have one show: go straight to it. None: make one.
+const shows = await showsOf(Astro.locals.signedIn.user.id);
+if (shows.length === 0) return Astro.redirect('/app/new');
+if (shows.length === 1) return Astro.redirect(`/app/${shows[0].slug}`);
+---
+
+<Plain title="Your shows">
+  <SignOut slot="header" />
+  <section class="mx-auto w-full max-w-3xl py-16">
+    <div class="flex items-end justify-between gap-6">
+      <h1 class="display text-4xl">Your shows</h1>
+      <a href="/app/new" class="text-[15px] text-aqua underline-offset-4 hover:underline">Add another show</a>
+    </div>
+    <ul class="mt-10 divide-y divide-hair border-y border-hair">
+      {
+        shows.map((show) => (
+          <li>
+            <a href={`/app/${show.slug}`} class="group flex items-center gap-5 py-5">
+              {show.feed.artwork ? (
+                <img src={show.feed.artwork} alt="" class="size-16 rounded-xl bg-panel object-contain" />
+              ) : (
+                <span class="grid size-16 place-items-center rounded-xl bg-panel font-display text-2xl">
+                  {show.feed.title.slice(0, 1)}
+                </span>
+              )}
+              <span class="flex-1">
+                <span class="block font-display text-xl group-hover:text-aqua">{show.feed.title}</span>
+                <span class="font-mono text-[14px] text-muted">
+                  {show.slug}.{SITES_DOMAIN}
+                </span>
+              </span>
+              <span class="text-[14px] text-muted">{show.published ? 'Live' : 'Not live yet'}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Plain>

@@ -1,0 +1,112 @@
+/** @jsxImportSource preact */
+import { useEffect, useMemo, useState } from 'preact/hooks';
+
+import { domainsApi, type DomainView } from './api';
+import ConnectForm from './ConnectForm';
+import CopyButton from './CopyButton';
+import DomainCard from './DomainCard';
+
+/**
+ * The Domain section of a show's settings: the free address, and either the
+ * domain in use or the form to connect one.
+ */
+export default function DomainSettings(props: {
+  showId: string;
+  slug: string;
+  sitesDomain: string;
+  canGoLive: boolean;
+}) {
+  const { showId, slug, sitesDomain, canGoLive } = props;
+  const api = useMemo(() => domainsApi(showId), [showId]);
+  const freeAddress = `${slug}.${sitesDomain}`;
+
+  const [domains, setDomains] = useState<DomainView[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .list()
+      .then(({ domains }) => setDomains(domains))
+      .catch(() =>
+        setProblem('Could not load your domain. Reload the page to try again.')
+      );
+  }, [api]);
+
+  const current = domains?.[0];
+
+  return (
+    <section aria-labelledby="domain-heading" class="space-y-8">
+      <div class="space-y-2">
+        <h2
+          id="domain-heading"
+          class="font-display text-3xl font-semibold tracking-tight"
+        >
+          Domain
+        </h2>
+        <p class="text-soft max-w-2xl">Where listeners find your show.</p>
+      </div>
+
+      <div class="rounded-frame bg-panel ring-hair flex flex-wrap items-center justify-between gap-4 px-5 py-4 ring-1 sm:px-7">
+        <div class="min-w-0">
+          <p class="text-faint text-[13px] tracking-wide uppercase">
+            Free address
+          </p>
+          <p class="text-ink mt-1 font-mono break-all">{freeAddress}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <p class="text-faint hidden text-[13px] md:block">
+            Always works, with or without a domain.
+          </p>
+          <CopyButton value={`https://${freeAddress}`} label="free address" />
+        </div>
+      </div>
+
+      {problem && (
+        <p role="alert" class="text-iris text-[15px]">
+          {problem}
+        </p>
+      )}
+
+      {domains === null && !problem && (
+        <div
+          class="rounded-frame bg-panel ring-hair h-40 ring-1 motion-safe:animate-pulse"
+          role="status"
+        >
+          <span class="sr-only">Loading…</span>
+        </div>
+      )}
+
+      {current && (
+        <DomainCard
+          key={current.name}
+          view={current}
+          api={api}
+          freeAddress={freeAddress}
+          canGoLive={canGoLive}
+          onChange={(view) => setDomains([view])}
+          onRemoved={() => setDomains([])}
+        />
+      )}
+
+      {domains !== null && !current && (
+        <div class="rounded-frame bg-panel ring-hair max-w-3xl space-y-5 p-5 ring-1 sm:p-7">
+          <div class="space-y-1">
+            <h3 class="text-lg font-semibold">Connect a domain you own</h3>
+            <p class="text-muted text-[15px] leading-relaxed">
+              Standard doesn’t include a domain. Bring the one you already
+              own: you buy and renew it with any registrar, and we show you
+              the exact records to add, then check them for you until it
+              works and HTTPS is on.
+              {!canGoLive && ' Your site moves to it when you start Standard.'}
+            </p>
+          </div>
+          <ConnectForm
+            api={api}
+            sitesDomain={sitesDomain}
+            onConnected={(view) => setDomains([view])}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,41 @@
+// The domain endpoints, as the island calls them. Errors come back as
+// `{ error }` with a sentence fit to show.
+import type { DomainView } from '../../server/domains';
+
+export type { DomainView };
+
+export class ApiError extends Error {}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: init?.body ? { 'content-type': 'application/json' } : undefined
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new ApiError(
+      body?.error ?? 'Something went wrong on our side. Try again in a moment.'
+    );
+  }
+  return (response.status === 204 ? null : await response.json()) as T;
+}
+
+export const domainsApi = (showId: string) => {
+  const base = `/api/shows/${encodeURIComponent(showId)}/domains`;
+  const one = (name: string) => `${base}/${encodeURIComponent(name)}`;
+  return {
+    list: () => call<{ domains: DomainView[] }>(base),
+    connect: (name: string) =>
+      call<DomainView>(base, {
+        method: 'POST',
+        body: JSON.stringify({ name })
+      }),
+    refresh: (name: string) =>
+      call<DomainView>(`${one(name)}/refresh`, { method: 'POST' }),
+    remove: (name: string) => call<null>(one(name), { method: 'DELETE' })
+  };
+};
+
+export type DomainsApi = ReturnType<typeof domainsApi>;
