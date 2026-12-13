@@ -1,7 +1,7 @@
 // The settings page: one draft, edited in sections, saved as you go, shown
 // beside the real site, and shipped from one bar.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
@@ -114,8 +114,11 @@ export default function Settings(props: SettingsProps) {
   // A production build's settings are published once it is ready, so a
   // failed build leaves its changes pending. The server says what is
   // published when it is, so a build resumed after a reload updates it too.
+  const onScreen = useRef(draft);
+  onScreen.current = draft;
   const builds = useBuilds(show.id, props.building, {
     beforeStart: save.flush,
+    current: () => onScreen.current,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
     ready: (deployment, nowPublished) => {
       setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
@@ -128,12 +131,18 @@ export default function Settings(props: SettingsProps) {
   // Back from checkout, paid: publish what Publish was pressed on, if that
   // is still the draft; edited meanwhile (another tab), leave it to the
   // owner. Still confirming: look again shortly.
+  const [returnPublish, setReturnPublish] = useState<'started' | 'left' | null>(null);
   useEffect(() => {
     if (!props.subscribed) return;
     history.replaceState(null, '', location.pathname);
     if (props.subscribed === 'paid') {
       const intended = takeCheckoutIntent(show.id);
-      if (intended && changes(intended, props.draft).length === 0) builds.start('production');
+      if (intended && changes(intended, props.draft).length === 0) {
+        setReturnPublish('started');
+        builds.start('production');
+      } else {
+        setReturnPublish('left');
+      }
       return;
     }
     const timer = setTimeout(() => location.replace(`${location.pathname}?subscribed=1`), 2500);
@@ -207,8 +216,10 @@ export default function Settings(props: SettingsProps) {
             <p class="mt-1 flex items-center gap-2 text-[15px] text-soft">
               {builds.build.state === 'ready' && builds.build.target === 'production' ? (
                 'Your site is live. Share it with your listeners.'
-              ) : props.subscribed === 'paid' ? (
+              ) : props.subscribed === 'paid' && returnPublish === 'started' ? (
                 'Your site goes live as soon as this build finishes.'
+              ) : props.subscribed === 'paid' ? (
+                'Press Publish when you’re ready to go live.'
               ) : (
                 <>
                   <Spinner /> Confirming your payment…

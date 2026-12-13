@@ -28,6 +28,8 @@ export function useBuilds(
      * it saved, which is what gets built, or null when it could not.
      */
     beforeStart: () => Promise<ShowSettings | null>;
+    /** The draft on screen now: what a click on Publish means. */
+    current: () => ShowSettings;
     /** The build started, from `saved`. */
     started: (deployment: Deployment, saved: ShowSettings) => void;
     /** `published`: for production, what the server now has published. */
@@ -74,6 +76,7 @@ export function useBuilds(
 
   async function start(target: Target) {
     setBuild({ state: 'starting', target });
+    const clicked = events.current();
     const saved = await events.beforeStart();
     if (!saved) {
       setBuild({
@@ -96,7 +99,8 @@ export function useBuilds(
     }
     const body = (await response.json()) as Deployment | { checkout: string };
     if ('checkout' in body) {
-      rememberCheckoutIntent(showId, saved);
+      // What was on screen at the click, not a later edit the save picked up.
+      rememberCheckoutIntent(showId, clicked);
       setBuild({ state: 'checkout' });
       location.assign(body.checkout);
       return;
