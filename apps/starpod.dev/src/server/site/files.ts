@@ -37,13 +37,16 @@ export function siteFiles(
   const { theme, analytics, people, sponsors, ...rest } = settings;
   // The site's hosts are the show's current ones. Starpod takes a host's
   // photo only as an http(s) URL; without one it shows its default avatar.
+  // Links are rendered as hrefs, so only http(s) ones go through: a website
+  // imported from the feed is never checked by the settings page.
+  const web = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined);
   const hosts = currentHosts(people).map(({ name, bio, photo, github, twitter, website }) => ({
     name,
     bio,
-    ...(photo && /^https?:\/\//.test(photo) && { img: photo }),
-    ...(github && { github }),
-    ...(twitter && { twitter }),
-    ...(website && { website })
+    img: web(photo),
+    github: web(github),
+    twitter: web(twitter),
+    website: web(website)
   }));
   const site = {
     url: show.url,

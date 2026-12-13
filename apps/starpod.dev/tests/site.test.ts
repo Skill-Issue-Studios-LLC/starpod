@@ -65,6 +65,19 @@ test("a host without an http(s) photo gets Starpod's default avatar", () => {
   }
 });
 
+test("a host's links reach the site only as http(s) addresses", () => {
+  const files = siteFiles(
+    { url: 'https://show.starpod.dev' },
+    {
+      ...settings,
+      people: [{ ...settings.people[0], photo: null, website: 'javascript:alert(1)', github: 'https://github.com/ada' }]
+    },
+    []
+  );
+  const site = JSON.parse(files.find(({ file }) => file === 'starpod.json')!.data as string);
+  expect(site.config.hosts).toEqual([{ name: 'Ada', bio: '', github: 'https://github.com/ada' }]);
+});
+
 test('a site that would not build is refused before it deploys', () => {
   expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, people: [] }, [])).toThrow(
     /add at least one host/

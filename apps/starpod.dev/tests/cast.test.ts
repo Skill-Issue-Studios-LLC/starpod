@@ -98,7 +98,7 @@ describe('castOf', () => {
   });
 });
 
-describe('withRole stores only departures from the run', () => {
+describe('withRole stores only departures from the run, and absences', () => {
   test('ticking a host on their own run stores nothing', () => {
     expect(withRole(adam, episodes, 'e7', 'host').exceptions).toEqual(adam.exceptions);
   });
@@ -109,10 +109,15 @@ describe('withRole stores only departures from the run', () => {
     expect(withRole(away, episodes, 'e7', 'host').exceptions).toEqual(adam.exceptions);
   });
 
-  test('a guest host outside the run is stored, and clearing it forgets it', () => {
+  test('a guest host outside the run is stored, and clearing it stores an absence', () => {
     const guestHost = withRole(chuck, episodes, 'e6', 'host');
     expect(guestHost.exceptions).toEqual({ e6: 'host' });
-    expect(withRole(guestHost, episodes, 'e6', null).exceptions).toEqual({});
+    // Kept so the episode's feed tags do not bring them back.
+    expect(withRole(guestHost, episodes, 'e6', null).exceptions).toEqual({ e6: 'absent' });
+  });
+
+  test('an episode id that names an Object property is not an exception', () => {
+    expect(roleOn({ ...chuck, exceptions: {} }, 'toString', [...episodes, 'toString'])).toBeNull();
   });
 
   test('moving between roles keeps one entry for the episode', () => {
@@ -133,7 +138,7 @@ describe('withRole stores only departures from the run', () => {
           const bare = withHosting({ ...next, exceptions: {} }, episodes, next.hosting);
           for (const [episode, exception] of Object.entries(next.exceptions)) {
             const run = roleOn(bare, episode, episodes);
-            expect(exception === 'absent' ? run !== null : exception !== run).toBe(true);
+            if (exception !== 'absent') expect(exception).not.toBe(run);
           }
         }
       }
@@ -149,9 +154,9 @@ describe('withHosting', () => {
     expect(roleOn(earlier, 'e3', episodes)).toBe('guest');
   });
 
-  test('ending a run drops absences it no longer covers', () => {
+  test('ending a run keeps absences, which also hold off feed tags', () => {
     const ended = withHosting(robbie, episodes, { until: 'e5' });
-    expect(ended.exceptions).toEqual({});
+    expect(ended.exceptions).toEqual({ e6: 'absent' });
     expect(roleOn(ended, 'e6', episodes)).toBe(null);
   });
 

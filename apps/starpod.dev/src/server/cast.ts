@@ -85,7 +85,7 @@ const inferred = (person: Person, id: EpisodeId, order: Order): Role | null =>
   inRun(person, id, order) ? 'host' : null;
 
 function roleIn(person: Person, id: EpisodeId, order: Order): Role | null {
-  const exception = person.exceptions[id];
+  const exception = Object.hasOwn(person.exceptions, id) ? person.exceptions[id] : undefined;
   if (exception === 'absent') return null;
   return exception ?? inferred(person, id, order);
 }
@@ -114,6 +114,8 @@ export function castOf(
 /**
  * Sets the person's role on one episode (null: not on it). Only a departure
  * from their run is stored; setting it back to what the run says forgets it.
+ * An absence is always kept: the episode's feed tags would otherwise bring
+ * the person back.
  */
 export function withRole(
   person: Person,
@@ -122,13 +124,14 @@ export function withRole(
   role: Role | null
 ): Person {
   const { [id]: _previous, ...exceptions } = person.exceptions;
-  if (role === inferred(person, id, orderOf(episodes))) return { ...person, exceptions };
+  if (role !== null && role === inferred(person, id, orderOf(episodes))) return { ...person, exceptions };
   return { ...person, exceptions: { ...exceptions, [id]: role ?? 'absent' } };
 }
 
 /**
- * Sets the person's run (undefined: not a host). Exceptions the new run makes
- * true anyway are dropped; the rest, decided episode by episode, stay.
+ * Sets the person's run (undefined: not a host). Host exceptions the new run
+ * makes true anyway are dropped; the rest, decided episode by episode, stay,
+ * absences included, since feed tags could otherwise bring the person back.
  */
 export function withHosting(
   person: Person,
@@ -140,7 +143,7 @@ export function withHosting(
   const exceptions = Object.fromEntries(
     Object.entries(person.exceptions).filter(([id, exception]) => {
       const run = inferred(next, id, order);
-      return !((exception === 'host' && run === 'host') || (exception === 'absent' && run === null));
+      return !(exception === 'host' && run === 'host');
     })
   );
   return { ...next, exceptions };
