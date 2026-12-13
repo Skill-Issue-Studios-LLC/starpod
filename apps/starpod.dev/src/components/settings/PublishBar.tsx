@@ -16,6 +16,8 @@ type Props = {
   onPreview: () => void;
   onPublish: () => void;
   onDismiss: () => void;
+  /** Shows a settings section, from a person's or sponsor's page too. */
+  onShowSection: (section: string) => void;
 };
 
 function Elapsed({ since }: { since: string }) {
@@ -128,7 +130,14 @@ export default function PublishBar(props: Props) {
           <ul class="mt-1 space-y-0.5">
             {problems.map((problem) => (
               <li key={problem.field}>
-                <a href={`#${problem.section}`} class="text-soft underline-offset-4 hover:text-ink hover:underline">
+                <a
+                  href={`#${problem.section}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    props.onShowSection(problem.section);
+                  }}
+                  class="text-soft underline-offset-4 hover:text-ink hover:underline"
+                >
                   {problem.message}
                 </a>
               </li>

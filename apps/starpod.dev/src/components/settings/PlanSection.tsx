@@ -8,7 +8,13 @@ const SAYS: Record<Plan['state'], string> = {
   canceled: 'Standard has ended. Start it again to publish changes and serve your domain.'
 };
 
-export default function PlanSection(props: { showId: string; plan: Plan['state'] }) {
+export default function PlanSection(props: {
+  showId: string;
+  plan: Plan['state'];
+  /** Standard's checkout, which publishes on the way back. */
+  onSubscribe: () => void;
+  busy: boolean;
+}) {
   const subscribed = props.plan === 'active' || props.plan === 'past_due';
   return (
     <Section id="plan" title="Plan" lede="Sold by Skill Issue Studios through Polar, which handles payment and sales tax.">
@@ -20,6 +26,11 @@ export default function PlanSection(props: { showId: string; plan: Plan['state']
           <a class={quietButton} href={`/api/shows/${props.showId}/billing`}>
             {props.plan === 'past_due' ? 'Update your card' : 'Manage billing'}
           </a>
+        )}
+        {props.plan === 'canceled' && (
+          <button type="button" class={quietButton} disabled={props.busy} onClick={props.onSubscribe}>
+            Start Standard again
+          </button>
         )}
       </div>
     </Section>

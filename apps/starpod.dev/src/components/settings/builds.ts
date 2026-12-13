@@ -3,7 +3,7 @@
 // turns Publish into Standard's checkout.
 import { useEffect, useState } from 'preact/hooks';
 
-import type { Deployment, Target } from '../../server/model';
+import type { Deployment, ShowSettings, Target } from '../../server/model';
 
 export type Build =
   | { state: 'idle' }
@@ -23,9 +23,13 @@ export function useBuilds(
   showId: string,
   initial: Deployment | null,
   events: {
-    /** Before a build starts: the draft must be saved, since the server builds what it holds. */
-    beforeStart: () => Promise<void>;
-    started: (deployment: Deployment) => void;
+    /**
+     * Before a build starts: the draft must be saved, since the server builds
+     * what it holds. Answers with the draft it saved, or null when it could not.
+     */
+    beforeStart: () => Promise<ShowSettings | null>;
+    /** The build started, from `saved`. */
+    started: (deployment: Deployment, saved: ShowSettings) => void;
     ready: (deployment: Extract<Deployment, { state: 'ready' }>) => void;
   }
 ) {
@@ -57,7 +61,16 @@ export function useBuilds(
 
   async function start(target: Target) {
     setBuild({ state: 'starting', target });
-    await events.beforeStart();
+    const saved = await events.beforeStart();
+    if (!saved) {
+      setBuild({
+        state: 'error',
+        id: '',
+        target,
+        message: 'Your latest changes are not saved yet. We keep trying; try again in a moment.'
+      });
+      return;
+    }
     const response = await fetch(`/api/shows/${showId}/${target === 'production' ? 'publish' : 'preview'}`, {
       method: 'POST'
     }).catch(() => null);
@@ -72,7 +85,7 @@ export function useBuilds(
       return;
     }
     setBuild(body);
-    events.started(body);
+    events.started(body, saved);
   }
 
   return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
