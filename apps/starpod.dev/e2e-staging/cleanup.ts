@@ -50,8 +50,21 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   // them), then the DNS records the domain spec made.
   const teamId = required('VERCEL_TEAM_ID');
   const vercel = new Vercel({ bearerToken: required('VERCEL_TOKEN') });
-  const found = await vercel.projects.getProjects({ teamId, search: `starpod-${prefix}`, limit: '100' });
-  for (const project of Array.isArray(found) ? found : found.projects) {
+  // Collected first, then deleted, so deleting can't shift the pages.
+  const projects: { id: string; name: string; createdAt?: number }[] = [];
+  let from: string | undefined;
+  do {
+    const found = await vercel.projects.getProjects({ teamId, search: `starpod-${prefix}`, limit: '100', from });
+    if (Array.isArray(found)) {
+      projects.push(...found);
+      break;
+    }
+    projects.push(...found.projects);
+    // The projects list pages forward with a continuation token.
+    const next = found.pagination?.next;
+    from = next === null || next === undefined ? undefined : String(next);
+  } while (from);
+  for (const project of projects) {
     if (project.name.startsWith(`starpod-${prefix}`) && (project.createdAt ?? 0) < cutoff) {
       await attempt(`Vercel project ${project.name}`, () =>
         vercel.projects.deleteProject({ idOrName: project.id, teamId })
