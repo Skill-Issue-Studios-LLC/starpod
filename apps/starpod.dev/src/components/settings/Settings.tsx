@@ -219,6 +219,7 @@ export default function Settings(props: SettingsProps) {
                 key={person.id}
                 showId={show.id}
                 person={person}
+                people={draft.people}
                 episodes={props.episodes}
                 update={setDraft}
                 onRemoved={() => open('', '#people')}

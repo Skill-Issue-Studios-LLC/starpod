@@ -2,13 +2,14 @@ import type { APIRoute } from 'astro';
 
 import { publishedShows } from '../../../server/db/store';
 import { fetchFeed } from '../../../server/feed';
-import { redeployIfFeedChanged } from '../../../server/publish';
+import { redeployIfStale, refreshBuildingDeployments } from '../../../server/publish';
 
 export const prerender = false;
 
 /**
- * Hourly (vercel.json): rebuilds each published show whose feed has a new
- * episode. Vercel sends CRON_SECRET as a bearer token. Without one set, only
+ * Hourly (vercel.json): settles builds no tab watched to the end, then
+ * rebuilds each published show whose published feed has a new episode or
+ * whose site is still built for an old address. Vercel sends CRON_SECRET as a bearer token. Without one set, only
  * `astro dev` answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
@@ -16,10 +17,12 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
+  await refreshBuildingDeployments();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
-      const { fingerprint } = await fetchFeed(show.feed.url);
-      const deployment = await redeployIfFeedChanged(show.id, fingerprint);
+      // The feed the site was published from, which Publish may have changed.
+      const { fingerprint } = await fetchFeed(show.published?.rssFeed ?? show.feed.url);
+      const deployment = await redeployIfStale(show.id, fingerprint);
       return { slug: show.slug, rebuilt: Boolean(deployment) };
     })
   );

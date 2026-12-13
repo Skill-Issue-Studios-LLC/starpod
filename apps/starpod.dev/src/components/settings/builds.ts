@@ -35,13 +35,25 @@ export function useBuilds(
 ) {
   const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
 
-  const id = build.state === 'building' ? build.id : null;
+  const watching = build.state === 'building' ? build : null;
+  const id = watching?.id ?? null;
   useEffect(() => {
-    if (!id) return;
+    if (!watching) return;
+    const { id, target } = watching;
     let stopped = false;
     const poll = async () => {
       const response = await fetch(`/api/shows/${showId}/deployments/${id}`).catch(() => null);
       if (stopped) return;
+      // Signed out, or the build is not ours to see: asking again won't help.
+      // The build itself carries on either way.
+      if (response && response.status >= 400 && response.status < 500) {
+        const message =
+          response.status === 401
+            ? 'You were signed out. Sign in again to follow your build; it keeps going meanwhile.'
+            : await errorOf(response);
+        setBuild({ state: 'error', id, target, message });
+        return;
+      }
       if (response?.ok) {
         const next = (await response.json()) as Deployment;
         if (next.state !== 'building') {

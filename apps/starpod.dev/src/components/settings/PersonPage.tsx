@@ -22,11 +22,13 @@ const LINKS: Array<{ key: LinkKey; label: string; example: string }> = [
 export default function PersonPage(props: {
   showId: string;
   person: Person;
+  /** Everyone, so feed tags resolve as publication resolves them. */
+  people: readonly Person[];
   episodes: readonly EpisodeOption[];
   update: Update;
   onRemoved: () => void;
 }) {
-  const { person, episodes } = props;
+  const { person, people, episodes } = props;
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const touch = (field: string) => setTouched((fields) => new Set(fields).add(field));
   const ids = useMemo(() => episodes.map((episode) => episode.id), [episodes]);
@@ -35,17 +37,17 @@ export default function PersonPage(props: {
     props.update((d) => ({ ...d, people: d.people.map((p) => (p.id === person.id ? next(p) : p)) }));
   const set = (fields: Partial<Person>) => change((p) => ({ ...p, ...fields }));
   const setRole = (changed: EpisodeId[], role: Role | null) =>
-    change((p) => changed.reduce((next, id) => withRole(next, ids, id, role), p));
+    change((p) => withRole(p, ids, changed, role));
 
   // As publication works it out: an episode's own feed tags count where nothing here decides it.
   const roles = useMemo(
     () =>
       new Map(
-        castFileOf([person], [], episodes)
+        castFileOf(people, [], episodes)
           .appearances.filter((a) => a.personId === person.id)
           .map((a): [EpisodeId, Role] => [a.episode, a.isHost ? 'host' : 'guest'])
       ),
-    [person, episodes]
+    [people, person.id, episodes]
   );
   const having = (role: Role) => new Set(ids.filter((id) => roles.get(id) === role));
   const hosting = person.hosting;

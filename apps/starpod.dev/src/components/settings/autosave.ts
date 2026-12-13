@@ -14,7 +14,11 @@ const RETRY_MS = 3000;
 export function useAutosave(showId: string, draft: ShowSettings) {
   const [state, setState] = useState<SaveState>('saved');
   const latest = useRef(draft);
-  const stored = useRef({ body: JSON.stringify(draft), draft });
+  /**
+   * The body the server is known to hold. Unknown (null) after a failed
+   * save: the request may have landed without its answer reaching us.
+   */
+  const stored = useRef<string | null>(JSON.stringify(draft));
   const chain = useRef<Promise<ShowSettings | null>>(Promise.resolve(draft));
   /** The body of the save on its way, if one is. */
   const sending = useRef<string | null>(null);
@@ -27,7 +31,7 @@ export function useAutosave(showId: string, draft: ShowSettings) {
     chain.current = chain.current.then(async () => {
       const current = latest.current;
       const body = JSON.stringify(current);
-      if (body === stored.current.body) {
+      if (body === stored.current) {
         setState('saved');
         return current;
       }
@@ -39,10 +43,11 @@ export function useAutosave(showId: string, draft: ShowSettings) {
       }).catch(() => null);
       sending.current = null;
       if (response?.ok) {
-        stored.current = { body, draft: current };
+        stored.current = body;
         if (JSON.stringify(latest.current) === body) setState('saved');
         return current;
       }
+      stored.current = null;
       setState('error');
       timer.current = setTimeout(save, RETRY_MS);
       return null;
@@ -53,7 +58,7 @@ export function useAutosave(showId: string, draft: ShowSettings) {
   useEffect(() => {
     clearTimeout(timer.current);
     // Back to what is stored, with nothing on its way: nothing to send.
-    if (sending.current === null && JSON.stringify(draft) === stored.current.body) {
+    if (sending.current === null && JSON.stringify(draft) === stored.current) {
       setState('saved');
       return;
     }
@@ -65,7 +70,7 @@ export function useAutosave(showId: string, draft: ShowSettings) {
   // included: send it now. Compared with what the server ends up holding.
   useEffect(() => {
     const leave = () => {
-      if (JSON.stringify(latest.current) !== (sending.current ?? stored.current.body)) {
+      if (JSON.stringify(latest.current) !== (sending.current ?? stored.current)) {
         navigator.sendBeacon?.(
           `/api/shows/${showId}/draft`,
           new Blob([JSON.stringify(latest.current)], { type: 'application/json' })
