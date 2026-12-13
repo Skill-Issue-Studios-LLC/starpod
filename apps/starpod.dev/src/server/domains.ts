@@ -21,7 +21,7 @@ import {
   getShow,
   moveDomain,
   saveDomain,
-  saveShow,
+  updateShow,
   type NamedDomain
 } from './db/store';
 import { nextDomain, ownDomain } from './domain';
@@ -58,9 +58,7 @@ const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
 async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
   const projectId = await platform.hosting.ensureProject(show.slug);
-  // Re-read so a draft saved meanwhile is not overwritten.
-  const fresh = (await getShow(show.id)) ?? show;
-  await saveShow({ ...fresh, projectId });
+  await updateShow(show.id, { projectId });
   return projectId;
 }
 

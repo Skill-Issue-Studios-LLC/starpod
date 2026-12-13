@@ -1,6 +1,6 @@
 // The one way a show's site gets built: Publish, the preview button, a
 // domain going live and the feed cron all call deploy().
-import { domainsOf, getDeployment, getShow, saveDeployment, saveShow } from './db/store';
+import { domainsOf, getDeployment, getShow, saveDeployment, updateShow } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
 import type { Deployment, Show, ShowSettings, Target } from './model';
 import { fetchEpisodes } from './feed';
@@ -34,11 +34,7 @@ export async function deploy(
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment = startDeployment(id, target, new Date());
   await saveDeployment(show.id, deployment);
-  await saveShow({
-    ...show,
-    projectId,
-    published: target === 'production' ? settings : show.published
-  });
+  await updateShow(show.id, { projectId, ...(target === 'production' && { published: settings }) });
   return deployment;
 }
 
@@ -59,8 +55,9 @@ export async function redeployIfFeedChanged(showId: string, fingerprint: string)
   if (!show?.published || show.feed.fingerprint === fingerprint || !canGoLive(show.plan)) {
     return null;
   }
-  const next = { ...show, feed: { ...show.feed, fingerprint } };
-  await saveShow(next);
-  // Rebuild what is published, not the unpublished draft.
-  return deploy(next, 'production', show.published);
+  // Rebuild what is published, not the unpublished draft. The fingerprint is
+  // saved only once the build is submitted, so a failed one is retried.
+  const deployment = await deploy(show, 'production', show.published);
+  await updateShow(show.id, { feed: { ...show.feed, fingerprint } });
+  return deployment;
 }

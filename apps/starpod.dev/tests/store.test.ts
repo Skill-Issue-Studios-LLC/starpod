@@ -51,6 +51,19 @@ test('a show comes back as it went in', async () => {
   expect((await store.showsOf('u1'))[0].plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
 });
 
+test('an update writes only its own fields', async () => {
+  await store.saveShow(show);
+  // Billing cancels while a deploy holds the older, active show.
+  await store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.updateShow('s1', { projectId: 'prj_1', published: show.draft });
+  expect(await store.getShow('s1')).toEqual({
+    ...show,
+    projectId: 'prj_1',
+    published: show.draft,
+    plan: { state: 'canceled', subscriptionId: 'sub_1' }
+  });
+});
+
 test('deployments and domains come back as their unions', async () => {
   await store.saveDeployment('s1', {
     state: 'building',

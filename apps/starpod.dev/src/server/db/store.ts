@@ -12,6 +12,7 @@ import {
   ShowSettingsSchema,
   type Deployment,
   type Domain,
+  type Plan,
   type Show
 } from '../model';
 import { db } from './index';
@@ -59,13 +60,30 @@ export async function publishedShows(): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });
+
+/** Writes the whole show: for creating one. Changes go through updateShow. */
 export async function saveShow(show: Show): Promise<void> {
-  const { state: planState, ...plan } = show.plan;
-  const row = { ...show, planState, plan };
+  const row = { ...show, ...planColumns(show.plan) };
   await db
     .insert(t.show)
     .values(row)
     .onConflictDoUpdate({ target: t.show.id, set: row });
+}
+
+export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'published' | 'projectId' | 'plan'>>;
+
+/**
+ * Writes only the given fields. Billing, publishing, the feed cron and the
+ * draft each hold a show across slow calls, so a whole-row write from one
+ * would undo what another saved meanwhile, such as a canceled plan.
+ */
+export async function updateShow(id: string, change: ShowChange): Promise<void> {
+  const { plan, ...fields } = change;
+  await db
+    .update(t.show)
+    .set({ ...fields, ...(plan && planColumns(plan)) })
+    .where(eq(t.show.id, id));
 }
 
 export async function saveDeployment(

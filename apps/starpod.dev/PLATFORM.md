@@ -79,6 +79,8 @@ type Domain =                                    // keyed by name; one the show 
 
 Transitions live in one module per machine (`plan.ts`, `domain.ts`,
 `deployment.ts`); routes and webhooks call them and never set states by hand.
+A change to a show is saved with `updateShow`, which writes only the fields
+it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 
 ## Rules
 

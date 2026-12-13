@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -27,8 +27,15 @@ const settings = {
 // Publishing reads the feed's episodes to write the site's cast.json.
 const feedXml = `<rss><channel><title>Fixture</title><item><guid>ep-1</guid><title>One</title></item></channel></rss>`;
 const realFetch = globalThis.fetch;
+// A feed of its own for the cron test, which takes it down for a while.
+const cronFeed = 'https://example.com/cron.xml';
+let cronFeedDown = false;
 vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
-  String(input) === settings.rssFeed ? Promise.resolve(new Response(feedXml)) : realFetch(input, init)
+  String(input) === cronFeed && cronFeedDown
+    ? Promise.resolve(new Response('', { status: 503 }))
+    : String(input) === settings.rssFeed || String(input) === cronFeed
+      ? Promise.resolve(new Response(feedXml))
+      : realFetch(input, init)
 );
 
 const showFor = (id: string, plan: Show['plan']): Show => ({
@@ -73,10 +80,12 @@ beforeAll(async () => {
 });
 
 const fakeDeployments = () =>
-  Object.values(
-    JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8'))
-      .deployments as Record<string, { target: string; siteUrl?: string }>
-  );
+  existsSync('.data/fake-hosting.json')
+    ? Object.values(
+        JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8'))
+          .deployments as Record<string, { target: string; siteUrl?: string }>
+      )
+    : [];
 
 test('an own apex domain shows its records, goes live once verified, and moves the site', async () => {
   const show = showFor('own', {
@@ -144,18 +153,20 @@ test('on a trial the domain connects but the site is not published to it', async
 });
 
 test('one domain per show, and never another show’s', async () => {
+  const owner = showFor('owner', { state: 'trial' });
+  await store.saveShow(owner);
+  expect(await domains.connectDomain(owner, 'ownershow.fm')).toMatchObject({ ok: true });
   const other = showFor('other', { state: 'trial' });
   await store.saveShow(other);
-  expect(await domains.connectDomain(other, 'trialshow.fm')).toMatchObject({
+  expect(await domains.connectDomain(other, 'ownershow.fm')).toMatchObject({
     ok: false,
     status: 409
   });
-  const trial = (await store.getShow('trial'))!;
-  expect(await domains.connectDomain(trial, 'second.fm')).toMatchObject({
+  expect(await domains.connectDomain(owner, 'second.fm')).toMatchObject({
     ok: false,
-    message: expect.stringContaining('already uses trialshow.fm')
+    message: expect.stringContaining('already uses ownershow.fm')
   });
-  expect(await domains.connectDomain(trial, 'not a domain')).toMatchObject({
+  expect(await domains.connectDomain(owner, 'not a domain')).toMatchObject({
     ok: false,
     status: 400
   });
@@ -168,4 +179,16 @@ test('a stray record is named while DNS is wrong', async () => {
   expect(connected.ok && connected.value.status.title).toBe(
     'Found an old record pointing elsewhere — remove it'
   );
+});
+
+test('a feed rebuild that fails is tried again on the next pass', async () => {
+  const { redeployIfFeedChanged } = await import('../src/server/publish');
+  const show = showFor('cron', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow({ ...show, published: { ...settings, rssFeed: cronFeed } });
+  cronFeedDown = true;
+  await expect(redeployIfFeedChanged('cron', 'g:2')).rejects.toThrow();
+  cronFeedDown = false;
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+  expect(await redeployIfFeedChanged('cron', 'g:2')).toMatchObject({ target: 'production' });
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:2');
 });
