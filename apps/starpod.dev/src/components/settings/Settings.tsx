@@ -8,7 +8,7 @@ import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
-import { takeCheckoutIntent, useBuilds } from './builds';
+import { sameSettings, takeCheckoutIntent, useBuilds } from './builds';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
@@ -149,7 +149,18 @@ export default function Settings(props: SettingsProps) {
       }
       return;
     }
-    const timer = setTimeout(() => location.replace(`${location.pathname}?subscribed=1`), 2500);
+    // Reloads to look again, but only once every edit is saved: a reload
+    // would drop one still on its way, and the page that would retry it.
+    let timer: ReturnType<typeof setTimeout>;
+    const lookAgain = async () => {
+      const saved = await save.flush();
+      if (saved && sameSettings(saved, onScreen.current)) {
+        location.replace(`${location.pathname}?subscribed=1`);
+      } else {
+        timer = setTimeout(lookAgain, 2500);
+      }
+    };
+    timer = setTimeout(lookAgain, 2500);
     return () => clearTimeout(timer);
   }, []);
 
