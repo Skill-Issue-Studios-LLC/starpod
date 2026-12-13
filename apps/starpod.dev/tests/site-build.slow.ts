@@ -15,15 +15,12 @@ import { siteFiles } from '../src/server/site/files';
 const fixture = resolve('../../tests/fixture-site');
 const out = resolve('.data/site-build');
 const accent = hue(160);
-const LOGO = 'https://art.fixture.example/episode-plum.png';
+const ART = 'https://art.fixture.example';
+const LOGO = `${ART}/episode-plum.png`;
+// Storage gives photos as URLs; MSW serves these from the fixture's art.
+const PHOTO = `${ART}/grace-host.jpg`;
 
 test('a generated site builds, themed, with the preview bridge', { timeout: 600_000 }, () => {
-  const photos = Object.fromEntries(
-    ['ada-host.jpg', 'grace-byte.jpg'].map((name) => [
-      name,
-      new Uint8Array(readFileSync(join(fixture, 'src/img/people', name)))
-    ])
-  );
   // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70
   // with a logo uploaded to storage, which the build gets as a URL.
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
@@ -34,12 +31,12 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',
       people: [
-        { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: 'ada-host.jpg', hosting: {}, exceptions: {} },
+        { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: PHOTO, hosting: {}, exceptions: {} },
         {
           id: 'grace-byte',
           name: 'Grace Byte',
           bio: 'Hosted it.',
-          photo: 'grace-byte.jpg',
+          photo: `${ART}/person-feed.jpg`,
           hosting: { until: idOf('35') },
           exceptions: {}
         },
@@ -53,7 +50,6 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
       theme: { accent, mode: 'light' },
       analytics: true,
     },
-    photos,
     episodes
   );
 
@@ -89,6 +85,8 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   const home = readFileSync(join(statics, 'index.html'), 'utf8');
   expect(home).not.toContain('noindex');
   expect(home).toContain('starpod:theme');
+  // The host's photo is the storage URL, through Vercel's image service.
+  expect(home).toContain(encodeURIComponent(PHOTO));
 
   // Each episode's people and sponsors come from cast.json. (The search
   // dialog on every page lists everyone, so it is left out.)

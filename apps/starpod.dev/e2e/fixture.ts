@@ -18,26 +18,16 @@ import type { AddressInfo } from 'node:net';
 import { expect, test as base, type Page } from '@playwright/test';
 
 import { respond } from '../../../tests/fixture-site/feed/routes.mjs';
+import { previewBridge } from '../../hosted-site/preview-bridge.mjs';
 
 export { expect };
 
 const SITE = new URL(process.env.FAKE_SITE_URL ?? 'https://whiskey.fm').origin;
 
-// apps/hosted-site/src/middleware.ts's bridge, as a built site runs it.
+// A page that runs the bridge every built site carries in its head.
 const stubSite = (dashboard: string) => `<!doctype html>
-<html><head><title>Preview stub</title></head>
-<body style="background: var(--ground, oklch(20% 0 0))"><h1>Stub site</h1>
-<script>
-  const origin = ${JSON.stringify(dashboard)};
-  addEventListener('message', (event) => {
-    if (event.origin !== origin || event.data?.type !== 'starpod:theme') return;
-    const style = document.getElementById('starpod-preview-theme') ?? document.createElement('style');
-    style.id = 'starpod-preview-theme';
-    style.textContent = event.data.css;
-    document.head.append(style);
-  });
-  parent.postMessage({ type: 'starpod:ready' }, origin);
-</script></body></html>`;
+<html><head><title>Preview stub</title><script>${previewBridge(dashboard)}</script></head>
+<body style="background: var(--ground, oklch(20% 0 0))"><h1>Stub site</h1></body></html>`;
 
 /** Latest sign-in link the fake mailer wrote for an address. */
 const latestLink = (email: string): string | undefined => {

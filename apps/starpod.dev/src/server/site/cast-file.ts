@@ -1,4 +1,4 @@
-import type { CastFile } from 'starpod/src/cast-file.ts';
+import type { Cast } from 'starpod/cast';
 
 import { castOf, type Person, personId, type Sponsor, sponsorsOf } from '../cast';
 import type { FeedEpisode } from '../feed';
@@ -17,10 +17,10 @@ export function castFileOf(
   people: readonly Person[],
   sponsors: readonly Sponsor[],
   episodes: readonly FeedEpisode[]
-): CastFile {
+): Cast {
   const ids = episodes.map((episode) => episode.id);
   const cast = castOf(people, ids);
-  const extra = new Map<string, CastFile['people'][number]>();
+  const extra = new Map<string, Cast['people'][number]>();
   const taken = new Set(people.map((person) => person.id));
 
   const appearances = episodes.flatMap((episode) => {

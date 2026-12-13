@@ -23,8 +23,8 @@ const template = Object.entries(
 
 /**
  * Every file of a show's site: the template, starpod.json, cast.json (each
- * episode's people and sponsors), theme.css and the current hosts' photos
- * (file name to bytes, named as each host's `photo`).
+ * episode's people and sponsors) and theme.css. Photos and logos stay the
+ * URLs storage gave them; the site loads them from there.
  * `url` is where the site is served: its live domain, else
  * `https://<slug>.<SITES_DOMAIN>`. `dashboard` is the origin whose preview
  * iframe may restyle the site.
@@ -32,15 +32,15 @@ const template = Object.entries(
 export function siteFiles(
   show: { url: string; dashboard?: string },
   settings: ShowSettings,
-  photos: Record<string, Uint8Array>,
   episodes: readonly FeedEpisode[]
 ): SiteFile[] {
   const { theme, analytics, people, sponsors, ...rest } = settings;
-  // The site's hosts are the show's current ones, their photos as files.
+  // The site's hosts are the show's current ones. Starpod takes a host's
+  // photo only as an http(s) URL; without one it shows its default avatar.
   const hosts = currentHosts(people).map(({ name, bio, photo, github, twitter, website }) => ({
     name,
     bio,
-    img: photo ?? '',
+    ...(photo && /^https?:\/\//.test(photo) && { img: photo }),
     ...(github && { github }),
     ...(twitter && { twitter }),
     ...(website && { website })
@@ -56,7 +56,6 @@ export function siteFiles(
     ...template,
     { file: 'starpod.json', data: `${JSON.stringify(site, null, 2)}\n` },
     { file: 'cast.json', data: `${JSON.stringify(cast)}\n` },
-    { file: 'theme.css', data: themeCss(theme) },
-    ...Object.entries(photos).map(([name, data]) => ({ file: `src/img/people/${name}`, data }))
+    { file: 'theme.css', data: themeCss(theme) }
   ];
 }

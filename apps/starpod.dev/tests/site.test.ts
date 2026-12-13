@@ -7,7 +7,7 @@ import { themeCss } from '../src/server/site/theme';
 const settings: ShowSettings = {
   blurb: 'A show.',
   description: 'About the show.',
-  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'https://blob.example/ada.jpg', hosting: {}, exceptions: {} }],
   sponsors: [],
   platforms: {},
   rssFeed: 'https://example.com/feed.xml',
@@ -15,12 +15,10 @@ const settings: ShowSettings = {
   analytics: false,
 };
 
-test('a site is the template plus its config, theme and photos', () => {
-  const photo = new Uint8Array([1, 2, 3]);
+test('a site is the template plus its config, cast and theme', () => {
   const files = siteFiles(
     { url: 'https://show.starpod.dev', dashboard: 'http://localhost:4335' },
     settings,
-    { 'ada.jpg': photo },
     [{ id: 'ep-1', title: 'One', published: 1, people: [] }]
   );
   const byName = new Map(files.map(({ file, data }) => [file, data]));
@@ -29,9 +27,8 @@ test('a site is the template plus its config, theme and photos', () => {
     'astro.config.mjs',
     'cast.json',
     'package.json',
+    'preview-bridge.mjs',
     'src/content.config.ts',
-    'src/img/people/ada.jpg',
-    'src/middleware.ts',
     'starpod.json',
     'theme.css'
   ]);
@@ -42,23 +39,34 @@ test('a site is the template plus its config, theme and photos', () => {
     config: {
       blurb: 'A show.',
       description: 'About the show.',
-      hosts: [{ name: 'Ada', bio: '', img: 'ada.jpg' }],
+      hosts: [{ name: 'Ada', bio: '', img: 'https://blob.example/ada.jpg' }],
       platforms: {},
       rssFeed: 'https://example.com/feed.xml'
     }
   });
   expect(JSON.parse(byName.get('cast.json') as string)).toEqual({
-    people: [{ id: 'ada', name: 'Ada', img: 'ada.jpg' }],
+    people: [{ id: 'ada', name: 'Ada', img: 'https://blob.example/ada.jpg' }],
     appearances: [{ episode: 'ep-1', personId: 'ada', isHost: true }],
     sponsors: [],
     sponsorships: []
   });
   expect(byName.get('theme.css')).toBe(themeCss(settings.theme));
-  expect(byName.get('src/img/people/ada.jpg')).toBe(photo);
+});
+
+test("a host without an http(s) photo gets Starpod's default avatar", () => {
+  for (const photo of [null, 'data:image/png;base64,AAAA']) {
+    const files = siteFiles(
+      { url: 'https://show.starpod.dev' },
+      { ...settings, people: [{ ...settings.people[0], photo }] },
+      []
+    );
+    const site = JSON.parse(files.find(({ file }) => file === 'starpod.json')!.data as string);
+    expect(site.config.hosts).toEqual([{ name: 'Ada', bio: '' }]);
+  }
 });
 
 test('a site that would not build is refused before it deploys', () => {
-  expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, people: [] }, {}, [])).toThrow(
+  expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, people: [] }, [])).toThrow(
     /add at least one host/
   );
 });
