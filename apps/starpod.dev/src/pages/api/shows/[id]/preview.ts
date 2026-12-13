@@ -1,8 +1,7 @@
 import type { APIRoute } from 'astro';
 
-import { ownedShow, parseBody } from '../../../../server/http';
+import { build, ownedShow, parseBody } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
-import { buildSettings } from './_build';
 
 export const prerender = false;
 
@@ -12,5 +11,5 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   if (show instanceof Response) return show;
   const settings = await parseBody(request, ShowSettingsSchema);
   if (settings instanceof Response) return settings;
-  return buildSettings(show, 'preview', settings);
+  return build(show, 'preview', settings);
 };
