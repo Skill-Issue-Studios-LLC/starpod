@@ -58,7 +58,7 @@ describe('castOf', () => {
   });
 
   test('a host on an episode inside their own run can be a guest there instead', () => {
-    const guesting = withRole(robbie, episodes, 'e3', 'guest');
+    const guesting = withRole(robbie, episodes, ['e3'], 'guest');
     expect(castAt('e3', [guesting, chuck])).toEqual({ robbie: 'guest', chuck: 'host' });
   });
 
@@ -100,20 +100,20 @@ describe('castOf', () => {
 
 describe('withRole stores only departures from the run, and absences', () => {
   test('ticking a host on their own run stores nothing', () => {
-    expect(withRole(adam, episodes, 'e7', 'host').exceptions).toEqual(adam.exceptions);
+    expect(withRole(adam, episodes, ['e7'], 'host').exceptions).toEqual(adam.exceptions);
   });
 
   test('unticking a host inside their run stores them absent, and ticking back forgets it', () => {
-    const away = withRole(adam, episodes, 'e7', null);
+    const away = withRole(adam, episodes, ['e7'], null);
     expect(away.exceptions.e7).toBe('absent');
-    expect(withRole(away, episodes, 'e7', 'host').exceptions).toEqual(adam.exceptions);
+    expect(withRole(away, episodes, ['e7'], 'host').exceptions).toEqual(adam.exceptions);
   });
 
   test('a guest host outside the run is stored, and clearing it stores an absence', () => {
-    const guestHost = withRole(chuck, episodes, 'e6', 'host');
+    const guestHost = withRole(chuck, episodes, ['e6'], 'host');
     expect(guestHost.exceptions).toEqual({ e6: 'host' });
     // Kept so the episode's feed tags do not bring them back.
-    expect(withRole(guestHost, episodes, 'e6', null).exceptions).toEqual({ e6: 'absent' });
+    expect(withRole(guestHost, episodes, ['e6'], null).exceptions).toEqual({ e6: 'absent' });
   });
 
   test('an episode id that names an Object property is not an exception', () => {
@@ -121,8 +121,15 @@ describe('withRole stores only departures from the run, and absences', () => {
   });
 
   test('moving between roles keeps one entry for the episode', () => {
-    const guest = withRole(adam, episodes, 'e2', 'guest');
+    const guest = withRole(adam, episodes, ['e2'], 'guest');
     expect(guest.exceptions).toEqual({ e2: 'guest', e3: 'guest' });
+  });
+
+  test('many episodes at once match one at a time', () => {
+    for (const role of ['host', 'guest', null] as const) {
+      const oneByOne = episodes.reduce((who, id) => withRole(who, episodes, [id], role), adam);
+      expect(withRole(adam, episodes, episodes, role)).toEqual(oneByOne);
+    }
   });
 
   test('every edit, on every episode, gives exactly the role asked and nothing redundant', () => {
@@ -130,7 +137,7 @@ describe('withRole stores only departures from the run, and absences', () => {
     for (const who of people) {
       for (const id of episodes) {
         for (const role of roles) {
-          const next = withRole(who, episodes, id, role);
+          const next = withRole(who, episodes, [id], role);
           expect(roleOn(next, id, episodes)).toBe(role);
           for (const other of episodes.filter((e) => e !== id)) {
             expect(roleOn(next, other, episodes)).toBe(roleOn(who, other, episodes));

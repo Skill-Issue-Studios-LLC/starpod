@@ -112,20 +112,25 @@ export function castOf(
 }
 
 /**
- * Sets the person's role on one episode (null: not on it). Only a departure
- * from their run is stored; setting it back to what the run says forgets it.
- * An absence is always kept: the episode's feed tags would otherwise bring
- * the person back.
+ * Sets the person's role on the given episodes (null: not on them). Only a
+ * departure from their run is stored; setting it back to what the run says
+ * forgets it. An absence is always kept: the episodes' feed tags would
+ * otherwise bring the person back. One pass however many episodes change,
+ * for "Add all" on a long feed.
  */
 export function withRole(
   person: Person,
   episodes: readonly EpisodeId[],
-  id: EpisodeId,
+  ids: readonly EpisodeId[],
   role: Role | null
 ): Person {
-  const { [id]: _previous, ...exceptions } = person.exceptions;
-  if (role !== null && role === inferred(person, id, orderOf(episodes))) return { ...person, exceptions };
-  return { ...person, exceptions: { ...exceptions, [id]: role ?? 'absent' } };
+  const order = orderOf(episodes);
+  const exceptions = { ...person.exceptions };
+  for (const id of ids) {
+    if (role !== null && role === inferred(person, id, order)) delete exceptions[id];
+    else exceptions[id] = role ?? 'absent';
+  }
+  return { ...person, exceptions };
 }
 
 /**
