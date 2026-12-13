@@ -37,9 +37,9 @@ same libSQL/Turso database through Drizzle.
 
 `ShowSettings` is the one editable document. Everything the hosted site
 needs is derived from it by a pure function,
-`siteFiles({ url }, settings, photos) → SiteFile[]`, where `url` is the
-site's live domain or `https://<slug>.<SITES_DOMAIN>` and `photos` maps
-each host's `img` to its bytes. Hosted sites are feed-only: Starpod runs
+`siteFiles({ url, dashboard }, settings, episodes) → SiteFile[]`, where
+`url` is the site's live domain or `https://<slug>.<SITES_DOMAIN>`; people's
+photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
 with `database: false`, people come from `podcast:person`, and nothing per
 site is stored beyond the show row and its uploaded photos.
 
@@ -56,7 +56,8 @@ type Show = {
   id; ownerId; slug                              // slug.starpod.dev
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
-  published: ShowSettings | null
+  published: ShowSettings | null                 // set only by publishIfNewer
+  publication: { seq; siteUrl } | null           // the build `published` came from
   projectId: string | null                       // Vercel project
   plan: Plan
 }
@@ -68,8 +69,8 @@ type Plan =                                      // ended?: earlier subscription
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
-  | { state: 'building'; id; target: 'preview' | 'production'; startedAt }  // ISO
-  | { state: 'ready'; id; target; url }
+  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes? }
+  | { state: 'ready'; id; target; url; publishes? }  // publishes: production's seq, settings, siteUrl, fingerprint
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name; one the show owns
@@ -87,8 +88,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Boundaries.** Feeds, webhooks, form posts and Vercel/Polar responses are
   parsed with valibot where they arrive. Inside, types are trusted.
 - **Domains.** Bring your own, one per show. An apex gets its `www` twin, which redirects
-  to it. A domain connects and is checked on any plan, but the site is
-  published to it only while `canGoLive`: going live redeploys production,
+  to it. A domain connects and is checked before the show subscribes (not
+  once a site's plan has ended), but the site is published to it only while
+  `canGoLive`: going live rebuilds the published settings,
   and starting Standard publishes through `siteUrl`, which picks the live
   domain. Every change goes through `nextDomain` and is saved with
   `moveDomain` (compare-and-set), so polling tabs apply each transition,
@@ -109,16 +111,23 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Moving versions means changing every import and the endpoint together. Merchants of record do not
   sell other companies' services, so we never sell domains, and custom
   work is invoiced outside the app.
-- **Idempotent deploys.** `siteFiles` is pure, so the cron and the Publish
-  button both call the same `deploy(show, target)`; a rebuild with an
-  unchanged feed and settings is skipped.
+- **Publishing.** `siteFiles` is pure, and the cron, domains and the
+  Publish button all call `deploy`. Each Publish takes the show's next
+  build number; a rebuild (new episode or address) carries the number of
+  the published settings it rebuilds, and gives way to newer settings. A
+  production build publishes only once it is ready, through
+  `publishIfNewer`, one conditional write that never replaces a higher
+  number. The hourly cron settles builds no tab watched, then rebuilds a
+  show whose published feed or address changed since its published build;
+  a build that fails is retried on the next pass.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
-  console and land in `.data/mail.json`. The e2e suite runs on the fakes.
+  console and land in `.data/mail.json`. The two dev routes answer only
+  while hosting and billing are both fake. The e2e suite runs on the fakes.
 
 ## Settings page
 
