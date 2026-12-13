@@ -171,7 +171,7 @@ async function republish(showId: string) {
   try {
     await deploy(show, 'production', show.published ?? show.draft);
   } catch (error) {
-    // The domain is live either way; the next publish uses it.
+    // The domain is live either way; the hourly pass (redeployIfStale) rebuilds for it.
     console.error(`[domains] could not republish ${show.slug}`, error);
   }
 }
@@ -265,6 +265,7 @@ export async function removeDomain(
     try {
       await deploy(show, 'production', show.published);
     } catch (error) {
+      // The hourly pass (redeployIfStale) rebuilds for the free address.
       console.error(`[domains] could not republish ${show.slug}`, error);
     }
   }

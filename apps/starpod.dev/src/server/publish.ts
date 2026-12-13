@@ -31,7 +31,10 @@ export async function deploy(
   if (target === 'production' && !canGoLive(show.plan)) throw refuse();
   const projectId = show.projectId ?? (await platform.hosting.ensureProject(show.slug));
   const episodes = await fetchEpisodes(settings.rssFeed);
-  const files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  const url = await siteUrl(show);
+  // A preview counts no visitors: the owner may not have seen the switch yet.
+  const built = target === 'preview' ? { ...settings, analytics: false } : settings;
+  const files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
   // The plan again, just before the build goes out: a cancellation may have
   // landed while the feed was fetched.
   if (target === 'production') {
@@ -41,7 +44,7 @@ export async function deploy(
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment: Deployment = {
     ...startDeployment(id, target, new Date()),
-    ...(target === 'production' && { publishes: { settings, fingerprint } })
+    ...(target === 'production' && { publishes: { settings, siteUrl: url, fingerprint } })
   };
   await saveDeployment(show.id, deployment);
   await updateShow(show.id, { projectId });
@@ -96,15 +99,20 @@ export async function refreshBuildingDeployments(): Promise<void> {
 }
 
 /**
- * Rebuilds a live show when its published feed has a new episode. The
- * fingerprint is saved only once that build is ready, so a failed build is
- * tried again on the next pass.
+ * Rebuilds a live show whose site is out of date: its published feed has a
+ * new episode, or its address changed since the last ready build (a domain
+ * went live or was removed, and that rebuild failed). What is seen is saved
+ * only once the build is ready, so a failed build is tried again on the
+ * next pass.
  */
-export async function redeployIfFeedChanged(showId: string, fingerprint: string) {
+export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
-  if (!show?.published || show.feed.fingerprint === fingerprint || !canGoLive(show.plan)) {
-    return null;
-  }
+  if (!show?.published || !canGoLive(show.plan)) return null;
+  const production = (await deploymentsOf(showId)).filter((d) => d.target === 'production');
+  if (production.some((d) => d.state === 'building')) return null;
+  const lastReady = production.find((d) => d.state === 'ready');
+  const moved = lastReady?.publishes?.siteUrl !== (await siteUrl(show));
+  if (show.feed.fingerprint === fingerprint && !moved) return null;
   // Rebuild what is published, not the unpublished draft.
   return deploy(show, 'production', show.published, fingerprint);
 }

@@ -187,27 +187,27 @@ test('a stray record is named while DNS is wrong', async () => {
 });
 
 test('a feed rebuild that fails is tried again on the next pass', async () => {
-  const { redeployIfFeedChanged, refreshDeployment } = await import('../src/server/publish');
+  const { redeployIfStale, refreshDeployment } = await import('../src/server/publish');
   const show = showFor('cron', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow({ ...show, published: { ...settings, rssFeed: cronFeed } });
   cronFeedDown = true;
-  await expect(redeployIfFeedChanged('cron', 'g:2')).rejects.toThrow();
+  await expect(redeployIfStale('cron', 'g:2')).rejects.toThrow();
   cronFeedDown = false;
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
 
   // Submitted, then failed while building: still not seen.
-  const failed = (await redeployIfFeedChanged('cron', 'g:2'))!;
+  const failed = (await redeployIfStale('cron', 'g:2'))!;
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
   await refreshDeployment(failed.id);
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
 
-  const retried = (await redeployIfFeedChanged('cron', 'g:2'))!;
+  const retried = (await redeployIfStale('cron', 'g:2'))!;
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
   status.mockResolvedValueOnce({ state: 'ready', url: 'https://cron.example' });
   await refreshDeployment(retried.id);
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:2');
-  expect(await redeployIfFeedChanged('cron', 'g:2')).toBeNull();
+  expect(await redeployIfStale('cron', 'g:2')).toBeNull();
   status.mockRestore();
 });
 
@@ -239,6 +239,25 @@ test('builds nobody watched are settled by the sweep', async () => {
   status.mockRestore();
   expect(await store.getDeployment(deployment.id)).toMatchObject({ state: 'ready' });
   expect((await store.getShow('unwatched'))!.published?.blurb).toBe('unwatched');
+});
+
+test('a site still built for its old address is rebuilt by the next pass', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('moved', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://moved.example' });
+  await refreshDeployment((await deploy(show, 'production', settings, 'g:1')).id);
+  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
+
+  // The domain went live but its rebuild never happened.
+  await store.saveDomain('moved', 'movedshow.com', { state: 'live' });
+  const rebuilt = (await redeployIfStale('moved', 'g:1'))!;
+  expect(rebuilt).toMatchObject({ target: 'production' });
+  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
+  await refreshDeployment(rebuilt.id);
+  expect(await redeployIfStale('moved', 'g:1')).toBeNull();
+  status.mockRestore();
 });
 
 test('a site whose plan ended connects no new domain', async () => {

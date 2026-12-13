@@ -97,24 +97,32 @@ export type Plan = v.InferOutput<typeof PlanSchema>;
 export const TargetSchema = v.picklist(['preview', 'production']);
 export type Target = v.InferOutput<typeof TargetSchema>;
 
+/**
+ * What a production build publishes: its settings, the address it was built
+ * for, and the feed fingerprint it was built from. They become the show's
+ * published settings and fingerprint only once the build is ready, so a
+ * build that fails changes neither.
+ */
+const PublishesSchema = v.object({
+  settings: ShowSettingsSchema,
+  siteUrl: v.string(),
+  fingerprint: v.optional(v.string())
+});
+
 export const DeploymentSchema = v.variant('state', [
   v.object({
     state: v.literal('building'),
     id: v.string(),
     target: TargetSchema,
     startedAt: v.string(),
-    /**
-     * A production build's settings, and the feed fingerprint it was built
-     * for. They become the show's published settings and fingerprint only
-     * once the build is ready, so a build that fails changes neither.
-     */
-    publishes: v.optional(v.object({ settings: ShowSettingsSchema, fingerprint: v.optional(v.string()) }))
+    publishes: v.optional(PublishesSchema)
   }),
   v.object({
     state: v.literal('ready'),
     id: v.string(),
     target: TargetSchema,
-    url: v.string()
+    url: v.string(),
+    publishes: v.optional(PublishesSchema)
   }),
   v.object({
     state: v.literal('error'),
