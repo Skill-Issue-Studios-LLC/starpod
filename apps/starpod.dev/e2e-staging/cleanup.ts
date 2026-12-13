@@ -55,16 +55,41 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     url: required('TURSO_DATABASE_URL'),
     authToken: process.env.TURSO_AUTH_TOKEN
   });
-  const shows = await rows<{ id: string; slug: string }>(
+  const shows = await rows<{ id: string; slug: string; owner_id: string }>(
     db,
-    'select id, slug from show where slug like ? and created_at < ?',
+    'select id, slug, owner_id from show where slug like ? and created_at < ?',
     [`${prefix}%`, cutoff]
   );
+  // A user goes only with all of its shows: deleting it cascades to them,
+  // and a show made after the cutoff (sign-in comes first) must stay.
   const users = await rows<{ id: string; email: string }>(
     db,
-    'select id, email from user where email like ? and created_at < ?',
-    [`delivered+${prefix}%`, cutoff]
+    `select id, email from user where email like ? and created_at < ?
+       and not exists (select 1 from show where show.owner_id = user.id
+         and not (show.slug like ? and show.created_at < ?))`,
+    [`delivered+${prefix}%`, cutoff, `${prefix}%`, cutoff]
   );
+  // Shows the sweep leaves: a project of theirs is theirs, however old.
+  const selected = new Set(shows.map((show) => show.id));
+  const staying = new Set(
+    (
+      await rows<{ id: string; slug: string }>(
+        db,
+        'select id, slug from show where slug like ?',
+        [`${prefix}%`]
+      )
+    )
+      .filter((show) => !selected.has(show.id))
+      .map((show) => `starpod-${show.slug}`)
+  );
+  // A show whose project or photos could not be deleted keeps its row, and
+  // so its slug and the record of where its photos are, for the next sweep.
+  const keptShows = new Set<string>();
+  const failedWhile = async (run: () => Promise<void>) => {
+    const before = failures.length;
+    await run();
+    return failures.length > before;
+  };
 
   // Vercel: the shows' projects (their deployments and domains go with
   // them), then the DNS records the domain spec made.
@@ -72,33 +97,44 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const vercel = new Vercel({ bearerToken: required('VERCEL_TOKEN') });
   // Collected first, then deleted, so deleting can't shift the pages.
   const projects: { id: string; name: string; createdAt?: number }[] = [];
-  await listing('Vercel projects', async () => {
-    let from: string | undefined;
-    do {
-      const found = await vercel.projects.getProjects({
-        teamId,
-        search: `starpod-${prefix}`,
-        limit: '100',
-        from
-      });
-      if (Array.isArray(found)) {
-        projects.push(...found);
-        break;
-      }
-      projects.push(...found.projects);
-      // The projects list pages forward with a continuation token.
-      const next = found.pagination?.next;
-      from = next === null || next === undefined ? undefined : String(next);
-    } while (from);
-  });
+  const unlisted = await failedWhile(() =>
+    listing('Vercel projects', async () => {
+      let from: string | undefined;
+      do {
+        const found = await vercel.projects.getProjects({
+          teamId,
+          search: `starpod-${prefix}`,
+          limit: '100',
+          from
+        });
+        if (Array.isArray(found)) {
+          projects.push(...found);
+          break;
+        }
+        projects.push(...found.projects);
+        // The projects list pages forward with a continuation token.
+        const next = found.pagination?.next;
+        from = next === null || next === undefined ? undefined : String(next);
+      } while (from);
+    })
+  );
+  // Unlisted, every show may still have a project: keep them all.
+  if (unlisted) for (const show of shows) keptShows.add(show.id);
   for (const project of projects) {
     if (
       project.name.startsWith(`starpod-${prefix}`) &&
-      (project.createdAt ?? 0) < cutoff
+      (project.createdAt ?? 0) < cutoff &&
+      !staying.has(project.name)
     ) {
-      await attempt(`Vercel project ${project.name}`, () =>
-        vercel.projects.deleteProject({ idOrName: project.id, teamId })
+      const failed = await failedWhile(() =>
+        attempt(`Vercel project ${project.name}`, () =>
+          vercel.projects.deleteProject({ idOrName: project.id, teamId })
+        )
       );
+      const owner = shows.find(
+        (show) => `starpod-${show.slug}` === project.name
+      );
+      if (failed && owner) keptShows.add(owner.id);
     }
   }
   const domain = required('STAGING_DOMAIN');
@@ -131,25 +167,31 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   // Blob: host photos are stored under photos/people/<show id>/. The
   // staging store holds nothing else, so a sweep also takes any old photo.
   const token = required('BLOB_READ_WRITE_TOKEN');
-  const prefixes = shows.map((show) => `photos/people/${show.id}/`);
-  if (before) prefixes.push('photos/');
-  for (const blobPrefix of prefixes) {
-    await listing(`Blob objects under ${blobPrefix}`, async () => {
-      let cursor: string | undefined;
-      do {
-        const page = await list({ prefix: blobPrefix, cursor, token });
-        const old = page.blobs
-          .filter((blob) => blob.uploadedAt.getTime() < cutoff)
-          .map((blob) => blob.url);
-        if (old.length > 0) {
-          await attempt(
-            `${old.length} Blob object(s) under ${blobPrefix}`,
-            () => del(old, { token })
-          );
-        }
-        cursor = page.hasMore ? page.cursor : undefined;
-      } while (cursor);
-    });
+  const prefixes = shows.map((show) => ({
+    show: show.id,
+    blobPrefix: `photos/people/${show.id}/`
+  }));
+  if (before) prefixes.push({ show: '', blobPrefix: 'photos/' });
+  for (const { show, blobPrefix } of prefixes) {
+    const failed = await failedWhile(() =>
+      listing(`Blob objects under ${blobPrefix}`, async () => {
+        let cursor: string | undefined;
+        do {
+          const page = await list({ prefix: blobPrefix, cursor, token });
+          const old = page.blobs
+            .filter((blob) => blob.uploadedAt.getTime() < cutoff)
+            .map((blob) => blob.url);
+          if (old.length > 0) {
+            await attempt(
+              `${old.length} Blob object(s) under ${blobPrefix}`,
+              () => del(old, { token })
+            );
+          }
+          cursor = page.hasMore ? page.cursor : undefined;
+        } while (cursor);
+      })
+    );
+    if (failed && show) keptShows.add(show);
   }
 
   // Polar's sandbox, never production: end each tagged customer's
@@ -186,7 +228,10 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   }
 
   // The database last, once nothing above needs to look a row up.
-  const showIds = shows.map((show) => show.id);
+  const showIds = shows
+    .map((show) => show.id)
+    .filter((id) => !keptShows.has(id));
+  for (const show of shows) if (keptShows.has(show.id)) kept.add(show.owner_id);
   const userIds = users.map((user) => user.id).filter((id) => !kept.has(id));
   await attempt(
     `${showIds.length} show(s) and ${userIds.length} user(s) in Turso`,
@@ -196,7 +241,6 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
           ...inList('delete from domain where show_id in', showIds),
           ...inList('delete from deployment where show_id in', showIds),
           ...inList('delete from show where id in', showIds),
-          ...inList('delete from show where owner_id in', userIds),
           ...inList('delete from session where user_id in', userIds),
           ...inList('delete from account where user_id in', userIds),
           ...inList('delete from user where id in', userIds)
