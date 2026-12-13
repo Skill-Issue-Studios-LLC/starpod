@@ -8,6 +8,7 @@ import { extractGuids, extractPeopleByGuid } from 'starpod/src/lib/feed-media.ts
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
+import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -187,16 +188,25 @@ async function findAppleId(title: string, url: string): Promise<string | undefin
 /** Why a feed could not be read, in words for the person who pasted it. */
 export class FeedError extends Error {}
 
+/** Big enough for a feed with thousands of episodes. */
+const FEED_MAX_BYTES = 25 * 1024 * 1024;
+
+const getFeed = (url: string) => fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES });
+
 /** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
 export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
   let response: Response;
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    response = await getFeed(url);
   } catch (error) {
     throw new FeedError(
-      error instanceof Error && error.name === 'TimeoutError'
-        ? 'That address took too long to answer. Try again in a minute.'
-        : 'We could not reach that address. Check it for typos.'
+      error instanceof NotPublic
+        ? 'That is not a public web address. Paste the feed link from your podcast host.'
+        : error instanceof TooLarge
+          ? 'That feed is larger than 25 MB, too big to read.'
+          : error instanceof Error && error.name === 'TimeoutError'
+            ? 'That address took too long to answer. Try again in a minute.'
+            : 'We could not reach that address. Check it for typos.'
     );
   }
   if (!response.ok) {
@@ -224,7 +234,7 @@ const episodeLists = new Map<string, { at: number; episodes: Promise<FeedEpisode
 export function fetchEpisodes(url: string): Promise<FeedEpisode[]> {
   const cached = episodeLists.get(url);
   if (cached && Date.now() - cached.at < 5 * 60_000) return cached.episodes;
-  const episodes = fetch(url, { signal: AbortSignal.timeout(15_000) })
+  const episodes = getFeed(url)
     .then((response) => {
       if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
       return response.text();
