@@ -1,7 +1,7 @@
 // The settings page: one draft, edited in sections, saved as you go, shown
 // beside the real site, and shipped from one bar.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
@@ -110,21 +110,15 @@ export default function Settings(props: SettingsProps) {
   const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
-  // What a production build is publishing: published once it is ready, so a
-  // failed build leaves its changes pending.
-  const publishing = useRef<ShowSettings | null>(null);
+  // A production build's settings are published once it is ready, so a
+  // failed build leaves its changes pending. The build carries them, so a
+  // build resumed after a reload publishes too.
   const builds = useBuilds(show.id, props.building, {
     beforeStart: save.flush,
-    started: (deployment, saved) => {
-      setBuiltTheme(saved.theme);
-      publishing.current = deployment.target === 'production' ? saved : null;
-    },
+    started: (_deployment, saved) => setBuiltTheme(saved.theme),
     ready: (deployment) => {
       setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
-      if (deployment.target === 'production' && publishing.current) {
-        setPublished(publishing.current);
-        publishing.current = null;
-      }
+      if (deployment.publishes) setPublished(deployment.publishes.settings);
     }
   });
 

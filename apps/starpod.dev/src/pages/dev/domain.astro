@@ -1,11 +1,12 @@
 ---
 // Dev only: the domain section on its own, for a show of the signed-in
 // user, until the settings page mounts it. 404 when the real host runs.
-// ?plan=active|trial sets the show's plan; ?feed= its feed, which publishing
+// ?plan=active|trial sets the show's plan, and active stands for a
+// subscribed show that has published; ?feed= its feed, which publishing
 // reads. Remove once settings ships.
 import DomainSettings from '../../components/domain/DomainSettings';
 import Plain from '../../layouts/Plain.astro';
-import { deploymentsOf, saveShow, showsOf } from '../../server/db/store';
+import { deploymentsOf, getShow, nextBuildSeq, publishIfNewer, saveShow, showsOf, updateShow } from '../../server/db/store';
 import { hue, type Show } from '../../server/model';
 import { canGoLive } from '../../server/plan';
 import { fakeControls, SITES_DOMAIN } from '../../server/platform';
@@ -52,6 +53,7 @@ if (!show) {
     },
     draft: settings,
     published: null,
+    publication: null,
     projectId: null,
     plan: { state: 'trial' }
   };
@@ -59,14 +61,18 @@ if (!show) {
 }
 const plan = Astro.url.searchParams.get('plan');
 if (plan === 'active' || plan === 'trial') {
-  show = {
-    ...show,
-    plan:
-      plan === 'active'
-        ? { state: 'active', subscriptionId: 'sub_dev' }
-        : { state: 'trial' }
-  };
-  await saveShow(show);
+  await updateShow(show.id, {
+    plan: plan === 'active' ? { state: 'active', subscriptionId: 'sub_dev' } : { state: 'trial' }
+  });
+  if (plan === 'active' && !show.published) {
+    await publishIfNewer(show.id, {
+      seq: await nextBuildSeq(show.id),
+      settings: show.draft,
+      siteUrl: await siteUrl(show),
+      fingerprint: show.feed.fingerprint
+    });
+  }
+  show = (await getShow(show.id))!;
 }
 const deployments = (await deploymentsOf(show.id)).slice(0, 5);
 const url = await siteUrl(show);
