@@ -15,26 +15,46 @@ export type Sweep = {
   before?: Date;
 };
 
-const required = (name: string) => {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
-  return value;
-};
+const SETTINGS = [
+  'TURSO_DATABASE_URL',
+  'VERCEL_TEAM_ID',
+  'VERCEL_TOKEN',
+  'STAGING_DOMAIN',
+  'BLOB_READ_WRITE_TOKEN',
+  'POLAR_ACCESS_TOKEN'
+] as const;
 
 export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const log: string[] = [];
   const failures: string[] = [];
   const cutoff = before?.getTime() ?? Infinity;
+  // Every setting up front: a sweep that stopped halfway for a missing one
+  // would have deleted some of a run's things and left the rest untraceable.
+  // A provider that can't be listed is a failure; the others still run.
+  const listing = (what: string, run: () => Promise<void>) =>
+    run().catch((error: unknown) => {
+      failures.push(
+        `listing ${what}: ${error instanceof Error ? error.message : String(error)}`
+      );
+    });
+  const missing = SETTINGS.filter((name) => !process.env[name]);
+  if (missing.length > 0) throw new Error(`${missing.join(', ')} not set`);
+  const required = (name: (typeof SETTINGS)[number]) => process.env[name]!;
   const attempt = async (what: string, run: () => Promise<unknown>) => {
     try {
       await run();
       log.push(what);
     } catch (error) {
-      failures.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      failures.push(
+        `${what}: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   };
 
-  const db = createClient({ url: required('TURSO_DATABASE_URL'), authToken: process.env.TURSO_AUTH_TOKEN });
+  const db = createClient({
+    url: required('TURSO_DATABASE_URL'),
+    authToken: process.env.TURSO_AUTH_TOKEN
+  });
   const shows = await rows<{ id: string; slug: string }>(
     db,
     'select id, slug from show where slug like ? and created_at < ?',
@@ -52,41 +72,61 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const vercel = new Vercel({ bearerToken: required('VERCEL_TOKEN') });
   // Collected first, then deleted, so deleting can't shift the pages.
   const projects: { id: string; name: string; createdAt?: number }[] = [];
-  let from: string | undefined;
-  do {
-    const found = await vercel.projects.getProjects({ teamId, search: `starpod-${prefix}`, limit: '100', from });
-    if (Array.isArray(found)) {
-      projects.push(...found);
-      break;
-    }
-    projects.push(...found.projects);
-    // The projects list pages forward with a continuation token.
-    const next = found.pagination?.next;
-    from = next === null || next === undefined ? undefined : String(next);
-  } while (from);
+  await listing('Vercel projects', async () => {
+    let from: string | undefined;
+    do {
+      const found = await vercel.projects.getProjects({
+        teamId,
+        search: `starpod-${prefix}`,
+        limit: '100',
+        from
+      });
+      if (Array.isArray(found)) {
+        projects.push(...found);
+        break;
+      }
+      projects.push(...found.projects);
+      // The projects list pages forward with a continuation token.
+      const next = found.pagination?.next;
+      from = next === null || next === undefined ? undefined : String(next);
+    } while (from);
+  });
   for (const project of projects) {
-    if (project.name.startsWith(`starpod-${prefix}`) && (project.createdAt ?? 0) < cutoff) {
+    if (
+      project.name.startsWith(`starpod-${prefix}`) &&
+      (project.createdAt ?? 0) < cutoff
+    ) {
       await attempt(`Vercel project ${project.name}`, () =>
         vercel.projects.deleteProject({ idOrName: project.id, teamId })
       );
     }
   }
   const domain = required('STAGING_DOMAIN');
-  let until: string | undefined;
-  do {
-    const page = await vercel.dns.getRecords({ domain, teamId, limit: '100', until });
-    if (typeof page !== 'object') break;
-    for (const record of page.records) {
-      if (record.name.startsWith(prefix) && (record.createdAt ?? 0) < cutoff) {
-        await attempt(`DNS record ${record.name}.${domain}`, () =>
-          vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
-        );
+  await listing(`DNS records of ${domain}`, async () => {
+    let until: string | undefined;
+    do {
+      const page = await vercel.dns.getRecords({
+        domain,
+        teamId,
+        limit: '100',
+        until
+      });
+      if (typeof page !== 'object') break;
+      for (const record of page.records) {
+        if (
+          record.name.startsWith(prefix) &&
+          (record.createdAt ?? 0) < cutoff
+        ) {
+          await attempt(`DNS record ${record.name}.${domain}`, () =>
+            vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+          );
+        }
       }
-    }
-    // Vercel pages back in time: the next page is everything until `next`.
-    const next = 'pagination' in page ? page.pagination.next : null;
-    until = next === null ? undefined : String(next);
-  } while (until);
+      // Vercel pages back in time: the next page is everything until `next`.
+      const next = 'pagination' in page ? page.pagination.next : null;
+      until = next === null ? undefined : String(next);
+    } while (until);
+  });
 
   // Blob: host photos are stored under photos/people/<show id>/. The
   // staging store holds nothing else, so a sweep also takes any old photo.
@@ -94,32 +134,52 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const prefixes = shows.map((show) => `photos/people/${show.id}/`);
   if (before) prefixes.push('photos/');
   for (const blobPrefix of prefixes) {
-    let cursor: string | undefined;
-    do {
-      const page = await list({ prefix: blobPrefix, cursor, token });
-      const old = page.blobs.filter((blob) => blob.uploadedAt.getTime() < cutoff).map((blob) => blob.url);
-      if (old.length > 0) {
-        await attempt(`${old.length} Blob object(s) under ${blobPrefix}`, () => del(old, { token }));
-      }
-      cursor = page.hasMore ? page.cursor : undefined;
-    } while (cursor);
+    await listing(`Blob objects under ${blobPrefix}`, async () => {
+      let cursor: string | undefined;
+      do {
+        const page = await list({ prefix: blobPrefix, cursor, token });
+        const old = page.blobs
+          .filter((blob) => blob.uploadedAt.getTime() < cutoff)
+          .map((blob) => blob.url);
+        if (old.length > 0) {
+          await attempt(
+            `${old.length} Blob object(s) under ${blobPrefix}`,
+            () => del(old, { token })
+          );
+        }
+        cursor = page.hasMore ? page.cursor : undefined;
+      } while (cursor);
+    });
   }
 
   // Polar's sandbox, never production: end each tagged customer's
   // subscriptions, then delete the customer. The user's email is the only
   // way back to its customers, so a user whose Polar cleanup failed keeps
   // its row for the next sweep to retry.
-  const polar = createPolar({ accessToken: required('POLAR_ACCESS_TOKEN'), environment: 'sandbox' });
+  const polar = createPolar({
+    accessToken: required('POLAR_ACCESS_TOKEN'),
+    environment: 'sandbox'
+  });
   const kept = new Set<string>();
   for (const { id, email } of users) {
     const failed = failures.length;
     await attempt(`Polar customers of ${email}`, async () => {
-      for (const customer of (await polar.customers.list({ email, limit: 100 })).items) {
-        const { items: subscriptions } = await polar.subscriptions.list({ customer_id: customer.id, active: true, limit: 100 });
+      for (const customer of (await polar.customers.list({ email, limit: 100 }))
+        .items) {
+        const { items: subscriptions } = await polar.subscriptions.list({
+          customer_id: customer.id,
+          active: true,
+          limit: 100
+        });
         for (const subscription of subscriptions) {
-          await attempt(`Polar subscription ${subscription.id} (${email})`, () => polar.subscriptions.revoke(subscription.id));
+          await attempt(
+            `Polar subscription ${subscription.id} (${email})`,
+            () => polar.subscriptions.revoke(subscription.id)
+          );
         }
-        await attempt(`Polar customer ${customer.id} (${email})`, () => polar.customers.delete(customer.id));
+        await attempt(`Polar customer ${customer.id} (${email})`, () =>
+          polar.customers.delete(customer.id)
+        );
       }
     });
     if (failures.length > failed) kept.add(id);
@@ -128,33 +188,45 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   // The database last, once nothing above needs to look a row up.
   const showIds = shows.map((show) => show.id);
   const userIds = users.map((user) => user.id).filter((id) => !kept.has(id));
-  await attempt(`${showIds.length} show(s) and ${userIds.length} user(s) in Turso`, () =>
-    db.batch(
-      [
-        ...inList('delete from domain where show_id in', showIds),
-        ...inList('delete from deployment where show_id in', showIds),
-        ...inList('delete from show where id in', showIds),
-        ...inList('delete from show where owner_id in', userIds),
-        ...inList('delete from session where user_id in', userIds),
-        ...inList('delete from account where user_id in', userIds),
-        ...inList('delete from user where id in', userIds)
-      ],
-      'write'
-    )
+  await attempt(
+    `${showIds.length} show(s) and ${userIds.length} user(s) in Turso`,
+    () =>
+      db.batch(
+        [
+          ...inList('delete from domain where show_id in', showIds),
+          ...inList('delete from deployment where show_id in', showIds),
+          ...inList('delete from show where id in', showIds),
+          ...inList('delete from show where owner_id in', userIds),
+          ...inList('delete from session where user_id in', userIds),
+          ...inList('delete from account where user_id in', userIds),
+          ...inList('delete from user where id in', userIds)
+        ],
+        'write'
+      )
   );
   db.close();
 
   if (failures.length > 0) {
-    throw new Error(`Cleaned up:\n  ${log.join('\n  ')}\nCould not clean up:\n  ${failures.join('\n  ')}`);
+    throw new Error(
+      `Cleaned up:\n  ${log.join('\n  ')}\nCould not clean up:\n  ${failures.join('\n  ')}`
+    );
   }
   return log;
 }
 
-async function rows<T>(db: Client, sql: string, args: (string | number)[]): Promise<T[]> {
+async function rows<T>(
+  db: Client,
+  sql: string,
+  args: (string | number)[]
+): Promise<T[]> {
   // created_at is in milliseconds; Infinity is not a value SQLite takes.
-  const bound = args.map((arg) => (arg === Infinity ? Number.MAX_SAFE_INTEGER : arg));
+  const bound = args.map((arg) =>
+    arg === Infinity ? Number.MAX_SAFE_INTEGER : arg
+  );
   return (await db.execute({ sql, args: bound })).rows as unknown as T[];
 }
 
 const inList = (statement: string, ids: string[]) =>
-  ids.length === 0 ? [] : [{ sql: `${statement} (${ids.map(() => '?').join(', ')})`, args: ids }];
+  ids.length === 0
+    ? []
+    : [{ sql: `${statement} (${ids.map(() => '?').join(', ')})`, args: ids }];
