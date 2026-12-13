@@ -122,9 +122,6 @@
 .feature:not([data-active]) {
   color: var(--color-faint);
 }
-.feature:not([data-active]) p {
-  color: var(--color-faint);
-}
 
 /* Theme switcher: the next look wipes in from the left behind a hairline. */
 .theme-shot {

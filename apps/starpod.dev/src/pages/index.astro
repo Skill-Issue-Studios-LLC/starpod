@@ -184,6 +184,14 @@ const faqs = [
           <p class="mt-5 max-w-xl text-lede text-muted">
             Recorded on whiskey.fm. Every Starpod site gets all of it from day one.
           </p>
+          <button
+            type="button"
+            class="mt-7 rounded-full px-5 py-2 text-[15px] font-semibold text-muted ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua aria-pressed:bg-ink aria-pressed:text-deep"
+            aria-pressed="false"
+            data-clips-toggle
+          >
+            Pause clips
+          </button>
 
           <div class="mt-20 grid gap-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
             <ol class="space-y-10 lg:space-y-0">
@@ -515,22 +523,29 @@ Hosted by: RobbieTheWagner, Adam Argyle
       }
 
       // Feature tour: the feature nearest the middle of the screen owns the
-      // stage, and only its clip plays.
+      // stage, and only its clip plays. The stage only shows on wide screens,
+      // so its clips stay still on narrow ones. Reduced motion starts paused;
+      // the toggle pauses or resumes every clip.
+      const wide = matchMedia('(min-width: 64rem)');
+      let paused = still;
+      let current = 0;
       const features = [...document.querySelectorAll<HTMLElement>('[data-feature]')];
       const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')];
       const clipOf = (el: HTMLElement) => (el instanceof HTMLVideoElement ? el : el.querySelector('video'));
       const show = (i: number) => {
+        current = i;
         features.forEach((f) => f.toggleAttribute('data-active', Number(f.dataset.feature) === i));
         stages.forEach((s) => {
           const on = Number(s.dataset.stage) === i;
           s.toggleAttribute('data-active', on);
           const v = clipOf(s);
           if (!v) return;
-          if (on && !still) v.play().catch(() => {});
+          if (on && wide.matches && !paused) v.play().catch(() => {});
           else v.pause();
         });
       };
       show(0);
+      wide.addEventListener('change', () => show(current));
       const tour = new IntersectionObserver(
         (entries) => {
           for (const e of entries) if (e.isIntersecting) show(Number((e.target as HTMLElement).dataset.feature));
@@ -541,17 +556,33 @@ Hosted by: RobbieTheWagner, Adam Argyle
 
       // On narrow screens each feature has its own clip; play it while it is
       // on screen.
+      const inlineClips = [...document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]')];
+      const onScreen = new Set<HTMLVideoElement>();
+      const playInline = (v: HTMLVideoElement) => {
+        if (onScreen.has(v) && !paused) v.play().catch(() => {});
+        else v.pause();
+      };
       const inline = new IntersectionObserver(
         (entries) => {
           for (const e of entries) {
             const v = e.target as HTMLVideoElement;
-            if (e.isIntersecting && !still) v.play().catch(() => {});
-            else v.pause();
+            if (e.isIntersecting) onScreen.add(v);
+            else onScreen.delete(v);
+            playInline(v);
           }
         },
         { threshold: 0.5 }
       );
-      document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]').forEach((v) => inline.observe(v));
+      inlineClips.forEach((v) => inline.observe(v));
+
+      const toggle = document.querySelector<HTMLButtonElement>('[data-clips-toggle]');
+      toggle?.setAttribute('aria-pressed', String(paused));
+      toggle?.addEventListener('click', () => {
+        paused = !paused;
+        toggle.setAttribute('aria-pressed', String(paused));
+        show(current);
+        inlineClips.forEach(playInline);
+      });
 
       // Theme preview: the chosen look wipes in over the current one.
       const shots = [...document.querySelectorAll<HTMLElement>('[data-shot]')];
