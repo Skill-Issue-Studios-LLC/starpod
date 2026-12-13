@@ -39,3 +39,6 @@ export const domainsApi = (showId: string) => {
 };
 
 export type DomainsApi = ReturnType<typeof domainsApi>;
+
+/** Sent on window with the site's address (`detail`) whenever it changes. */
+export const SITE_URL_EVENT = 'starpod:site-url';

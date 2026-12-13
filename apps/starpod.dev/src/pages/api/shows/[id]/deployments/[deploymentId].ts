@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { getDeployment } from '../../../../../server/db/store';
+import { getDeployment, getShow } from '../../../../../server/db/store';
 import { ownedShow, problem } from '../../../../../server/http';
 import { refreshDeployment } from '../../../../../server/publish';
 
@@ -12,5 +12,11 @@ export const GET: APIRoute = async ({ params, locals }) => {
   if (show instanceof Response) return show;
   const stored = params.deploymentId ? await getDeployment(params.deploymentId) : undefined;
   if (stored?.showId !== show.id) return problem('No such build.', 404);
-  return Response.json(await refreshDeployment(stored.id));
+  const deployment = await refreshDeployment(stored.id);
+  // A ready production build: say what is published now, which is its
+  // settings unless a newer publish overtook it.
+  if (deployment?.state === 'ready' && deployment.target === 'production') {
+    return Response.json({ ...deployment, published: (await getShow(show.id))?.published ?? null });
+  }
+  return Response.json(deployment);
 };

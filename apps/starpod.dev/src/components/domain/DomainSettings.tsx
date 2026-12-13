@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { domainsApi, type DomainView } from './api';
+import { domainsApi, type DomainView, SITE_URL_EVENT } from './api';
 import ConnectForm from './ConnectForm';
 import CopyButton from './CopyButton';
 import DomainCard from './DomainCard';
@@ -33,6 +33,13 @@ export default function DomainSettings(props: {
   }, [api]);
 
   const current = domains?.[0];
+
+  // The settings page is its own island: tell it where the site is now, so
+  // its links follow a domain going live or being removed.
+  const siteUrl = domains && `https://${current?.state === 'live' ? current.name : freeAddress}`;
+  useEffect(() => {
+    if (siteUrl) dispatchEvent(new CustomEvent(SITE_URL_EVENT, { detail: siteUrl }));
+  }, [siteUrl]);
 
   return (
     <section aria-labelledby="domain-heading" class="space-y-8">

@@ -65,8 +65,10 @@ if (plan === 'active' || plan === 'trial') {
     plan: plan === 'active' ? { state: 'active', subscriptionId: 'sub_dev' } : { state: 'trial' }
   });
   if (plan === 'active' && !show.published) {
+    const build = await nextBuildSeq(show.id);
     await publishIfNewer(show.id, {
-      seq: await nextBuildSeq(show.id),
+      seq: build,
+      build,
       settings: show.draft,
       siteUrl: await siteUrl(show),
       fingerprint: show.feed.fingerprint

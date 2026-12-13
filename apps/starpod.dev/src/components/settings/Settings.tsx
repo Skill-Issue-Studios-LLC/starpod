@@ -3,11 +3,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
-import { useBuilds } from './builds';
+import { takeCheckoutIntent, useBuilds } from './builds';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
@@ -111,33 +112,45 @@ export default function Settings(props: SettingsProps) {
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   // A production build's settings are published once it is ready, so a
-  // failed build leaves its changes pending. The build carries them, so a
-  // build resumed after a reload publishes too.
+  // failed build leaves its changes pending. The server says what is
+  // published when it is, so a build resumed after a reload updates it too.
   const builds = useBuilds(show.id, props.building, {
     beforeStart: save.flush,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
-    ready: (deployment) => {
+    ready: (deployment, nowPublished) => {
       setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
-      if (deployment.publishes) setPublished(deployment.publishes.settings);
+      // What the server published, which is this build's settings unless a
+      // newer publish overtook it.
+      if (nowPublished !== undefined) setPublished(nowPublished);
     }
   });
 
-  // Back from checkout, paid: publish straight away. Still confirming: look again shortly.
+  // Back from checkout, paid: publish what Publish was pressed on, if that
+  // is still the draft; edited meanwhile (another tab), leave it to the
+  // owner. Still confirming: look again shortly.
   useEffect(() => {
     if (!props.subscribed) return;
     history.replaceState(null, '', location.pathname);
     if (props.subscribed === 'paid') {
-      builds.start('production');
+      const intended = takeCheckoutIntent(show.id);
+      if (intended && changes(intended, props.draft).length === 0) builds.start('production');
       return;
     }
     const timer = setTimeout(() => location.replace(`${location.pathname}?subscribed=1`), 2500);
     return () => clearTimeout(timer);
   }, []);
 
+  const [siteUrl, setSiteUrl] = useState(props.siteUrl);
+  useEffect(() => {
+    const follow = (event: Event) => setSiteUrl((event as CustomEvent<string>).detail);
+    addEventListener(SITE_URL_EVENT, follow);
+    return () => removeEventListener(SITE_URL_EVENT, follow);
+  }, []);
+
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
-  const address = props.siteUrl.replace(/^https?:\/\//, '');
+  const address = siteUrl.replace(/^https?:\/\//, '');
 
   return (
     <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
@@ -145,7 +158,7 @@ export default function Settings(props: SettingsProps) {
         <div class="pt-4">
           <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
           <a
-            href={props.siteUrl}
+            href={siteUrl}
             target="_blank"
             rel="noopener"
             class="mt-1 inline-block font-mono text-[13px] break-all text-muted hover:text-aqua"
@@ -247,7 +260,7 @@ export default function Settings(props: SettingsProps) {
         <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
-        <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={props.siteUrl} update={setDraft} />
+        <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}
         </Section>
@@ -266,7 +279,7 @@ export default function Settings(props: SettingsProps) {
             neverPublished={!published}
             problems={problems}
             canGoLive={props.canGoLive}
-            siteUrl={props.siteUrl}
+            siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}
             onDismiss={builds.dismiss}

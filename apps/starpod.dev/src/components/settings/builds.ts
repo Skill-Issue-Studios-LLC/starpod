@@ -30,7 +30,8 @@ export function useBuilds(
     beforeStart: () => Promise<ShowSettings | null>;
     /** The build started, from `saved`. */
     started: (deployment: Deployment, saved: ShowSettings) => void;
-    ready: (deployment: Extract<Deployment, { state: 'ready' }>) => void;
+    /** `published`: for production, what the server now has published. */
+    ready: (deployment: Extract<Deployment, { state: 'ready' }>, published?: ShowSettings | null) => void;
   }
 ) {
   const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
@@ -55,10 +56,10 @@ export function useBuilds(
         return;
       }
       if (response?.ok) {
-        const next = (await response.json()) as Deployment;
+        const { published, ...next } = (await response.json()) as Deployment & { published?: ShowSettings | null };
         if (next.state !== 'building') {
           setBuild(next);
-          if (next.state === 'ready') events.ready(next);
+          if (next.state === 'ready') events.ready(next, published);
           return;
         }
       }
@@ -95,6 +96,7 @@ export function useBuilds(
     }
     const body = (await response.json()) as Deployment | { checkout: string };
     if ('checkout' in body) {
+      rememberCheckoutIntent(showId, saved);
       setBuild({ state: 'checkout' });
       location.assign(body.checkout);
       return;
@@ -104,4 +106,27 @@ export function useBuilds(
   }
 
   return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
+}
+
+// What Publish was pressed on before checkout, kept for the return: only
+// that draft is published on the way back.
+const intentKey = (showId: string) => `starpod:checkout:${showId}`;
+
+function rememberCheckoutIntent(showId: string, saved: ShowSettings) {
+  try {
+    sessionStorage.setItem(intentKey(showId), JSON.stringify(saved));
+  } catch {
+    // Storage off: the return leaves Publish to the owner.
+  }
+}
+
+/** The draft Publish was pressed on before checkout, once. */
+export function takeCheckoutIntent(showId: string): ShowSettings | null {
+  try {
+    const saved = sessionStorage.getItem(intentKey(showId));
+    sessionStorage.removeItem(intentKey(showId));
+    return saved ? (JSON.parse(saved) as ShowSettings) : null;
+  } catch {
+    return null;
+  }
 }
