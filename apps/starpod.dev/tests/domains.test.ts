@@ -54,7 +54,8 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
     fingerprint: 'g:1'
   },
   draft: settings,
-  published: settings,
+  // A trial cannot publish, so only a subscribed (or once subscribed) show has a site.
+  published: plan.state === 'trial' ? null : settings,
   projectId: null,
   plan
 });
@@ -186,15 +187,65 @@ test('a stray record is named while DNS is wrong', async () => {
 });
 
 test('a feed rebuild that fails is tried again on the next pass', async () => {
-  const { redeployIfFeedChanged } = await import('../src/server/publish');
+  const { redeployIfFeedChanged, refreshDeployment } = await import('../src/server/publish');
   const show = showFor('cron', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow({ ...show, published: { ...settings, rssFeed: cronFeed } });
   cronFeedDown = true;
   await expect(redeployIfFeedChanged('cron', 'g:2')).rejects.toThrow();
   cronFeedDown = false;
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
-  expect(await redeployIfFeedChanged('cron', 'g:2')).toMatchObject({ target: 'production' });
+
+  // Submitted, then failed while building: still not seen.
+  const failed = (await redeployIfFeedChanged('cron', 'g:2'))!;
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
+  await refreshDeployment(failed.id);
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+
+  const retried = (await redeployIfFeedChanged('cron', 'g:2'))!;
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+  status.mockResolvedValueOnce({ state: 'ready', url: 'https://cron.example' });
+  await refreshDeployment(retried.id);
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:2');
+  expect(await redeployIfFeedChanged('cron', 'g:2')).toBeNull();
+  status.mockRestore();
+});
+
+test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('ordered', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const first = await deploy(show, 'production', { ...settings, blurb: 'first' });
+  const second = await deploy(show, 'production', { ...settings, blurb: 'second' });
+  expect((await store.getShow('ordered'))!.published).toBeNull();
+
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://ordered.example' });
+  await refreshDeployment(second.id);
+  expect((await store.getShow('ordered'))!.published?.blurb).toBe('second');
+  await refreshDeployment(first.id);
+  expect((await store.getShow('ordered'))!.published?.blurb).toBe('second');
+  status.mockRestore();
+});
+
+test('builds nobody watched are settled by the sweep', async () => {
+  const { deploy, refreshBuildingDeployments } = await import('../src/server/publish');
+  const show = { ...showFor('unwatched', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const deployment = await deploy(show, 'production', { ...settings, blurb: 'unwatched' });
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://unwatched.example' });
+  await refreshBuildingDeployments();
+  status.mockRestore();
+  expect(await store.getDeployment(deployment.id)).toMatchObject({ state: 'ready' });
+  expect((await store.getShow('unwatched'))!.published?.blurb).toBe('unwatched');
+});
+
+test('a site whose plan ended connects no new domain', async () => {
+  const show = showFor('lapsed', { state: 'canceled', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lapsedshow.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await store.getDomain('lapsedshow.com')).toBeUndefined();
 });
 
 test('a production build is refused if the plan ends while it is prepared', async () => {

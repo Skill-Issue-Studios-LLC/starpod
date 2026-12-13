@@ -140,6 +140,16 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
   return rows.map(toDeployment);
 }
 
+/** The deployments still building, oldest first. */
+export async function buildingDeploymentIds(): Promise<string[]> {
+  const rows = await db.query.deployment.findMany({
+    columns: { id: true },
+    where: eq(t.deployment.state, 'building'),
+    orderBy: t.deployment.createdAt
+  });
+  return rows.map((row) => row.id);
+}
+
 export type NamedDomain = { name: string; showId: string; domain: Domain };
 
 export async function saveDomain(

@@ -102,7 +102,13 @@ export const DeploymentSchema = v.variant('state', [
     state: v.literal('building'),
     id: v.string(),
     target: TargetSchema,
-    startedAt: v.string()
+    startedAt: v.string(),
+    /**
+     * A production build's settings, and the feed fingerprint it was built
+     * for. They become the show's published settings and fingerprint only
+     * once the build is ready, so a build that fails changes neither.
+     */
+    publishes: v.optional(v.object({ settings: ShowSettingsSchema, fingerprint: v.optional(v.string()) }))
   }),
   v.object({
     state: v.literal('ready'),

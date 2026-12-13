@@ -161,7 +161,7 @@ async function viewOf(
 
 /**
  * Moves the site to its new address. The rule: a domain connects and gets
- * checked on any plan, but the site is only published to it while the plan
+ * checked before the show subscribes, but the site is only published to it while the plan
  * may go live; starting Standard publishes, and that publish picks the live
  * domain up through siteUrl.
  */
@@ -227,6 +227,11 @@ export async function connectDomain(
   }
   if (existing) {
     return fail(409, `${name} is already connected to another Starpod show.`);
+  }
+  // A site that stays up after its plan ended keeps its addresses, but
+  // gains no new one until the plan may go live again.
+  if (show.published && !canGoLive(show.plan)) {
+    return fail(402, 'Renew Standard to connect a domain to your site.');
   }
   const [current] = await domainsOf(show.id);
   if (current) {
