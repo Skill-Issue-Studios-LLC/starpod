@@ -1,5 +1,35 @@
 # Changelog
 
+## Release (2026-12-13)
+
+* starpod 3.0.0 (major)
+* @starpod/turso 1.0.0 (major)
+
+#### :boom: Breaking Change
+* `starpod`
+  * [#149](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/149) Scaffold sites in the Starpod 3.0 shape, with @starpod/turso for the database ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#147](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/147) Let a host's photo be a URL, a .webp file, or left out ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#146](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/146) feat(starpod)!: take one config object in starpod() ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#141](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/141) Sponsor logos: square SVG or PNG, as a file or a URL ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `starpod`, `@starpod/turso`
+  * [#148](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/148) feat(cast)!: cast sources, castFile() and the @starpod/turso package ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :rocket: Enhancement
+* `starpod`
+  * [#145](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/145) Add a head option for extra tags in every page's <head> ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#144](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/144) Parse feeds with fast-xml-parser 5, without rss-to-json ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#140](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/140) Read guests and sponsors from a cast file, and give unnamed episodes the show's hosts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :memo: Documentation
+* `starpod`, `@starpod/turso`
+  * [#150](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/150) Add a README guide for upgrading from Starpod 2.x to 3.0 ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* [#143](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/143) Update release-plan setup to the current template ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-12-11)
 
 * starpod 2.1.0 (minor)
