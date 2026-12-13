@@ -5,6 +5,8 @@ import {
   validateStarpodConfig,
   type StarpodConfig
 } from 'starpod/src/utils/config';
+import { castFile } from 'starpod/cast';
+import starpod from 'starpod/src/index';
 
 const validConfig: StarpodConfig = {
   blurb: 'A test show.',
@@ -79,12 +81,134 @@ describe('defineStarpodConfig', () => {
     expect(message).toMatch(/at least one host/);
   });
 
-  it('rejects hosts missing an img with a helpful message', () => {
+  describe('a host img', () => {
+    const withImg = (img?: string) => ({
+      ...validConfig,
+      hosts: [{ name: 'X', bio: '', ...(img === undefined ? {} : { img }) }]
+    });
+
+    it('is optional: the default avatar covers a missing photo', () => {
+      expect(() => validateStarpodConfig(withImg())).not.toThrow();
+    });
+
+    it.each([
+      'x.jpg',
+      'x.jpeg',
+      'x.png',
+      'x.webp',
+      'robbie.the.wagner.jpg',
+      'https://example.public.blob.vercel-storage.com/hosts/x.png',
+      'http://example.com/photo?id=7'
+    ])('accepts %s', (img) => {
+      expect(() => validateStarpodConfig(withImg(img))).not.toThrow();
+    });
+
+    it.each([
+      ['an empty string', ''],
+      ['a path with folders', 'people/x.jpg'],
+      ['a relative path', './x.jpg'],
+      ['a site path', '/src/img/people/x.jpg'],
+      ['a Windows path', 'people\\x.jpg'],
+      ['an unsupported extension', 'x.gif'],
+      ['an uppercase extension the folder glob would miss', 'x.JPG'],
+      ['no extension', 'x'],
+      ['a hidden file', '.jpg'],
+      ['another scheme', 'ftp://example.com/x.jpg'],
+      ['a broken URL', 'https://']
+    ])('rejects %s with a helpful message', (_, img) => {
+      expect(() => validateStarpodConfig(withImg(img))).toThrow(
+        /hosts\.0\.img: host img must be an http\(s\) URL or the filename of a \.jpeg, \.jpg, \.png or \.webp file in your site's src\/img\/people\//
+      );
+    });
+  });
+
+  it('takes the site options in the same object', () => {
+    const config = defineStarpodConfig({
+      ...validConfig,
+      cast: castFile('./cast.json'),
+      components: { Hosts: './src/components/MyHosts.astro' },
+      customCss: ['./src/styles/theme.css'],
+      head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }]
+    });
+    expect(config).toMatchObject({
+      cast: { name: 'cast file', options: { path: './cast.json' } },
+      components: { Hosts: './src/components/MyHosts.astro' },
+      customCss: ['./src/styles/theme.css'],
+      head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }]
+    });
+  });
+
+  it('keeps the built-in component for an override left undefined', () => {
+    const enabled = false;
+    const config = validateStarpodConfig({
+      ...validConfig,
+      components: { Hosts: enabled ? './src/components/MyHosts.astro' : undefined }
+    });
+    expect(config.components).toEqual({ Hosts: undefined });
+  });
+
+  it('says what replaced database', () => {
     expect(() =>
       validateStarpodConfig({
         ...validConfig,
-        hosts: [{ name: 'X', bio: '', img: '' }]
+        // @ts-expect-error: removed in Starpod 3.0
+        database: true
       })
-    ).toThrow(/src\/img\/people/);
+    ).toThrow(/  - database: database was removed in Starpod 3\.0; .*cast: tursoCast\(\) from '@starpod\/turso'/);
+  });
+
+  it('refuses cast options that are not JSON', () => {
+    expect(() =>
+      validateStarpodConfig({
+        ...validConfig,
+        cast: { name: 'mine', entrypoint: './cast.ts', options: { when: new Date() } as never }
+      })
+    ).toThrow(/  - cast\.options: cast\.options must be JSON/);
+  });
+
+  it('names the path of a bad option', () => {
+    let message = '';
+    try {
+      validateStarpodConfig({
+        ...validConfig,
+        // @ts-expect-error: a path, not a cast source
+        cast: './cast.json',
+        // @ts-expect-error: not a component Starpod has
+        components: { Sidebar: './src/components/Sidebar.astro' },
+        // @ts-expect-error: a path, not a list
+        customCss: './src/styles/theme.css',
+        head: [{ tag: 'meta', attrs: { name: 'description', content: 'Mine' } }]
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/  - cast: cast must be a cast source: castFile\('\.\/cast\.json'\)/);
+    expect(message).toMatch(/  - components\.Sidebar: components can replace: Breadcrumbs/);
+    expect(message).toMatch(/  - customCss: customCss must be an array of paths/);
+    expect(message).toMatch(/  - head\.0: Starpod writes <meta name="description">/);
+  });
+});
+
+describe('starpod()', () => {
+  it('refuses a second argument, showing the one-object shape', () => {
+    expect(() =>
+      // @ts-expect-error: Starpod 2's options argument
+      starpod(validConfig, { database: true, head: [] })
+    ).toThrow(
+      /takes one config object[\s\S]*starpod\(\{\n    \.\.\.starpodConfig,\n    database: …,\n    head: …,\n  \}\)/
+    );
+  });
+
+  it('still asks for a config when given none', () => {
+    expect(() => starpod()).toThrow(/Missing podcast config/);
+  });
+
+  it('validates options passed in the one object', () => {
+    expect(() =>
+      starpod({
+        ...validConfig,
+        head: [{ tag: 'link', attrs: { rel: 'canonical', href: 'https://x.test' } }]
+      })
+    ).toThrow(/head\.0: Starpod writes <link rel="canonical">/);
   });
 });

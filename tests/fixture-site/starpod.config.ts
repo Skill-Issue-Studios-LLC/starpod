@@ -1,3 +1,4 @@
+import { castFile } from 'starpod/cast';
 import { defineStarpodConfig } from 'starpod/config';
 
 import { hosts, ORIGINS, show } from './feed/episodes';
@@ -9,7 +10,7 @@ export default defineStarpodConfig({
     {
       name: hosts.ada.name,
       bio: 'Hosts the fixture show.',
-      img: 'ada-host.jpg',
+      img: 'ada-host.webp',
       github: 'https://github.com/example',
       twitter: 'https://x.com/example',
       website: 'https://example.com/ada'
@@ -17,7 +18,8 @@ export default defineStarpodConfig({
     {
       name: hosts.grace.name,
       bio: 'Also hosts the fixture show.',
-      img: 'grace-byte.jpg',
+      // A URL, as the hosted platform passes every photo.
+      img: `${ORIGINS.art}/grace-host.jpg`,
       github: 'https://github.com/example',
       website: 'https://example.com/grace'
     }
@@ -32,5 +34,10 @@ export default defineStarpodConfig({
   },
   // Never fetched: the build answers the fixture's URLs itself (feed/msw.mjs).
   rssFeed: `${ORIGINS.feed}/show.xml`,
-  links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]
+  links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }],
+  cast: castFile('./cast.json'),
+  head: [
+    { tag: 'meta', attrs: { name: 'fixture-head', content: 'from the head option' } },
+    { tag: 'script', content: "document.documentElement.dataset.fixtureHead = 'ran';" }
+  ]
 });

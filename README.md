@@ -19,8 +19,9 @@ npx starpod new my-podcast
 
 Or add Starpod to an existing Astro project — see the
 [package README](./packages/starpod/README.md) for the full guide,
-configuration reference, integration options (database, component overrides,
-custom CSS), and custom-page docs.
+configuration reference, integration options (cast sources, component overrides,
+custom CSS, head tags), and custom-page docs. Upgrading a Starpod 2 site? See
+[Upgrading from 2.x to 3.0](./packages/starpod/README.md#upgrading-from-2x-to-30).
 
 ## This repository
 
@@ -29,8 +30,10 @@ This is a pnpm workspace:
 - [`packages/starpod`](./packages/starpod) — the `starpod` package: the Astro
   integration, the site engine (components, pages, player, search, LLM
   endpoints), and the `npx starpod new` scaffolder
+- [`packages/turso`](./packages/turso) — `@starpod/turso`, the cast source
+  that reads each episode's guests and sponsors from a Turso database
 - The repository root is [whiskey.fm](https://whiskey.fm) (Whiskey Web and
-  Whatnot), the reference site that consumes the package via `workspace:*`
+  Whatnot), the reference site that consumes both packages via `workspace:*`
 
 ```bash
 pnpm install
@@ -75,9 +78,11 @@ description:
 
 ##### hosts
 
-A list of your show's hosts and their info. `img` is a filename inside your
-site's `src/img/people/`; a placeholder avatar is shown when the file is
-missing.
+A list of your show's hosts and their info. `img` is the host's photo: either
+an `http(s)` URL, or the filename of a `.jpeg`, `.jpg`, `.png` or `.webp` file
+inside your site's `src/img/people/` (just the filename, no folders). It is
+optional: a placeholder avatar is shown when it is left out, or when the file
+or URL can't be loaded.
 
 **Example:**
 
@@ -243,11 +248,13 @@ the [`@bryanguffey/astro-standard-site` README](https://github.com/musicjunkieg/
 
 #### Configuring guests
 
-Per-episode guests and sponsors are optional, powered by Turso and Drizzle.
-Enable with `starpod(starpodConfig, { database: true })` in
-`astro.config.mjs` — see the
-[package README](./packages/starpod/README.md#database-guests--sponsors) for
-setup. When disabled, episode pages simply render without those sections.
+Per-episode guests and sponsors are optional. Set `cast` in
+`starpod.config.ts` to a cast source: `castFile('./cast.json')` from
+`starpod/cast`, or `tursoCast()` from `@starpod/turso` for a Turso database,
+which whiskey.fm uses. See the
+[package README](./packages/starpod/README.md#guests-and-sponsors). Without
+one, episodes show the people their feed names, else the hosts, and no
+sponsors.
 
 ### LLM Discovery Features
 

@@ -13,6 +13,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   renameSync,
   writeFileSync
@@ -24,6 +25,20 @@ import { fileURLToPath } from 'node:url';
 
 const TEMPLATE_DIR = fileURLToPath(new URL('./template', import.meta.url));
 
+/**
+ * A new site depends on the starpod that created it, so the config shape the
+ * scaffold writes is the one the site installs.
+ */
+const STARPOD_VERSION = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+).version;
+
+/**
+ * @starpod/turso versions on its own, so this package can't read its version.
+ * Its 1.x line is the one for Starpod 3; move this when it takes a major.
+ */
+const TURSO_RANGE = '^1.0.0';
+
 const HELP = `starpod — podcast websites from an RSS feed
 
 Usage:
@@ -33,7 +48,7 @@ Options:
   --name "My Show"   Podcast name
   --rss <url>        RSS feed URL
   --adapter <name>   Where you deploy: node (default, any Node host) or vercel
-  --database         Enable the guests & sponsors database (Turso)
+  --database         Keep guests & sponsors in a Turso database (@starpod/turso)
   --yes              Skip prompts, accept defaults
 `;
 
@@ -133,7 +148,7 @@ async function collectAnswers() {
     ? true
     : skipPrompts
       ? false
-      : (await ask('Enable the guests & sponsors database (Turso)?', 'no'))
+      : (await ask('Keep guests & sponsors in a Turso database?', 'no'))
           .toLowerCase()
           .startsWith('y');
 
@@ -163,14 +178,17 @@ function generatePackageJson({ name, adapter, database }) {
     dependencies: {
       '@astrojs/preact': '^6.1.6',
       [adapterPackage]: adapterVersion,
+      ...(database && { '@starpod/turso': TURSO_RANGE }),
       astro: '^7.4.14',
       preact: '^10.29.2',
-      starpod: '^0.1.0'
+      starpod: `^${STARPOD_VERSION}`
     },
     devDependencies: {
       '@astrojs/check': '^0.9.12',
       sharp: '^0.34.5',
       typescript: '^5.9.3',
+      // db/seed.ts imports drizzle-orm's sql; @starpod/turso brings the
+      // database client and schema.
       ...(database && {
         dotenv: '^17.4.2',
         'drizzle-kit': '^0.31.10',
@@ -178,25 +196,15 @@ function generatePackageJson({ name, adapter, database }) {
         tsx: '^4.22.4'
       })
     },
-    // rss-to-json hardcodes its parser options, and newer fast-xml-parser
-    // versions enforce an entity-expansion limit that real podcast feeds
-    // exceed. Pin the version rss-to-json was built against.
-    // (pnpm reads `pnpm.overrides`; npm reads `overrides`.)
     pnpm: {
-      overrides: {
-        'fast-xml-parser': '4.5.4'
-      },
       onlyBuiltDependencies: ['@tailwindcss/oxide', 'esbuild', 'sharp']
-    },
-    overrides: {
-      'fast-xml-parser': '4.5.4'
     }
   };
   return JSON.stringify(pkg, null, 2) + '\n';
 }
 
-function generateStarpodConfig({ name, rssFeed }) {
-  return `import { defineStarpodConfig } from 'starpod/config';
+function generateStarpodConfig({ name, rssFeed, database }) {
+  return `${database ? "import { tursoCast } from '@starpod/turso';\n" : ''}import { defineStarpodConfig } from 'starpod/config';
 
 export default defineStarpodConfig({
   blurb: 'A short one-line tagline for ${name}.',
@@ -206,7 +214,8 @@ export default defineStarpodConfig({
     {
       name: 'Your Name',
       bio: 'A short bio.',
-      // Drop a photo into src/img/people/ and reference its filename here.
+      // Drop a photo into src/img/people/ and reference its filename here,
+      // or give its URL. Leave img out to show the default avatar.
       img: 'your-name.jpg'
     }
   ],
@@ -218,18 +227,32 @@ export default defineStarpodConfig({
     // pocketCasts: 'https://pca.st/...',
     // youtube: 'https://www.youtube.com/@yourshow'
   },
-  rssFeed: '${rssFeed}'
+  rssFeed: '${rssFeed}',
   // Extra navigation links, e.g. a merch store or custom pages you add to
   // src/pages/ (see "Custom pages" in the README):
   // links: [
   //   { label: 'Store', href: 'https://example.com/store' },
   //   { label: 'Become a sponsor', href: '/sponsor' }
-  // ]
+  // ],
+${
+  database
+    ? `  // Each episode's guests and sponsors, from the Turso database. Set
+  // ASTRO_DB_REMOTE_URL and ASTRO_DB_APP_TOKEN (see .env.example).
+  cast: tursoCast()`
+    : `  // Options you can enable later:
+  // Each episode's guests and sponsors, from a JSON file (import castFile
+  // from 'starpod/cast') or a Turso database (tursoCast from @starpod/turso).
+  // Without one, episodes show the people their feed names, else the hosts.
+  // cast: castFile('./cast.json'),
+  // components: { Hosts: './src/components/MyHosts.astro' },
+  // customCss: ['./src/styles/theme.css'],
+  // head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }]`
+}
 });
 `;
 }
 
-function generateAstroConfig({ adapter, database }) {
+function generateAstroConfig({ adapter }) {
   return `${ADAPTERS[adapter].importLine}
 import { defineConfig } from 'astro/config';
 import starpod from 'starpod';
@@ -242,22 +265,8 @@ export default defineConfig({
   adapter: ${ADAPTERS[adapter].call},
   // Set this to your production URL.
   site: 'https://example.com',
-  integrations: [
-    starpod(starpodConfig${
-      database
-        ? `, {
-      // Per-episode guests and sponsors from Turso. Requires
-      // ASTRO_DB_REMOTE_URL and ASTRO_DB_APP_TOKEN (see .env.example).
-      database: true
-    }`
-        : `, {
-      // Options you can enable later:
-      // database: true, // per-episode guests/sponsors via Turso + Drizzle
-      // components: { Hosts: './src/components/MyHosts.astro' },
-      // customCss: ['./src/styles/theme.css']
-    }`
-    })
-  ]
+  // Starpod's options all live in starpod.config.ts.
+  integrations: [starpod(starpodConfig)]
 });
 `;
 }
@@ -293,7 +302,7 @@ async function main() {
   if (answers.database) {
     console.log('\nDatabase setup:');
     console.log('  1. Create a Turso database and copy .env.example to .env');
-    console.log('  2. pnpm db:push   (create the schema)');
+    console.log('  2. pnpm db:push   (create the tables)');
     console.log('  3. Edit db/data/*.ts, then pnpm db:seed');
   }
   console.log('');

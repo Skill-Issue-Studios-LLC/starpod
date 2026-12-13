@@ -9,6 +9,9 @@ API).
 
 The reference deployment is [whiskey.fm](https://whiskey.fm).
 
+Upgrading a Starpod 2 site? See
+[Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30).
+
 ## New project
 
 ```bash
@@ -20,7 +23,9 @@ pnpm dev
 
 The scaffolder asks for your show's name, RSS feed and host, and generates a
 ready-to-deploy project. It deploys to any Node host by default; pass
-`--adapter vercel` for Vercel (see Deploying).
+`--adapter vercel` for Vercel (see Deploying). Pass `--database` to keep
+guests and sponsors in a Turso database, through `@starpod/turso` (see
+Guests and sponsors).
 
 ## Existing Astro project
 
@@ -41,7 +46,7 @@ export default defineStarpodConfig({
     {
       name: 'Your Name',
       bio: 'A short bio.',
-      // A filename inside your site's src/img/people/
+      // Optional: a filename inside your site's src/img/people/, or a URL
       img: 'your-name.jpg'
     }
   ],
@@ -71,25 +76,22 @@ export default defineConfig({
 });
 ```
 
-Finally, pin `fast-xml-parser` to the version the feed parser was built
-against (real-world feeds exceed newer versions' entity-expansion limit) —
-in `package.json`:
-
-```json
-"pnpm": { "overrides": { "fast-xml-parser": "4.5.4" } },
-"overrides": { "fast-xml-parser": "4.5.4" }
-```
-
 ## Configuration
 
-Every config field is documented in the
-[`StarpodConfig` type](./src/utils/config.ts); `defineStarpodConfig`
-validates your config and lists every problem with its field path.
+`starpod()` takes one config object, the show's details and the site's
+options together. Keep it in `starpod.config.ts`, as above, or write it in
+the call. Every field is documented in the
+[`StarpodConfig` type](./src/utils/config.ts); `defineStarpodConfig` (and
+`starpod()` itself) validates the whole object and lists every problem with
+its field path.
+
+The show:
 
 - `blurb` — one-line tagline
 - `description` — a few sentences about the show
-- `hosts` — name, bio, image filename (from `src/img/people/`), and social
-  links per host
+- `hosts` — name, bio, optional photo, and social links per host. `img` is
+  an `http(s)` URL or the filename of a `.jpeg`, `.jpg`, `.png` or `.webp`
+  file in `src/img/people/`; leave it out for the default avatar
 - `platforms` — links to Apple Podcasts, Spotify, Overcast, Pocket Casts,
   and YouTube
 - `rssFeed` — the feed your episodes are read from at build time
@@ -97,6 +99,14 @@ validates your config and lists every problem with its field path.
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+
+The site's options, all optional, are described under
+[Site options](#site-options): `cast`, `components`, `customCss` and
+`head`.
+
+Starpod 2 took the site's options as a second argument to `starpod()`.
+[Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
+them.
 
 ## Video
 
@@ -107,19 +117,26 @@ remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
 
-## Integration options
+## Site options
 
-```js
-starpod(starpodConfig, {
-  // Per-episode guests and sponsors stored in Turso (see Database below).
-  database: true,
-  // Or the same guests and sponsors from a JSON file (see Cast file below).
-  // cast: './cast.json',
+They go in the same object as the show's details:
+
+```ts
+import { castFile } from 'starpod/cast';
+
+export default defineStarpodConfig({
+  blurb: 'A one-line tagline for your show.',
+  // …the rest of the show's details…
+  // Where each episode's guests and sponsors come from (see Guests and
+  // sponsors below): a JSON file, or tursoCast() from @starpod/turso.
+  cast: castFile('./cast.json'),
   // Replace built-in components with your own.
   components: { Hosts: './src/components/MyHosts.astro' },
   // Stylesheets loaded after the built-in ones — set the theme's CSS
   // variables here (see Theming).
-  customCss: ['./src/styles/theme.css']
+  customCss: ['./src/styles/theme.css'],
+  // Extra tags for every page's <head> (see Head tags below).
+  head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }]
 });
 ```
 
@@ -130,6 +147,31 @@ releases, so don't style against them.
 
 Overridable components: `Breadcrumbs`, `EpisodeList`, `Hosts`,
 `InfoCard`, `LargePlatforms`, `NotFoundContent`, `Platforms`, `ShowArtwork`.
+
+### Head tags
+
+`head` adds tags to every page's `<head>`, after the ones Starpod writes.
+Use it for an analytics snippet, a verification tag, or to keep search
+engines away while a site is unfinished. Each entry is a `tag` (`link`,
+`meta`, `noscript`, `script` or `style`), its `attrs`, and its `content`:
+
+```js
+head: [
+  { tag: 'meta', attrs: { name: 'robots', content: 'noindex' } },
+  { tag: 'script', attrs: { src: 'https://example.com/analytics.js', defer: true } },
+  { tag: 'script', content: "console.log('Hello from every page')" }
+]
+```
+
+Starpod writes each page's title, description, canonical link, icons and
+social cards itself, so `head` can't add a second one: `title` and `base`
+aren't accepted, and neither is a `meta` for the description, viewport,
+charset, theme colour, `og:*` or `twitter:*`, or a `link` with `rel` of
+`canonical`, `icon`, `apple-touch-icon`, `manifest` or `sitemap`. Each is
+refused with the entry it came from. Anything else in `head` is written as
+given, so keep each tag's attributes to one spelling. A script in `head` runs on the first page someone loads, not on
+each page they move to: to run on every page, listen for Astro's
+`astro:page-load` event.
 
 ### Overrides in the sidebar
 
@@ -308,17 +350,28 @@ show-notes search (the Vercel adapter has no preview: serve
 `.vercel/output/static` with any static server instead). The home page's
 episode filter searches instantly only.
 
-## Database (guests & sponsors)
+## Guests and sponsors
 
-Optional, via [Turso](https://turso.tech) + Drizzle. Enable with
-`database: true`, set `ASTRO_DB_REMOTE_URL` and `ASTRO_DB_APP_TOKEN`, point
-drizzle-kit at `./node_modules/starpod/src/db/schema.ts`, and seed with your
-own data (the scaffolder generates all of this — run
-`npx starpod new --database`). When disabled, episode pages show the people
-the feed's `<podcast:person>` tags name, and no sponsors.
+Each episode's hosts, guests and sponsors come from a cast source, set with
+`cast`. Without one, an episode shows the people its feed item's
+`<podcast:person>` tags name, else the show's `hosts`, and no sponsors.
+With one, an episode the cast leaves out still falls back the same way. A
+name the feed gives that the cast knows, the same name or surely the same
+person, is that person's record, so one person has one id and one photo
+everywhere.
 
-An episode that neither the database nor the feed names anyone on shows the
-show's `hosts` from `starpod.config.ts`.
+Two sources ship today:
+
+- `castFile(path)`, built in, from `starpod/cast`: a JSON file in your
+  project.
+- `tursoCast()`, from [`@starpod/turso`](../turso/README.md): a Turso
+  (libSQL) database, seeded with Drizzle.
+
+Both give Starpod the same `Cast`: people, their appearances on episodes,
+sponsors, and their sponsorships. An appearance or sponsorship names its
+episode by the episode's feed id, its `<guid>` or else its audio URL, or
+by its slug. Starpod tries feed ids first, so an episode keyed by feed id
+keeps its people when it's retitled.
 
 A sponsor's logo, its `img`, sits in a circle, so it must be square: an SVG,
 or a PNG if the sponsor has no SVG. Give a filename inside
@@ -327,82 +380,96 @@ format, a local file that's missing or not square (an SVG by its `viewBox`),
 or a URL that doesn't end in `.svg` or `.png`. To square a wide SVG without
 redrawing it, widen its `viewBox` evenly on the short side.
 
-A sponsor links to its `url` on every episode it sponsored. To send one
-episode somewhere else, such as a per-episode tracking link, give that
-episode's entry its own `url` in `db/data/sponsors-per-episode.ts`:
-
-```ts
-'my-episode-slug': [{ id: 'acme', url: 'https://acme.com/?ep=42' }]
-```
+A sponsor links to its `url` on every episode it sponsored. A sponsorship
+may carry its own `url`, such as a per-episode tracking link, used on that
+episode instead.
 
 ### Cast file
 
-To keep guests and sponsors without a database, for example when another
-tool generates them, pass `cast: './cast.json'` (resolved from the project
-root). The file holds the same rows as the database's tables, with each
-episode keyed by its feed id, the `<guid>` or else the audio URL, so a
-retitled episode keeps its people:
+To keep guests and sponsors in a file, for example when another tool
+generates them:
+
+```ts
+import { castFile } from 'starpod/cast';
+
+export default defineStarpodConfig({
+  // …
+  cast: castFile('./cast.json')
+});
+```
+
+The path is resolved from the project root when the site builds:
 
 ```json
 {
   "people": [{ "id": "ada", "name": "Ada Host", "img": "https://example.com/ada.jpg" }],
   "appearances": [{ "episode": "episode-guid-42", "personId": "ada", "isHost": true }],
   "sponsors": [{ "id": "acme", "name": "Acme", "url": "https://acme.com", "img": null }],
-  "sponsorships": [{ "episode": "episode-guid-42", "sponsorId": "acme" }]
+  "sponsorships": [
+    { "episode": "episode-guid-42", "sponsorId": "acme", "url": "https://acme.com/?ep=42" }
+  ]
 }
 ```
 
-The schema is `CastFileSchema` in `src/cast-file.ts`. A file that doesn't
-match it fails the build. With `cast` set, Starpod reads the file instead of
-the database. Feed tags still name people on episodes the file leaves out.
+The schema is `CastSchema` in [`src/cast/index.ts`](./src/cast/index.ts);
+a sponsorship's `url` is optional. A file that's missing or doesn't match
+the schema fails the build.
 
-### Upgrading to per-episode sponsor links
+### Turso database
 
-The scaffolder copied `db/seed.ts` and `db/data/` into your site, so
-upgrading `starpod` doesn't change them. Make these changes yourself:
+```ts
+import { tursoCast } from '@starpod/turso';
 
-1. In `db/data/sponsors-per-episode.ts`, let an entry carry a `url`:
+export default defineStarpodConfig({
+  // …
+  cast: tursoCast()
+});
+```
 
-   ```ts
-   } as Record<string, Array<{ id: string; url?: string }>>;
-   ```
+Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
+`ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
+[README](../turso/README.md) has the schema, the seed and the upgrade notes.
+When the database is out of reach, the build warns and episodes fall back
+to the feed's people and the hosts.
 
-2. In `db/seed.ts`, store each entry's `url`, and update rows that already
-   exist instead of skipping them, so re-seeding fills in their URLs:
+### Your own source
 
-   ```ts
-   sponsorsForEpisodesToInsert.push({
-     episodeSlug: episode.episodeSlug,
-     sponsorId: sponsor.id,
-     url: sponsor.url ?? null
-   });
-   ```
+A cast source names the module that loads the cast, the way an Astro
+adapter names its server entrypoint, since a function can't cross from
+`astro.config.mjs` into the build but a module path and JSON options can:
 
-   ```ts
-   await db
-     .insert(SponsorForEpisode)
-     .values(sponsorsForEpisodesToInsert)
-     .onConflictDoUpdate({
-       target: [SponsorForEpisode.episodeSlug, SponsorForEpisode.sponsorId],
-       set: { url: sql`excluded.url` }
-     });
-   ```
+```ts
+import type { CastSource } from 'starpod/cast';
 
-   `sql` comes from `drizzle-orm`, which the seed already imports.
+export function myCast(options: { show: string }): CastSource {
+  return {
+    name: 'my cast',
+    entrypoint: new URL('./my-cast-loader.ts', import.meta.url),
+    options
+  };
+}
+```
 
-3. Run `pnpm db:push` to add the `url` column to `SponsorForEpisode`. Do this
-   before you deploy the upgrade, or the build fails with
-   `no such column: SponsorForEpisode.url`.
+The entrypoint's default export is a `CastLoader`, `(options, { root }) =>
+Promise<Cast>`, run once per build. `root` is the project root's URL. A
+string `entrypoint` is a package specifier, or a path from the project root
+when it starts with `.`. Starpod checks the loader's result against
+`CastSchema` and fails the build if it doesn't match. Whether an
+unreachable store fails the build or gives an empty cast is up to the
+source.
 
-4. Run `pnpm db:seed`.
+Each `episode` in the cast is tried as a feed id (the item's `<guid>`, else
+its audio URL), then as a slug. A source whose keys are always slugs, like
+`tursoCast()`, sets `keys: 'slug'`, so a feed id that happens to equal
+another episode's slug can't claim that episode's guests and sponsors.
 
 ## Environment variables
 
 | Variable | Used for |
 |----------|----------|
 | `DISCORD_WEBHOOK` | Contact form submissions (posted to Discord) |
-| `ASTRO_DB_REMOTE_URL` | Turso database URL (`database: true` only) |
-| `ASTRO_DB_APP_TOKEN` | Turso auth token (`database: true` only) |
+| `ASTRO_DB_REMOTE_URL` | Turso database URL (`tursoCast()` only) |
+| `ASTRO_DB_APP_TOKEN` | Turso auth token (`tursoCast()` only) |
 
 ## Deploying
 
@@ -492,10 +559,183 @@ should work. Neither is tested yet.
 `starpod/src/*` exposes the package internals for unit tests (the scaffolded
 `tsconfig.json` maps it for TypeScript; add the same mapping as a Vitest
 alias). Note that `starpod/src/*` is internal API — it can change in any
-release. The stable surface is `starpod`, `starpod/config`,
-`starpod/content`, `starpod/db`, `starpod/db/schema`, `starpod/layout`,
+release. The stable surface is `starpod`, `starpod/cast`, `starpod/config`,
+`starpod/content`, `starpod/layout`,
 `starpod/components/AdPackageCard`, `starpod/components/PageHeader`, and
 `starpod/rss`.
+
+## Upgrading from 2.x to 3.0
+
+Starpod 3.0 moves every option into one config object, and it gets each
+episode's guests and sponsors from a cast source, with the Turso database
+in its own package, `@starpod/turso`. The feed, pages, transcripts,
+component overrides and theme work as before. Do the steps that apply to
+your site, then run `pnpm build`: Starpod checks the whole config and names
+anything still in the 2.x shape.
+
+### 1. Update Starpod
+
+`pnpm update` stays within 2.x, so ask for 3.0:
+
+```bash
+pnpm add starpod@^3.0.0
+```
+
+This also fixes the range in sites that `npx starpod new` created before
+3.0, which depend on `starpod: ^0.1.0`.
+
+### 2. Move the options into the config object
+
+`starpod()` takes one object now. Move what you passed as the second
+argument into `starpod.config.ts`, next to the show's details. Before:
+
+```js
+// astro.config.mjs
+integrations: [
+  starpod(starpodConfig, {
+    database: true,
+    components: { Hosts: './src/components/MyHosts.astro' },
+    customCss: ['./src/styles/theme.css']
+  })
+]
+```
+
+After:
+
+```js
+// astro.config.mjs
+integrations: [starpod(starpodConfig)]
+```
+
+```ts
+// starpod.config.ts
+import { tursoCast } from '@starpod/turso';
+import { defineStarpodConfig } from 'starpod/config';
+
+export default defineStarpodConfig({
+  // …the show's details, as before…
+  cast: tursoCast(), // see step 3
+  components: { Hosts: './src/components/MyHosts.astro' },
+  customCss: ['./src/styles/theme.css']
+});
+```
+
+`components` and `customCss` move unchanged. `database` and `cast` change
+shape: steps 3 and 4 cover them. A second argument now fails the build with
+a message that shows where its options go.
+
+### 3. Database sites: install `@starpod/turso`
+
+If you had `database: true` and no `cast` file, the Turso code now lives
+in [`@starpod/turso`](../turso/README.md). (With both, 2.x used the cast
+file: skip this step, delete `database: true`, and follow step 4.)
+
+```bash
+pnpm add @starpod/turso
+```
+
+In `starpod.config.ts`, replace `database: true` with `cast: tursoCast()`,
+imported from `@starpod/turso`, as in step 2.
+
+In `db/seed.ts`, import from the new package:
+
+```diff
+-import { createDb } from 'starpod/db';
++import { createDb } from '@starpod/turso/db';
+ import {
+   Episode,
+   HostOrGuest,
+   Person,
+   Sponsor,
+   SponsorForEpisode
+-} from 'starpod/db/schema';
++} from '@starpod/turso/schema';
+```
+
+In `drizzle.config.ts`, point `schema` at it, and limit pushes to
+Starpod's tables:
+
+```diff
+-  schema: './node_modules/starpod/src/db/schema.ts',
++  schema: './node_modules/@starpod/turso/src/schema.ts',
++  tablesFilter: ['Episode', 'Person', 'HostOrGuest', 'Sponsor', 'SponsorForEpisode'],
+```
+
+Without `tablesFilter`, `drizzle-kit push` compares the whole database
+with Starpod's schema and offers to drop any other table in it.
+
+The environment variables (`ASTRO_DB_REMOTE_URL`, `ASTRO_DB_APP_TOKEN`)
+are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
+read the changes it proposes before you accept them. For a database that
+predates `SponsorForEpisode.url`, it should only add that column; decline
+anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
+so it logs a warning and the site builds without its guests and sponsors.
+If your seed doesn't write `SponsorForEpisode.url` either, see
+[Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
+
+### 4. Cast-file sites: use `castFile()`
+
+If you had `cast: './cast.json'`, wrap the path:
+
+```ts
+import { castFile } from 'starpod/cast';
+
+export default defineStarpodConfig({
+  // …
+  cast: castFile('./cast.json')
+});
+```
+
+The file's format is unchanged. A sponsorship may now carry its own `url`,
+used on that episode instead of the sponsor's (see [Cast file](#cast-file)),
+so a `url` already on a sponsorship must be a string or `null`; the build
+names any entry that isn't.
+
+### 5. Drop the `fast-xml-parser` override
+
+Starpod parses feeds with fast-xml-parser 5 and no longer needs version
+4.5.4 pinned. Delete the override from your `package.json`, from both
+places it can be, then run `pnpm install`:
+
+```diff
+   "pnpm": {
+-    "overrides": {
+-      "fast-xml-parser": "4.5.4"
+-    },
+     "onlyBuiltDependencies": ["@tailwindcss/oxide", "esbuild", "sharp"]
+-  },
+-  "overrides": {
+-    "fast-xml-parser": "4.5.4"
+   }
+```
+
+### 6. Optional: new in 3.0
+
+- **Host photos.** A host's `img` can be a URL as well as a filename in
+  `src/img/people/`, `.webp` files work, and `img` can be left out to show
+  the default avatar.
+- **Head tags.** `head` adds tags to every page's `<head>`, such as an
+  analytics script or a verification `meta` (see [Head tags](#head-tags)).
+
+### What else changed
+
+- **Turso failures warn.** When the database is out of reach or
+  `ASTRO_DB_REMOTE_URL` isn't set, the build warns and the site builds
+  without its guests and sponsors. In 2.x a sponsors query that failed
+  failed the build.
+- **Sponsor counts.** The number of episodes shown for each sponsor counts
+  only episodes in the feed. With Turso it used to count every
+  `SponsorForEpisode` row.
+- **Unknown component names fail.** A `components` key that isn't one of
+  the overridable components fails validation instead of being ignored.
+- **Reserved head tags.** `head` refuses `title`, `base`, and any tag that
+  would repeat one Starpod writes, such as the description `meta` or the
+  canonical link.
+- **Stricter host photos.** A host's `img` must be an `http(s)` URL or a
+  bare filename ending in `.jpeg`, `.jpg`, `.png` or `.webp`, in lower
+  case. 2.x accepted any filename and showed the avatar when it didn't
+  match a photo; 3.0 fails validation, so rename a file such as `Ada.JPG`
+  to `Ada.jpg`.
 
 ## License
 

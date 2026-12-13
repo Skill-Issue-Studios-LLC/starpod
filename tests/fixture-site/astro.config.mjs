@@ -8,5 +8,5 @@ export default defineConfig({
   output: 'static',
   adapter: node({ mode: 'standalone' }),
   site: 'https://fixture.starpod.dev',
-  integrations: [starpod(starpodConfig, { database: true })]
+  integrations: [starpod(starpodConfig)]
 });
