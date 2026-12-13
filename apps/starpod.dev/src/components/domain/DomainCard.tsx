@@ -21,19 +21,24 @@ function useSecondsSince(time: number | null) {
 function usePolling(
   view: DomainView,
   api: DomainsApi,
-  onChange: (view: DomainView) => void
+  onChange: (view: DomainView) => void,
+  /** While removing: no checks, and none still out may land. */
+  paused: boolean
 ) {
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const busy = useRef(false);
-  const waiting = view.state === 'awaiting_dns';
+  const waiting = view.state === 'awaiting_dns' && !paused;
 
   useEffect(() => {
     if (!waiting) return;
+    let stopped = false;
     const check = async () => {
       if (busy.current || document.visibilityState === 'hidden') return;
       busy.current = true;
       try {
-        onChange(await api.refresh(view.name));
+        const next = await api.refresh(view.name);
+        if (stopped) return;
+        onChange(next);
         setCheckedAt(Date.now());
       } catch {
         // A missed check is retried on the next tick.
@@ -46,6 +51,7 @@ function usePolling(
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {
+      stopped = true;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
@@ -71,10 +77,10 @@ export default function DomainCard({
   onChange: (view: DomainView) => void;
   onRemoved: () => void;
 }) {
-  const { checkedAt } = usePolling(view, api, onChange);
-  const seconds = useSecondsSince(checkedAt);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const { checkedAt } = usePolling(view, api, onChange, removing);
+  const seconds = useSecondsSince(checkedAt);
   const [problem, setProblem] = useState<string | null>(null);
 
   const remove = async () => {

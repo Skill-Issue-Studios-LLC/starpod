@@ -29,7 +29,7 @@ const view = Astro.params.view ?? '';
 ---
 
 <Plain title={owned ? owned.feed.title : 'Not found'} wide>
-  <SignOut slot="header" />
+  <SignOut slot="header" addShow={Boolean(owned)} />
   {
     owned ? (
       <Settings

@@ -2,7 +2,7 @@
 // by this platform answers 'starpod:ready' from inside the frame; from then
 // on every theme change is posted to it and shows at once. A site without
 // the bridge just shows its build.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import type { Theme } from '../../server/model';
 import { themeCss } from '../../server/site/theme';
@@ -56,7 +56,8 @@ export default function Preview(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  // A layout effect: listening before the frame can load and say it is ready.
+  useLayoutEffect(() => {
     setBridged(false);
     setLoaded(false);
     const listen = (event: MessageEvent) => {

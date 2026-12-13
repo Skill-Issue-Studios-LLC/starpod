@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'preact/hooks';
 
 import { urlProblem } from '../../lib/fields';
-import { type EpisodeId, type Person, type Role, roleOn, withHosting, withRole } from '../../server/cast';
+import { castOf, type EpisodeId, type Person, type Role, withHosting, withRole } from '../../server/cast';
 import { EpisodeList, type EpisodeOption, EpisodeSelect } from './episodes';
 import Photo from './Photo';
 import type { Update } from './ShowSection';
@@ -36,7 +36,10 @@ export default function PersonPage(props: {
   const setRole = (changed: EpisodeId[], role: Role | null) =>
     change((p) => changed.reduce((next, id) => withRole(next, ids, id, role), p));
 
-  const roles = useMemo(() => new Map(ids.map((id) => [id, roleOn(person, id, ids)])), [person, ids]);
+  const roles = useMemo(
+    () => new Map([...castOf([person], ids)].map(([id, [member]]) => [id, member?.role ?? null])),
+    [person, ids]
+  );
   const having = (role: Role) => new Set(ids.filter((id) => roles.get(id) === role));
   const hosting = person.hosting;
 

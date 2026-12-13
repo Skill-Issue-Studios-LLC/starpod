@@ -65,13 +65,15 @@ export default function Photo(props: {
           </span>
         )}
       </div>
-      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2`}>
+      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2 has-disabled:cursor-wait has-disabled:opacity-60`}>
         {isPicture(props.src) ? `Change ${props.noun}` : `Add ${props.noun}`}
         <input
           id={inputId}
           type="file"
           accept={props.noun === 'logo' ? 'image/svg+xml,image/png' : 'image/jpeg,image/png,image/webp'}
           class="sr-only"
+          // One upload at a time, so an earlier one cannot land over a later choice.
+          disabled={state.uploading}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             if (file) upload(file);

@@ -20,7 +20,11 @@ type Step =
   | { kind: 'reading' }
   | { kind: 'found'; feed: Found; creating: boolean; error?: string };
 
-type SlugCheck = { state: 'checking' } | { state: 'available' } | { state: 'taken'; reason: string };
+type SlugCheck =
+  | { state: 'checking' }
+  | { state: 'available' }
+  | { state: 'taken'; reason: string }
+  | { state: 'failed' };
 
 const list = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -148,6 +152,8 @@ function Confirm(props: {
   // The suggestion was free when the feed was read.
   const [check, setCheck] = useState<SlugCheck>({ state: 'available' });
   const first = useRef(true);
+  // Bumped by "Check again" after a check that could not finish.
+  const [attempt, setAttempt] = useState(0);
   const [artworkFailed, setArtworkFailed] = useState(false);
 
   useEffect(() => {
@@ -164,15 +170,21 @@ function Confirm(props: {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const response = await fetch(`/api/slugs/${slug}`, { signal: controller.signal }).catch(() => null);
-      if (!response?.ok) return;
-      const result = (await response.json()) as { available: boolean; reason?: string };
+      const result = response?.ok
+        ? ((await response.json().catch(() => null)) as { available: boolean; reason?: string } | null)
+        : null;
+      if (controller.signal.aborted) return;
+      if (!result) {
+        setCheck({ state: 'failed' });
+        return;
+      }
       setCheck(result.available ? { state: 'available' } : { state: 'taken', reason: result.reason ?? 'Taken.' });
     }, 250);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [slug]);
+  }, [slug, attempt]);
 
   const facts = [
     `${feed.episodes} ${feed.episodes === 1 ? 'episode' : 'episodes'}`,
@@ -237,6 +249,14 @@ function Confirm(props: {
             </span>
           )}
           {check.state === 'taken' && <span class="text-iris">{check.reason}</span>}
+          {check.state === 'failed' && (
+            <span class="text-iris">
+              We could not check this address.{' '}
+              <button type="button" class={textButton} onClick={() => setAttempt((n) => n + 1)}>
+                Check again
+              </button>
+            </span>
+          )}
         </p>
       </div>
 
@@ -259,7 +279,7 @@ function Confirm(props: {
             'Create my site'
           )}
         </button>
-        <button type="button" class={textButton} onClick={props.onBack}>
+        <button type="button" class={`${textButton} disabled:opacity-45`} disabled={props.creating} onClick={props.onBack}>
           Not your show? Use a different feed
         </button>
       </div>

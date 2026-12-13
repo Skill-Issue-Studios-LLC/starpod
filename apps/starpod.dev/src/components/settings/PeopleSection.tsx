@@ -2,7 +2,7 @@
 // order of current hosts is their order on the site.
 import { useId, useMemo, useState } from 'preact/hooks';
 
-import { type Person, personId, roleOn } from '../../server/cast';
+import { castOf, type Person, personId } from '../../server/cast';
 import type { EpisodeOption } from './episodes';
 import { Avatar } from './Photo';
 import type { Update } from './ShowSection';
@@ -10,14 +10,22 @@ import { inputClass, quietButton, Section } from './ui';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-function summary(person: Person, ids: readonly string[]) {
-  let hosted = 0;
-  let guest = 0;
-  for (const id of ids) {
-    const role = roleOn(person, id, ids);
-    if (role === 'host') hosted++;
-    if (role === 'guest') guest++;
+type Counts = { host: number; guest: number };
+
+/** How many episodes each person hosted and guested on. */
+function countsOf(people: readonly Person[], ids: readonly string[]) {
+  const counts = new Map<string, Counts>();
+  for (const cast of castOf(people, ids).values()) {
+    for (const { personId, role } of cast) {
+      const count = counts.get(personId) ?? { host: 0, guest: 0 };
+      count[role]++;
+      counts.set(personId, count);
+    }
   }
+  return counts;
+}
+
+function summary(person: Person, { host: hosted, guest }: Counts = { host: 0, guest: 0 }) {
   const current = person.hosting && person.hosting.until === undefined;
   const parts = [
     current ? 'Hosts now' : hosted && `Hosted ${plural(hosted, 'episode')}`,
@@ -61,6 +69,7 @@ export default function PeopleSection(props: {
   open: (path: string) => void;
 }) {
   const ids = useMemo(() => props.episodes.map((episode) => episode.id), [props.episodes]);
+  const counts = useMemo(() => countsOf(props.people, ids), [props.people, ids]);
   const isCurrent = (p: Person) => Boolean(p.hosting && p.hosting.until === undefined);
   const ordered = [...props.people.filter(isCurrent), ...props.people.filter((p) => !isCurrent(p))];
   const hosts = ordered.filter(isCurrent);
@@ -99,7 +108,7 @@ export default function PeopleSection(props: {
                 <span class="block truncate text-[15px] font-medium text-ink group-hover:text-aqua">
                   {person.name || 'Unnamed'}
                 </span>
-                <span class="block truncate text-[14px] text-muted">{summary(person, ids)}</span>
+                <span class="block truncate text-[14px] text-muted">{summary(person, counts.get(person.id))}</span>
               </a>
               {hostIndex >= 0 && hosts.length > 1 && (
                 <span class="flex shrink-0 gap-1">
