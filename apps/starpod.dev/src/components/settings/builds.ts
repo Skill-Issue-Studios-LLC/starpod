@@ -24,8 +24,8 @@ export function useBuilds(
   initial: Deployment | null,
   events: {
     /**
-     * Before a build starts: the draft must be saved, since the server builds
-     * what it holds. Answers with the draft it saved, or null when it could not.
+     * Before a build starts: the draft must be saved. Answers with the draft
+     * it saved, which is what gets built, or null when it could not.
      */
     beforeStart: () => Promise<ShowSettings | null>;
     /** The build started, from `saved`. */
@@ -71,8 +71,11 @@ export function useBuilds(
       });
       return;
     }
+    // The server builds exactly what was saved, so what `started` records is what is built.
     const response = await fetch(`/api/shows/${showId}/${target === 'production' ? 'publish' : 'preview'}`, {
-      method: 'POST'
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(saved)
     }).catch(() => null);
     if (!response?.ok) {
       setBuild({ state: 'error', id: '', target, message: await errorOf(response) });

@@ -1,16 +1,18 @@
 import type { APIRoute } from 'astro';
 
-import { build, ownedShow } from '../../../../server/http';
+import { ownedShow, parseBody } from '../../../../server/http';
+import { ShowSettingsSchema } from '../../../../server/model';
 import { canGoLive } from '../../../../server/plan';
 import { platform } from '../../../../server/platform';
+import { buildSettings } from './_build';
 
 export const prerender = false;
 
 /**
- * Publishes the draft. On a plan that cannot go live it answers with
+ * Publishes the sent draft (the one the settings page saved). On a plan that cannot go live it answers with
  * Standard's checkout instead, which returns to the settings page to publish.
  */
-export const POST: APIRoute = async ({ params, locals, url }) => {
+export const POST: APIRoute = async ({ params, request, locals, url }) => {
   const show = await ownedShow(locals, params.id);
   if (show instanceof Response) return show;
   if (!canGoLive(show.plan)) {
@@ -23,5 +25,7 @@ export const POST: APIRoute = async ({ params, locals, url }) => {
     });
     return Response.json({ checkout: checkout.url });
   }
-  return build(locals, params.id, 'production');
+  const settings = await parseBody(request, ShowSettingsSchema);
+  if (settings instanceof Response) return settings;
+  return buildSettings(show, 'production', settings);
 };
