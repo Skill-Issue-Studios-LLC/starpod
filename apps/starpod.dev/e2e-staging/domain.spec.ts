@@ -7,7 +7,7 @@ import {
   createShow,
   fetchSite,
   readyDeployment,
-  seedActivePlan,
+  seedPublishedShow,
   tag,
   teamId,
   vercel
@@ -18,14 +18,14 @@ import {
 // watches the domain section reach Connected; the production redeploy that
 // follows is built for the new address.
 //
-// The plan is seeded active (a domain moves the site only on Standard); the
-// go-live spec covers paying for it.
+// The show is seeded subscribed and published (a domain moves a published
+// site, and only on Standard); the go-live spec covers paying and publishing.
 test.afterAll(() => cleanUp({ prefix: tag('domain') }));
 
 test('connects a staging subdomain and redeploys production to it', async ({ page }) => {
   test.setTimeout(2 * BUILD_MS + 10 * 60_000);
   const { slug, projectName } = await createShow(page, 'domain');
-  await seedActivePlan(slug, `sub_seeded_${tag('domain')}`);
+  await seedPublishedShow(slug, `sub_seeded_${tag('domain')}`);
   await page.reload();
 
   const apex = staging.env('STAGING_DOMAIN');

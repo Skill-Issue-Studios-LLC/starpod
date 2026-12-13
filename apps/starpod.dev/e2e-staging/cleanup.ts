@@ -99,23 +99,29 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const projects: { id: string; name: string; createdAt?: number }[] = [];
   const unlisted = await failedWhile(() =>
     listing('Vercel projects', async () => {
-      let from: string | undefined;
+      // Vercel pages this list one of two ways: a timestamp, which asks for
+      // what is older (`until`), or a continuation token (`from`).
+      let page: { from?: string; until?: number } = {};
       do {
         const found = await vercel.projects.getProjects({
           teamId,
           search: `starpod-${prefix}`,
           limit: '100',
-          from
+          ...page
         });
         if (Array.isArray(found)) {
           projects.push(...found);
           break;
         }
         projects.push(...found.projects);
-        // The projects list pages forward with a continuation token.
         const next = found.pagination?.next;
-        from = next === null || next === undefined ? undefined : String(next);
-      } while (from);
+        page =
+          typeof next === 'number'
+            ? { until: next }
+            : typeof next === 'string'
+              ? { from: next }
+              : {};
+      } while (page.from !== undefined || page.until !== undefined);
     })
   );
   // Unlisted, every show may still have a project: keep them all.

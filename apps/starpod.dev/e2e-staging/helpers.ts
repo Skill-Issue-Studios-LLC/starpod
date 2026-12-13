@@ -181,14 +181,19 @@ export async function storedPlan(slug: string) {
 }
 
 /** Sets a show's stored plan, for specs that need Standard without paying for it. */
-export async function seedActivePlan(slug: string, subscriptionId: string) {
+/**
+ * Makes the show subscribed and published, as if its owner had paid and
+ * pressed Publish: a domain going live rebuilds what is published, and
+ * never publishes a draft.
+ */
+export async function seedPublishedShow(slug: string, subscriptionId: string) {
   const db = createClient({
     url: staging.env('TURSO_DATABASE_URL'),
     authToken: staging.env('TURSO_AUTH_TOKEN')
   });
   try {
     await db.execute({
-      sql: "update show set plan_state = 'active', plan = ? where slug = ?",
+      sql: "update show set plan_state = 'active', plan = ?, published = draft where slug = ?",
       args: [JSON.stringify({ subscriptionId }), slug]
     });
   } finally {
