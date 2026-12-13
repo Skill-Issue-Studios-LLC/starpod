@@ -626,8 +626,9 @@ a message that shows where its options go.
 
 ### 3. Database sites: install `@starpod/turso`
 
-If you had `database: true`, the Turso code now lives in
-[`@starpod/turso`](../turso/README.md):
+If you had `database: true` and no `cast` file, the Turso code now lives
+in [`@starpod/turso`](../turso/README.md). (With both, 2.x used the cast
+file: skip this step, delete `database: true`, and follow step 4.)
 
 ```bash
 pnpm add @starpod/turso
@@ -664,9 +665,10 @@ Without `tablesFilter`, `drizzle-kit push` compares the whole database
 with Starpod's schema and offers to drop any other table in it.
 
 The environment variables (`ASTRO_DB_REMOTE_URL`, `ASTRO_DB_APP_TOKEN`)
-are unchanged. With `tablesFilter` in place, run `pnpm db:push` once: it
-adds `SponsorForEpisode.url` if your database predates it, and changes
-nothing else. Without the column, `tursoCast()` can't read the database,
+are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
+read the changes it proposes before you accept them. For a database that
+predates `SponsorForEpisode.url`, it should only add that column; decline
+anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
 so it logs a warning and the site builds without its guests and sponsors.
 If your seed doesn't write `SponsorForEpisode.url` either, see
 [Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
@@ -685,7 +687,9 @@ export default defineStarpodConfig({
 ```
 
 The file's format is unchanged. A sponsorship may now carry its own `url`,
-used on that episode instead of the sponsor's (see [Cast file](#cast-file)).
+used on that episode instead of the sponsor's (see [Cast file](#cast-file)),
+so a `url` already on a sponsorship must be a string or `null`; the build
+names any entry that isn't.
 
 ### 5. Drop the `fast-xml-parser` override
 
