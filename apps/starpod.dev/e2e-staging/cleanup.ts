@@ -88,20 +88,34 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
         .filter((show) => !selected.has(show.id))
         .map((show) => `starpod-${show.slug}`)
     );
-    // A show whose project or photos could not be deleted keeps its row, and
-    // so its slug and the record of where its photos are, for the next sweep.
-    const keptShows = new Set<string>();
     const failedWhile = async (run: () => Promise<void>) => {
       const before = failures.length;
       await run();
       return failures.length > before;
     };
 
-    // Vercel: the shows' projects (their deployments and domains go with
-    // them). The DNS records the domain spec made go last, below.
+    // In three passes. Look: list every provider, deleting nothing. Decide:
+    // the shows that stay, because something of theirs is too new or could
+    // not be listed, and the users that stay with them. Delete: only what
+    // belongs to neither. A show that stays keeps its row, its slug and the
+    // record of where its photos are, so nothing of it is deleted early.
+    const keptShows = new Set<string>();
+    const keptUsers = new Set<string>();
+    const keepShow = (id: string) => {
+      keptShows.add(id);
+      const owner = shows.find((show) => show.id === id)?.owner_id;
+      if (owner) keptUsers.add(owner);
+    };
+    const keepUser = (id: string) => {
+      keptUsers.add(id);
+      // Billing names the user's shows by ID: they stay with it.
+      for (const show of shows)
+        if (show.owner_id === id) keptShows.add(show.id);
+    };
+
+    // Look: Vercel projects. Collected whole, so deleting can't shift pages.
     const teamId = required('VERCEL_TEAM_ID');
     const vercel = new Vercel({ bearerToken: required('VERCEL_TOKEN') });
-    // Collected first, then deleted, so deleting can't shift the pages.
     const projects: { id: string; name: string; createdAt?: number }[] = [];
     const unlisted = await failedWhile(() =>
       listing('Vercel projects', async () => {
@@ -130,117 +144,134 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
         } while (page.from !== undefined || page.until !== undefined);
       })
     );
-    // Unlisted, every show may still have a project: keep them all.
-    if (unlisted) for (const show of shows) keptShows.add(show.id);
-    for (const project of projects) {
-      if (
-        !project.name.startsWith(`starpod-${prefix}`) ||
-        staying.has(project.name)
-      )
-        continue;
-      const owner = shows.find(
-        (show) => `starpod-${show.slug}` === project.name
-      );
-      // Onboarding saves the show before it makes the project, so the cutoff
-      // can fall between them: a project too new to delete keeps its show.
-      const gone =
-        aged(project.createdAt) &&
-        !(await failedWhile(() =>
-          attempt(`Vercel project ${project.name}`, () =>
-            vercel.projects.deleteProject({ idOrName: project.id, teamId })
-          )
-        ));
-      if (!gone && owner) keptShows.add(owner.id);
-    }
-    // Blob: people's photos and sponsors' logos are stored under
-    // photos/people/<show id>/ and photos/logos/<show id>/, and only the
-    // selected shows' folders are touched. A photo too new to delete, or
-    // one that could not be listed or deleted, keeps its show, which is the
-    // only record of where the photo is.
-    const token = required('BLOB_READ_WRITE_TOKEN');
-    for (const blobPrefix of shows.flatMap(({ id }) => [
-      `photos/people/${id}/`,
-      `photos/logos/${id}/`
-    ])) {
-      const show = blobPrefix.split('/')[2]!;
-      let newer = false;
-      const failed = await failedWhile(() =>
-        listing(`Blob objects under ${blobPrefix}`, async () => {
-          let cursor: string | undefined;
-          do {
-            const page = await list({ prefix: blobPrefix, cursor, token });
-            const old = page.blobs
-              .filter((blob) => blob.uploadedAt.getTime() < cutoff)
-              .map((blob) => blob.url);
-            if (old.length < page.blobs.length) newer = true;
-            if (old.length > 0) {
-              await attempt(
-                `${old.length} Blob object(s) under ${blobPrefix}`,
-                () => del(old, { token })
-              );
-            }
-            cursor = page.hasMore ? page.cursor : undefined;
-          } while (cursor);
-        })
-      );
-      if (failed || newer) keptShows.add(show);
+    const ownerOf = (project: { name: string }) =>
+      shows.find((show) => `starpod-${show.slug}` === project.name);
+    // Projects of shows the sweep leaves are theirs, however old.
+    const ours = projects.filter(
+      (project) =>
+        project.name.startsWith(`starpod-${prefix}`) &&
+        !staying.has(project.name)
+    );
+    // Unlisted, every show may still have a project. Onboarding saves the
+    // show before its project, so the cutoff can fall between them.
+    if (unlisted) for (const show of shows) keepShow(show.id);
+    for (const project of ours) {
+      const owner = ownerOf(project);
+      if (owner && !aged(project.createdAt)) keepShow(owner.id);
     }
 
-    // Polar's sandbox, never production: end each tagged customer's
-    // subscriptions, then delete the customer. The user's email is the only
-    // way back to its customers, so a user whose Polar cleanup failed keeps
-    // its row for the next sweep to retry.
+    // Look: Blob. People's photos and sponsors' logos are stored under
+    // photos/people/<show id>/ and photos/logos/<show id>/; only the
+    // selected shows' folders are touched.
+    const token = required('BLOB_READ_WRITE_TOKEN');
+    const media = new Map<string, string[]>();
+    for (const { id } of shows) {
+      const urls: string[] = [];
+      const failed = await failedWhile(async () => {
+        for (const blobPrefix of [
+          `photos/people/${id}/`,
+          `photos/logos/${id}/`
+        ]) {
+          await listing(`Blob objects under ${blobPrefix}`, async () => {
+            let cursor: string | undefined;
+            do {
+              const page = await list({ prefix: blobPrefix, cursor, token });
+              for (const blob of page.blobs) {
+                if (blob.uploadedAt.getTime() < cutoff) urls.push(blob.url);
+                else keepShow(id);
+              }
+              cursor = page.hasMore ? page.cursor : undefined;
+            } while (cursor);
+          });
+        }
+      });
+      if (failed) keepShow(id);
+      media.set(id, urls);
+    }
+
+    // Look: Polar's sandbox, never production. Every subscription deleting
+    // a customer would end, past due and paused included, is held to the
+    // cutoff like the customer: checkout can finish after the user and show
+    // were made. The user's email is the only way back to its customers.
     const polar = createPolar({
       accessToken: required('POLAR_ACCESS_TOKEN'),
       environment: 'sandbox'
     });
-    const kept = new Set<string>();
+    const old = (createdAt: string) => Date.parse(createdAt) < cutoff;
+    const billing = new Map<
+      string,
+      { customers: string[]; subscriptions: string[] }
+    >();
     for (const { id, email } of users) {
-      const failed = failures.length;
-      // Billing is held to the cutoff too: checkout can finish after the user
-      // and show were made. A customer or subscription too new to delete keeps
-      // the user, the only way back to it.
-      let younger = false;
-      const old = (createdAt: string) => Date.parse(createdAt) < cutoff;
-      await attempt(`Polar customers of ${email}`, async () => {
-        for (const customer of (
-          await polar.customers.list({ email, limit: 100 })
-        ).items) {
-          if (!old(customer.created_at)) {
-            younger = true;
-            continue;
-          }
-          // Every subscription deleting the customer would end, past due and
-          // paused included, not just the active ones.
-          const { items: listed } = await polar.subscriptions.list({
-            customer_id: customer.id,
-            limit: 100
-          });
-          const subscriptions = listed.filter(
-            (subscription) =>
-              !['canceled', 'incomplete_expired'].includes(subscription.status)
-          );
-          for (const subscription of subscriptions) {
-            if (!old(subscription.created_at)) {
-              younger = true;
-              continue;
+      const found = {
+        customers: [] as string[],
+        subscriptions: [] as string[]
+      };
+      const failed = await failedWhile(() =>
+        listing(`Polar customers of ${email}`, async () => {
+          for (const customer of (
+            await polar.customers.list({ email, limit: 100 })
+          ).items) {
+            if (!old(customer.created_at)) keepUser(id);
+            const { items } = await polar.subscriptions.list({
+              customer_id: customer.id,
+              limit: 100
+            });
+            for (const subscription of items) {
+              if (
+                ['canceled', 'incomplete_expired'].includes(subscription.status)
+              )
+                continue;
+              if (!old(subscription.created_at)) keepUser(id);
+              found.subscriptions.push(subscription.id);
             }
-            await attempt(
-              `Polar subscription ${subscription.id} (${email})`,
-              () => polar.subscriptions.revoke(subscription.id)
-            );
+            found.customers.push(customer.id);
           }
-          if (younger) continue;
-          await attempt(`Polar customer ${customer.id} (${email})`, () =>
-            polar.customers.delete(customer.id)
+        })
+      );
+      if (failed) keepUser(id);
+      billing.set(id, found);
+    }
+
+    // Delete, billing first: a user whose billing could not be ended keeps
+    // its shows, so nothing of theirs goes after it.
+    for (const { id, email } of users) {
+      if (keptUsers.has(id)) continue;
+      const { customers, subscriptions } = billing.get(id)!;
+      const failed = await failedWhile(async () => {
+        for (const subscription of subscriptions) {
+          await attempt(`Polar subscription ${subscription} (${email})`, () =>
+            polar.subscriptions.revoke(subscription)
+          );
+        }
+        for (const customer of customers) {
+          await attempt(`Polar customer ${customer} (${email})`, () =>
+            polar.customers.delete(customer)
           );
         }
       });
-      if (younger || failures.length > failed) kept.add(id);
-      // Younger billing names the user's shows by ID: they stay with it.
-      if (younger)
-        for (const show of shows)
-          if (show.owner_id === id) keptShows.add(show.id);
+      if (failed) keepUser(id);
+    }
+    // Then projects, a show's before its media: a show whose project stays
+    // keeps its media too.
+    for (const project of ours) {
+      const owner = ownerOf(project);
+      if (owner ? keptShows.has(owner.id) : !aged(project.createdAt)) continue;
+      const failed = await failedWhile(() =>
+        attempt(`Vercel project ${project.name}`, () =>
+          vercel.projects.deleteProject({ idOrName: project.id, teamId })
+        )
+      );
+      if (failed && owner) keepShow(owner.id);
+    }
+    for (const [id, urls] of media) {
+      if (keptShows.has(id) || urls.length === 0) continue;
+      const failed = await failedWhile(() =>
+        attempt(`${urls.length} Blob object(s) of show ${id}`, () =>
+          del(urls, { token })
+        )
+      );
+      if (failed) keepShow(id);
     }
 
     // DNS after everything else has decided which shows stay: a kept show's
@@ -288,9 +319,9 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     const showIds = shows
       .map((show) => show.id)
       .filter((id) => !keptShows.has(id));
-    for (const show of shows)
-      if (keptShows.has(show.id)) kept.add(show.owner_id);
-    const userIds = users.map((user) => user.id).filter((id) => !kept.has(id));
+    const userIds = users
+      .map((user) => user.id)
+      .filter((id) => !keptUsers.has(id));
     await attempt(
       `${showIds.length} show(s) and ${userIds.length} user(s) in Turso`,
       () =>
