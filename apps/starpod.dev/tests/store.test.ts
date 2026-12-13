@@ -64,20 +64,21 @@ test('an update writes only its own fields', async () => {
   });
 });
 
-test('builds are numbered in order, and only the highest number publishes', async () => {
+test('builds are numbered in order, and only the newest publishes', async () => {
   await store.saveShow(show);
   const [a, b] = [await store.nextBuildSeq('s1'), await store.nextBuildSeq('s1')];
   expect(b).toBeGreaterThan(a);
-  const publish = (seq: number, blurb: string) =>
-    store.publishIfNewer('s1', { seq, settings: { ...show.draft, blurb }, siteUrl: 'https://x', fingerprint: `f${seq}` });
-  expect(await publish(b, 'b')).toBe(true);
-  expect(await publish(a, 'a')).toBe(false);
-  // A rebuild of the same settings publishes again.
-  expect(await publish(b, 'b')).toBe(true);
+  const publish = (seq: number, build: number, siteUrl = 'https://x') =>
+    store.publishIfNewer('s1', { seq, build, settings: { ...show.draft, blurb: `v${seq}` }, siteUrl, fingerprint: `f${build}` });
+  expect(await publish(b, b)).toBe(true);
+  expect(await publish(a, a)).toBe(false);
+  // Rebuilds of the same settings: a later build updates the address, an earlier one does not.
+  expect(await publish(b, b + 2, 'https://later')).toBe(true);
+  expect(await publish(b, b + 1, 'https://earlier')).toBe(false);
   expect(await store.getShow('s1')).toMatchObject({
-    published: { blurb: 'b' },
-    publication: { seq: b, siteUrl: 'https://x' },
-    feed: { fingerprint: `f${b}` }
+    published: { blurb: `v${b}` },
+    publication: { seq: b, build: b + 2, siteUrl: 'https://later' },
+    feed: { fingerprint: `f${b + 2}` }
   });
 });
 

@@ -105,17 +105,22 @@ export type Target = v.InferOutput<typeof TargetSchema>;
  */
 const PublishesSchema = v.object({
   /**
-   * The settings' version: a new number for each Publish, and for a rebuild
-   * the number of the published settings it rebuilds. A build publishes
-   * only if no higher number is published already.
+   * The settings' version: a Publish's own build number, and for a rebuild
+   * the version of the published settings it rebuilds.
    */
   seq: v.number(),
+  /**
+   * The build's own number, in submission order. A build publishes unless
+   * a newer settings version, or a later build of the same version, is
+   * published already.
+   */
+  build: v.number(),
   settings: ShowSettingsSchema,
   siteUrl: v.string(),
   fingerprint: v.string()
 });
 
-export const PublicationSchema = v.object({ seq: v.number(), siteUrl: v.string() });
+export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 

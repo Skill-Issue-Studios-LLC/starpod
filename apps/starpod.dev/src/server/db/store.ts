@@ -157,15 +157,15 @@ export async function nextBuildSeq(showId: string): Promise<number> {
 }
 
 /**
- * Publishes a ready build's settings, in one write that lands only if no
- * build with a higher settings number is published: two builds turning
- * ready at once can't leave the older one published.
+ * Publishes a ready build's settings, in one write that lands only if
+ * nothing newer is published: two builds turning ready at once can't leave
+ * the older one published, whichever settles first.
  */
 export async function publishIfNewer(
   showId: string,
-  { seq, settings: published, siteUrl, fingerprint }: { seq: number; settings: ShowSettings; siteUrl: string; fingerprint: string }
+  { seq, build, settings: published, siteUrl, fingerprint }: { seq: number; build: number; settings: ShowSettings; siteUrl: string; fingerprint: string }
 ): Promise<boolean> {
-  const publication: Publication = { seq, siteUrl };
+  const publication: Publication = { seq, build, siteUrl };
   const rows = await db
     .update(t.show)
     .set({
@@ -176,7 +176,9 @@ export async function publishIfNewer(
     .where(
       and(
         eq(t.show.id, showId),
-        sql`coalesce(json_extract(${t.show.publication}, '$.seq'), -1) <= ${seq}`
+        // Ordered by (settings version, build): a later rebuild of the same
+        // settings may update the address and fingerprint, an earlier one not.
+        sql`(coalesce(json_extract(${t.show.publication}, '$.seq'), -1), coalesce(json_extract(${t.show.publication}, '$.build'), -1)) < (${seq}, ${build})`
       )
     )
     .returning({ id: t.show.id });

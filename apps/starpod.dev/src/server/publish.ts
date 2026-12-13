@@ -60,13 +60,15 @@ export async function deploy(
   const built = target === 'preview' ? { ...settings, analytics: false } : settings;
   const files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
   let seq = 0;
+  let build = 0;
   if (target === 'production') {
     // Again just before the build goes out: a cancellation, or a newer
     // publish, may have landed while the feed was read.
     const current = await getShow(show.id);
     if (!current || !canGoLive(current.plan)) throw refuse();
+    build = await nextBuildSeq(show.id);
     if (rebuilds === undefined) {
-      seq = await nextBuildSeq(show.id);
+      seq = build;
     } else {
       const newer = (await deploymentsOf(show.id)).some(
         (d) => d.state === 'building' && (d.publishes?.seq ?? 0) > (rebuilds?.seq ?? 0)
@@ -78,7 +80,7 @@ export async function deploy(
   const { id } = await platform.hosting.deploy(projectId, files, target);
   const deployment: Deployment = {
     ...startDeployment(id, target, new Date()),
-    ...(target === 'production' && { publishes: { seq, settings, siteUrl: url, fingerprint } })
+    ...(target === 'production' && { publishes: { seq, build, settings, siteUrl: url, fingerprint } })
   };
   await saveDeployment(show.id, deployment);
   return deployment;
