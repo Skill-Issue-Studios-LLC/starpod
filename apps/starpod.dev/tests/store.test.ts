@@ -64,6 +64,21 @@ test('an update writes only its own fields', async () => {
   });
 });
 
+test('a plan change starts again when another lands first', async () => {
+  await store.saveShow(show);
+  const seen: string[] = [];
+  let meanwhile: Promise<void> | undefined;
+  await store.changePlan('s1', (plan) => {
+    seen.push(plan.state);
+    // Another webhook cancels between this one's read and its write.
+    meanwhile ??= store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    return plan.state === 'active' ? { ...plan, state: 'past_due' } : plan;
+  });
+  await meanwhile;
+  expect(seen).toEqual(['active', 'canceled']);
+  expect((await store.getShow('s1'))?.plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
+});
+
 test('deployments and domains come back as their unions', async () => {
   await store.saveDeployment('s1', {
     state: 'building',

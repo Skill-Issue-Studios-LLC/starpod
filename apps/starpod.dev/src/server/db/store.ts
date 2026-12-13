@@ -86,6 +86,27 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
     .where(eq(t.show.id, id));
 }
 
+/**
+ * Applies `change` to the stored plan. The write lands only if the plan is
+ * still the one `change` saw, and otherwise starts again from the newer one,
+ * so two webhooks at once can't write back a plan the other replaced.
+ */
+export async function changePlan(id: string, change: (plan: Plan) => Plan): Promise<void> {
+  for (;;) {
+    const row = await db.query.show.findFirst({
+      columns: { planState: true, plan: true },
+      where: eq(t.show.id, id)
+    });
+    if (!row) return;
+    const plan = v.parse(PlanSchema, { ...(row.plan as object), state: row.planState });
+    const { rowsAffected } = await db
+      .update(t.show)
+      .set(planColumns(change(plan)))
+      .where(and(eq(t.show.id, id), eq(t.show.planState, row.planState), eq(t.show.plan, row.plan)));
+    if (rowsAffected) return;
+  }
+}
+
 export async function saveDeployment(
   showId: string,
   deployment: Deployment
