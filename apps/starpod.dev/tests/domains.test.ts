@@ -762,9 +762,8 @@ test('the weekly release asks Vercel nothing for a lapsed site, or for a binding
   await store.saveShow(half);
   expect(await domains.connectDomain(half, 'halfreleased.com')).toMatchObject({ ok: true });
   const halfShow = (await store.getShow('halfreleased'))!;
-  // A release that detached the bindings and stopped before the row went.
+  // A release that detached the www twin and stopped before the apex.
   await platform.platform.hosting.removeDomain(halfShow.projectId!, 'www.halfreleased.com');
-  await platform.platform.hosting.removeDomain(halfShow.projectId!, 'halfreleased.com');
 
   const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
@@ -776,4 +775,34 @@ test('the weekly release asks Vercel nothing for a lapsed site, or for a binding
   later.mockRestore();
   expect(status).not.toHaveBeenCalled();
   status.mockRestore();
+});
+
+test('a lapsed site whose only build was never recorded still connects no new domain', async () => {
+  const show = { ...showFor('unrecorded', { state: 'canceled', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await store.saveDeployment('unrecorded', {
+    state: 'error',
+    id: 'pending:lost',
+    target: 'production',
+    message: 'This build was never recorded. Publish again.'
+  });
+  expect(await domains.connectDomain(show, 'unrecorded.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('Remove takes off only the connection the owner confirmed', async () => {
+  const show = showFor('reconnected', { state: 'trial' });
+  await store.saveShow(show);
+  const first = await domains.connectDomain(show, 'reconnected.com');
+  if (!first.ok) throw new Error(first.message);
+  const fresh = (await store.getShow('reconnected'))!;
+  expect(await domains.removeDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
+  vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] });
+  expect(await domains.connectDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
+  vi.useRealTimers();
+  // A confirmation still open from before.
+  expect(await domains.removeDomain(fresh, 'reconnected.com', first.value.since)).toMatchObject({
+    ok: false,
+    status: 409
+  });
+  expect(await store.getDomain('reconnected.com')).toBeDefined();
 });

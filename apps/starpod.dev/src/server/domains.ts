@@ -32,7 +32,7 @@ import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
 import type { DomainStatus } from './platform/types';
 import { releaseLock, waitForLock } from './lock';
-import { Busy, projectOf, rebuildPublished } from './publish';
+import { Busy, projectOf, rebuildPublished, unrecorded } from './publish';
 
 /** One domain as the domain section shows it. */
 export type DomainView = {
@@ -46,6 +46,10 @@ export type DomainView = {
   provider: DnsProvider | null;
   /** When the name is released if it hasn't verified by then (ISO); null once it has, or when kept. */
   releasesAt: string | null;
+  /** Was live, and is the site's address while it is checked again. */
+  kept: boolean;
+  /** When it was connected (ISO): Remove names this connection, not a later one of the same name. */
+  since: string;
   status: Status;
 };
 
@@ -162,7 +166,9 @@ async function viewOf(
     records: [] as RecordCheck[],
     issues: [] as Issue[],
     provider: null as DnsProvider | null,
-    releasesAt: null as string | null
+    releasesAt: null as string | null,
+    kept: domain.state === 'awaiting_dns' && Boolean(domain.kept),
+    since: since.toISOString()
   };
   switch (domain.state) {
     case 'awaiting_dns': {
@@ -297,10 +303,14 @@ async function barredFromNewDomains(show: Show): Promise<boolean> {
   // A site that stays up after its plan ended keeps its addresses, but
   // gains no new one until the plan may go live again. A production build
   // counts before it's recorded as published: it serves once it's ready.
+  // So does one never recorded (its pending row aged into an error): the
+  // host may have built it all the same.
   if (canGoLive(show.plan)) return false;
   return Boolean(
     show.published ||
-      (await deploymentsOf(show.id)).some((d) => d.target === 'production' && d.state !== 'error')
+      (await deploymentsOf(show.id)).some(
+        (d) => d.target === 'production' && (d.state !== 'error' || unrecorded(d.id))
+      )
   );
 }
 
@@ -377,11 +387,16 @@ export async function connectDomain(
 
 export async function removeDomain(
   show: Show,
-  name: string
+  name: string,
+  /** The connection the owner confirmed removing (DomainView.since); any, if left out. */
+  since?: string
 ): Promise<Outcome<null>> {
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
+    if (since !== undefined && entry.since.toISOString() !== since) {
+      return fail(409, `${name} was connected again in another tab. Reload to see it.`);
+    }
     // The project as it is now: one set up since `show` was read has the
     // domain too.
     const projectId = (await getShow(show.id))?.projectId;
@@ -447,16 +462,19 @@ export async function reconcileDomains(
       // Remove does, then goes back for anyone to connect. One whose DNS is
       // right by now stays, for the next refresh to take live; asking can
       // verify it, so only for a show that may take a new address, and only
-      // while Vercel still has it (a release that stopped halfway has none).
+      // while Vercel still has both its bindings (a release that stopped
+      // halfway may have detached one).
       if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
-        const ask = !domain.attaching && !barred && present.has(name);
+        const www = wwwOf(name);
+        const whole = present.has(name) && (!www || present.has(www));
+        const ask = !domain.attaching && !barred && whole;
         if (ask) await fence();
         if (!ask || !(await hostStatus(projectId, name)).verified) {
           await detach(projectId, name, fence);
           if (await deleteDomain(show.id, name, token)) released.push(name);
           // Detached already: not strays to take off again below.
           present.delete(name);
-          present.delete(wwwOf(name) ?? '');
+          if (www) present.delete(www);
           continue;
         }
       }

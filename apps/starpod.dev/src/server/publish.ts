@@ -148,6 +148,8 @@ export async function deploy(
 }
 
 const PENDING = 'pending:';
+/** A build recorded before it was submitted, whose host ID never came back. */
+export const unrecorded = (id: string) => id.startsWith(PENDING);
 const pendingId = (token: string) => `${PENDING}${token}`;
 /** How long a pending production build holds off rebuilds before it counts as failed. */
 const PENDING_MS = 10 * 60_000;
@@ -179,7 +181,7 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   if (!stored) return undefined;
   const { showId, ...deployment } = stored;
   if (deployment.state !== 'building') return deployment;
-  const status = id.startsWith(PENDING)
+  const status = unrecorded(id)
     ? // Submitted but never recorded: the host's ID is unknown.
       Date.now() - Date.parse(deployment.startedAt) < PENDING_MS
       ? ({ state: 'building' } as const)

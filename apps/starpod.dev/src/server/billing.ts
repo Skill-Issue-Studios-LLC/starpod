@@ -7,7 +7,7 @@ import { syncWithPlan } from './publish';
  * Applies a payment event, from Polar's webhook or the fake checkout. Safe
  * to repeat: the plan machine ignores events that no longer apply. Then
  * takes the site offline or brings it back; if that fails, the hourly
- * pass (redeployIfStale) does it.
+ * pass does it (takeOffline, redeployIfStale).
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   await changePlan(event.showId, (plan) => nextPlan(plan, event.change));
