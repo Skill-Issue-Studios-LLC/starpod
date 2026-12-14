@@ -407,8 +407,10 @@ export async function removeDomain(
       } catch (error) {
         // An apex is two bindings: one gone and one not, put both back, so
         // the domain is whole while it stays listed. If that fails too, the
-        // hourly reconcileDomains restores them.
-        await restore(current, projectId, entry, fence, token).catch(() => {});
+        // hourly reconcileDomains restores them. With the plan as it is
+        // now: one that ended during the detach puts no pending one back.
+        const latest = (await getShow(show.id)) ?? current;
+        await restore(latest, projectId, entry, fence, token).catch(() => {});
         throw error;
       }
     }

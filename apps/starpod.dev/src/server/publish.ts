@@ -133,8 +133,15 @@ export async function deploy(
     try {
       ({ id } = await platform.hosting.deploy(projectId, files, target));
     } catch (error) {
-      // The host refused it: nothing went out.
-      await deleteDeployment(pending.id);
+      // Refused, or accepted with the answer lost: the row stays, as a
+      // failure whose host ID never came back (unrecorded), so the show
+      // still counts as one that may be serving.
+      await saveDeployment(show.id, {
+        state: 'error',
+        id: pending.id,
+        target,
+        message: 'This build could not be started. Publish again.'
+      });
       throw error;
     }
     const deployment: Deployment = { ...startDeployment(id, target, new Date()), publishes };
