@@ -244,6 +244,21 @@ test('a live domain whose binding a stale undo took away gets it back', async ()
   add.mockRestore();
 });
 
+test('a refresh that a removal overtakes lets the binding go again', async () => {
+  const show = { ...showFor('overtaken', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_overtaken' };
+  await store.saveShow(show);
+  await store.addDomain('overtaken', 'overtaken.com', { state: 'live' });
+  // Removed while this refresh attaches.
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockImplementationOnce(async () => {
+    await store.deleteDomain('overtaken.com');
+  });
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await domains.refreshDomain(show, 'overtaken.com')).toBeNull();
+  expect(remove).toHaveBeenCalledWith('prj_overtaken', 'overtaken.com');
+  add.mockRestore();
+  remove.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

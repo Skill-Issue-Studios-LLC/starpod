@@ -189,7 +189,15 @@ export async function refreshDomain(
   // Attached again, live or not, if a stale undo took the binding away
   // (see undoAttach). Idempotent: it asks the host first.
   if (!(domain.state === 'awaiting_dns' && domain.attaching)) {
-    await attach(await projectOf(show), name);
+    const projectId = await projectOf(show);
+    await attach(projectId, name);
+    // Removed meanwhile: take the binding back. Every path ends by matching
+    // the host to the row, so a reconnect this races is mended by its own
+    // next refresh.
+    if (!(await getDomain(name))) {
+      await detach(projectId, name);
+      return null;
+    }
   }
   if (domain.state === 'awaiting_dns' && !domain.attaching) {
     const projectId = await projectOf(show);
