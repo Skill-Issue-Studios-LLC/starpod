@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { sameSettings } from '../../../../lib/same-settings';
+import { getShow } from '../../../../server/db/store';
 import { build, ownedShow, parseBody, problem } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
 import { canGoLive } from '../../../../server/plan';
@@ -28,8 +29,11 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
   const settings = await parseBody(request, ShowSettingsSchema);
   if (settings instanceof Response) return settings;
   // Only what is saved: another tab may have saved over the draft this
-  // page meant, and publishing that is the owner's call.
-  if (!sameSettings(settings, show.draft)) {
+  // page meant, and publishing that is the owner's call. Read again now
+  // the body is in, for a save that landed while it was on its way; one
+  // after this is an edit made once Publish was under way.
+  const saved = (await getShow(show.id))?.draft;
+  if (!saved || !sameSettings(settings, saved)) {
     return problem('Your draft changed in another tab. Look it over, then publish.', 409);
   }
   return build(show, 'production', settings);
