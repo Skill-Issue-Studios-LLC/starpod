@@ -130,6 +130,12 @@ export function vercelHosting(
       return { id: deployment.id, url: urlOf(deployment) };
     },
 
+    async productionDeployment(projectId) {
+      const project = await vercel.projects.getProject({ idOrName: projectId, teamId });
+      const production = project.targets?.production;
+      return production ? { id: production.id, ready: production.readyState === 'READY' } : null;
+    },
+
     async takeOffline(projectId) {
       const deployment = await vercel.deployments.createDeployment({
         teamId,

@@ -124,9 +124,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
-  offline, after the billing event and again in the hourly pass if that
-  failed. The published settings, earlier builds and domains stay, so
-  subscribing again rebuilds the site as it was. Polar is
+  offline, after the billing event and again in the hourly pass until
+  Vercel reports production serves it. The published settings, earlier
+  builds and domains stay, and once the plan may go live again, a site
+  whose production serves anything but its published build is rebuilt.
+  Both ask Vercel what production serves (`productionDeployment`), since a
+  stalled request can land after a later one and Studio's records can't
+  tell. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to

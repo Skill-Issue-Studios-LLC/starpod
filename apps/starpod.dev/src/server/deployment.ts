@@ -18,7 +18,7 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
     return deployment;
   }
   const { id, target, publishes, offline } = deployment;
-  const kept = offline === undefined ? {} : { offline };
+  const kept = offline ? { offline } : {};
   switch (status.state) {
     case 'building':
       return deployment;

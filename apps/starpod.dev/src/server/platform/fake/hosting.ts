@@ -117,6 +117,12 @@ export function fakeHosting(siteUrl: string): Hosting {
       }));
       return { id: deploymentId, url: siteUrl };
     },
+    async productionDeployment(projectId) {
+      const [latest] = Object.entries(read().deployments)
+        .filter(([, d]) => d.projectId === projectId && d.target === 'production')
+        .toSorted(([, a], [, b]) => b.createdAt - a.createdAt);
+      return latest ? { id: latest[0], ready: Date.now() - latest[1].createdAt >= BUILD_MS } : null;
+    },
     async takeOffline(projectId) {
       const deploymentId = id('dpl');
       update((state) => ({

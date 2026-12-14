@@ -207,25 +207,34 @@ export async function refreshBuildingDeployments(): Promise<void> {
   }
 }
 
+type Published = Show & { projectId: string; publication: Publication };
+const isPublished = (show: Show | undefined): show is Published => Boolean(show?.projectId && show.publication);
+
 /**
- * The offline pages sent since the published build: Vercel may serve any
- * of them, even one that failed or was never recorded, so a show that may
- * go live again is rebuilt.
+ * What production serves, as the host reports it: the published build, an
+ * offline page, or anything else (an older build, or one whose record was
+ * lost, such as an offline page whose response never came back). Asked of
+ * the host because a stalled request can land after a later one, so
+ * Studio's own records can't say. Null while a production build settles.
  */
-const offlineSince = (deployments: Deployment[], publication: Publication) =>
-  deployments.filter((d) => d.offline !== undefined && d.offline > publication.build);
+async function serving(show: Published, deployments: Deployment[]) {
+  if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+  const current = await platform.hosting.productionDeployment(show.projectId);
+  if (!current?.ready) return null;
+  const row = deployments.find((d) => d.id === current.id);
+  if (row?.offline) return 'offline';
+  return row?.state === 'ready' && row.publishes?.build === show.publication.build ? 'published' : 'other';
+}
 
 /**
  * Takes a published show whose plan ended offline: production gets the
- * offline page, recorded like any build and settled by refreshDeployment,
- * and the published settings and earlier builds stay, so subscribing again
- * rebuilds the site as it was. Null when there is nothing to do, or a
- * production build is still settling: the hourly pass looks again, and
- * again after an offline page that failed.
+ * offline page, recorded like any build, and the published settings and
+ * earlier builds stay, so subscribing again rebuilds the site as it was.
+ * Null when there is nothing to do, or production is still settling: the
+ * hourly pass looks again, and sends it again until production serves it.
  */
 export async function takeOffline(showId: string): Promise<Deployment | null> {
-  const lapsed = (show: Show | undefined): show is Show & { projectId: string; publication: Publication } =>
-    Boolean(show?.projectId && show.publication && !canGoLive(show.plan));
+  const lapsed = (show: Show | undefined): show is Published => isPublished(show) && !canGoLive(show.plan);
   if (!lapsed(await getShow(showId))) return null;
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', showId, token, 0))) return null;
@@ -233,10 +242,9 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
     const deployments = await deploymentsOf(showId);
     const current = await getShow(showId);
     if (!lapsed(current)) return null;
-    if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
-    if (offlineSince(deployments, current.publication).some((d) => d.state === 'ready')) return null;
-    const offline = await nextBuildSeq(showId);
-    const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline };
+    const now = await serving(current, deployments);
+    if (now === null || now === 'offline') return null;
+    const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline: true };
     await saveDeployment(showId, pending);
     if (!(await renewLock('submit', showId, token))) {
       await deleteDeployment(pending.id);
@@ -246,10 +254,11 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
     try {
       ({ id } = await platform.hosting.takeOffline(current.projectId));
     } catch (error) {
+      // Accepted or not, the next pass asks Vercel what production serves.
       await deleteDeployment(pending.id);
       throw error;
     }
-    const deployment: Deployment = { ...startDeployment(id, 'production', new Date()), offline };
+    const deployment: Deployment = { ...startDeployment(id, 'production', new Date()), offline: true };
     await recordSubmitted(showId, pending.id, deployment);
     return deployment;
   } finally {
@@ -257,23 +266,31 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
   }
 }
 
+/** Whether a show that may go live serves something other than its published build. */
+async function servesOtherThanPublished(show: Show): Promise<boolean> {
+  if (!isPublished(show)) return false;
+  const now = await serving(show, await deploymentsOf(show.id));
+  return now === 'offline' || now === 'other';
+}
+
 /**
  * Brings the site in line with the plan after a billing event: offline once
- * the plan has ended, rebuilt once a show sent offline may go live again.
- * The hourly pass does the same (takeOffline, redeployIfStale) if this fails.
+ * the plan has ended, rebuilt once a show may go live again and production
+ * serves anything but its published build. The hourly pass does the same
+ * (takeOffline, redeployIfStale) if this fails.
  */
 export async function syncWithPlan(showId: string): Promise<void> {
   const show = await getShow(showId);
   if (!show?.publication) return;
   if (!canGoLive(show.plan)) await takeOffline(showId);
-  else if (offlineSince(await deploymentsOf(showId), show.publication).length > 0) await rebuildPublished(show);
+  else if (await servesOtherThanPublished(show)) await rebuildPublished(show);
 }
 
 /**
  * Rebuilds a live show whose site is out of date: its published feed has a
  * new episode, its address changed since its published build (a domain
- * went live or was removed, and that rebuild failed), or it was offline
- * and may go live again. The fingerprint and address are saved only once
+ * went live or was removed, and that rebuild failed), or production serves
+ * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
  * the build is ready, so a failed build is tried again on the next pass.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
@@ -282,8 +299,7 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   // One rebuild at a time: the next pass looks again once it settles.
   const deployments = await deploymentsOf(showId);
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
-  const offline = show.publication !== null && offlineSince(deployments, show.publication).length > 0;
-  const moved = offline || show.publication?.siteUrl !== (await siteUrl(show));
+  const moved = (await servesOtherThanPublished(show)) || show.publication?.siteUrl !== (await siteUrl(show));
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   return rebuildPublished(show);
 }

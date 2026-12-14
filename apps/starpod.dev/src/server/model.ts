@@ -131,7 +131,7 @@ export const DeploymentSchema = v.variant('state', [
     target: TargetSchema,
     startedAt: v.string(),
     publishes: v.optional(PublishesSchema),
-    offline: v.optional(v.number())
+    offline: v.optional(v.literal(true))
   }),
   v.object({
     state: v.literal('ready'),
@@ -139,20 +139,20 @@ export const DeploymentSchema = v.variant('state', [
     target: TargetSchema,
     url: v.string(),
     publishes: v.optional(PublishesSchema),
-    offline: v.optional(v.number())
+    offline: v.optional(v.literal(true))
   }),
   v.object({
     state: v.literal('error'),
     id: v.string(),
     target: TargetSchema,
     message: v.string(),
-    offline: v.optional(v.number())
+    offline: v.optional(v.literal(true))
   })
 ]);
 /**
  * A production deployment either builds the site (`publishes`, or none for
- * an old row) or, with `offline` (its build number), sends the page saying
- * the site is offline once the plan has ended.
+ * an old row) or, with `offline`, sends the page saying the site is
+ * offline once the plan has ended.
  */
 export type Deployment = v.InferOutput<typeof DeploymentSchema>;
 

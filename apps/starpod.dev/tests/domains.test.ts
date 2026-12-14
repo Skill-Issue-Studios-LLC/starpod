@@ -673,21 +673,31 @@ test('a production build is refused if the plan ends while it is prepared', asyn
   await expect(deploy(show, 'production', { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
 });
 
+// What Vercel reports production serves: here, the given deployment, built.
+const serves = (id: () => Promise<string | undefined>) =>
+  vi.spyOn(platform.platform.hosting, 'productionDeployment').mockImplementation(async () => {
+    const current = await id();
+    return current ? { id: current, ready: true } : null;
+  });
+const latestProduction = (showId: string) => async () =>
+  (await store.deploymentsOf(showId)).find((d) => d.target === 'production' && d.state === 'ready')?.id;
+
 test('a site whose plan ends goes offline, keeps what it published, and comes back on subscribing again', async () => {
-  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
   const { handleBillingEvent } = await import('../src/server/billing');
   const show = showFor('lapsing', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://lapsing.example' });
+  const production = serves(latestProduction('lapsing'));
   await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
   const ended = { showId: 'lapsing', change: { type: 'ended', subscriptionId: 'sub_1' } } as const;
   await handleBillingEvent(ended);
-  // Sent once, while it builds and once it is ready.
+  // Sent once: not again while it builds, nor once production serves it.
   await handleBillingEvent(ended);
-  const sent = (await store.deploymentsOf('lapsing')).find((d) => d.offline !== undefined)!;
+  const sent = (await store.deploymentsOf('lapsing')).find((d) => d.offline)!;
   await refreshDeployment(sent.id);
   await handleBillingEvent(ended);
   expect(offline).toHaveBeenCalledTimes(1);
@@ -697,34 +707,52 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);
-  const { redeployIfStale } = await import('../src/server/publish');
-  // Rebuilt: nothing left to bring back.
+  // Production serves the published build again: nothing left to bring back.
   expect(await redeployIfStale('lapsing', (await store.getShow('lapsing'))!.feed.fingerprint)).toBeNull();
-  offline.mockRestore();
-  status.mockRestore();
+  for (const spy of [offline, status, production]) spy.mockRestore();
 });
 
-test('an offline page waits for the last build to settle, and is sent again if it fails', async () => {
+test('an offline page waits for production to settle, and is sent again until production serves it', async () => {
   const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://settling.example' });
-  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  const site = (await deploy(show, 'production', settings)).id;
+  await refreshDeployment(site);
+  let current: string | undefined = site;
+  const production = serves(async () => current);
   const building = await deploy(show, 'production', settings);
   await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
   expect(await takeOffline('settling')).toBeNull();
 
   await refreshDeployment(building.id);
+  current = building.id;
   const first = (await takeOffline('settling'))!;
-  expect(first).toMatchObject({ target: 'production', offline: expect.any(Number) });
+  expect(first).toMatchObject({ target: 'production', offline: true });
+  // It failed: production still serves the site.
   status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
   await refreshDeployment(first.id);
   const second = (await takeOffline('settling'))!;
   expect(second.id).not.toBe(first.id);
   await refreshDeployment(second.id);
+  current = second.id;
   expect(await takeOffline('settling')).toBeNull();
-  status.mockRestore();
+  for (const spy of [status, production]) spy.mockRestore();
+});
+
+test('a site that may go live is rebuilt when production serves a deployment Studio never recorded', async () => {
+  const { deploy, refreshDeployment, syncWithPlan } = await import('../src/server/publish');
+  const show = showFor('lostresponse', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://lost.example' });
+  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  // An offline page whose response was lost, or that landed after the restoring build.
+  const production = serves(async () => 'dpl_untracked');
+  await syncWithPlan('lostresponse');
+  expect((await store.deploymentsOf('lostresponse')).filter((d) => d.state === 'building')).toHaveLength(1);
+  for (const spy of [status, production]) spy.mockRestore();
 });
 
 test('a domain that never verifies is released after a week', async () => {

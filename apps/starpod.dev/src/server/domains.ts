@@ -397,9 +397,10 @@ export async function removeDomain(
     if (since !== undefined && entry.since.toISOString() !== since) {
       return fail(409, `${name} was connected again in another tab. Reload to see it.`);
     }
-    // The project as it is now: one set up since `show` was read has the
-    // domain too.
-    const projectId = (await getShow(show.id))?.projectId;
+    // The show as it is now: a project set up since `show` was read has the
+    // domain too, and a plan that ended since may not put a pending one back.
+    const current = (await getShow(show.id)) ?? show;
+    const { projectId } = current;
     if (projectId) {
       try {
         await detach(projectId, name, fence);
@@ -407,7 +408,7 @@ export async function removeDomain(
         // An apex is two bindings: one gone and one not, put both back, so
         // the domain is whole while it stays listed. If that fails too, the
         // hourly reconcileDomains restores them.
-        await restore(show, projectId, entry, fence, token).catch(() => {});
+        await restore(current, projectId, entry, fence, token).catch(() => {});
         throw error;
       }
     }
@@ -460,7 +461,8 @@ export async function reconcileDomains(
       const { name, domain } = entry;
       // Not verified in a week: the name comes off the project first, as
       // Remove does, then goes back for anyone to connect. One whose DNS is
-      // right by now stays, for the next refresh to take live; asking can
+      // right by now (verified, and configured to point here) stays, for the
+      // next refresh to take live; asking can
       // verify it, so only for a show that may take a new address, and only
       // while Vercel still has both its bindings (a release that stopped
       // halfway may have detached one).
@@ -469,7 +471,8 @@ export async function reconcileDomains(
         const whole = present.has(name) && (!www || present.has(www));
         const ask = !domain.attaching && !barred && whole;
         if (ask) await fence();
-        if (!ask || !(await hostStatus(projectId, name)).verified) {
+        const ready = ask && (await hostStatus(projectId, name).then((s) => s.verified && !s.misconfigured));
+        if (!ready) {
           await detach(projectId, name, fence);
           if (await deleteDomain(show.id, name, token)) released.push(name);
           // Detached already: not strays to take off again below.
