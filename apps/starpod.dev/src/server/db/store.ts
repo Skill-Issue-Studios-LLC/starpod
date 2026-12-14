@@ -236,27 +236,6 @@ export async function publishIfNewer(
   return rows.length > 0;
 }
 
-/**
- * Records that production serves the offline page, as build `build` of the
- * published settings: lands only if nothing newer is published, like
- * publishIfNewer, so the settings stay for when the show subscribes again.
- */
-export async function markOffline(showId: string, seq: number, build: number): Promise<boolean> {
-  const rows = await db
-    .update(t.show)
-    .set({
-      publication: sql`json_set(${t.show.publication}, '$.build', ${build}, '$.offline', json('true'))`
-    })
-    .where(
-      and(
-        eq(t.show.id, showId),
-        sql`(coalesce(json_extract(${t.show.publication}, '$.seq'), -1), coalesce(json_extract(${t.show.publication}, '$.build'), -1)) < (${seq}, ${build})`
-      )
-    )
-    .returning({ id: t.show.id });
-  return rows.length > 0;
-}
-
 export async function deleteDeployment(id: string): Promise<void> {
   await db.delete(t.deployment).where(eq(t.deployment.id, id));
 }

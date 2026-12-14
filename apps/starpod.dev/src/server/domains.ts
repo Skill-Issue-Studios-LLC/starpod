@@ -442,11 +442,16 @@ export async function reconcileDomains(
     const released: string[] = [];
     for (const entry of await domainsOf(show.id)) {
       const { name, domain } = entry;
-      // Never verified in a week: the name goes back for anyone to connect,
-      // and comes off the project below with the other strays.
+      // Not verified in a week: the name comes off the project first, as
+      // Remove does, then goes back for anyone to connect. One whose DNS is
+      // right by now stays, for the next refresh to take live.
       if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
-        if (await deleteDomain(show.id, name, token)) released.push(name);
-        continue;
+        await fence();
+        if (domain.attaching || !(await hostStatus(projectId, name)).verified) {
+          await detach(projectId, name, fence);
+          if (await deleteDomain(show.id, name, token)) released.push(name);
+          continue;
+        }
       }
       const www = wwwOf(name);
       known.add(name);

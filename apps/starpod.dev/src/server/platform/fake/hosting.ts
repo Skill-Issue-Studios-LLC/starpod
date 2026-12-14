@@ -118,13 +118,15 @@ export function fakeHosting(siteUrl: string): Hosting {
       return { id: deploymentId, url: siteUrl };
     },
     async takeOffline(projectId) {
+      const deploymentId = id('dpl');
       update((state) => ({
         ...state,
         deployments: {
           ...state.deployments,
-          [id('dpl')]: { projectId, target: 'production', createdAt: Date.now(), offline: true }
+          [deploymentId]: { projectId, target: 'production', createdAt: Date.now(), offline: true }
         }
       }));
+      return { id: deploymentId };
     },
     async deploymentStatus(deploymentId) {
       const deployment = read().deployments[deploymentId];

@@ -17,13 +17,14 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
   if (deployment.state !== 'building') {
     return deployment;
   }
-  const { id, target, publishes } = deployment;
+  const { id, target, publishes, offline } = deployment;
+  const kept = offline === undefined ? {} : { offline };
   switch (status.state) {
     case 'building':
       return deployment;
     case 'ready':
-      return { state: 'ready', id, target, url: status.url, ...(publishes && { publishes }) };
+      return { state: 'ready', id, target, url: status.url, ...(publishes && { publishes }), ...kept };
     case 'error':
-      return { state: 'error', id, target, message: status.message };
+      return { state: 'error', id, target, message: status.message, ...kept };
   }
 }

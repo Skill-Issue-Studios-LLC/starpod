@@ -119,7 +119,7 @@ export function vercelHosting(
     },
 
     async takeOffline(projectId) {
-      await vercel.deployments.createDeployment({
+      const deployment = await vercel.deployments.createDeployment({
         teamId,
         requestBody: {
           name: 'starpod-site',
@@ -129,6 +129,7 @@ export function vercelHosting(
           projectSettings: { framework: null }
         }
       });
+      return { id: deployment.id };
     },
 
     async deploymentStatus(id) {

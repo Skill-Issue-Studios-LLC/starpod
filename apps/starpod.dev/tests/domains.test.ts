@@ -685,35 +685,45 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
 
   const ended = { showId: 'lapsing', change: { type: 'ended', subscriptionId: 'sub_1' } } as const;
   await handleBillingEvent(ended);
+  // Sent once, while it builds and once it is ready.
+  await handleBillingEvent(ended);
+  const sent = (await store.deploymentsOf('lapsing')).find((d) => d.offline !== undefined)!;
+  await refreshDeployment(sent.id);
   await handleBillingEvent(ended);
   expect(offline).toHaveBeenCalledTimes(1);
-  const lapsed = (await store.getShow('lapsing'))!;
-  expect(lapsed.publication).toMatchObject({ offline: true });
-  expect(lapsed.published?.blurb).toBe('mine');
+  expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
   await handleBillingEvent({ showId: 'lapsing', change: { type: 'subscribed', subscriptionId: 'sub_2' } });
-  const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building');
+  const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
-  await refreshDeployment(rebuilt!.id);
-  expect((await store.getShow('lapsing'))!.publication?.offline).toBeUndefined();
+  await refreshDeployment(rebuilt.id);
+  const { redeployIfStale } = await import('../src/server/publish');
+  // Rebuilt: nothing left to bring back.
+  expect(await redeployIfStale('lapsing', (await store.getShow('lapsing'))!.feed.fingerprint)).toBeNull();
   offline.mockRestore();
   status.mockRestore();
 });
 
-test('the hourly pass takes a lapsed site offline once its last build settles', async () => {
-  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+test('an offline page waits for the last build to settle, and is sent again if it fails', async () => {
+  const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
-  const building = await deploy(show, 'production', settings);
-  await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
-  expect(await redeployIfStale('settling', READ)).toBeNull();
-  expect((await store.getShow('settling'))!.publication).toBeNull();
-
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://settling.example' });
+  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  const building = await deploy(show, 'production', settings);
+  await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  expect(await takeOffline('settling')).toBeNull();
+
   await refreshDeployment(building.id);
-  await redeployIfStale('settling', READ);
-  expect((await store.getShow('settling'))!.publication).toMatchObject({ offline: true });
+  const first = (await takeOffline('settling'))!;
+  expect(first).toMatchObject({ target: 'production', offline: expect.any(Number) });
+  status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
+  await refreshDeployment(first.id);
+  const second = (await takeOffline('settling'))!;
+  expect(second.id).not.toBe(first.id);
+  await refreshDeployment(second.id);
+  expect(await takeOffline('settling')).toBeNull();
   status.mockRestore();
 });
 
@@ -726,11 +736,17 @@ test('a domain that never verifies is released after a week', async () => {
 
   const now = Date.now();
   const later = vi.spyOn(Date, 'now').mockReturnValue(now + domains.UNVERIFIED_MS + 60_000);
-  expect(await domains.reconcileDomains(fresh)).toMatchObject({
-    released: ['squatted.com'],
-    removed: expect.arrayContaining(['squatted.com', 'www.squatted.com'])
-  });
+  // DNS right by now, though nobody's tab took it live: it stays.
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  status.mockRestore();
+
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: ['squatted.com'] });
   later.mockRestore();
+  const left = await platform.platform.hosting.listDomains(fresh.projectId!);
+  expect(left).not.toContain('squatted.com');
+  expect(left).not.toContain('www.squatted.com');
   expect(await store.getDomain('squatted.com')).toBeUndefined();
   const other = showFor('claimant', { state: 'trial' });
   await store.saveShow(other);

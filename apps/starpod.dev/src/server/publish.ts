@@ -7,7 +7,6 @@ import {
   domainsOf,
   getDeployment,
   getShow,
-  markOffline,
   nextBuildSeq,
   publishIfNewer,
   recordSubmitted,
@@ -207,43 +206,65 @@ export async function refreshBuildingDeployments(): Promise<void> {
 }
 
 /**
- * Takes a published show whose plan ended offline: production serves the
- * offline page, and the published settings and earlier builds stay, so
- * subscribing again rebuilds the site as it was. False when there is
- * nothing to do, or a production build is still settling: the hourly pass
- * looks again.
+ * The offline pages sent since the published build: Vercel may serve any
+ * of them, even one that failed or was never recorded, so a show that may
+ * go live again is rebuilt.
  */
-export async function takeOffline(showId: string): Promise<boolean> {
+const offlineSince = (deployments: Deployment[], publication: Publication) =>
+  deployments.filter((d) => d.offline !== undefined && d.offline > publication.build);
+
+/**
+ * Takes a published show whose plan ended offline: production gets the
+ * offline page, recorded like any build and settled by refreshDeployment,
+ * and the published settings and earlier builds stay, so subscribing again
+ * rebuilds the site as it was. Null when there is nothing to do, or a
+ * production build is still settling: the hourly pass looks again, and
+ * again after an offline page that failed.
+ */
+export async function takeOffline(showId: string): Promise<Deployment | null> {
   const lapsed = (show: Show | undefined): show is Show & { projectId: string; publication: Publication } =>
-    Boolean(show?.projectId && show.publication && !show.publication.offline && !canGoLive(show.plan));
-  if (!lapsed(await getShow(showId))) return false;
+    Boolean(show?.projectId && show.publication && !canGoLive(show.plan));
+  if (!lapsed(await getShow(showId))) return null;
   const token = crypto.randomUUID();
-  if (!(await waitForLock('submit', showId, token, 0))) return false;
+  if (!(await waitForLock('submit', showId, token, 0))) return null;
   try {
-    const building = (await deploymentsOf(showId)).some(
-      (d) => d.target === 'production' && d.state === 'building'
-    );
+    const deployments = await deploymentsOf(showId);
     const current = await getShow(showId);
-    if (building || !lapsed(current)) return false;
-    const build = await nextBuildSeq(showId);
-    if (!(await renewLock('submit', showId, token))) return false;
-    await platform.hosting.takeOffline(current.projectId);
-    return await markOffline(showId, current.publication.seq, build);
+    if (!lapsed(current)) return null;
+    if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+    if (offlineSince(deployments, current.publication).some((d) => d.state === 'ready')) return null;
+    const offline = await nextBuildSeq(showId);
+    const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline };
+    await saveDeployment(showId, pending);
+    if (!(await renewLock('submit', showId, token))) {
+      await deleteDeployment(pending.id);
+      return null;
+    }
+    let id: string;
+    try {
+      ({ id } = await platform.hosting.takeOffline(current.projectId));
+    } catch (error) {
+      await deleteDeployment(pending.id);
+      throw error;
+    }
+    const deployment: Deployment = { ...startDeployment(id, 'production', new Date()), offline };
+    await recordSubmitted(showId, pending.id, deployment);
+    return deployment;
   } finally {
     await releaseLock('submit', showId, token);
   }
 }
 
 /**
- * Brings the site in line with the plan, after a billing event or in the
- * hourly pass: offline once the plan has ended, rebuilt once a show that
- * was taken offline may go live again.
+ * Brings the site in line with the plan after a billing event: offline once
+ * the plan has ended, rebuilt once a show sent offline may go live again.
+ * The hourly pass does the same (takeOffline, redeployIfStale) if this fails.
  */
 export async function syncWithPlan(showId: string): Promise<void> {
   const show = await getShow(showId);
   if (!show?.publication) return;
   if (!canGoLive(show.plan)) await takeOffline(showId);
-  else if (show.publication.offline) await rebuildPublished(show);
+  else if (offlineSince(await deploymentsOf(showId), show.publication).length > 0) await rebuildPublished(show);
 }
 
 /**
@@ -252,21 +273,15 @@ export async function syncWithPlan(showId: string): Promise<void> {
  * went live or was removed, and that rebuild failed), or it was offline
  * and may go live again. The fingerprint and address are saved only once
  * the build is ready, so a failed build is tried again on the next pass.
- * A show whose plan ended is taken offline instead.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
-  if (!show?.published) return null;
-  if (!canGoLive(show.plan)) {
-    await takeOffline(showId);
-    return null;
-  }
+  if (!show?.published || !canGoLive(show.plan)) return null;
   // One rebuild at a time: the next pass looks again once it settles.
-  const building = (await deploymentsOf(showId)).some(
-    (d) => d.target === 'production' && d.state === 'building'
-  );
-  if (building) return null;
-  const moved = show.publication?.offline || show.publication?.siteUrl !== (await siteUrl(show));
+  const deployments = await deploymentsOf(showId);
+  if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+  const offline = show.publication !== null && offlineSince(deployments, show.publication).length > 0;
+  const moved = offline || show.publication?.siteUrl !== (await siteUrl(show));
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   return rebuildPublished(show);
 }

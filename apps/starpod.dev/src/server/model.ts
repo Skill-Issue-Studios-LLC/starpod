@@ -120,13 +120,7 @@ const PublishesSchema = v.object({
   fingerprint: v.string()
 });
 
-/** `offline`: production serves the offline page since the plan ended, not this build. */
-export const PublicationSchema = v.object({
-  seq: v.number(),
-  build: v.number(),
-  siteUrl: v.string(),
-  offline: v.optional(v.literal(true))
-});
+export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 
@@ -136,22 +130,30 @@ export const DeploymentSchema = v.variant('state', [
     id: v.string(),
     target: TargetSchema,
     startedAt: v.string(),
-    publishes: v.optional(PublishesSchema)
+    publishes: v.optional(PublishesSchema),
+    offline: v.optional(v.number())
   }),
   v.object({
     state: v.literal('ready'),
     id: v.string(),
     target: TargetSchema,
     url: v.string(),
-    publishes: v.optional(PublishesSchema)
+    publishes: v.optional(PublishesSchema),
+    offline: v.optional(v.number())
   }),
   v.object({
     state: v.literal('error'),
     id: v.string(),
     target: TargetSchema,
-    message: v.string()
+    message: v.string(),
+    offline: v.optional(v.number())
   })
 ]);
+/**
+ * A production deployment either builds the site (`publishes`, or none for
+ * an old row) or, with `offline` (its build number), sends the page saying
+ * the site is offline once the plan has ended.
+ */
 export type Deployment = v.InferOutput<typeof DeploymentSchema>;
 
 export const DnsRecordSchema = v.object({
