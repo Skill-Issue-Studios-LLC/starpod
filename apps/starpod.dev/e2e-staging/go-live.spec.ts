@@ -93,5 +93,13 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
   await polar().subscriptions.revoke(subscriptionId!);
   await expect.poll(async () => (await storedPlan(slug)).state, { timeout: 2 * 60_000 }).toBe('canceled');
   await page.goto(`/app/${slug}`);
-  await expect(page.getByText('Standard has ended.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Standard has ended, so your site is offline.', { exact: false })).toBeVisible();
+
+  // The webhook took the site offline at its address.
+  await expect
+    .poll(async () => (await fetch(address).then((r) => r.text()).catch(() => '')).includes('site is offline'), {
+      timeout: 5 * 60_000,
+      intervals: [10_000]
+    })
+    .toBe(true);
 });
