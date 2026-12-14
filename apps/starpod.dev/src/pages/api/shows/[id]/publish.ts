@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 
 import { sameSettings } from '../../../../lib/same-settings';
 import { getShow } from '../../../../server/db/store';
-import { build, ownedShow, parseBody, problem } from '../../../../server/http';
+import { build, ownedShow, parseBody } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
 import { canGoLive } from '../../../../server/plan';
 import { platform } from '../../../../server/platform';
@@ -34,7 +34,10 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
   // after this is an edit made once Publish was under way.
   const saved = (await getShow(show.id))?.draft;
   if (!saved || !sameSettings(settings, saved)) {
-    return problem('Your draft changed in another tab. Look it over, then publish.', 409);
+    return Response.json(
+      { error: 'Your draft changed in another tab. Load it to look it over, then publish.', conflict: 'draft' },
+      { status: 409 }
+    );
   }
   return build(show, 'production', settings);
 };

@@ -9,6 +9,8 @@ import { CheckIcon, primaryButton, quietButton, Spinner } from './ui';
 type Props = {
   build: Build;
   changes: string[];
+  /** The draft differs from what is published, in a field `changes` names or not. */
+  unpublished: boolean;
   neverPublished: boolean;
   problems: Problem[];
   canGoLive: boolean;
@@ -45,8 +47,8 @@ export default function PublishBar(props: Props) {
     return () => clearTimeout(timer);
   }, [previewed]);
 
-  const pending = changes.length > 0 || props.neverPublished;
-  if (!pending && !busy && build.state !== 'error' && !live) return null;
+  const pending = changes.length > 0 || props.unpublished || props.neverPublished;
+  if (!pending && !busy && build.state !== 'error' && build.state !== 'conflict' && !live) return null;
 
   let status;
   if (build.state === 'starting' || build.state === 'building') {
@@ -63,6 +65,12 @@ export default function PublishBar(props: Props) {
       <div class="flex items-center gap-3" role="status">
         <Spinner /> <span class="text-[15px]">Opening checkout…</span>
       </div>
+    );
+  } else if (build.state === 'conflict') {
+    status = (
+      <p class="text-[15px] text-iris" role="alert">
+        {build.message}
+      </p>
     );
   } else if (build.state === 'error') {
     status = (
@@ -100,7 +108,9 @@ export default function PublishBar(props: Props) {
         <span class="text-ink">
           {props.neverPublished
             ? 'Your site is not live yet'
-            : `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} not published`}
+            : changes.length === 0
+              ? 'Changes not published'
+              : `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} not published`}
         </span>
         {changes.length > 0 && (
           <svg viewBox="0 0 12 12" class={`size-3 text-muted transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -147,7 +157,16 @@ export default function PublishBar(props: Props) {
       )}
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">{status}</div>
-        {build.state === 'error' ? (
+        {build.state === 'conflict' ? (
+          <div class="flex gap-2">
+            <button type="button" class={quietButton} onClick={props.onDismiss}>
+              Dismiss
+            </button>
+            <button type="button" class={primaryButton} onClick={() => location.reload()}>
+              Load the saved draft
+            </button>
+          </div>
+        ) : build.state === 'error' ? (
           <div class="flex gap-2">
             <button type="button" class={quietButton} onClick={props.onDismiss}>
               Dismiss

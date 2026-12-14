@@ -10,7 +10,9 @@ export type Build =
   | { state: 'idle' }
   | { state: 'starting'; target: Target }
   | Deployment
-  | { state: 'checkout' };
+  | { state: 'checkout' }
+  /** Another tab saved over the draft this one sent: only reloading shows the saved one. */
+  | { state: 'conflict'; message: string };
 
 const POLL_MS = 1500;
 
@@ -111,7 +113,10 @@ export function useBuilds(
       body: JSON.stringify(saved)
     }).catch(() => null);
     if (!response?.ok) {
-      setBuild({ state: 'error', id: '', target, message: await errorOf(response) });
+      const failed = response?.clone();
+      const conflict = response?.status === 409 && (await failed?.json().catch(() => null))?.conflict === 'draft';
+      const message = await errorOf(response);
+      setBuild(conflict ? { state: 'conflict', message } : { state: 'error', id: '', target, message });
       return false;
     }
     const body = (await response.json().catch(() => null)) as Deployment | { checkout: string } | null;

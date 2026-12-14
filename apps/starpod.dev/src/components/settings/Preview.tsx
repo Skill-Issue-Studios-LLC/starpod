@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import type { Theme } from '../../server/model';
 import { themeCss } from '../../server/site/theme';
-import { Spinner } from './ui';
+import { quietButton, Spinner } from './ui';
 
 const DEVICES = {
   desktop: { width: 1280, height: 800, label: 'Desktop' },
@@ -22,6 +22,9 @@ type Props = {
   /** The theme the shown build was made with. */
   builtTheme: Theme;
   building: boolean;
+  /** Why the last preview failed, shown here when there is no earlier one to show. */
+  failed: string | null;
+  onRetry: () => void;
   address: string;
   /** The size it opens at. */
   device: Device;
@@ -148,9 +151,18 @@ export default function Preview(props: Props) {
           ) : null}
           {(!src || !loaded) && (
             <div class="absolute inset-0 grid place-items-center bg-night/80 p-6 text-center backdrop-blur-sm">
-              <p class="flex items-center gap-2 text-[15px] text-soft">
-                <Spinner /> {src ? 'Loading your site…' : 'Building your first preview…'}
-              </p>
+              {!src && props.failed && !props.building ? (
+                <div class="max-w-sm space-y-4" role="alert">
+                  <p class="text-[15px] text-iris">Your first preview failed: {props.failed}</p>
+                  <button type="button" class={quietButton} onClick={props.onRetry}>
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <p class="flex items-center gap-2 text-[15px] text-soft">
+                  <Spinner /> {src ? 'Loading your site…' : 'Building your first preview…'}
+                </p>
+              )}
             </div>
           )}
           {src && loaded && props.building && (

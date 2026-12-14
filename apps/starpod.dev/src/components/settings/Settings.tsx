@@ -176,6 +176,8 @@ export default function Settings(props: SettingsProps) {
   }, []);
 
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
+  // Every field, labeled or not (such as the Apple ID behind the site's app banner).
+  const unpublished = published ? !sameSettings(published, draft) : false;
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
@@ -306,6 +308,7 @@ export default function Settings(props: SettingsProps) {
           <PublishBar
             build={builds.build}
             changes={changed}
+            unpublished={unpublished}
             neverPublished={!published}
             problems={problems}
             canGoLive={props.canGoLive}
@@ -331,6 +334,8 @@ export default function Settings(props: SettingsProps) {
             theme={draft.theme}
             builtTheme={builtTheme}
             building={building}
+            failed={builds.build.state === 'error' && builds.build.target === 'preview' ? builds.build.message : null}
+            onRetry={() => builds.start('preview')}
             address={address}
             onClose={previewOpen ? () => setPreviewOpen(false) : undefined}
           />
