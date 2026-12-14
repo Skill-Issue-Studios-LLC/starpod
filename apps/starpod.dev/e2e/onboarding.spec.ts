@@ -82,7 +82,16 @@ for (const { width, height, name } of [
         await page.getByRole('button', { name: 'Preview', exact: true }).click();
         await expect(page.locator('iframe[title="Your site, as last built"]')).toBeVisible();
         await shot(page, `${name}-6-preview-open`);
-        await page.getByRole('button', { name: 'Close' }).click();
+        // A modal: focus starts on Close, the settings behind are out of
+        // reach, and Escape hands focus back to the Preview button.
+        const close = page.getByRole('button', { name: 'Close' });
+        await expect(close).toBeFocused();
+        await expect(page.getByRole('dialog', { name: 'Preview of your site' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Start Standard — $19/mo' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
+        await page.getByRole('button', { name: 'Preview', exact: true }).click();
+        await close.click();
       }
 
       // A trial cannot go live: Publish is Standard's checkout, which the fake pays at once.

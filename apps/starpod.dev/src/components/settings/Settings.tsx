@@ -96,6 +96,27 @@ export default function Settings(props: SettingsProps) {
   }, []);
   const save = useAutosave(show.id, draft);
 
+  // Open over the settings, the preview is a modal: the rest of the page is
+  // out of reach, focus starts on Close, Escape closes, and focus returns to
+  // the Preview button.
+  const overlaid = previewOpen && wide === false;
+  const overlay = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const dialog = overlay.current;
+    if (!overlaid || !dialog) return;
+    const undo = inertAround(dialog);
+    dialog.querySelector<HTMLElement>('[data-preview-close]')?.focus();
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setPreviewOpen(false);
+    document.addEventListener('keydown', onKey);
+    const back = opener.current;
+    return () => {
+      undo();
+      document.removeEventListener('keydown', onKey);
+      back?.focus();
+    };
+  }, [overlaid]);
+
   // People and sponsors have pages of their own, at their own addresses.
   const base = `/app/${show.slug}`;
   const [view, setView] = useState(props.view);
@@ -225,6 +246,7 @@ export default function Settings(props: SettingsProps) {
           <button
             type="button"
             class="shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink lg:hidden"
+            ref={opener}
             onClick={() => setPreviewOpen(true)}
           >
             Preview
@@ -325,6 +347,9 @@ export default function Settings(props: SettingsProps) {
       </div>
 
       <aside
+        ref={overlay}
+        role={overlaid ? 'dialog' : undefined}
+        aria-modal={overlaid ? 'true' : undefined}
         aria-label="Preview of your site"
         class={`${previewOpen ? 'fixed inset-0 z-40 flex bg-deep p-4' : 'hidden'} lg:sticky lg:top-4 lg:z-auto lg:flex lg:h-[calc(100dvh-2rem)] lg:bg-transparent lg:p-0`}
       >
@@ -347,4 +372,17 @@ export default function Settings(props: SettingsProps) {
       </aside>
     </div>
   );
+}
+
+/** Makes everything but `el` and its ancestors inert, as a modal dialog does. Returns the undo. */
+function inertAround(el: HTMLElement): () => void {
+  const made: Element[] = [];
+  for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {
+    for (const sibling of Array.from(node.parentElement?.children ?? [])) {
+      if (sibling === node || sibling.hasAttribute('inert')) continue;
+      sibling.setAttribute('inert', '');
+      made.push(sibling);
+    }
+  }
+  return () => made.forEach((sibling) => sibling.removeAttribute('inert'));
 }

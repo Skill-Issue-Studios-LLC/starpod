@@ -115,7 +115,7 @@ export default function Preview(props: Props) {
             </a>
           )}
           {props.onClose && (
-            <button type="button" onClick={props.onClose} class="rounded-full px-3 py-1 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink">
+            <button type="button" data-preview-close onClick={props.onClose} class="rounded-full px-3 py-1 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink">
               Close
             </button>
           )}
