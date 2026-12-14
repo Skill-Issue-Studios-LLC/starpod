@@ -188,6 +188,8 @@ export async function refreshDomain(
 
   if (domain.state === 'awaiting_dns' && !domain.attaching) {
     const projectId = await projectOf(show);
+    // Attached again if a stale undo took the binding away (see undoAttach).
+    await attach(projectId, name);
     const next = nextDomain(domain, await hostStatus(projectId, name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
     if (
@@ -233,7 +235,7 @@ export async function connectDomain(
   if (existing?.showId === show.id) {
     // An attempt that stopped before it finished attaching: take it over.
     const { domain } = existing;
-    if (domain.state === 'awaiting_dns' && domain.attaching && !domain.attaching.startsWith(UNDO)) {
+    if (domain.state === 'awaiting_dns' && domain.attaching) {
       // Resuming adds an address: the plan rule applies as to a new one.
       const fresh = await getShow(show.id);
       if (!fresh || (await barredFromNewDomains(fresh))) {
@@ -275,28 +277,23 @@ export async function connectDomain(
   return attachClaimed(fresh, name, claim);
 }
 
-const UNDO = 'undo:';
-
 /**
- * Takes back an attachment this attempt made. The name is held while the
- * host lets go of it: by this attempt's claim if it still has it, else by a
- * fresh reservation. With neither, a newer connection holds the name, and
- * the host's binding is now its own, so it is left alone. If letting go
- * fails, the row stays, so Remove can finish the job.
+ * Takes back an attachment this attempt made, unless a newer connection holds
+ * the name. The host has no identity for a binding, so a newer connection
+ * made in the moment between that check and the detach can lose its binding:
+ * its next refresh attaches it again. A failed detach leaves the row, for a
+ * retry or Remove to finish.
  */
-async function undoAttach(show: Show, projectId: string, name: string, claim: string) {
-  const undo = `${UNDO}${claim}`;
-  const held =
-    (await takeOverAttach(name, claim, undo)) ||
-    (await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: undo }));
-  if (!held) return;
+async function undoAttach(projectId: string, name: string, claim: string) {
+  const row = await getDomain(name);
+  if (row && !(row.domain.state === 'awaiting_dns' && row.domain.attaching === claim)) return;
   try {
     await detach(projectId, name);
   } catch (error) {
-    console.error(`[domains] could not detach ${name}; Remove finishes it`, error);
+    console.error(`[domains] could not detach ${name}; a retry or Remove finishes it`, error);
     return;
   }
-  await dropAttach(name, undo);
+  if (row) await dropAttach(name, claim);
 }
 
 /**
@@ -312,11 +309,11 @@ async function attachClaimed(show: Show, name: string, claim: string): Promise<O
     await attach(projectId, name);
     records = (await hostStatus(projectId, name)).records;
   } catch (error) {
-    await undoAttach(show, projectId, name, claim);
+    await undoAttach(projectId, name, claim);
     throw error;
   }
   if (!(await finishAttach(name, claim, records))) {
-    await undoAttach(show, projectId, name, claim);
+    await undoAttach(projectId, name, claim);
     return fail(409, `${name} was removed or reconnected while it was connecting.`);
   }
   const view = await refreshDomain(show, name);

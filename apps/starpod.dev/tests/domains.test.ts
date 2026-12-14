@@ -223,17 +223,15 @@ test('an attach that fails is undone, and a retry connects cleanly', async () =>
   expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
 });
 
-test('a stale undo leaves a newer connection’s binding alone', async () => {
-  const show = showFor('fenced', { state: 'trial' });
+test('a binding a stale undo took away comes back on the next refresh', async () => {
+  const show = { ...showFor('healed', { state: 'trial' }), projectId: 'prj_healed' };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'fencedshow.com')).toMatchObject({ ok: true });
-  // An older attempt's claim is long gone; its finish fails and it undoes.
-  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
-  expect(await store.finishAttach('fencedshow.com', 'old', [])).toBe(false);
-  // The name is held by the newer connection, so the undo cannot reserve it.
-  expect(await store.addDomain('fenced', 'fencedshow.com', { state: 'awaiting_dns', records: [], attaching: 'undo:old' })).toBe(false);
-  expect(detach).not.toHaveBeenCalled();
-  detach.mockRestore();
+  expect(await domains.connectDomain(show, 'healedshow.com')).toMatchObject({ ok: true });
+  await platform.platform.hosting.removeDomain('prj_healed', 'healedshow.com');
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  expect(await domains.refreshDomain(show, 'healedshow.com')).toMatchObject({ name: 'healedshow.com' });
+  expect(add).toHaveBeenCalledWith('prj_healed', 'healedshow.com');
+  add.mockRestore();
 });
 
 test('a stray record is named while DNS is wrong', async () => {
