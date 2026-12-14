@@ -16,7 +16,7 @@ import {
 } from '../lib/dns-check';
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
-  addDomain,
+  reserveDomain,
   deleteDomain,
   deploymentsOf,
   domainsOf,
@@ -69,6 +69,21 @@ async function attach(projectId: string, name: string, fence: Fence) {
   if (www) {
     await fence();
     await platform.hosting.addDomain(projectId, www, name);
+  }
+}
+
+/**
+ * Puts a recorded domain's bindings back. Re-adding one can bring a new
+ * verification challenge, so a live domain that comes back unverified goes
+ * back to waiting for DNS, where refresh shows the record and checks it.
+ */
+async function restore(show: Show, projectId: string, entry: NamedDomain, fence: Fence, token: string) {
+  await attach(projectId, entry.name, fence);
+  if (entry.domain.state !== 'live') return;
+  await fence();
+  const status = await hostStatus(projectId, entry.name);
+  if (!status.verified || status.misconfigured) {
+    await moveDomain(show.id, entry.name, 'live', { state: 'awaiting_dns', records: status.records }, token);
   }
 }
 
@@ -232,7 +247,7 @@ export async function refreshDomain(
   show: Show,
   name: string
 ): Promise<DomainView | null> {
-  const outcome = await withDomainLock(show.id, 2_000, async (_fence, token) => {
+  const outcome = await withDomainLock(show.id, 2_000, async (fence, token) => {
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return 'gone';
     const { domain } = entry;
@@ -241,7 +256,10 @@ export async function refreshDomain(
     // the address: it waits until the plan may go live again.
     const fresh = await getShow(show.id);
     if (!fresh || (await barredFromNewDomains(fresh))) return 'checked';
-    const next = nextDomain(domain, await hostStatus(await projectOf(fresh), name));
+    const projectId = await projectOf(fresh);
+    // Reading the status can ask Vercel to verify: a write there too.
+    await fence();
+    const next = nextDomain(domain, await hostStatus(projectId, name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
     return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live'
       ? 'live'
@@ -298,11 +316,18 @@ export async function connectDomain(
       }
       // Recorded before the host hears of it, so any address attached is
       // one Studio can list and remove.
-      if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: true }))) {
+      if (!(await reserveDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: true }, token))) {
         return fail(409, `${name} was just connected to another Starpod show.`);
       }
     }
     const projectId = await projectOf(fresh);
+    // Entitled still, right before Vercel hears of it: a revocation may
+    // have landed while the project was set up.
+    const latest = await getShow(show.id);
+    if (!latest || (await barredFromNewDomains(latest))) {
+      await deleteDomain(show.id, name, token);
+      return fail(402, 'Renew Standard to connect a domain to your site.');
+    }
     try {
       await attach(projectId, name, fence);
       const { records } = await hostStatus(projectId, name);
@@ -347,7 +372,7 @@ export async function removeDomain(
         // An apex is two bindings: one gone and one not, put both back, so
         // the domain is whole while it stays listed. If that fails too, the
         // hourly reconcileDomains restores them.
-        await attach(projectId, name, fence).catch(() => {});
+        await restore(show, projectId, entry, fence, token).catch(() => {});
         throw error;
       }
     }
@@ -383,18 +408,19 @@ export async function reconcileDomains(show: Show): Promise<{ removed: string[];
   const { projectId } = show;
   const none = { removed: [], restored: [] };
   if (!projectId) return none;
-  const outcome = await withDomainLock(show.id, 0, async (fence) => {
+  const outcome = await withDomainLock(show.id, 0, async (fence, token) => {
     const fresh = (await getShow(show.id)) ?? show;
     const barred = await barredFromNewDomains(fresh);
     const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
-    const wanted: string[] = [];
-    for (const { name, domain } of await domainsOf(show.id)) {
+    const wanted: NamedDomain[] = [];
+    for (const entry of await domainsOf(show.id)) {
+      const { name, domain } = entry;
       const www = wwwOf(name);
       known.add(name);
       if (www) known.add(www);
       // One still attaching is finished by connecting again.
       const pending = domain.state === 'awaiting_dns';
-      if (!(pending && (domain.attaching || barred))) wanted.push(name);
+      if (!(pending && (domain.attaching || barred))) wanted.push(entry);
     }
     const present = new Set(await platform.hosting.listDomains(projectId));
     const removed = [...present].filter((name) => !known.has(name) && !name.endsWith('.vercel.app'));
@@ -403,11 +429,11 @@ export async function reconcileDomains(show: Show): Promise<{ removed: string[];
       await platform.hosting.removeDomain(projectId, name);
     }
     const restored: string[] = [];
-    for (const name of wanted) {
-      const www = wwwOf(name);
-      if (present.has(name) && (!www || present.has(www))) continue;
-      await attach(projectId, name, fence);
-      restored.push(name);
+    for (const entry of wanted) {
+      const www = wwwOf(entry.name);
+      if (present.has(entry.name) && (!www || present.has(www))) continue;
+      await restore(fresh, projectId, entry, fence, token);
+      restored.push(entry.name);
     }
     return { removed, restored };
   });

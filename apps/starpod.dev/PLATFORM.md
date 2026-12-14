@@ -19,7 +19,7 @@ starpod.dev (this app, Astro on Vercel)
   /sign-in, /app/**       on demand; Better Auth sessions
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -28,6 +28,11 @@ starpod.dev (this app, Astro on Vercel)
   Mailer    Resend (sign-in links)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
+
+The Vercel team (`VERCEL_TEAM_ID`) is Studio's alone. Studio finds a show's
+project by its name, `starpod-<slug>`, and the hourly pass removes any
+domain on it that Studio has no record of, so a project of another workload
+in the same team could be adopted and stripped of its domains.
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
 needs a Vercel account), so auth is **Better Auth** with magic links, on the

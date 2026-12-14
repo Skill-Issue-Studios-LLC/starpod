@@ -362,6 +362,46 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
   expect(await platform.platform.hosting.listDomains(fresh.projectId!)).not.toContain('lapsedlease.com');
 });
 
+test('a live domain that comes back unverified waits for DNS again', async () => {
+  const show = showFor('reverify', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'reverify.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('reverify'))!;
+  const entry = (await store.getDomain('reverify.com'))!;
+  // Live, then its binding is lost; the fake re-adds it unverified.
+  expect(await store.takeLock('domain', 'reverify', 'setup')).toBe(true);
+  expect(await store.moveDomain('reverify', 'reverify.com', entry.domain.state, { state: 'live' }, 'setup')).toBe(true);
+  await store.releaseLock('domain', 'reverify', 'setup');
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'reverify.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: ['reverify.com'] });
+  expect((await store.getDomain('reverify.com'))!.domain).toMatchObject({ state: 'awaiting_dns' });
+});
+
+test('a request that lost its lease cannot reserve a name', async () => {
+  const show = showFor('reserve', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await store.reserveDomain('reserve', 'reserve.com', { state: 'awaiting_dns', records: [] }, 'stale')).toBe(false);
+  expect(await store.takeLock('domain', 'reserve', 'holder')).toBe(true);
+  expect(await store.reserveDomain('reserve', 'reserve.com', { state: 'awaiting_dns', records: [] }, 'holder')).toBe(true);
+  await store.releaseLock('domain', 'reserve', 'holder');
+});
+
+test('a revocation that lands while the project is set up stops the connect', async () => {
+  const show = { ...showFor('revoked', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  const real = platform.platform.hosting.ensureProject;
+  const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
+    await store.updateShow('revoked', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    return real(slug, mayDeploy);
+  });
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  expect(await domains.connectDomain(show, 'revoked.com')).toMatchObject({ ok: false, status: 402 });
+  expect(add).not.toHaveBeenCalledWith(expect.any(String), 'revoked.com');
+  expect(await store.getDomain('revoked.com')).toBeUndefined();
+  setup.mockRestore();
+  add.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

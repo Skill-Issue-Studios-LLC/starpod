@@ -313,6 +313,23 @@ export async function domainsOf(showId: string): Promise<NamedDomain[]> {
  * Records a new domain, or answers false when the name, or another domain
  * for the show, is already recorded.
  */
+/**
+ * Records a new domain for the show, if the name is free and `lock` still
+ * holds the show's domain lock: a request that lost its lease can't reserve
+ * a name another request has since removed.
+ */
+export async function reserveDomain(showId: string, name: string, domain: Domain, lock: string): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const now = Date.now();
+  const result = await db.run(sql`
+    insert into ${t.domain} (name, show_id, state, payload, created_at, updated_at)
+    select ${name}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${now}, ${now}
+    where exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.domainLock} = ${lock})
+    on conflict do nothing`);
+  return result.rowsAffected > 0;
+}
+
+/** Records a domain without the lock: for fixtures and the dev pages. */
 export async function addDomain(showId: string, name: string, domain: Domain): Promise<boolean> {
   const { state, ...payload } = domain;
   const rows = await db
