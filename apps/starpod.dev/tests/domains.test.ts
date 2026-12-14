@@ -752,3 +752,28 @@ test('a domain that never verifies is released after a week', async () => {
   await store.saveShow(other);
   expect(await domains.connectDomain(other, 'squatted.com')).toMatchObject({ ok: true });
 });
+
+test('the weekly release asks Vercel nothing for a lapsed site, or for a binding already gone', async () => {
+  const lapsed = showFor('lapsedsquat', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(lapsed);
+  expect(await domains.connectDomain(lapsed, 'lapsedsquat.com')).toMatchObject({ ok: true });
+  await store.updateShow('lapsedsquat', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const half = showFor('halfreleased', { state: 'trial' });
+  await store.saveShow(half);
+  expect(await domains.connectDomain(half, 'halfreleased.com')).toMatchObject({ ok: true });
+  const halfShow = (await store.getShow('halfreleased'))!;
+  // A release that detached the bindings and stopped before the row went.
+  await platform.platform.hosting.removeDomain(halfShow.projectId!, 'www.halfreleased.com');
+  await platform.platform.hosting.removeDomain(halfShow.projectId!, 'halfreleased.com');
+
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains((await store.getShow('lapsedsquat'))!)).toMatchObject({
+    released: ['lapsedsquat.com'],
+    removed: []
+  });
+  expect(await domains.reconcileDomains(halfShow)).toMatchObject({ released: ['halfreleased.com'] });
+  later.mockRestore();
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+});

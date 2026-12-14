@@ -440,16 +440,23 @@ export async function reconcileDomains(
     const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
     const wanted: NamedDomain[] = [];
     const released: string[] = [];
+    const present = new Set(await platform.hosting.listDomains(projectId));
     for (const entry of await domainsOf(show.id)) {
       const { name, domain } = entry;
       // Not verified in a week: the name comes off the project first, as
       // Remove does, then goes back for anyone to connect. One whose DNS is
-      // right by now stays, for the next refresh to take live.
+      // right by now stays, for the next refresh to take live; asking can
+      // verify it, so only for a show that may take a new address, and only
+      // while Vercel still has it (a release that stopped halfway has none).
       if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
-        await fence();
-        if (domain.attaching || !(await hostStatus(projectId, name)).verified) {
+        const ask = !domain.attaching && !barred && present.has(name);
+        if (ask) await fence();
+        if (!ask || !(await hostStatus(projectId, name)).verified) {
           await detach(projectId, name, fence);
           if (await deleteDomain(show.id, name, token)) released.push(name);
+          // Detached already: not strays to take off again below.
+          present.delete(name);
+          present.delete(wwwOf(name) ?? '');
           continue;
         }
       }
@@ -461,7 +468,6 @@ export async function reconcileDomains(
       const pending = domain.state === 'awaiting_dns';
       if (!(pending && (domain.attaching || (barred && !domain.kept)))) wanted.push(entry);
     }
-    const present = new Set(await platform.hosting.listDomains(projectId));
     const removed = [...present].filter((name) => !known.has(name) && !name.endsWith('.vercel.app'));
     for (const name of removed) {
       await fence();
