@@ -11,7 +11,8 @@ export const prerender = false;
  * Hourly (vercel.json): settles builds no tab watched to the end, then
  * rebuilds each published show whose published feed has a new episode or
  * whose site is still built for an old address, and takes off each project
- * any domain Studio has no record of (reconcileDomains). Vercel sends CRON_SECRET as a bearer token. Without one set, only
+ * any domain Studio has no record of and puts back any recorded one that
+ * is missing (reconcileDomains). Vercel sends CRON_SECRET as a bearer token. Without one set, only
  * `astro dev` answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
@@ -34,16 +35,18 @@ export const GET: APIRoute = async ({ request }) => {
   for (const result of results) {
     if (result.status === 'rejected') console.error('Feed check failed', result.reason);
   }
-  const strays = await Promise.allSettled(
-    (await showsWithProjects()).map(async (show) => ({ slug: show.slug, removed: await reconcileDomains(show) }))
+  const reconciled = await Promise.allSettled(
+    (await showsWithProjects()).map(async (show) => ({ slug: show.slug, ...(await reconcileDomains(show)) }))
   );
-  for (const result of strays) {
+  for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
   return Response.json({
     shows,
-    strays: strays.flatMap((result) =>
-      result.status === 'fulfilled' && result.value.removed.length > 0 ? [result.value] : []
+    domains: reconciled.flatMap((result) =>
+      result.status === 'fulfilled' && result.value.removed.length + result.value.restored.length > 0
+        ? [result.value]
+        : []
     )
   });
 };
