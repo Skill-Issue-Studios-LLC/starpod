@@ -32,6 +32,8 @@ export interface Hosting {
     target: Target
   ): Promise<{ id: string; url: string }>;
   deploymentStatus(id: string): Promise<DeploymentStatus>;
+  /** Sends production a page saying the site is offline; earlier builds stay. */
+  takeOffline(projectId: string): Promise<void>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
   removeDomain(projectId: string, name: string): Promise<void>;

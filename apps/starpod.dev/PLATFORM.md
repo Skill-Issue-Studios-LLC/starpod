@@ -62,7 +62,7 @@ type Show = {
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; siteUrl } | null           // the build `published` came from
+  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
   projectId: string | null                       // Vercel project
   plan: Plan
 }
@@ -107,7 +107,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   anyway, the hourly `reconcileDomains` takes back: it removes every domain
   on a show's project that Studio has no record of. A connect that stops
   before Vercel has the domain leaves it `attaching`, and connecting it
-  again finishes the job. A lapsed site's pending domain isn't verified
+  again finishes the job. A domain that has not verified a week after it
+  was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
+  nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
   until the plan may go live again, but a `kept` one (live before, and its
   binding put back) is: it stays the site's address while it is checked
   again. An apex goes live only once its `www` twin verifies too.
@@ -120,7 +122,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   subscription. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
-  the end, so the site stays live until the period runs out. Polar is
+  the end, so the site stays live until the period runs out. Once the plan
+  has ended, `takeOffline` sends production a page saying the site is
+  offline, after the billing event and again in the hourly pass if that
+  failed. The published settings, earlier builds and domains stay, so
+  subscribing again rebuilds the site as it was. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to

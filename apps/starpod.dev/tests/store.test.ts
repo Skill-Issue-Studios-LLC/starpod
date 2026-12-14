@@ -119,6 +119,7 @@ test('deployments and domains come back as their unions', async () => {
   expect(await store.getDomain('fixture.fm')).toEqual({
     name: 'fixture.fm',
     showId: 's1',
+    since: expect.any(Date),
     domain: { state: 'awaiting_dns', records }
   });
 });

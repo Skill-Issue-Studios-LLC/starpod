@@ -44,6 +44,8 @@ export type DomainView = {
   records: RecordCheck[];
   issues: Issue[];
   provider: DnsProvider | null;
+  /** When the name is released if it hasn't verified by then (ISO); null once it has, or when kept. */
+  releasesAt: string | null;
   status: Status;
 };
 
@@ -55,6 +57,9 @@ const fail = (status: number, message: string): Outcome<never> => ({
   status,
   message
 });
+
+/** How long a connected domain may wait for its DNS before its name is released. */
+export const UNVERIFIED_MS = 7 * 24 * 60 * 60_000;
 
 const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
 
@@ -148,7 +153,7 @@ async function observe(name: string, records: DnsRecord[]): Promise<Observed> {
 
 async function viewOf(
   show: Show,
-  { name, domain }: NamedDomain
+  { name, domain, since }: NamedDomain
 ): Promise<DomainView> {
   const base = {
     name,
@@ -156,7 +161,8 @@ async function viewOf(
     state: domain.state,
     records: [] as RecordCheck[],
     issues: [] as Issue[],
-    provider: null as DnsProvider | null
+    provider: null as DnsProvider | null,
+    releasesAt: null as string | null
   };
   switch (domain.state) {
     case 'awaiting_dns': {
@@ -168,6 +174,7 @@ async function viewOf(
         records,
         issues,
         provider,
+        releasesAt: domain.kept ? null : new Date(since.getTime() + UNVERIFIED_MS).toISOString(),
         status: domainStatus({
           state: 'awaiting_dns',
           records,
@@ -417,19 +424,30 @@ export async function removeDomain(
  * its lock attached after Remove, and puts back any recorded binding that
  * is missing, such as an apex's www twin a failed Remove could not restore.
  * A pending domain of a lapsed site isn't put back, as it would be a new
- * address. Hourly, by the cron; it skips a show whose domain is being changed.
+ * address, and one that has not verified within UNVERIFIED_MS of being
+ * connected is released, so nobody holds a name they can't point here.
+ * Hourly, by the cron; it skips a show whose domain is being changed.
  */
-export async function reconcileDomains(show: Show): Promise<{ removed: string[]; restored: string[] }> {
+export async function reconcileDomains(
+  show: Show
+): Promise<{ removed: string[]; restored: string[]; released: string[] }> {
   const { projectId } = show;
-  const none = { removed: [], restored: [] };
+  const none = { removed: [], restored: [], released: [] };
   if (!projectId) return none;
   const outcome = await withDomainLock(show.id, 0, async (fence, token) => {
     const fresh = (await getShow(show.id)) ?? show;
     const barred = await barredFromNewDomains(fresh);
     const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
     const wanted: NamedDomain[] = [];
+    const released: string[] = [];
     for (const entry of await domainsOf(show.id)) {
       const { name, domain } = entry;
+      // Never verified in a week: the name goes back for anyone to connect,
+      // and comes off the project below with the other strays.
+      if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
+        if (await deleteDomain(show.id, name, token)) released.push(name);
+        continue;
+      }
       const www = wwwOf(name);
       known.add(name);
       if (www) known.add(www);
@@ -451,7 +469,7 @@ export async function reconcileDomains(show: Show): Promise<{ removed: string[];
       await restore(fresh, projectId, entry, fence, token);
       restored.push(entry.name);
     }
-    return { removed, restored };
+    return { removed, restored, released };
   });
   return outcome === BUSY ? none : outcome;
 }

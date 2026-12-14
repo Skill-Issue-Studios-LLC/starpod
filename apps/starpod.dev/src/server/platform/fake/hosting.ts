@@ -11,7 +11,7 @@ type State = {
   /** `siteUrl` is the url the deployed starpod.json was built for. */
   deployments: Record<
     string,
-    { projectId: string; target: Target; createdAt: number; siteUrl?: string }
+    { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true }
   >;
   domains: Record<string, { projectId: string; verified: boolean; redirectTo?: string }>;
 };
@@ -116,6 +116,15 @@ export function fakeHosting(siteUrl: string): Hosting {
         }
       }));
       return { id: deploymentId, url: siteUrl };
+    },
+    async takeOffline(projectId) {
+      update((state) => ({
+        ...state,
+        deployments: {
+          ...state.deployments,
+          [id('dpl')]: { projectId, target: 'production', createdAt: Date.now(), offline: true }
+        }
+      }));
     },
     async deploymentStatus(deploymentId) {
       const deployment = read().deployments[deploymentId];

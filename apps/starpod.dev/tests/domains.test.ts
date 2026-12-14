@@ -278,7 +278,7 @@ test('the hourly pass takes back a binding Studio has no record of', async () =>
   const projectId = fresh.projectId!;
   // Attached by a connect that stalled past its lease, after Remove.
   await platform.platform.hosting.addDomain(projectId, 'stray.com');
-  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: ['stray.com'], restored: [] });
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: ['stray.com'], restored: [], released: [] });
   const left = await platform.platform.hosting.listDomains(projectId);
   expect(left).toContain('kept.com');
   expect(left).toContain('www.kept.com');
@@ -328,7 +328,7 @@ test('a twin a failed remove could not put back is restored by the hourly pass',
   remove.mockRestore();
   add.mockRestore();
   expect(await platform.platform.hosting.listDomains(projectId)).not.toContain('www.unrestored.com');
-  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: [], restored: ['unrestored.com'] });
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: [], restored: ['unrestored.com'], released: [] });
   expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.unrestored.com');
 });
 
@@ -671,4 +671,68 @@ test('a production build is refused if the plan ends while it is prepared', asyn
   const show = showFor('canceling', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
   await expect(deploy(show, 'production', { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
+});
+
+test('a site whose plan ends goes offline, keeps what it published, and comes back on subscribing again', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { handleBillingEvent } = await import('../src/server/billing');
+  const show = showFor('lapsing', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://lapsing.example' });
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
+  const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
+
+  const ended = { showId: 'lapsing', change: { type: 'ended', subscriptionId: 'sub_1' } } as const;
+  await handleBillingEvent(ended);
+  await handleBillingEvent(ended);
+  expect(offline).toHaveBeenCalledTimes(1);
+  const lapsed = (await store.getShow('lapsing'))!;
+  expect(lapsed.publication).toMatchObject({ offline: true });
+  expect(lapsed.published?.blurb).toBe('mine');
+
+  await handleBillingEvent({ showId: 'lapsing', change: { type: 'subscribed', subscriptionId: 'sub_2' } });
+  const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building');
+  expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
+  await refreshDeployment(rebuilt!.id);
+  expect((await store.getShow('lapsing'))!.publication?.offline).toBeUndefined();
+  offline.mockRestore();
+  status.mockRestore();
+});
+
+test('the hourly pass takes a lapsed site offline once its last build settles', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const building = await deploy(show, 'production', settings);
+  await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  expect(await redeployIfStale('settling', READ)).toBeNull();
+  expect((await store.getShow('settling'))!.publication).toBeNull();
+
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://settling.example' });
+  await refreshDeployment(building.id);
+  await redeployIfStale('settling', READ);
+  expect((await store.getShow('settling'))!.publication).toMatchObject({ offline: true });
+  status.mockRestore();
+});
+
+test('a domain that never verifies is released after a week', async () => {
+  const show = showFor('squat', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'squatted.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('squat'))!;
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+
+  const now = Date.now();
+  const later = vi.spyOn(Date, 'now').mockReturnValue(now + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({
+    released: ['squatted.com'],
+    removed: expect.arrayContaining(['squatted.com', 'www.squatted.com'])
+  });
+  later.mockRestore();
+  expect(await store.getDomain('squatted.com')).toBeUndefined();
+  const other = showFor('claimant', { state: 'trial' });
+  await store.saveShow(other);
+  expect(await domains.connectDomain(other, 'squatted.com')).toMatchObject({ ok: true });
 });

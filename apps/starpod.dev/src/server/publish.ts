@@ -7,6 +7,7 @@ import {
   domainsOf,
   getDeployment,
   getShow,
+  markOffline,
   nextBuildSeq,
   publishIfNewer,
   recordSubmitted,
@@ -206,21 +207,66 @@ export async function refreshBuildingDeployments(): Promise<void> {
 }
 
 /**
+ * Takes a published show whose plan ended offline: production serves the
+ * offline page, and the published settings and earlier builds stay, so
+ * subscribing again rebuilds the site as it was. False when there is
+ * nothing to do, or a production build is still settling: the hourly pass
+ * looks again.
+ */
+export async function takeOffline(showId: string): Promise<boolean> {
+  const lapsed = (show: Show | undefined): show is Show & { projectId: string; publication: Publication } =>
+    Boolean(show?.projectId && show.publication && !show.publication.offline && !canGoLive(show.plan));
+  if (!lapsed(await getShow(showId))) return false;
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('submit', showId, token, 0))) return false;
+  try {
+    const building = (await deploymentsOf(showId)).some(
+      (d) => d.target === 'production' && d.state === 'building'
+    );
+    const current = await getShow(showId);
+    if (building || !lapsed(current)) return false;
+    const build = await nextBuildSeq(showId);
+    if (!(await renewLock('submit', showId, token))) return false;
+    await platform.hosting.takeOffline(current.projectId);
+    return await markOffline(showId, current.publication.seq, build);
+  } finally {
+    await releaseLock('submit', showId, token);
+  }
+}
+
+/**
+ * Brings the site in line with the plan, after a billing event or in the
+ * hourly pass: offline once the plan has ended, rebuilt once a show that
+ * was taken offline may go live again.
+ */
+export async function syncWithPlan(showId: string): Promise<void> {
+  const show = await getShow(showId);
+  if (!show?.publication) return;
+  if (!canGoLive(show.plan)) await takeOffline(showId);
+  else if (show.publication.offline) await rebuildPublished(show);
+}
+
+/**
  * Rebuilds a live show whose site is out of date: its published feed has a
- * new episode, or its address changed since its published build (a domain
- * went live or was removed, and that rebuild failed). The fingerprint and
- * address are saved only once the build is ready, so a failed build is
- * tried again on the next pass.
+ * new episode, its address changed since its published build (a domain
+ * went live or was removed, and that rebuild failed), or it was offline
+ * and may go live again. The fingerprint and address are saved only once
+ * the build is ready, so a failed build is tried again on the next pass.
+ * A show whose plan ended is taken offline instead.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
-  if (!show?.published || !canGoLive(show.plan)) return null;
+  if (!show?.published) return null;
+  if (!canGoLive(show.plan)) {
+    await takeOffline(showId);
+    return null;
+  }
   // One rebuild at a time: the next pass looks again once it settles.
   const building = (await deploymentsOf(showId)).some(
     (d) => d.target === 'production' && d.state === 'building'
   );
   if (building) return null;
-  const moved = show.publication?.siteUrl !== (await siteUrl(show));
+  const moved = show.publication?.offline || show.publication?.siteUrl !== (await siteUrl(show));
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   return rebuildPublished(show);
 }

@@ -120,7 +120,13 @@ const PublishesSchema = v.object({
   fingerprint: v.string()
 });
 
-export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
+/** `offline`: production serves the offline page since the plan ended, not this build. */
+export const PublicationSchema = v.object({
+  seq: v.number(),
+  build: v.number(),
+  siteUrl: v.string(),
+  offline: v.optional(v.literal(true))
+});
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 

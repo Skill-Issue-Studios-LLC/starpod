@@ -19,6 +19,16 @@ const NOT_LIVE_YET = `<!doctype html>
 </html>
 `;
 
+const OFFLINE = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline</title>
+<p>This podcast's site is offline.</p>
+</html>
+`;
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -106,6 +116,19 @@ export function vercelHosting(
         }
       });
       return { id: deployment.id, url: urlOf(deployment) };
+    },
+
+    async takeOffline(projectId) {
+      await vercel.deployments.createDeployment({
+        teamId,
+        requestBody: {
+          name: 'starpod-site',
+          project: projectId,
+          target: 'production',
+          files: [{ file: 'index.html', data: OFFLINE }],
+          projectSettings: { framework: null }
+        }
+      });
     },
 
     async deploymentStatus(id) {
