@@ -29,6 +29,18 @@ const OFFLINE = `<!doctype html>
 </html>
 `;
 
+/**
+ * Serves `public/` as it is. Each setting is spelled out: one left out
+ * falls back to the project's Astro preset, whose `astro build` fails
+ * with nothing installed.
+ */
+const STATIC_PAGE = {
+  framework: null,
+  installCommand: 'true',
+  buildCommand: 'true',
+  outputDirectory: 'public'
+};
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -89,8 +101,8 @@ export function vercelHosting(
             name: 'starpod-site',
             project: projectId,
             target: 'production',
-            files: [{ file: 'index.html', data: NOT_LIVE_YET }],
-            projectSettings: { framework: null }
+            files: [{ file: 'public/index.html', data: NOT_LIVE_YET }],
+            projectSettings: STATIC_PAGE
           }
         });
       }
@@ -125,8 +137,8 @@ export function vercelHosting(
           name: 'starpod-site',
           project: projectId,
           target: 'production',
-          files: [{ file: 'index.html', data: OFFLINE }],
-          projectSettings: { framework: null }
+          files: [{ file: 'public/index.html', data: OFFLINE }],
+          projectSettings: STATIC_PAGE
         }
       });
       return { id: deployment.id };

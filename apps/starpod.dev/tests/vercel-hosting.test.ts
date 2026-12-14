@@ -24,3 +24,25 @@ test('a new project’s placeholder is sent only while setup may still deploy', 
   expect(await hosting.ensureProject('show', async () => true)).toBe('prj_1');
   expect(createDeployment).toHaveBeenCalledOnce();
 });
+
+test('the placeholder and offline page skip the project’s Astro build', async () => {
+  const createDeployment = vi.fn().mockResolvedValue({ id: 'dpl_1' });
+  const vercel = {
+    projects: {
+      getProject: vi.fn().mockResolvedValue({ id: 'prj_1' }),
+      getProjectDomain: vi.fn().mockResolvedValue({}),
+      addProjectDomain: vi.fn()
+    },
+    deployments: { getDeployments: vi.fn().mockResolvedValue({ deployments: [] }), createDeployment }
+  } as unknown as Vercel;
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  await hosting.ensureProject('show', async () => true);
+  expect(await hosting.takeOffline('prj_1')).toEqual({ id: 'dpl_1' });
+  // A setting left out falls back to the preset, and `astro build` fails with nothing installed.
+  const sent = { framework: null, installCommand: 'true', buildCommand: 'true', outputDirectory: 'public' };
+  for (const [{ requestBody }] of createDeployment.mock.calls) {
+    expect(requestBody).toMatchObject({ target: 'production', projectSettings: sent });
+    expect(requestBody.files[0].file).toBe('public/index.html');
+  }
+  expect(createDeployment).toHaveBeenCalledTimes(2);
+});
