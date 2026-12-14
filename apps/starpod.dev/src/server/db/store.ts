@@ -148,37 +148,46 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
 
 const LOCK_MS = 2 * 60_000;
 
-/** Takes the show's submit lock for `token`, unless someone else holds it. */
-export async function takeSubmitLock(showId: string, token: string): Promise<boolean> {
+/**
+ * A show's leased locks: `submit` while a production build is being sent,
+ * `domain` while its domain changes. A holder that stops is overtaken once
+ * its lease lapses; one that is slow renews it.
+ */
+export type LockKind = 'submit' | 'domain';
+const LOCKS = {
+  submit: { token: t.show.submitLock, at: t.show.submitLockAt, set: (token: string | null, at: number | null) => ({ submitLock: token, submitLockAt: at }) },
+  domain: { token: t.show.domainLock, at: t.show.domainLockAt, set: (token: string | null, at: number | null) => ({ domainLock: token, domainLockAt: at }) }
+};
+
+/** Takes the show's lock for `token`, unless someone else holds it. */
+export async function takeLock(kind: LockKind, showId: string, token: string): Promise<boolean> {
+  const lock = LOCKS[kind];
   const now = Date.now();
   const rows = await db
     .update(t.show)
-    .set({ submitLock: token, submitLockAt: now })
-    .where(
-      and(
-        eq(t.show.id, showId),
-        sql`(${t.show.submitLock} is null or ${t.show.submitLockAt} < ${now - LOCK_MS})`
-      )
-    )
+    .set(lock.set(token, now))
+    .where(and(eq(t.show.id, showId), sql`(${lock.token} is null or ${lock.at} < ${now - LOCK_MS})`))
     .returning({ id: t.show.id });
   return rows.length > 0;
 }
 
 /** Renews the lock's lease, if `token` still holds it. */
-export async function renewSubmitLock(showId: string, token: string): Promise<boolean> {
+export async function renewLock(kind: LockKind, showId: string, token: string): Promise<boolean> {
+  const lock = LOCKS[kind];
   const rows = await db
     .update(t.show)
-    .set({ submitLockAt: Date.now() })
-    .where(and(eq(t.show.id, showId), eq(t.show.submitLock, token)))
+    .set(lock.set(token, Date.now()))
+    .where(and(eq(t.show.id, showId), eq(lock.token, token)))
     .returning({ id: t.show.id });
   return rows.length > 0;
 }
 
-export async function releaseSubmitLock(showId: string, token: string): Promise<void> {
+export async function releaseLock(kind: LockKind, showId: string, token: string): Promise<void> {
+  const lock = LOCKS[kind];
   await db
     .update(t.show)
-    .set({ submitLock: null, submitLockAt: null })
-    .where(and(eq(t.show.id, showId), eq(t.show.submitLock, token)));
+    .set(lock.set(null, null))
+    .where(and(eq(t.show.id, showId), eq(lock.token, token)));
 }
 
 /** The next production build's number for the show. */
@@ -246,25 +255,13 @@ export async function buildingDeploymentIds(): Promise<string[]> {
 
 export type NamedDomain = { name: string; showId: string; domain: Domain };
 
-export async function saveDomain(
-  showId: string,
-  name: string,
-  domain: Domain
-): Promise<void> {
-  const { state, ...payload } = domain;
-  const row = { name, showId, state, payload };
-  await db
-    .insert(t.domain)
-    .values(row)
-    .onConflictDoUpdate({ target: t.domain.name, set: row });
-}
-
 /**
  * Saves the domain only if it is still in state `from`, and says whether it
  * did. Of several polling tabs applying the same transition at once,
  * exactly one wins and runs what follows.
  */
 export async function moveDomain(
+  showId: string,
   name: string,
   from: Domain['state'],
   domain: Domain
@@ -273,41 +270,7 @@ export async function moveDomain(
   const result = await db
     .update(t.domain)
     .set({ state, payload })
-    .where(
-      and(
-        eq(t.domain.name, name),
-        eq(t.domain.state, from),
-        // A domain still being attached moves only through finishAttach.
-        sql`json_extract(${t.domain.payload}, '$.attaching') is null`
-      )
-    );
-  return result.rowsAffected > 0;
-}
-
-const claimed = (name: string, claim: string) =>
-  and(eq(t.domain.name, name), sql`json_extract(${t.domain.payload}, '$.attaching') = ${claim}`);
-
-/** Hands an unfinished attachment's claim to a new attempt, if `from` still holds it. */
-export async function takeOverAttach(name: string, from: string, to: string): Promise<boolean> {
-  const result = await db
-    .update(t.domain)
-    .set({ payload: sql`json_set(${t.domain.payload}, '$.attaching', ${to})` })
-    .where(claimed(name, from));
-  return result.rowsAffected > 0;
-}
-
-/** Ends an attachment: the records to show, if `claim` still holds it. */
-export async function finishAttach(name: string, claim: string, records: DnsRecord[]): Promise<boolean> {
-  const result = await db
-    .update(t.domain)
-    .set({ state: 'awaiting_dns', payload: { records } })
-    .where(claimed(name, claim));
-  return result.rowsAffected > 0;
-}
-
-/** Deletes the domain, if `claim` still holds its attachment. */
-export async function dropAttach(name: string, claim: string): Promise<boolean> {
-  const result = await db.delete(t.domain).where(claimed(name, claim));
+    .where(and(eq(t.domain.name, name), eq(t.domain.showId, showId), eq(t.domain.state, from)));
   return result.rowsAffected > 0;
 }
 
@@ -346,6 +309,7 @@ export async function addDomain(showId: string, name: string, domain: Domain): P
   return rows.length > 0;
 }
 
-export async function deleteDomain(name: string): Promise<void> {
-  await db.delete(t.domain).where(eq(t.domain.name, name));
+/** Deletes the domain, if it is still the show's. */
+export async function deleteDomain(showId: string, name: string): Promise<void> {
+  await db.delete(t.domain).where(and(eq(t.domain.name, name), eq(t.domain.showId, showId)));
 }

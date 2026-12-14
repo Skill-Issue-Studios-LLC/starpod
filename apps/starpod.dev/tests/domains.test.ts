@@ -190,24 +190,58 @@ test('two tabs connecting different domains at once get one', async () => {
   expect(await store.domainsOf('racing')).toHaveLength(1);
 });
 
-test('a removal while connecting wins, and an interrupted attach resumes on retry', async () => {
-  const show = showFor('claimed', { state: 'trial' });
+test('connecting again finishes an attach that stopped, unless the plan has lapsed', async () => {
+  const show = showFor('resumed', { state: 'trial' });
   await store.saveShow(show);
-  // An attempt that stopped after reserving the name, before attaching it.
-  await store.addDomain('claimed', 'claimedshow.com', { state: 'awaiting_dns', records: [], attaching: 'stalled' });
-  const resumed = await domains.connectDomain(show, 'claimedshow.com');
-  expect(resumed).toMatchObject({ ok: true, value: { name: 'claimedshow.com', state: 'awaiting_dns' } });
-  expect((await store.getDomain('claimedshow.com'))!.domain).not.toHaveProperty('attaching');
-  // The stalled attempt can no longer finish, or roll back, over it.
-  expect(await store.finishAttach('claimedshow.com', 'stalled', [])).toBe(false);
-  expect(await store.dropAttach('claimedshow.com', 'stalled')).toBe(false);
+  // Connecting stopped after recording the name, before the host had it.
+  await store.addDomain('resumed', 'resumedshow.com', { state: 'awaiting_dns', records: [], attaching: true });
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  const resumed = await domains.connectDomain(show, 'resumedshow.com');
+  expect(resumed).toMatchObject({ ok: true, value: { name: 'resumedshow.com', state: 'awaiting_dns' } });
+  expect(add).toHaveBeenCalledWith(expect.any(String), 'resumedshow.com');
+  expect((await store.getDomain('resumedshow.com'))!.domain).not.toHaveProperty('attaching');
+  add.mockRestore();
 
-  // Removed while another attempt is attaching: that attempt can't recreate it.
-  await domains.removeDomain(show, 'claimedshow.com');
-  await store.addDomain('claimed', 'claimedshow.com', { state: 'awaiting_dns', records: [], attaching: 'racing' });
-  await store.deleteDomain('claimedshow.com');
-  expect(await store.finishAttach('claimedshow.com', 'racing', [])).toBe(false);
-  expect(await store.getDomain('claimedshow.com')).toBeUndefined();
+  const lapsed = { ...showFor('lapsedresume', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(lapsed);
+  await store.addDomain('lapsedresume', 'lapsedresume.com', { state: 'awaiting_dns', records: [], attaching: true });
+  expect(await domains.connectDomain(lapsed, 'lapsedresume.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('connect, refresh and remove take turns on a show’s domain', async () => {
+  const show = { ...showFor('turns', { state: 'trial' }), projectId: 'prj_turns' };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'turnsshow.com')).toMatchObject({ ok: true });
+
+  // While another request changes the domain, a refresh shows it as it
+  // stands, without asking the host.
+  expect(await store.takeLock('domain', 'turns', 'other')).toBe(true);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  expect(await domains.refreshDomain(show, 'turnsshow.com')).toMatchObject({ name: 'turnsshow.com' });
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+
+  // A removal waits its turn, then removes.
+  setTimeout(() => void store.releaseLock('domain', 'turns', 'other'), 700);
+  const started = Date.now();
+  expect(await domains.removeDomain(show, 'turnsshow.com')).toEqual({ ok: true, value: null });
+  expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+  expect(await store.getDomain('turnsshow.com')).toBeUndefined();
+  // A second removal finds nothing to remove, and touches no one else's row.
+  expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('remove detaches from a project set up after the caller read the show', async () => {
+  const stale = showFor('latesetup', { state: 'trial' });
+  await store.saveShow(stale);
+  expect(await domains.connectDomain(stale, 'latesetup.com')).toMatchObject({ ok: true });
+  const projectId = (await store.getShow('latesetup'))!.projectId;
+  expect(projectId).toBeTruthy();
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  // `stale` has no projectId; Remove reads the show again.
+  await domains.removeDomain(stale, 'latesetup.com');
+  expect(detach).toHaveBeenCalledWith(projectId, 'latesetup.com');
+  detach.mockRestore();
 });
 
 test('an attach that fails is undone, and a retry connects cleanly', async () => {
@@ -221,42 +255,6 @@ test('an attach that fails is undone, and a retry connects cleanly', async () =>
   status.mockRestore();
   detach.mockRestore();
   expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
-});
-
-test('a binding a stale undo took away comes back on the next refresh', async () => {
-  const show = { ...showFor('healed', { state: 'trial' }), projectId: 'prj_healed' };
-  await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'healedshow.com')).toMatchObject({ ok: true });
-  await platform.platform.hosting.removeDomain('prj_healed', 'healedshow.com');
-  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
-  expect(await domains.refreshDomain(show, 'healedshow.com')).toMatchObject({ name: 'healedshow.com' });
-  expect(add).toHaveBeenCalledWith('prj_healed', 'healedshow.com');
-  add.mockRestore();
-});
-
-test('a live domain whose binding a stale undo took away gets it back', async () => {
-  const show = { ...showFor('healedlive', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_healedlive' };
-  await store.saveShow(show);
-  await store.addDomain('healedlive', 'healedlive.com', { state: 'live' });
-  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
-  await domains.refreshDomain(show, 'healedlive.com');
-  expect(add).toHaveBeenCalledWith('prj_healedlive', 'healedlive.com');
-  add.mockRestore();
-});
-
-test('a refresh that a removal overtakes lets the binding go again', async () => {
-  const show = { ...showFor('overtaken', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_overtaken' };
-  await store.saveShow(show);
-  await store.addDomain('overtaken', 'overtaken.com', { state: 'live' });
-  // Removed while this refresh attaches.
-  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockImplementationOnce(async () => {
-    await store.deleteDomain('overtaken.com');
-  });
-  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain');
-  expect(await domains.refreshDomain(show, 'overtaken.com')).toBeNull();
-  expect(remove).toHaveBeenCalledWith('prj_overtaken', 'overtaken.com');
-  add.mockRestore();
-  remove.mockRestore();
 });
 
 test('a stray record is named while DNS is wrong', async () => {
@@ -341,16 +339,16 @@ test('a rebuild yields while a Publish is being submitted, and a Publish waits i
   const show = { ...showFor('locked', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_locked' };
   await store.saveShow(show);
   // A Publish holds the lock: submitted to the host, its row not yet saved.
-  expect(await store.takeSubmitLock('locked', 'publish')).toBe(true);
+  expect(await store.takeLock('submit', 'locked', 'publish')).toBe(true);
   expect(await rebuildPublished(show)).toBeNull();
   expect(await store.deploymentsOf('locked')).toEqual([]);
 
-  setTimeout(() => void store.releaseSubmitLock('locked', 'publish'), 700);
+  setTimeout(() => void store.releaseLock('submit', 'locked', 'publish'), 700);
   const waited = await deploy(show, 'production', settings);
   expect(waited).toMatchObject({ target: 'production', state: 'building' });
   // Released after use: the next one goes straight out.
-  expect(await store.takeSubmitLock('locked', 'next')).toBe(true);
-  await store.releaseSubmitLock('locked', 'next');
+  expect(await store.takeLock('submit', 'locked', 'next')).toBe(true);
+  await store.releaseLock('submit', 'locked', 'next');
 });
 
 test('a Publish the host took but Studio never recorded holds off rebuilds, then counts as failed', async () => {
@@ -407,7 +405,7 @@ test('a site still built for its old address is rebuilt by the next pass', async
   expect(await redeployIfStale('moved', READ)).toBeNull();
 
   // The domain went live but its rebuild never happened.
-  await store.saveDomain('moved', 'movedshow.com', { state: 'live' });
+  await store.addDomain('moved', 'movedshow.com', { state: 'live' });
   const rebuilt = (await redeployIfStale('moved', READ))!;
   expect(rebuilt).toMatchObject({ target: 'production' });
   await refreshDeployment(rebuilt.id);

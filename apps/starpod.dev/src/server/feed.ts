@@ -230,6 +230,12 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
 
 const episodeLists = new Map<string, { at: number; read: Promise<EpisodeRead> }>();
 
+/** Drops entries older than `maxAgeMs`, so a warm instance keeps only recent reads. */
+export function forgetStale(cache: Map<string, { at: number }>, maxAgeMs: number) {
+  const now = Date.now();
+  for (const [key, { at }] of cache) if (now - at >= maxAgeMs) cache.delete(key);
+}
+
 /** A feed's episodes, and the fingerprint of the same read. */
 export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
 
@@ -244,6 +250,7 @@ export function readEpisodes(url: string): Promise<EpisodeRead> {
     })
     .then((xml) => ({ episodes: parseEpisodes(xml), fingerprint: parseFeed(xml, url).fingerprint }));
   read.catch(() => episodeLists.delete(url));
+  forgetStale(episodeLists, 5 * 60_000);
   episodeLists.set(url, { at: Date.now(), read });
   return read;
 }

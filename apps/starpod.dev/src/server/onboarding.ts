@@ -1,7 +1,7 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
 import { getShowBySlug, saveShow } from './db/store';
-import { draftFromFeed, readFeed } from './feed';
+import { draftFromFeed, forgetStale, readFeed } from './feed';
 import type { FeedSnapshot, Show } from './model';
 import { deploy } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
@@ -23,6 +23,7 @@ export async function readNewFeed(ownerId: string, url: string): Promise<FeedSna
   const kept = recent.get(key);
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.feed;
   const feed = await readFeed(url);
+  forgetStale(recent, KEEP_MS);
   recent.set(key, { feed, at: Date.now() });
   return feed;
 }

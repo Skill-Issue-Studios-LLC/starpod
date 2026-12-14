@@ -74,7 +74,7 @@ type Deployment =
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name; one the show owns
-  | { state: 'awaiting_dns'; records: DnsRecord[] }
+  | { state: 'awaiting_dns'; records: DnsRecord[]; attaching?: true }  // attaching: not on the host yet
   | { state: 'live' }
 ```
 
@@ -93,9 +93,14 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   once a site's plan has ended), but the site is published to it only while
   `canGoLive`: going live rebuilds the published settings,
   and starting Standard publishes through `siteUrl`, which picks the live
-  domain. Every change goes through `nextDomain` and is saved with
-  `moveDomain` (compare-and-set), so polling tabs apply each transition,
-  and its deploy, once.
+  domain. Connect, refresh and remove take turns under the show's domain
+  lock (`withDomainLock`, leased like the submit lock and renewed before each
+  call to Vercel), because Vercel has no identity for a domain binding that
+  a check of the row could fence. A connect that stops before Vercel has the
+  domain leaves it `attaching`, and connecting it again finishes the job.
+  Every change goes through `nextDomain` and is saved with `moveDomain`
+  (compare-and-set, scoped to the show), so polling tabs apply each
+  transition, and its deploy, once.
 - **Billing.** Skill Issue Studios LLC sells Standard through Polar, the
   merchant of record, so Polar collects and files sales tax and VAT.
   Checkout carries `showId` in its metadata, which Polar copies onto the

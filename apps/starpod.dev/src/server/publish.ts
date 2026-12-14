@@ -10,14 +10,13 @@ import {
   nextBuildSeq,
   publishIfNewer,
   recordSubmitted,
-  releaseSubmitLock,
-  renewSubmitLock,
+  renewLock,
   saveDeployment,
-  takeSubmitLock,
   updateShow
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
 import { readEpisodes } from './feed';
+import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings, Target } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
@@ -37,7 +36,7 @@ export async function siteUrl(show: Show): Promise<string> {
 export async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
   const token = crypto.randomUUID();
-  if (!(await waitForSubmitLock(show.id, token, 30_000))) {
+  if (!(await waitForLock('submit', show.id, token, 30_000))) {
     throw new Busy('Your site is being set up. Try again in a moment.');
   }
   try {
@@ -46,12 +45,12 @@ export async function projectOf(show: Show): Promise<string> {
     // Still ours, renewed, right before the placeholder goes out: a holder
     // that stalled past the lease must not send it after a real build.
     const projectId = await platform.hosting.ensureProject(show.slug, () =>
-      renewSubmitLock(show.id, token)
+      renewLock('submit', show.id, token)
     );
     await updateShow(show.id, { projectId });
     return projectId;
   } finally {
-    await releaseLock(show, token);
+    await releaseLock('submit', show.id, token);
   }
 }
 
@@ -94,7 +93,7 @@ export async function deploy(
   // sees every Publish that may have gone out before it, recorded or not.
   // A Publish waits its turn; a rebuild yields, and the cron tries again.
   const token = crypto.randomUUID();
-  if (!(await waitForSubmitLock(show.id, token, rebuilds === undefined ? 30_000 : 0))) {
+  if (!(await waitForLock('submit', show.id, token, rebuilds === undefined ? 30_000 : 0))) {
     if (rebuilds !== undefined) throw new Superseded();
     throw new Busy('Another build of your site is starting. Try again in a moment.');
   }
@@ -123,7 +122,7 @@ export async function deploy(
     await saveDeployment(show.id, pending);
     // Still ours, renewed: a holder that stalled past the lease must not
     // submit after the one that took the lock over.
-    if (!(await renewSubmitLock(show.id, token))) {
+    if (!(await renewLock('submit', show.id, token))) {
       await deleteDeployment(pending.id);
       if (rebuilds !== undefined) throw new Superseded();
       throw new Busy('Another build of your site is starting. Try again in a moment.');
@@ -142,14 +141,9 @@ export async function deploy(
     await recordSubmitted(show.id, pending.id, deployment);
     return deployment;
   } finally {
-    await releaseLock(show, token);
+    await releaseLock('submit', show.id, token);
   }
 }
-
-const releaseLock = (show: Show, token: string) =>
-  releaseSubmitLock(show.id, token).catch((error: unknown) =>
-    console.error(`[publish] could not release the submit lock of ${show.slug}`, error)
-  );
 
 const PENDING = 'pending:';
 const pendingId = (token: string) => `${PENDING}${token}`;
@@ -158,15 +152,6 @@ const PENDING_MS = 10 * 60_000;
 
 /** Another production build of the show is being submitted. */
 export class Busy extends Error {}
-
-async function waitForSubmitLock(showId: string, token: string, patienceMs: number): Promise<boolean> {
-  const until = Date.now() + patienceMs;
-  for (;;) {
-    if (await takeSubmitLock(showId, token)) return true;
-    if (Date.now() >= until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-}
 
 /**
  * Rebuilds what is published, never the unpublished draft. Null when

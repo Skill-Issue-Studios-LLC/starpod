@@ -96,6 +96,9 @@ export const show = sqliteTable('show', {
    */
   submitLock: text('submit_lock'),
   submitLockAt: integer('submit_lock_at'),
+  /** Held while one request changes the show's domain, at Vercel and here. */
+  domainLock: text('domain_lock'),
+  domainLockAt: integer('domain_lock_at'),
   projectId: text('project_id'),
   planState: text('plan_state').notNull(),
   plan: text('plan', { mode: 'json' }).notNull(),

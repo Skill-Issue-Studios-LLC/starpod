@@ -160,10 +160,10 @@ export const DomainSchema = v.variant('state', [
     state: v.literal('awaiting_dns'),
     records: v.array(DnsRecordSchema),
     /**
-     * Set while a connect attempt attaches the domain to the host: that
-     * attempt's claim. Gone once attached; a retry takes the claim over.
+     * Set until the host has the domain: connecting stopped before it was
+     * attached. Connecting it again finishes the job.
      */
-    attaching: v.optional(v.string())
+    attaching: v.optional(v.literal(true))
   }),
   v.object({ state: v.literal('live') })
 ]);

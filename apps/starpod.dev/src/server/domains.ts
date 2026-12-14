@@ -1,7 +1,8 @@
 // A show's custom domain, end to end: connect one it owns, keep checking
-// until it is live, then move the site to it. Every state change goes
-// through nextDomain and is saved with moveDomain, so the many tabs that
-// poke at one domain apply each transition once.
+// until it is live, then move the site to it. Connect, refresh and remove
+// take turns under the show's domain lock; every state change goes through
+// nextDomain and is saved with moveDomain, so the many tabs that poke at one
+// domain apply each transition once.
 import {
   checkRecords,
   dnsProviderOf,
@@ -17,14 +18,12 @@ import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
   addDomain,
   deleteDomain,
-  dropAttach,
-  finishAttach,
   deploymentsOf,
   domainsOf,
   getDomain,
   getShow,
   moveDomain,
-  takeOverAttach,
+  renewLock,
   type NamedDomain
 } from './db/store';
 import { nextDomain } from './domain';
@@ -32,7 +31,8 @@ import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
 import type { DomainStatus } from './platform/types';
-import { projectOf, rebuildPublished } from './publish';
+import { releaseLock, waitForLock } from './lock';
+import { Busy, projectOf, rebuildPublished } from './publish';
 
 /** One domain as the domain section shows it. */
 export type DomainView = {
@@ -173,47 +173,65 @@ async function republish(showId: string) {
   }
 }
 
+const BUSY = Symbol('busy');
+
 /**
- * Asks the host how a domain is doing and applies the answer. Idempotent:
- * tabs poll it every few seconds, and only the request that moves the state
- * republishes.
+ * Runs `change` holding the show's domain lock: connect, refresh and remove
+ * take turns, so none of them acts on a row another has half changed. The
+ * host has no identity for a binding, so this, not a check of the row, is
+ * what keeps their writes at Vercel in order. `fence` renews the lease
+ * right before each write there, and stops a holder that lost it.
+ */
+async function withDomainLock<T>(
+  showId: string,
+  patienceMs: number,
+  change: (fence: () => Promise<void>) => Promise<T>
+): Promise<T | typeof BUSY> {
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('domain', showId, token, patienceMs))) return BUSY;
+  try {
+    return await change(async () => {
+      if (!(await renewLock('domain', showId, token))) {
+        throw new Busy('Your domain was changed by another request. Reload to see it.');
+      }
+    });
+  } finally {
+    await releaseLock('domain', showId, token);
+  }
+}
+
+const busy = () => fail(409, 'Your domain is being changed in another tab. Try again in a moment.');
+
+/** The domain as it is now, if it is still the show's. */
+async function currentView(show: Show, name: string): Promise<DomainView | null> {
+  const latest = await getDomain(name);
+  if (!latest || latest.showId !== show.id) return null;
+  return viewOf((await getShow(show.id)) ?? show, latest);
+}
+
+/**
+ * Asks the host how a domain is doing and applies the answer. Tabs poll it
+ * every few seconds: one at a time checks with the host, the others wait a
+ * moment for its answer, and past that show the domain as it stands.
  */
 export async function refreshDomain(
   show: Show,
   name: string
 ): Promise<DomainView | null> {
-  const entry = await getDomain(name);
-  if (!entry || entry.showId !== show.id) return null;
-  const { domain } = entry;
-
-  // Attached again, live or not, if a stale undo took the binding away
-  // (see undoAttach). Idempotent: it asks the host first.
-  if (!(domain.state === 'awaiting_dns' && domain.attaching)) {
-    const projectId = await projectOf(show);
-    await attach(projectId, name);
-    // Removed meanwhile: take the binding back. Every path ends by matching
-    // the host to the row, so a reconnect this races is mended by its own
-    // next refresh.
-    if (!(await getDomain(name))) {
-      await detach(projectId, name);
-      return null;
-    }
-  }
-  if (domain.state === 'awaiting_dns' && !domain.attaching) {
-    const projectId = await projectOf(show);
-    const next = nextDomain(domain, await hostStatus(projectId, name));
+  const outcome = await withDomainLock(show.id, 2_000, async () => {
+    const entry = await getDomain(name);
+    if (!entry || entry.showId !== show.id) return 'gone';
+    const { domain } = entry;
+    if (domain.state !== 'awaiting_dns' || domain.attaching) return 'checked';
+    const next = nextDomain(domain, await hostStatus(await projectOf(show), name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
-    if (
-      changed &&
-      (await moveDomain(name, 'awaiting_dns', next)) &&
-      next.state === 'live'
-    ) {
-      await republish(show.id);
-    }
-  }
-
-  const latest = await getDomain(name);
-  return latest ? viewOf((await getShow(show.id)) ?? show, latest) : null;
+    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next)) && next.state === 'live'
+      ? 'live'
+      : 'checked';
+  });
+  if (outcome === 'gone') return null;
+  if (outcome === 'live') await republish(show.id);
+  return currentView(show, name);
 }
 
 export async function listDomains(show: Show): Promise<DomainView[]> {
@@ -242,110 +260,80 @@ export async function connectDomain(
   const parsed = parseDomain(input, SITES_DOMAIN);
   if (!parsed.ok) return fail(400, parsed.problem);
   const { name } = parsed.domain;
-  const existing = await getDomain(name);
-  if (existing?.showId === show.id) {
-    // An attempt that stopped before it finished attaching: take it over.
-    const { domain } = existing;
-    if (domain.state === 'awaiting_dns' && domain.attaching) {
-      // Resuming adds an address: the plan rule applies as to a new one.
-      const fresh = await getShow(show.id);
-      if (!fresh || (await barredFromNewDomains(fresh))) {
-        return fail(402, 'Renew Standard to connect a domain to your site.');
-      }
-      const claim = crypto.randomUUID();
-      if (await takeOverAttach(name, domain.attaching, claim)) return attachClaimed(fresh, name, claim);
+  const outcome = await withDomainLock(show.id, 15_000, async (fence) => {
+    const existing = await getDomain(name);
+    if (existing && existing.showId !== show.id) {
+      return fail(409, `${name} is already connected to another Starpod show.`);
     }
-    const view = await refreshDomain(show, name);
-    return view ? { ok: true, value: view } : fail(404, 'Not found');
-  }
-  if (existing) {
-    return fail(409, `${name} is already connected to another Starpod show.`);
-  }
-  if (await barredFromNewDomains(show)) {
-    return fail(402, 'Renew Standard to connect a domain to your site.');
-  }
-  const [current] = await domainsOf(show.id);
-  if (current) {
-    return fail(
-      409,
-      `Your show already uses ${current.name}. Remove it first to use another domain.`
-    );
-  }
-
-  // Recorded, with this attempt's claim, before the host hears of it: any
-  // address attached is one Studio can list and remove, and two tabs
-  // connecting at once can't both pass the one-domain check above.
-  const claim = crypto.randomUUID();
-  if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: claim }))) {
-    return fail(409, 'That domain, or another for your show, was just connected. Reload to see it.');
-  }
-  // The plan again, now the name is held: a revocation may have landed.
-  const fresh = await getShow(show.id);
-  if (!fresh || (await barredFromNewDomains(fresh))) {
-    await dropAttach(name, claim);
-    return fail(402, 'Renew Standard to connect a domain to your site.');
-  }
-  return attachClaimed(fresh, name, claim);
-}
-
-/**
- * Takes back an attachment this attempt made, unless a newer connection holds
- * the name. The host has no identity for a binding, so a newer connection
- * made in the moment between that check and the detach can lose its binding:
- * its next refresh attaches it again. A failed detach leaves the row, for a
- * retry or Remove to finish.
- */
-async function undoAttach(projectId: string, name: string, claim: string) {
-  const row = await getDomain(name);
-  if (row && !(row.domain.state === 'awaiting_dns' && row.domain.attaching === claim)) return;
-  try {
-    await detach(projectId, name);
-  } catch (error) {
-    console.error(`[domains] could not detach ${name}; a retry or Remove finishes it`, error);
-    return;
-  }
-  if (row) await dropAttach(name, claim);
-}
-
-/**
- * Attaches a claimed domain to the host and records its DNS records. Each
- * step that touches the row holds the claim, so a removal, or a newer
- * attempt that took the claim over, always wins: this attempt then undoes
- * its attachment only if the domain is gone.
- */
-async function attachClaimed(show: Show, name: string, claim: string): Promise<Outcome<DomainView>> {
-  const projectId = await projectOf(show);
-  let records: DnsRecord[];
-  try {
-    await attach(projectId, name);
-    records = (await hostStatus(projectId, name)).records;
-  } catch (error) {
-    await undoAttach(projectId, name, claim);
-    throw error;
-  }
-  if (!(await finishAttach(name, claim, records))) {
-    await undoAttach(projectId, name, claim);
-    return fail(409, `${name} was removed or reconnected while it was connecting.`);
-  }
+    // Connected already, unless connecting stopped before the host had it.
+    const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
+    if (existing && !unfinished) return null;
+    const fresh = await getShow(show.id);
+    if (!fresh) return fail(404, 'Not found');
+    if (await barredFromNewDomains(fresh)) {
+      return fail(402, 'Renew Standard to connect a domain to your site.');
+    }
+    if (!existing) {
+      const [current] = await domainsOf(show.id);
+      if (current) {
+        return fail(409, `Your show already uses ${current.name}. Remove it first to use another domain.`);
+      }
+      // Recorded before the host hears of it, so any address attached is
+      // one Studio can list and remove.
+      if (!(await addDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: true }))) {
+        return fail(409, `${name} was just connected to another Starpod show.`);
+      }
+    }
+    const projectId = await projectOf(fresh);
+    try {
+      await fence();
+      await attach(projectId, name);
+      const { records } = await hostStatus(projectId, name);
+      await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records });
+    } catch (error) {
+      // Taken back, still holding the lock. If that fails too, the row
+      // stays, for Remove or another try to finish.
+      try {
+        await fence();
+        await detach(projectId, name);
+        await deleteDomain(show.id, name);
+      } catch (cleanup) {
+        console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
+      }
+      throw error;
+    }
+    return null;
+  });
+  if (outcome === BUSY) return busy();
+  if (outcome) return outcome;
   const view = await refreshDomain(show, name);
-  return view
-    ? { ok: true, value: view }
-    : fail(500, 'The domain vanished as it was added.');
+  return view ? { ok: true, value: view } : fail(404, 'Not found');
 }
 
 export async function removeDomain(
   show: Show,
   name: string
 ): Promise<Outcome<null>> {
-  const entry = await getDomain(name);
-  if (!entry || entry.showId !== show.id)
-    return fail(404, 'Your show has no such domain.');
-  if (show.projectId) await detach(show.projectId, name);
-  await deleteDomain(name);
+  const outcome = await withDomainLock(show.id, 15_000, async (fence) => {
+    const entry = await getDomain(name);
+    if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
+    // The project as it is now: one set up since `show` was read has the
+    // domain too.
+    const projectId = (await getShow(show.id))?.projectId;
+    if (projectId) {
+      await fence();
+      await detach(projectId, name);
+    }
+    await deleteDomain(show.id, name);
+    return entry.domain.state;
+  });
+  if (outcome === BUSY) return busy();
+  if (typeof outcome !== 'string') return outcome;
   // The site moves back to its free address.
-  if (entry.domain.state === 'live' && show.published && canGoLive(show.plan)) {
+  const fresh = await getShow(show.id);
+  if (outcome === 'live' && fresh?.published && canGoLive(fresh.plan)) {
     try {
-      await rebuildPublished(show);
+      await rebuildPublished(fresh);
     } catch (error) {
       // The hourly pass (redeployIfStale) rebuilds for the free address.
       console.error(`[domains] could not republish ${show.slug}`, error);

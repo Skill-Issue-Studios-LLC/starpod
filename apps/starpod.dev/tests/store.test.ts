@@ -115,10 +115,20 @@ test('deployments and domains come back as their unions', async () => {
   ]);
 
   const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
-  await store.saveDomain('s1', 'fixture.fm', { state: 'awaiting_dns', records });
+  await store.addDomain('s1', 'fixture.fm', { state: 'awaiting_dns', records });
   expect(await store.getDomain('fixture.fm')).toEqual({
     name: 'fixture.fm',
     showId: 's1',
     domain: { state: 'awaiting_dns', records }
   });
+});
+
+test('a cache forgets entries past their age', async () => {
+  const { forgetStale } = await import('../src/server/feed');
+  const cache = new Map([
+    ['old', { at: Date.now() - 10 * 60_000 }],
+    ['new', { at: Date.now() }]
+  ]);
+  forgetStale(cache, 5 * 60_000);
+  expect([...cache.keys()]).toEqual(['new']);
 });
