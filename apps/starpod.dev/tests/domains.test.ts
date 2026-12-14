@@ -839,3 +839,28 @@ test('Remove takes off only the connection the owner confirmed', async () => {
   });
   expect(await store.getDomain('reconnected.com')).toBeDefined();
 });
+
+test('a lapsed site whose first Publish was never recorded is still taken offline', async () => {
+  const { projectOf, takeOffline } = await import('../src/server/publish');
+  const show = { ...showFor('unrecordedfirst', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await projectOf(show);
+  // Vercel built it; its ID never came back.
+  await store.saveDeployment('unrecordedfirst', {
+    state: 'error',
+    id: 'pending:lostfirst',
+    target: 'production',
+    message: 'This build could not be started. Publish again.'
+  });
+  await store.updateShow('unrecordedfirst', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockResolvedValue({ id: 'dpl_lostfirst', ready: true });
+  expect(await takeOffline('unrecordedfirst')).toMatchObject({ target: 'production', offline: true });
+  production.mockRestore();
+  // A project that never sent production anything has nothing to take down.
+  const never = { ...showFor('neversent', { state: 'canceled', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(never);
+  await store.updateShow('neversent', { projectId: 'prj_never' });
+  expect(await takeOffline('neversent')).toBeNull();
+});

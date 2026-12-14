@@ -214,8 +214,16 @@ export async function refreshBuildingDeployments(): Promise<void> {
   }
 }
 
-type Published = Show & { projectId: string; publication: Publication };
-const isPublished = (show: Show | undefined): show is Published => Boolean(show?.projectId && show.publication);
+type Hosted = Show & { projectId: string };
+
+/**
+ * Whether the show's project may serve a site: it has published, or a
+ * production build went out that the host didn't report failed (one whose
+ * ID never came back may have been built all the same).
+ */
+export const mayServe = (show: Show, deployments: Deployment[]): boolean =>
+  show.publication !== null ||
+  deployments.some((d) => d.target === 'production' && (d.state !== 'error' || unrecorded(d.id)));
 
 /**
  * What production serves, as the host reports it: the published build, an
@@ -224,13 +232,14 @@ const isPublished = (show: Show | undefined): show is Published => Boolean(show?
  * the host because a stalled request can land after a later one, so
  * Studio's own records can't say. Null while a production build settles.
  */
-async function serving(show: Published, deployments: Deployment[]) {
+async function serving(show: Hosted, deployments: Deployment[]) {
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const current = await platform.hosting.productionDeployment(show.projectId);
   if (!current?.ready) return null;
   const row = deployments.find((d) => d.id === current.id);
   if (row?.offline) return 'offline';
-  return row?.state === 'ready' && row.publishes?.build === show.publication.build ? 'published' : 'other';
+  const published = row?.state === 'ready' && show.publication && row.publishes?.build === show.publication.build;
+  return published ? 'published' : 'other';
 }
 
 /**
@@ -241,14 +250,15 @@ async function serving(show: Published, deployments: Deployment[]) {
  * hourly pass looks again, and sends it again until production serves it.
  */
 export async function takeOffline(showId: string): Promise<Deployment | null> {
-  const lapsed = (show: Show | undefined): show is Published => isPublished(show) && !canGoLive(show.plan);
+  const lapsed = (show: Show | undefined): show is Hosted =>
+    show !== undefined && Boolean(show.projectId) && !canGoLive(show.plan);
   if (!lapsed(await getShow(showId))) return null;
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', showId, token, 0))) return null;
   try {
     const deployments = await deploymentsOf(showId);
     const current = await getShow(showId);
-    if (!lapsed(current)) return null;
+    if (!lapsed(current) || !mayServe(current, deployments)) return null;
     const now = await serving(current, deployments);
     if (now === null || now === 'offline') return null;
     const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline: true };
@@ -275,8 +285,8 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
 
 /** Whether a show that may go live serves something other than its published build. */
 async function servesOtherThanPublished(show: Show): Promise<boolean> {
-  if (!isPublished(show)) return false;
-  const now = await serving(show, await deploymentsOf(show.id));
+  if (!show.projectId || !show.publication) return false;
+  const now = await serving({ ...show, projectId: show.projectId }, await deploymentsOf(show.id));
   return now === 'offline' || now === 'other';
 }
 
@@ -288,7 +298,7 @@ async function servesOtherThanPublished(show: Show): Promise<boolean> {
  */
 export async function syncWithPlan(showId: string): Promise<void> {
   const show = await getShow(showId);
-  if (!show?.publication) return;
+  if (!show) return;
   if (!canGoLive(show.plan)) await takeOffline(showId);
   else if (await servesOtherThanPublished(show)) await rebuildPublished(show);
 }

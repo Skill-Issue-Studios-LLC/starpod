@@ -32,7 +32,7 @@ import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
 import type { DomainStatus } from './platform/types';
 import { releaseLock, waitForLock } from './lock';
-import { Busy, projectOf, rebuildPublished, unrecorded } from './publish';
+import { Busy, mayServe, projectOf, rebuildPublished } from './publish';
 
 /** One domain as the domain section shows it. */
 export type DomainView = {
@@ -306,12 +306,7 @@ async function barredFromNewDomains(show: Show): Promise<boolean> {
   // So does one never recorded (its pending row aged into an error): the
   // host may have built it all the same.
   if (canGoLive(show.plan)) return false;
-  return Boolean(
-    show.published ||
-      (await deploymentsOf(show.id)).some(
-        (d) => d.target === 'production' && (d.state !== 'error' || unrecorded(d.id))
-      )
-  );
+  return Boolean(show.published) || mayServe(show, await deploymentsOf(show.id));
 }
 
 export async function connectDomain(

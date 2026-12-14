@@ -131,7 +131,8 @@ export function vercelHosting(
     },
 
     async productionDeployment(projectId) {
-      const project = await vercel.projects.getProject({ idOrName: projectId, teamId });
+      // Bounded: billing's sync and the takedown's lock wait on it.
+      const project = await vercel.projects.getProject({ idOrName: projectId, teamId }, { timeoutMs: 10_000 });
       const production = project.targets?.production;
       return production ? { id: production.id, ready: production.readyState === 'READY' } : null;
     },
