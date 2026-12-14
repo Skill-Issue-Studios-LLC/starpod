@@ -402,6 +402,53 @@ test('a revocation that lands while the project is set up stops the connect', as
   add.mockRestore();
 });
 
+test('a restored live domain whose status read fails is checked again by refresh, even on a lapsed plan', async () => {
+  const show = { ...showFor('keptlive', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptlive.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptlive.com');
+  expect(await domains.refreshDomain(show, 'keptlive.com')).toMatchObject({ state: 'live' });
+  // Lapsed and published, then its binding is lost.
+  await store.updateShow('keptlive', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('keptlive'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptlive.com');
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  status.mockRestore();
+  // Still the site's address, waiting to be checked again.
+  expect((await store.getDomain('keptlive.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
+  const { siteUrl } = await import('../src/server/publish');
+  expect(await siteUrl(fresh)).toBe('https://keptlive.com');
+  platform.fakeControls.verifyDomain!('keptlive.com');
+  expect(await domains.refreshDomain(fresh, 'keptlive.com')).toMatchObject({ state: 'live' });
+});
+
+test('a failed remove does not attach a pending domain Connect would refuse', async () => {
+  const show = { ...showFor('norestore', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_norestore' };
+  await store.saveShow(show);
+  await store.addDomain('norestore', 'norestore.com', { state: 'awaiting_dns', records: [] });
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValue(new Error('Vercel hiccup'));
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  await expect(domains.removeDomain(show, 'norestore.com')).rejects.toThrow('Vercel hiccup');
+  expect(add).not.toHaveBeenCalled();
+  remove.mockRestore();
+  add.mockRestore();
+});
+
+test('an apex goes live only once its www twin is verified too', async () => {
+  const show = showFor('twinwait', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'twinwait.com')).toMatchObject({ ok: true });
+  const real = platform.platform.hosting.domainStatus;
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockImplementation(async (id, name) =>
+    name === 'www.twinwait.com'
+      ? { verified: false, misconfigured: true, records: [] }
+      : { ...(await real(id, name)), verified: true, misconfigured: false }
+  );
+  expect(await domains.refreshDomain(show, 'twinwait.com')).toMatchObject({ state: 'awaiting_dns' });
+  status.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

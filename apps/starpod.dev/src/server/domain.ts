@@ -8,7 +8,6 @@ import type { DomainStatus } from './platform/types';
 export function nextDomain(domain: Domain, status: DomainStatus): Domain {
   if (domain.state !== 'awaiting_dns') return domain;
   const { verified, misconfigured, records } = status;
-  return verified && !misconfigured
-    ? { state: 'live' }
-    : { state: 'awaiting_dns', records };
+  if (verified && !misconfigured) return { state: 'live' };
+  return domain.kept ? { state: 'awaiting_dns', records, kept: true } : { state: 'awaiting_dns', records };
 }

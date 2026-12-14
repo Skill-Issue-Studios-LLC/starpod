@@ -163,7 +163,13 @@ export const DomainSchema = v.variant('state', [
      * Set until the host has the domain: connecting stopped before it was
      * attached. Connecting it again finishes the job.
      */
-    attaching: v.optional(v.literal(true))
+    attaching: v.optional(v.literal(true)),
+    /**
+     * Was live, and is being checked again after its binding was put back:
+     * still the site's address, and a lapsed site may verify it, as it is
+     * one the site keeps, not a new one.
+     */
+    kept: v.optional(v.literal(true))
   }),
   v.object({ state: v.literal('live') })
 ]);

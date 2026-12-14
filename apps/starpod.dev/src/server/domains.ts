@@ -73,18 +73,24 @@ async function attach(projectId: string, name: string, fence: Fence) {
 }
 
 /**
- * Puts a recorded domain's bindings back. Re-adding one can bring a new
- * verification challenge, so a live domain that comes back unverified goes
- * back to waiting for DNS, where refresh shows the record and checks it.
+ * Puts a recorded domain's bindings back, but only an address the show
+ * keeps: a live one, or a pending one Connect would still allow. A live one
+ * is first marked `kept` and waiting for DNS, since re-adding can bring a
+ * new verification challenge; refresh checks it from there, and it goes
+ * live again once verified, even if reading its status here fails.
  */
 async function restore(show: Show, projectId: string, entry: NamedDomain, fence: Fence, token: string) {
-  await attach(projectId, entry.name, fence);
-  if (entry.domain.state !== 'live') return;
-  await fence();
-  const status = await hostStatus(projectId, entry.name);
-  if (!status.verified || status.misconfigured) {
-    await moveDomain(show.id, entry.name, 'live', { state: 'awaiting_dns', records: status.records }, token);
+  const { name, domain } = entry;
+  if (domain.state === 'awaiting_dns') {
+    if (domain.attaching || (!domain.kept && (await barredFromNewDomains(show)))) return;
+    await attach(projectId, name, fence);
+    return;
   }
+  if (!(await moveDomain(show.id, name, 'live', { state: 'awaiting_dns', records: [], kept: true }, token))) return;
+  await attach(projectId, name, fence);
+  await fence();
+  const next = nextDomain({ state: 'awaiting_dns', records: [], kept: true }, await hostStatus(projectId, name));
+  await moveDomain(show.id, name, 'awaiting_dns', next, token);
 }
 
 async function detach(projectId: string, name: string, fence: Fence) {
@@ -120,9 +126,10 @@ async function hostStatus(
       records.push(record);
     }
   }
+  // Live only once both are: the twin redirects visitors too.
   return {
-    verified: main.verified,
-    misconfigured: main.misconfigured,
+    verified: main.verified && (twin?.verified ?? true),
+    misconfigured: main.misconfigured || (twin?.misconfigured ?? false),
     records
   };
 }
@@ -255,13 +262,14 @@ export async function refreshDomain(
     // Checking asks Vercel to verify, which would let a lapsed site gain
     // the address: it waits until the plan may go live again.
     const fresh = await getShow(show.id);
-    if (!fresh || (await barredFromNewDomains(fresh))) return 'checked';
+    if (!fresh || (!domain.kept && (await barredFromNewDomains(fresh)))) return 'checked';
     const projectId = await projectOf(fresh);
     // Reading the status can ask Vercel to verify: a write there too.
     await fence();
     const next = nextDomain(domain, await hostStatus(projectId, name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
-    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live'
+    // A kept address was the site's all along: going live again needs no rebuild.
+    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live' && !domain.kept
       ? 'live'
       : 'checked';
   });

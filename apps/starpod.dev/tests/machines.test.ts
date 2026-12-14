@@ -18,6 +18,12 @@ describe('own domain', () => {
     expect(check(false, false).state).toBe('awaiting_dns');
   });
 
+  test('a kept address stays kept while it waits', () => {
+    const kept: Domain = { state: 'awaiting_dns', records, kept: true };
+    expect(nextDomain(kept, { verified: false, misconfigured: true, records })).toEqual(kept);
+    expect(nextDomain(kept, { verified: true, misconfigured: false, records })).toEqual({ state: 'live' });
+  });
+
   test('keeps the latest records to show while waiting', () => {
     const cname = [{ type: 'CNAME' as const, name: 'www', value: 'cname.vercel-dns.com' }];
     expect(

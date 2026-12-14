@@ -79,7 +79,8 @@ type Deployment =
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name; one the show owns
-  | { state: 'awaiting_dns'; records: DnsRecord[]; attaching?: true }  // attaching: not on the host yet
+  | { state: 'awaiting_dns'; records: DnsRecord[]; attaching?: true; kept?: true }
+      // attaching: not on the host yet; kept: was live, checked again after its binding was put back
   | { state: 'live' }
 ```
 
@@ -107,7 +108,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   on a show's project that Studio has no record of. A connect that stops
   before Vercel has the domain leaves it `attaching`, and connecting it
   again finishes the job. A lapsed site's pending domain isn't verified
-  until the plan may go live again.
+  until the plan may go live again, but a `kept` one (live before, and its
+  binding put back) is: it stays the site's address while it is checked
+  again. An apex goes live only once its `www` twin verifies too.
   Every change goes through `nextDomain` and is saved with `moveDomain`
   (compare-and-set, scoped to the show), so polling tabs apply each
   transition, and its deploy, once.

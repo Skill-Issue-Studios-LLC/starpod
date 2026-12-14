@@ -24,7 +24,9 @@ import { siteFiles } from './site/files';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
 export async function siteUrl(show: Show): Promise<string> {
-  const live = (await domainsOf(show.id)).find((d) => d.domain.state === 'live');
+  const live = (await domainsOf(show.id)).find(
+    ({ domain }) => domain.state === 'live' || (domain.state === 'awaiting_dns' && domain.kept)
+  );
   return `https://${live?.name ?? `${show.slug}.${SITES_DOMAIN}`}`;
 }
 
