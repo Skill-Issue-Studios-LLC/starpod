@@ -278,7 +278,7 @@ test('the hourly pass takes back a binding Studio has no record of', async () =>
   const projectId = fresh.projectId!;
   // Attached by a connect that stalled past its lease, after Remove.
   await platform.platform.hosting.addDomain(projectId, 'stray.com');
-  expect(await domains.reconcileDomains(fresh)).toEqual(['stray.com']);
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: ['stray.com'], restored: [] });
   const left = await platform.platform.hosting.listDomains(projectId);
   expect(left).toContain('kept.com');
   expect(left).toContain('www.kept.com');
@@ -309,6 +309,57 @@ test('a remove that fails halfway puts the domain back whole', async () => {
   remove.mockRestore();
   expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.halfway.com');
   expect(await store.getDomain('halfway.com')).toBeDefined();
+});
+
+test('a twin a failed remove could not put back is restored by the hourly pass', async () => {
+  const show = showFor('unrestored', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unrestored.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('unrestored'))!;
+  const projectId = fresh.projectId!;
+  const real = platform.platform.hosting.removeDomain;
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockImplementation(async (id, name) => {
+    if (name === 'unrestored.com') throw new Error('Vercel hiccup');
+    return real(id, name);
+  });
+  // Putting it back fails too.
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValue(new Error('Vercel down'));
+  await expect(domains.removeDomain(show, 'unrestored.com')).rejects.toThrow('Vercel hiccup');
+  remove.mockRestore();
+  add.mockRestore();
+  expect(await platform.platform.hosting.listDomains(projectId)).not.toContain('www.unrestored.com');
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: [], restored: ['unrestored.com'] });
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.unrestored.com');
+});
+
+test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pass takes its binding back', async () => {
+  const show = showFor('lapsedlease', { state: 'trial' });
+  await store.saveShow(show);
+  // Set up first, so the stall below happens in the attach itself.
+  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject('lapsedlease', async () => true) });
+  const real = platform.platform.hosting.addDomain;
+  const realNow = Date.now;
+  let stalled = false;
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockImplementation(async (id, name, redirectTo) => {
+    if (!stalled && name === 'lapsedlease.com') {
+      stalled = true;
+      // Connect stalls past its lease right after renewing it: Remove
+      // takes the lock over and deletes the row.
+      const later = realNow() + 3 * 60_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => later);
+      expect(await domains.removeDomain(show, 'lapsedlease.com')).toEqual({ ok: true, value: null });
+      vi.mocked(Date.now).mockRestore();
+    }
+    return real(id, name, redirectTo);
+  });
+  // Connect resumes, attaches late, and loses: it can't record or undo.
+  await expect(domains.connectDomain(show, 'lapsedlease.com')).rejects.toThrow('changed by another request');
+  add.mockRestore();
+  expect(await store.getDomain('lapsedlease.com')).toBeUndefined();
+  const fresh = (await store.getShow('lapsedlease'))!;
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).toContain('lapsedlease.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ removed: expect.arrayContaining(['lapsedlease.com']) });
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).not.toContain('lapsedlease.com');
 });
 
 test('a stray record is named while DNS is wrong', async () => {

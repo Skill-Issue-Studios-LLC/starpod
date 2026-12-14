@@ -59,15 +59,26 @@ const fail = (status: number, message: string): Outcome<never> => ({
 const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
 
 /** Serves the domain, and points its www twin at it. */
-async function attach(projectId: string, name: string) {
+/** Renews the domain lock right before a write at Vercel; see withDomainLock. */
+type Fence = () => Promise<void>;
+
+async function attach(projectId: string, name: string, fence: Fence) {
+  await fence();
   await platform.hosting.addDomain(projectId, name);
   const www = wwwOf(name);
-  if (www) await platform.hosting.addDomain(projectId, www, name);
+  if (www) {
+    await fence();
+    await platform.hosting.addDomain(projectId, www, name);
+  }
 }
 
-async function detach(projectId: string, name: string) {
+async function detach(projectId: string, name: string, fence: Fence) {
   const www = wwwOf(name);
-  if (www) await platform.hosting.removeDomain(projectId, www);
+  if (www) {
+    await fence();
+    await platform.hosting.removeDomain(projectId, www);
+  }
+  await fence();
   await platform.hosting.removeDomain(projectId, name);
 }
 
@@ -188,7 +199,7 @@ const BUSY = Symbol('busy');
 async function withDomainLock<T>(
   showId: string,
   patienceMs: number,
-  change: (fence: () => Promise<void>, token: string) => Promise<T>
+  change: (fence: Fence, token: string) => Promise<T>
 ): Promise<T | typeof BUSY> {
   const token = crypto.randomUUID();
   if (!(await waitForLock('domain', showId, token, patienceMs))) return BUSY;
@@ -293,16 +304,18 @@ export async function connectDomain(
     }
     const projectId = await projectOf(fresh);
     try {
-      await fence();
-      await attach(projectId, name);
+      await attach(projectId, name, fence);
       const { records } = await hostStatus(projectId, name);
-      await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token);
+      if (!(await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token))) {
+        // The lease lapsed and another request took over: what this
+        // attached, the hourly reconcileDomains takes back if it's stray.
+        throw new Busy('Your domain was changed by another request. Reload to see it.');
+      }
     } catch (error) {
       // Taken back, still holding the lock. If that fails too, the row
       // stays, for Remove or another try to finish.
       try {
-        await fence();
-        await detach(projectId, name);
+        await detach(projectId, name, fence);
         await deleteDomain(show.id, name, token);
       } catch (cleanup) {
         console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
@@ -328,13 +341,13 @@ export async function removeDomain(
     // domain too.
     const projectId = (await getShow(show.id))?.projectId;
     if (projectId) {
-      await fence();
       try {
-        await detach(projectId, name);
+        await detach(projectId, name, fence);
       } catch (error) {
         // An apex is two bindings: one gone and one not, put both back, so
-        // the domain is whole while it stays listed.
-        await attach(projectId, name).catch(() => {});
+        // the domain is whole while it stays listed. If that fails too, the
+        // hourly reconcileDomains restores them.
+        await attach(projectId, name, fence).catch(() => {});
         throw error;
       }
     }
@@ -359,28 +372,44 @@ export async function removeDomain(
 }
 
 /**
- * Takes off the show's project every domain Studio has no record of for it,
- * such as one a request that stalled past its lock attached after Remove.
- * Hourly, by the cron; it skips a show whose domain is being changed.
+ * Makes the show's project match Studio's records: takes off every domain
+ * Studio has no record of for it, such as one a request that stalled past
+ * its lock attached after Remove, and puts back any recorded binding that
+ * is missing, such as an apex's www twin a failed Remove could not restore.
+ * A pending domain of a lapsed site isn't put back, as it would be a new
+ * address. Hourly, by the cron; it skips a show whose domain is being changed.
  */
-export async function reconcileDomains(show: Show): Promise<string[]> {
+export async function reconcileDomains(show: Show): Promise<{ removed: string[]; restored: string[] }> {
   const { projectId } = show;
-  if (!projectId) return [];
+  const none = { removed: [], restored: [] };
+  if (!projectId) return none;
   const outcome = await withDomainLock(show.id, 0, async (fence) => {
+    const fresh = (await getShow(show.id)) ?? show;
+    const barred = await barredFromNewDomains(fresh);
     const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
-    for (const { name } of await domainsOf(show.id)) {
-      known.add(name);
+    const wanted: string[] = [];
+    for (const { name, domain } of await domainsOf(show.id)) {
       const www = wwwOf(name);
+      known.add(name);
       if (www) known.add(www);
+      // One still attaching is finished by connecting again.
+      const pending = domain.state === 'awaiting_dns';
+      if (!(pending && (domain.attaching || barred))) wanted.push(name);
     }
-    const strays = (await platform.hosting.listDomains(projectId)).filter(
-      (name) => !known.has(name) && !name.endsWith('.vercel.app')
-    );
-    for (const name of strays) {
+    const present = new Set(await platform.hosting.listDomains(projectId));
+    const removed = [...present].filter((name) => !known.has(name) && !name.endsWith('.vercel.app'));
+    for (const name of removed) {
       await fence();
       await platform.hosting.removeDomain(projectId, name);
     }
-    return strays;
+    const restored: string[] = [];
+    for (const name of wanted) {
+      const www = wwwOf(name);
+      if (present.has(name) && (!www || present.has(www))) continue;
+      await attach(projectId, name, fence);
+      restored.push(name);
+    }
+    return { removed, restored };
   });
-  return outcome === BUSY ? [] : outcome;
+  return outcome === BUSY ? none : outcome;
 }
