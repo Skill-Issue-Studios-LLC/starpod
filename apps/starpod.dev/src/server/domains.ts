@@ -341,6 +341,8 @@ export async function connectDomain(
     }
     try {
       await attach(projectId, name, fence);
+      // Reading the status can ask Vercel to verify: a write there too.
+      await fence();
       const { records } = await hostStatus(projectId, name);
       if (!(await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token))) {
         // The lease lapsed and another request took over: what this
