@@ -99,19 +99,24 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     // not be listed, and the users that stay with them. Delete: only what
     // belongs to neither. A show that stays keeps its row, its slug and the
     // record of where its photos are, so nothing of it is deleted early.
+    // The user is the unit: billing is the user's and names its shows by
+    // ID, so a user and all its shows stay or go together.
     const keptShows = new Set<string>();
     const keptUsers = new Set<string>();
-    const keepShow = (id: string) => {
-      keptShows.add(id);
-      const owner = shows.find((show) => show.id === id)?.owner_id;
-      if (owner) keptUsers.add(owner);
-    };
     const keepUser = (id: string) => {
       keptUsers.add(id);
-      // Billing names the user's shows by ID: they stay with it.
       for (const show of shows)
         if (show.owner_id === id) keptShows.add(show.id);
     };
+    const keepShow = (id: string) => {
+      const owner = shows.find((show) => show.id === id)?.owner_id;
+      if (owner) keepUser(owner);
+    };
+    // A show whose owner stays for a show the sweep leaves: its billing is
+    // never looked at, so it stays too.
+    const sweptUsers = new Set(users.map((user) => user.id));
+    for (const show of shows)
+      if (!sweptUsers.has(show.owner_id)) keepUser(show.owner_id);
 
     // Look: Vercel projects. Collected whole, so deleting can't shift pages.
     const teamId = required('VERCEL_TEAM_ID');
@@ -187,6 +192,47 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       });
       if (failed) keepShow(id);
       media.set(id, urls);
+    }
+
+    // Look: DNS. A record that routes a show's domain and is too new to
+    // delete keeps the show; unlisted, every show with a domain stays.
+    const domain = required('STAGING_DOMAIN');
+    const domainOf = new Map(
+      (
+        await rows<{ name: string; show_id: string }>(
+          db,
+          'select name, show_id from domain',
+          []
+        )
+      ).map((row) => [row.name, row.show_id])
+    );
+    const records: { id: string; name: string; createdAt?: number | null }[] = [];
+    const dnsUnlisted = await failedWhile(() =>
+      listing(`DNS records of ${domain}`, async () => {
+        let until: string | undefined;
+        do {
+          const page = await vercel.dns.getRecords({
+            domain,
+            teamId,
+            limit: '100',
+            until
+          });
+          if (typeof page !== 'object') break;
+          records.push(
+            ...page.records.filter((record) => record.name.startsWith(prefix))
+          );
+          // Vercel pages back in time: the next page is everything until `next`.
+          const next = 'pagination' in page ? page.pagination.next : null;
+          until = next === null ? undefined : String(next);
+        } while (until);
+      })
+    );
+    const showOfRecord = (record: { name: string }) =>
+      domainOf.get(`${record.name}.${domain}`);
+    if (dnsUnlisted) for (const id of domainOf.values()) keepShow(id);
+    for (const record of records) {
+      const show = showOfRecord(record);
+      if (show && !aged(record.createdAt)) keepShow(show);
     }
 
     // Look: Polar's sandbox, never production. Every subscription deleting
@@ -274,46 +320,14 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       if (failed) keepShow(id);
     }
 
-    // DNS after everything else has decided which shows stay: a kept show's
-    // domain keeps the record that routes it.
-    const keptDomains = new Set(
-      keptShows.size === 0
-        ? []
-        : (
-            await rows<{ name: string }>(
-              db,
-              `select name from domain where show_id in (${[...keptShows].map(() => '?').join(', ')})`,
-              [...keptShows]
-            )
-          ).map((row) => row.name)
-    );
-    const domain = required('STAGING_DOMAIN');
-    await listing(`DNS records of ${domain}`, async () => {
-      let until: string | undefined;
-      do {
-        const page = await vercel.dns.getRecords({
-          domain,
-          teamId,
-          limit: '100',
-          until
-        });
-        if (typeof page !== 'object') break;
-        for (const record of page.records) {
-          if (
-            record.name.startsWith(prefix) &&
-            aged(record.createdAt) &&
-            !keptDomains.has(`${record.name}.${domain}`)
-          ) {
-            await attempt(`DNS record ${record.name}.${domain}`, () =>
-              vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
-            );
-          }
-        }
-        // Vercel pages back in time: the next page is everything until `next`.
-        const next = 'pagination' in page ? page.pagination.next : null;
-        until = next === null ? undefined : String(next);
-      } while (until);
-    });
+    // DNS last of the providers: a kept show's domain keeps its record.
+    for (const record of records) {
+      const show = showOfRecord(record);
+      if (!aged(record.createdAt) || (show && keptShows.has(show))) continue;
+      await attempt(`DNS record ${record.name}.${domain}`, () =>
+        vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+      );
+    }
 
     // The database last, once nothing above needs to look a row up.
     const showIds = shows
