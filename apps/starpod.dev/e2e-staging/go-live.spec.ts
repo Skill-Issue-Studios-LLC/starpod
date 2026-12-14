@@ -9,6 +9,7 @@ import {
   fetchSite,
   payWithTestCard,
   polar,
+  productionTarget,
   readyDeployment,
   storedPlan,
   tag
@@ -70,7 +71,7 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
   expect(subscriptionId).toBeTruthy();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: BUILD_MS });
 
-  const { url } = await readyDeployment(projectName, 'production', paidAt);
+  const { id: live, url } = await readyDeployment(projectName, 'production', paidAt);
   const site = await fetchSite(url);
   expect(site.html).toContain(tagline);
   expect(site.css).toMatch(accentRule(35));
@@ -83,6 +84,8 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
       intervals: [10_000]
     })
     .toBe(true);
+  // And the deployment Studio reads as production's is that build.
+  expect(await productionTarget(projectName)).toBe(live);
 
   // Manage billing opens Polar's portal, signed in as this customer.
   await page.reload();
@@ -105,4 +108,5 @@ test('subscribes through Polar, publishes the edits to production, and ends', as
       intervals: [10_000]
     })
     .toBe(true);
+  expect(await productionTarget(projectName)).toBe(offline.id);
 });

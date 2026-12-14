@@ -145,6 +145,7 @@ export async function readyDeployment(projectName: string, target: 'preview' | '
   const client = vercel();
   const project = await client.projects.getProject({ idOrName: projectName, teamId: teamId() });
   let url = '';
+  let id = '';
   await expect
     .poll(
       async () => {
@@ -162,12 +163,23 @@ export async function readyDeployment(projectName: string, target: 'preview' | '
           );
         }
         url = latest?.state === 'READY' ? `https://${latest.url}` : '';
+        id = latest?.uid ?? '';
         return url;
       },
       { timeout: BUILD_MS, intervals: [10_000] }
     )
     .toBeTruthy();
-  return { projectId: project.id, url };
+  return { projectId: project.id, id, url };
+}
+
+/**
+ * What Studio reads as the deployment production serves
+ * (`productionDeployment`): the project's `targets.production`, which
+ * should match what the production address actually serves.
+ */
+export async function productionTarget(projectName: string) {
+  const project = await vercel().projects.getProject({ idOrName: projectName, teamId: teamId() });
+  return project.targets?.production?.id ?? null;
 }
 
 /** A built site's home page and every stylesheet it links, as text. */
