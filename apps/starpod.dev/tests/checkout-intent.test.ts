@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { sameSettings } from '../src/components/settings/builds';
+import { sameSettings } from '../src/lib/same-settings';
 import { hue, type ShowSettings } from '../src/server/model';
 
 const settings: ShowSettings = {

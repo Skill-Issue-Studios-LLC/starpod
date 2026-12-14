@@ -103,7 +103,7 @@ export default function DomainCard({
     setProblem(null);
     try {
       await settled();
-      await api.remove(view.name).catch((error: unknown) => {
+      await api.remove(view.name, view.since).catch((error: unknown) => {
         // Already gone is what Remove wanted.
         if (!isGone(error)) throw error;
       });

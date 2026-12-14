@@ -42,7 +42,9 @@ export const domainsApi = (showId: string) => {
       }),
     refresh: (name: string) =>
       call<DomainView>(`${one(name)}/refresh`, { method: 'POST' }),
-    remove: (name: string) => call<null>(one(name), { method: 'DELETE' })
+    /** `since`: the connection the owner confirmed, so a later one of the same name stays. */
+    remove: (name: string, since: string) =>
+      call<null>(`${one(name)}?since=${encodeURIComponent(since)}`, { method: 'DELETE' })
   };
 };
 

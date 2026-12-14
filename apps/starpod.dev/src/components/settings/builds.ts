@@ -3,6 +3,7 @@
 // turns Publish into Standard's checkout.
 import { useEffect, useState } from 'preact/hooks';
 
+import { sameSettings } from '../../lib/same-settings';
 import type { Deployment, ShowSettings, Target } from '../../server/model';
 
 export type Build =
@@ -156,18 +157,3 @@ export function takeCheckoutIntent(showId: string): ShowSettings | null {
   }
 }
 
-/** Every field equal, however the keys are ordered: a checkout intent is all or nothing. */
-export function sameSettings(a: ShowSettings, b: ShowSettings): boolean {
-  const canonical = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(canonical)
-      : value && typeof value === 'object'
-        ? Object.fromEntries(
-            Object.entries(value)
-              .filter(([, v]) => v !== undefined)
-              .toSorted(([x], [y]) => (x < y ? -1 : 1))
-              .map(([k, v]) => [k, canonical(v)])
-          )
-        : value;
-  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
-}

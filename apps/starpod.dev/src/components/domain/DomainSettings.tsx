@@ -36,8 +36,9 @@ export default function DomainSettings(props: {
 
   // The settings page is its own island: tell it where the site is now, so
   // its links follow a domain going live or being removed.
-  // The server's rule (siteUrl): the live domain, else the free address.
-  const live = domains?.find((domain) => domain.state === 'live');
+  // The server's rule (siteUrl): the live domain, or a kept one being
+  // checked again, else the free address.
+  const live = domains?.find((domain) => domain.state === 'live' || domain.kept);
   const siteUrl = domains && `https://${live?.name ?? freeAddress}`;
   useEffect(() => {
     if (siteUrl) dispatchEvent(new CustomEvent(SITE_URL_EVENT, { detail: siteUrl }));
