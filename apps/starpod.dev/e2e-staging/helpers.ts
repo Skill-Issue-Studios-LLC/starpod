@@ -126,6 +126,21 @@ async function pick(page: Page, label: RegExp, option: string) {
 }
 
 /** The newest deployment of a project for a target, once Vercel calls it READY. */
+/** The end of a deployment's build log and Vercel's reason, for a failure's message. */
+async function buildLog(id: string): Promise<string> {
+  const client = vercel();
+  const [deployment, events] = await Promise.all([
+    client.deployments.getDeployment({ idOrUrl: id, teamId: teamId() }).catch(() => null),
+    client.deployments.getDeploymentEvents({ idOrUrl: id, teamId: teamId(), limit: 50 }).catch(() => [])
+  ]);
+  const reason = deployment && 'errorMessage' in deployment ? deployment.errorMessage : null;
+  const lines = (Array.isArray(events) ? events : [])
+    .map((event) => (event as { text?: string }).text)
+    .filter(Boolean)
+    .slice(-20);
+  return [reason ?? 'no reason given', ...lines].join('\n');
+}
+
 export async function readyDeployment(projectName: string, target: 'preview' | 'production', after = 0) {
   const client = vercel();
   const project = await client.projects.getProject({ idOrName: projectName, teamId: teamId() });
@@ -142,7 +157,9 @@ export async function readyDeployment(projectName: string, target: 'preview' | '
         });
         const [latest] = deployments;
         if (latest?.state === 'ERROR' || latest?.state === 'CANCELED') {
-          throw new Error(`${target} deployment of ${projectName} ended ${latest.state}`);
+          throw new Error(
+            `${target} deployment of ${projectName} ended ${latest.state}: ${await buildLog(latest.uid)}`
+          );
         }
         url = latest?.state === 'READY' ? `https://${latest.url}` : '';
         return url;
