@@ -236,6 +236,13 @@ export default function DomainCard({
             )}
           </div>
           <RecordsTable records={view.records} />
+          {view.releasesAt && (
+            <p class="text-faint text-[13px]">
+              If it hasn’t connected by{' '}
+              {new Date(view.releasesAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}, Studio
+              lets the name go so it isn’t held for nothing. You can connect it again.
+            </p>
+          )}
           {!canGoLive && (
             <p class="text-faint text-[13px]">
               Once it connects, your site moves here when you start Standard.

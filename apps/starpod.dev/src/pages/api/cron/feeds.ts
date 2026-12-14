@@ -12,7 +12,7 @@ export const prerender = false;
  * rebuilds each published show whose published feed has a new episode or
  * whose site is still built for an old address, and takes off each project
  * any domain Studio has no record of and puts back any recorded one that
- * is missing (reconcileDomains). Vercel sends CRON_SECRET as a bearer token. Without one set, only
+ * is missing, and releases any never verified in a week (reconcileDomains). Vercel sends CRON_SECRET as a bearer token. Without one set, only
  * `astro dev` answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
@@ -44,7 +44,7 @@ export const GET: APIRoute = async ({ request }) => {
   return Response.json({
     shows,
     domains: reconciled.flatMap((result) =>
-      result.status === 'fulfilled' && result.value.removed.length + result.value.restored.length > 0
+      result.status === 'fulfilled' && result.value.removed.length + result.value.restored.length + result.value.released.length > 0
         ? [result.value]
         : []
     )
