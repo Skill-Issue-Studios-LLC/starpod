@@ -3,17 +3,20 @@ import type { APIRoute } from 'astro';
 import { publishedShows, showsWithProjects } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
-import { redeployIfStale, refreshBuildingDeployments } from '../../../server/publish';
+import { canGoLive } from '../../../server/plan';
+import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
 
 export const prerender = false;
 
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end, then
- * rebuilds each published show whose published feed has a new episode or
- * whose site is still built for an old address, and takes off each project
- * any domain Studio has no record of and puts back any recorded one that
- * is missing, and releases any never verified in a week (reconcileDomains). Vercel sends CRON_SECRET as a bearer token. Without one set, only
- * `astro dev` answers: a deployed dashboard never lists its shows to anyone.
+ * Hourly (vercel.json): settles builds no tab watched to the end, takes
+ * offline each published show whose plan ended, and rebuilds each other
+ * one whose published feed has a new episode or whose site is still built
+ * for an old address or was offline. Then reconcileDomains takes off each
+ * project any domain Studio has no record of, puts back any recorded one
+ * that is missing, and releases any never verified in a week. Vercel sends
+ * CRON_SECRET as a bearer token. Without one set, only `astro dev`
+ * answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
   const secret = process.env.CRON_SECRET;
@@ -23,6 +26,8 @@ export const GET: APIRoute = async ({ request }) => {
   await refreshBuildingDeployments();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
+      // An ended plan's site goes offline whatever its feed is doing.
+      if (!canGoLive(show.plan)) return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
       // The feed the site was published from, which Publish may have changed.
       const { fingerprint } = await fetchFeed(show.published?.rssFeed ?? show.feed.url);
       const deployment = await redeployIfStale(show.id, fingerprint);

@@ -15,7 +15,8 @@ const show = await getShowBySlug(Astro.params.slug ?? '');
 const owned = show && show.ownerId === Astro.locals.signedIn.user.id ? show : undefined;
 if (!owned) Astro.response.status = 404;
 
-const deployments = owned ? await deploymentsOf(owned.id) : [];
+// Offline pages (sent when the plan ended) are no build of the owner's to show.
+const deployments = owned ? (await deploymentsOf(owned.id)).filter((d) => d.offline === undefined) : [];
 const ready = deployments.find((d) => d.state === 'ready');
 const [latest] = deployments;
 const live = owned && canGoLive(owned.plan);

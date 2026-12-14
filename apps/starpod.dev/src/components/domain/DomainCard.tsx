@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { ApiError, type DomainsApi, type DomainView } from './api';
+import { ApiError, isGone, type DomainsApi, type DomainView } from './api';
 import RecordsTable from './RecordsTable';
 import StatusLine from './StatusLine';
 
@@ -23,7 +23,8 @@ function usePolling(
   api: DomainsApi,
   onChange: (view: DomainView) => void,
   /** While removing: no checks, and none still out may land. */
-  paused: boolean
+  paused: boolean,
+  onGone: () => void
 ) {
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   /** The check on its way, if one is. */
@@ -41,8 +42,9 @@ function usePolling(
           if (stopped) return;
           onChange(next);
           setCheckedAt(Date.now());
-        } catch {
-          // A missed check is retried on the next tick.
+        } catch (error) {
+          // Gone for good: show the connect form. Anything else is retried on the next tick.
+          if (!stopped && isGone(error)) onGone();
         } finally {
           out.current = null;
         }
@@ -89,7 +91,7 @@ export default function DomainCard({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const { checkedAt, settled } = usePolling(view, api, onChange, removing);
+  const { checkedAt, settled } = usePolling(view, api, onChange, removing, onRemoved);
   const seconds = useSecondsSince(checkedAt);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -98,7 +100,10 @@ export default function DomainCard({
     setProblem(null);
     try {
       await settled();
-      await api.remove(view.name);
+      await api.remove(view.name).catch((error: unknown) => {
+        // Already gone is what Remove wanted.
+        if (!isGone(error)) throw error;
+      });
       onRemoved();
     } catch (error) {
       setProblem(

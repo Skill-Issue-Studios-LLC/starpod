@@ -4,7 +4,14 @@ import type { DomainView } from '../../server/domains';
 
 export type { DomainView };
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+/** The domain is no longer the show's: removed in another tab, or released unverified. */
+export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -16,7 +23,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
       error?: string;
     } | null;
     throw new ApiError(
-      body?.error ?? 'Something went wrong on our side. Try again in a moment.'
+      body?.error ?? 'Something went wrong on our side. Try again in a moment.',
+      response.status
     );
   }
   return (response.status === 204 ? null : await response.json()) as T;
