@@ -239,7 +239,8 @@ export default function Settings(props: SettingsProps) {
                 'Your site is live. Share it with your listeners.'
               ) : props.subscribed === 'paid' &&
                 returnPublish === 'started' &&
-                (builds.build.state === 'starting' || builds.build.state === 'building') ? (
+                (builds.build.state === 'starting' || builds.build.state === 'building') &&
+                builds.build.target === 'production' ? (
                 'Your site goes live as soon as this build finishes.'
               ) : props.subscribed === 'paid' ? (
                 'Press Publish when you’re ready to go live.'

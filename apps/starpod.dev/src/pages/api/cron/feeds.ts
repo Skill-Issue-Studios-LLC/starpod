@@ -43,7 +43,10 @@ export const GET: APIRoute = async ({ request }) => {
   const reconciled = await Promise.allSettled(
     (await showsWithProjects()).map(async (show) => {
       // One whose first Publish was never recorded isn't in the pass above.
-      if (!canGoLive(show.plan) && !show.published) await takeOffline(show.id);
+      // A failed takedown is retried next hour, and doesn't hold up the domains.
+      if (!canGoLive(show.plan) && !show.published) {
+        await takeOffline(show.id).catch((error: unknown) => console.error(`Takedown of ${show.slug} failed`, error));
+      }
       return { slug: show.slug, ...(await reconcileDomains(show)) };
     })
   );
