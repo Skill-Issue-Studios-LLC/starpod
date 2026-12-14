@@ -41,6 +41,19 @@ const STATIC_PAGE = {
   outputDirectory: 'public'
 };
 
+/**
+ * The site's own build. Vercel keeps a deployment's settings for the next
+ * one, so each field the static pages set is reset here to the preset's
+ * own (null): otherwise a Publish after the placeholder or the offline
+ * page would skip the Astro build and serve `public/`.
+ */
+const ASTRO_SITE = {
+  framework: 'astro' as const,
+  installCommand: null,
+  buildCommand: null,
+  outputDirectory: null
+};
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -124,7 +137,7 @@ export function vercelHosting(
             data: Buffer.from(data).toString('base64'),
             encoding: 'base64'
           })),
-          projectSettings: { framework: 'astro' }
+          projectSettings: ASTRO_SITE
         }
       });
       return { id: deployment.id, url: urlOf(deployment) };

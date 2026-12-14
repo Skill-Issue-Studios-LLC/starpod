@@ -46,3 +46,15 @@ test('the placeholder and offline page skip the project’s Astro build', async 
   }
   expect(createDeployment).toHaveBeenCalledTimes(2);
 });
+
+test('a site build resets what the static pages set, so the Astro build runs', async () => {
+  const createDeployment = vi.fn().mockResolvedValue({ id: 'dpl_1', url: 'x.vercel.app' });
+  const vercel = { deployments: { createDeployment } } as unknown as Vercel;
+  await vercelHosting(vercel, 'team_1', 'sites.example').deploy('prj_1', [{ file: 'a', data: 'b' }], 'production');
+  expect(createDeployment.mock.calls[0][0].requestBody.projectSettings).toEqual({
+    framework: 'astro',
+    installCommand: null,
+    buildCommand: null,
+    outputDirectory: null
+  });
+});
