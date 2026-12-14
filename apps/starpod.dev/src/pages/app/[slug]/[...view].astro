@@ -39,7 +39,7 @@ const view = Astro.params.view ?? '';
         plan={owned.plan.state}
         siteUrl={await siteUrl(owned)}
         preview={ready?.state === 'ready' ? { url: ready.url } : null}
-        building={latest?.state === 'building' ? latest : null}
+        building={latest && latest.state !== 'ready' ? latest : null}
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
         episodes={episodes}
         view={view}

@@ -35,7 +35,10 @@ export type SettingsProps = {
   siteUrl: string;
   /** The newest build that finished, for the preview. */
   preview: { url: string } | null;
-  /** A build still running, e.g. the first preview from onboarding. */
+  /**
+   * The newest build, if it is still running (e.g. the first preview from
+   * onboarding) or failed, so a reload keeps its message and retry.
+   */
   building: Deployment | null;
   /** Back from Standard's checkout. */
   subscribed: 'paid' | 'pending' | null;

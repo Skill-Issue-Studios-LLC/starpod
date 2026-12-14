@@ -17,7 +17,10 @@ function useSecondsSince(time: number | null) {
   return time === null ? null : Math.max(0, Math.round((now - time) / 1000));
 }
 
-/** Keeps checking the domain while it waits for DNS, and when the tab comes back into view. */
+/**
+ * Keeps checking the domain while it waits for DNS, and, live or not, when
+ * the tab comes back into view: another tab may have removed it.
+ */
 function usePolling(
   view: DomainView,
   api: DomainsApi,
@@ -32,7 +35,7 @@ function usePolling(
   const waiting = view.state === 'awaiting_dns' && !paused;
 
   useEffect(() => {
-    if (!waiting) return;
+    if (paused) return;
     let stopped = false;
     const check = () => {
       if (out.current || document.visibilityState === 'hidden') return;
@@ -50,7 +53,7 @@ function usePolling(
         }
       })();
     };
-    const timer = setInterval(check, POLL_MS);
+    const timer = waiting ? setInterval(check, POLL_MS) : undefined;
     const onVisible = () => document.visibilityState === 'visible' && check();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
@@ -60,7 +63,7 @@ function usePolling(
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [view.name, waiting]);
+  }, [view.name, waiting, paused]);
 
   return {
     checkedAt: waiting ? checkedAt : null,
