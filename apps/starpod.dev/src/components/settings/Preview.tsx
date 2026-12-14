@@ -22,7 +22,10 @@ type Props = {
   /** The theme the shown build was made with. */
   builtTheme: Theme;
   building: boolean;
-  /** Why the last preview failed, shown here when there is no earlier one to show. */
+  /**
+   * Why the last preview failed. With no earlier build to show and none
+   * building, the preview offers to try again, with this reason if known.
+   */
   failed: string | null;
   onRetry: () => void;
   address: string;
@@ -151,9 +154,11 @@ export default function Preview(props: Props) {
           ) : null}
           {(!src || !loaded) && (
             <div class="absolute inset-0 grid place-items-center bg-night/80 p-6 text-center backdrop-blur-sm">
-              {!src && props.failed && !props.building ? (
+              {!src && !props.building ? (
                 <div class="max-w-sm space-y-4" role="alert">
-                  <p class="text-[15px] text-iris">Your first preview failed: {props.failed}</p>
+                  <p class="text-[15px] text-iris">
+                    {props.failed ? `Your first preview failed: ${props.failed}` : 'Your first preview didn’t start.'}
+                  </p>
                   <button type="button" class={quietButton} onClick={props.onRetry}>
                     Try again
                   </button>

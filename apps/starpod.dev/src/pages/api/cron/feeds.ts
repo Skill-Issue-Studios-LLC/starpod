@@ -41,7 +41,11 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Feed check failed', result.reason);
   }
   const reconciled = await Promise.allSettled(
-    (await showsWithProjects()).map(async (show) => ({ slug: show.slug, ...(await reconcileDomains(show)) }))
+    (await showsWithProjects()).map(async (show) => {
+      // One whose first Publish was never recorded isn't in the pass above.
+      if (!canGoLive(show.plan) && !show.published) await takeOffline(show.id);
+      return { slug: show.slug, ...(await reconcileDomains(show)) };
+    })
   );
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);

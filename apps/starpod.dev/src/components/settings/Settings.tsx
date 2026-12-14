@@ -237,7 +237,9 @@ export default function Settings(props: SettingsProps) {
             <p class="mt-1 flex items-center gap-2 text-[15px] text-soft">
               {builds.build.state === 'ready' && builds.build.target === 'production' ? (
                 'Your site is live. Share it with your listeners.'
-              ) : props.subscribed === 'paid' && returnPublish === 'started' ? (
+              ) : props.subscribed === 'paid' &&
+                returnPublish === 'started' &&
+                (builds.build.state === 'starting' || builds.build.state === 'building') ? (
                 'Your site goes live as soon as this build finishes.'
               ) : props.subscribed === 'paid' ? (
                 'Press Publish when you’re ready to go live.'
