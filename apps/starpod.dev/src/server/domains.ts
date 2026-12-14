@@ -333,6 +333,9 @@ export async function connectDomain(
     // have landed while the project was set up.
     const latest = await getShow(show.id);
     if (!latest || (await barredFromNewDomains(latest))) {
+      // A resumed connect may have attached before it stopped: let Vercel
+      // go of it first, keeping the row until it has.
+      if (existing) await detach(projectId, name, fence);
       await deleteDomain(show.id, name, token);
       return fail(402, 'Renew Standard to connect a domain to your site.');
     }
@@ -387,13 +390,15 @@ export async function removeDomain(
     if (!(await deleteDomain(show.id, name, token))) {
       throw new Busy('Your domain was changed by another request. Reload to see it.');
     }
-    return entry.domain.state;
+    // Whether it was the site's address: live, or kept while checked again.
+    const { domain } = entry;
+    return domain.state === 'live' || (domain.state === 'awaiting_dns' && domain.kept) ? 'served' : 'unused';
   });
   if (outcome === BUSY) return busy();
   if (typeof outcome !== 'string') return outcome;
   // The site moves back to its free address.
   const fresh = await getShow(show.id);
-  if (outcome === 'live' && fresh?.published && canGoLive(fresh.plan)) {
+  if (outcome === 'served' && fresh?.published && canGoLive(fresh.plan)) {
     try {
       await rebuildPublished(fresh);
     } catch (error) {
@@ -427,8 +432,9 @@ export async function reconcileDomains(show: Show): Promise<{ removed: string[];
       known.add(name);
       if (www) known.add(www);
       // One still attaching is finished by connecting again.
+      // A kept one was live: the site keeps it whatever the plan.
       const pending = domain.state === 'awaiting_dns';
-      if (!(pending && (domain.attaching || barred))) wanted.push(entry);
+      if (!(pending && (domain.attaching || (barred && !domain.kept)))) wanted.push(entry);
     }
     const present = new Set(await platform.hosting.listDomains(projectId));
     const removed = [...present].filter((name) => !known.has(name) && !name.endsWith('.vercel.app'));

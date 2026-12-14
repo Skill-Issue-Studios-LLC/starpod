@@ -449,6 +449,49 @@ test('an apex goes live only once its www twin is verified too', async () => {
   status.mockRestore();
 });
 
+test('a kept address whose reattach failed is retried by the hourly pass on a lapsed plan', async () => {
+  const show = { ...showFor('keptretry', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptretry.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptretry.com');
+  expect(await domains.refreshDomain(show, 'keptretry.com')).toMatchObject({ state: 'live' });
+  await store.updateShow('keptretry', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('keptretry'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptretry.com');
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  add.mockRestore();
+  expect((await store.getDomain('keptretry.com'))!.domain).toMatchObject({ kept: true });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: ['keptretry.com'] });
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).toContain('keptretry.com');
+});
+
+test('removing a kept address moves the site back to its free address', async () => {
+  const show = { ...showFor('keptremove', { state: 'active', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_keptremove' };
+  await store.saveShow(show);
+  await store.addDomain('keptremove', 'keptremove.com', { state: 'awaiting_dns', records: [], kept: true });
+  const before = fakeDeployments().filter((d) => d.target === 'production').length;
+  expect(await domains.removeDomain(show, 'keptremove.com')).toEqual({ ok: true, value: null });
+  expect(fakeDeployments().filter((d) => d.target === 'production').length).toBe(before + 1);
+});
+
+test('a resumed connect refused late lets Vercel go of what it attached', async () => {
+  const show = { ...showFor('lateresume', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  await store.addDomain('lateresume', 'lateresume.com', { state: 'awaiting_dns', records: [], attaching: true });
+  const real = platform.platform.hosting.ensureProject;
+  const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
+    await store.updateShow('lateresume', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    return real(slug, mayDeploy);
+  });
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await domains.connectDomain(show, 'lateresume.com')).toMatchObject({ ok: false, status: 402 });
+  expect(detach).toHaveBeenCalledWith(expect.any(String), 'lateresume.com');
+  expect(await store.getDomain('lateresume.com')).toBeUndefined();
+  setup.mockRestore();
+  detach.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);
