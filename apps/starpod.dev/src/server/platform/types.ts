@@ -20,8 +20,12 @@ export type DomainStatus = {
 };
 
 export interface Hosting {
-  /** Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`. */
-  ensureProject(slug: string): Promise<string>;
+  /**
+   * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
+   * A new project's placeholder goes to production only if `mayDeploy`
+   * still says yes just before it is sent.
+   */
+  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
   deploy(
     projectId: string,
     files: SiteFile[],

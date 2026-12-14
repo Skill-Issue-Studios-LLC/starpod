@@ -234,6 +234,16 @@ test('a binding a stale undo took away comes back on the next refresh', async ()
   add.mockRestore();
 });
 
+test('a live domain whose binding a stale undo took away gets it back', async () => {
+  const show = { ...showFor('healedlive', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_healedlive' };
+  await store.saveShow(show);
+  await store.addDomain('healedlive', 'healedlive.com', { state: 'live' });
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  await domains.refreshDomain(show, 'healedlive.com');
+  expect(add).toHaveBeenCalledWith('prj_healedlive', 'healedlive.com');
+  add.mockRestore();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

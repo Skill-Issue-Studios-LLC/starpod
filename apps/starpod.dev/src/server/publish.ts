@@ -43,7 +43,11 @@ export async function projectOf(show: Show): Promise<string> {
   try {
     const current = await getShow(show.id);
     if (current?.projectId) return current.projectId;
-    const projectId = await platform.hosting.ensureProject(show.slug);
+    // Still ours, renewed, right before the placeholder goes out: a holder
+    // that stalled past the lease must not send it after a real build.
+    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+      renewSubmitLock(show.id, token)
+    );
     await updateShow(show.id, { projectId });
     return projectId;
   } finally {

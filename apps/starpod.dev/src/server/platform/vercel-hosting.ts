@@ -54,7 +54,7 @@ export function vercelHosting(
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
-    async ensureProject(slug) {
+    async ensureProject(slug, mayDeploy) {
       const name = `starpod-${slug}`;
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
@@ -72,6 +72,7 @@ export function vercelHosting(
       // goes live. A project with any deployment already has its first one.
       const { deployments } = await vercel.deployments.getDeployments({ projectId, teamId, limit: 1 });
       if (deployments.length === 0) {
+        if (!(await mayDeploy())) throw new Error(`Setting up ${name} was taken over`);
         await vercel.deployments.createDeployment({
           teamId,
           requestBody: {
