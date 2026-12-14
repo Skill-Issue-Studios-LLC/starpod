@@ -96,8 +96,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   domain. Connect, refresh and remove take turns under the show's domain
   lock (`withDomainLock`, leased like the submit lock and renewed before each
   call to Vercel), because Vercel has no identity for a domain binding that
-  a check of the row could fence. A connect that stops before Vercel has the
-  domain leaves it `attaching`, and connecting it again finishes the job.
+  a check of the row could fence. Writes to the row land only while the
+  lock is held, and what a holder that stalled past its lease does at Vercel
+  anyway, the hourly `reconcileDomains` takes back: it removes every domain
+  on a show's project that Studio has no record of. A connect that stops
+  before Vercel has the domain leaves it `attaching`, and connecting it
+  again finishes the job. A lapsed site's pending domain isn't verified
+  until the plan may go live again.
   Every change goes through `nextDomain` and is saved with `moveDomain`
   (compare-and-set, scoped to the show), so polling tabs apply each
   transition, and its deploy, once.

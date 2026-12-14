@@ -137,6 +137,11 @@ export function fakeHosting(siteUrl: string): Hosting {
         return { ...state, domains };
       });
     },
+    async listDomains(projectId) {
+      return Object.entries(read().domains)
+        .filter(([, domain]) => domain.projectId === projectId)
+        .map(([name]) => name);
+    },
     async domainStatus(_projectId, name) {
       const verified = read().domains[name]?.verified ?? false;
       return { verified, misconfigured: !verified, records: recordsFor(name) };

@@ -65,6 +65,12 @@ export async function publishedShows(): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+/** Every show with a hosting project: the hourly pass checks their domains. */
+export async function showsWithProjects(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({ where: isNotNull(t.show.projectId) });
+  return rows.map(toShow);
+}
+
 const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });
 
 /** Writes the whole show: for creating one. Changes go through updateShow. */
@@ -264,15 +270,23 @@ export async function moveDomain(
   showId: string,
   name: string,
   from: Domain['state'],
-  domain: Domain
+  domain: Domain,
+  lock: string
 ): Promise<boolean> {
   const { state, ...payload } = domain;
   const result = await db
     .update(t.domain)
     .set({ state, payload })
-    .where(and(eq(t.domain.name, name), eq(t.domain.showId, showId), eq(t.domain.state, from)));
+    .where(and(eq(t.domain.name, name), eq(t.domain.state, from), holdsDomainLock(showId, lock)));
   return result.rowsAffected > 0;
 }
+
+/** The domain is the show's, and `lock` still holds the show's domain lock. */
+const holdsDomainLock = (showId: string, lock: string) =>
+  and(
+    eq(t.domain.showId, showId),
+    sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.domainLock} = ${lock})`
+  );
 
 const toDomain = (row: typeof t.domain.$inferSelect): NamedDomain => ({
   name: row.name,
@@ -309,7 +323,8 @@ export async function addDomain(showId: string, name: string, domain: Domain): P
   return rows.length > 0;
 }
 
-/** Deletes the domain, if it is still the show's. */
-export async function deleteDomain(showId: string, name: string): Promise<void> {
-  await db.delete(t.domain).where(and(eq(t.domain.name, name), eq(t.domain.showId, showId)));
+/** Deletes the domain, if it is still the show's and `lock` still holds its domain lock. */
+export async function deleteDomain(showId: string, name: string, lock: string): Promise<boolean> {
+  const result = await db.delete(t.domain).where(and(eq(t.domain.name, name), holdsDomainLock(showId, lock)));
+  return result.rowsAffected > 0;
 }

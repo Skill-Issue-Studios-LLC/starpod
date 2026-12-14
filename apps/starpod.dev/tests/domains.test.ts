@@ -257,6 +257,60 @@ test('an attach that fails is undone, and a retry connects cleanly', async () =>
   expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
 });
 
+test('a holder whose lease was taken over can no longer write the domain', async () => {
+  const show = showFor('fencedwrite', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('fencedwrite', 'fencedwrite.com', { state: 'awaiting_dns', records: [] });
+  expect(await store.takeLock('domain', 'fencedwrite', 'stalled')).toBe(true);
+  await store.releaseLock('domain', 'fencedwrite', 'stalled');
+  expect(await store.takeLock('domain', 'fencedwrite', 'successor')).toBe(true);
+  expect(await store.moveDomain('fencedwrite', 'fencedwrite.com', 'awaiting_dns', { state: 'live' }, 'stalled')).toBe(false);
+  expect(await store.deleteDomain('fencedwrite', 'fencedwrite.com', 'stalled')).toBe(false);
+  expect(await store.moveDomain('fencedwrite', 'fencedwrite.com', 'awaiting_dns', { state: 'live' }, 'successor')).toBe(true);
+  await store.releaseLock('domain', 'fencedwrite', 'successor');
+});
+
+test('the hourly pass takes back a binding Studio has no record of', async () => {
+  const show = showFor('strays', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'kept.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('strays'))!;
+  const projectId = fresh.projectId!;
+  // Attached by a connect that stalled past its lease, after Remove.
+  await platform.platform.hosting.addDomain(projectId, 'stray.com');
+  expect(await domains.reconcileDomains(fresh)).toEqual(['stray.com']);
+  const left = await platform.platform.hosting.listDomains(projectId);
+  expect(left).toContain('kept.com');
+  expect(left).toContain('www.kept.com');
+  expect(left).not.toContain('stray.com');
+});
+
+test('a lapsed site’s pending domain is not verified until the plan may go live', async () => {
+  const show = { ...showFor('lapsedpending', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_lp' };
+  await store.saveShow(show);
+  await store.addDomain('lapsedpending', 'lapsedpending.com', { state: 'awaiting_dns', records: [] });
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  expect(await domains.refreshDomain(show, 'lapsedpending.com')).toMatchObject({ state: 'awaiting_dns' });
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+});
+
+test('a remove that fails halfway puts the domain back whole', async () => {
+  const show = showFor('halfway', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'halfway.com')).toMatchObject({ ok: true });
+  const projectId = (await store.getShow('halfway'))!.projectId!;
+  const real = platform.platform.hosting.removeDomain;
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockImplementation(async (id, name) => {
+    if (name === 'halfway.com') throw new Error('Vercel hiccup');
+    return real(id, name);
+  });
+  await expect(domains.removeDomain(show, 'halfway.com')).rejects.toThrow('Vercel hiccup');
+  remove.mockRestore();
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.halfway.com');
+  expect(await store.getDomain('halfway.com')).toBeDefined();
+});
+
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);

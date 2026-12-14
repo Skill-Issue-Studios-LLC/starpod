@@ -180,12 +180,15 @@ const BUSY = Symbol('busy');
  * take turns, so none of them acts on a row another has half changed. The
  * host has no identity for a binding, so this, not a check of the row, is
  * what keeps their writes at Vercel in order. `fence` renews the lease
- * right before each write there, and stops a holder that lost it.
+ * right before each write there, and stops a holder that lost it; writes
+ * here carry `token`, so they land only while it is held. What a holder
+ * that stalled past its lease does at Vercel anyway, the hourly
+ * reconcileDomains takes back.
  */
 async function withDomainLock<T>(
   showId: string,
   patienceMs: number,
-  change: (fence: () => Promise<void>) => Promise<T>
+  change: (fence: () => Promise<void>, token: string) => Promise<T>
 ): Promise<T | typeof BUSY> {
   const token = crypto.randomUUID();
   if (!(await waitForLock('domain', showId, token, patienceMs))) return BUSY;
@@ -194,7 +197,7 @@ async function withDomainLock<T>(
       if (!(await renewLock('domain', showId, token))) {
         throw new Busy('Your domain was changed by another request. Reload to see it.');
       }
-    });
+    }, token);
   } finally {
     await releaseLock('domain', showId, token);
   }
@@ -218,14 +221,18 @@ export async function refreshDomain(
   show: Show,
   name: string
 ): Promise<DomainView | null> {
-  const outcome = await withDomainLock(show.id, 2_000, async () => {
+  const outcome = await withDomainLock(show.id, 2_000, async (_fence, token) => {
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return 'gone';
     const { domain } = entry;
     if (domain.state !== 'awaiting_dns' || domain.attaching) return 'checked';
-    const next = nextDomain(domain, await hostStatus(await projectOf(show), name));
+    // Checking asks Vercel to verify, which would let a lapsed site gain
+    // the address: it waits until the plan may go live again.
+    const fresh = await getShow(show.id);
+    if (!fresh || (await barredFromNewDomains(fresh))) return 'checked';
+    const next = nextDomain(domain, await hostStatus(await projectOf(fresh), name));
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
-    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next)) && next.state === 'live'
+    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live'
       ? 'live'
       : 'checked';
   });
@@ -260,7 +267,7 @@ export async function connectDomain(
   const parsed = parseDomain(input, SITES_DOMAIN);
   if (!parsed.ok) return fail(400, parsed.problem);
   const { name } = parsed.domain;
-  const outcome = await withDomainLock(show.id, 15_000, async (fence) => {
+  const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
     const existing = await getDomain(name);
     if (existing && existing.showId !== show.id) {
       return fail(409, `${name} is already connected to another Starpod show.`);
@@ -289,14 +296,14 @@ export async function connectDomain(
       await fence();
       await attach(projectId, name);
       const { records } = await hostStatus(projectId, name);
-      await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records });
+      await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token);
     } catch (error) {
       // Taken back, still holding the lock. If that fails too, the row
       // stays, for Remove or another try to finish.
       try {
         await fence();
         await detach(projectId, name);
-        await deleteDomain(show.id, name);
+        await deleteDomain(show.id, name, token);
       } catch (cleanup) {
         console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
       }
@@ -314,7 +321,7 @@ export async function removeDomain(
   show: Show,
   name: string
 ): Promise<Outcome<null>> {
-  const outcome = await withDomainLock(show.id, 15_000, async (fence) => {
+  const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
     // The project as it is now: one set up since `show` was read has the
@@ -322,9 +329,18 @@ export async function removeDomain(
     const projectId = (await getShow(show.id))?.projectId;
     if (projectId) {
       await fence();
-      await detach(projectId, name);
+      try {
+        await detach(projectId, name);
+      } catch (error) {
+        // An apex is two bindings: one gone and one not, put both back, so
+        // the domain is whole while it stays listed.
+        await attach(projectId, name).catch(() => {});
+        throw error;
+      }
     }
-    await deleteDomain(show.id, name);
+    if (!(await deleteDomain(show.id, name, token))) {
+      throw new Busy('Your domain was changed by another request. Reload to see it.');
+    }
     return entry.domain.state;
   });
   if (outcome === BUSY) return busy();
@@ -340,4 +356,31 @@ export async function removeDomain(
     }
   }
   return { ok: true, value: null };
+}
+
+/**
+ * Takes off the show's project every domain Studio has no record of for it,
+ * such as one a request that stalled past its lock attached after Remove.
+ * Hourly, by the cron; it skips a show whose domain is being changed.
+ */
+export async function reconcileDomains(show: Show): Promise<string[]> {
+  const { projectId } = show;
+  if (!projectId) return [];
+  const outcome = await withDomainLock(show.id, 0, async (fence) => {
+    const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
+    for (const { name } of await domainsOf(show.id)) {
+      known.add(name);
+      const www = wwwOf(name);
+      if (www) known.add(www);
+    }
+    const strays = (await platform.hosting.listDomains(projectId)).filter(
+      (name) => !known.has(name) && !name.endsWith('.vercel.app')
+    );
+    for (const name of strays) {
+      await fence();
+      await platform.hosting.removeDomain(projectId, name);
+    }
+    return strays;
+  });
+  return outcome === BUSY ? [] : outcome;
 }

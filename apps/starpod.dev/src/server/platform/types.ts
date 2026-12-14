@@ -35,6 +35,8 @@ export interface Hosting {
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
   removeDomain(projectId: string, name: string): Promise<void>;
+  /** Every domain on the project, its own `*.vercel.app` ones included. */
+  listDomains(projectId: string): Promise<string[]>;
   domainStatus(projectId: string, name: string): Promise<DomainStatus>;
 }
 

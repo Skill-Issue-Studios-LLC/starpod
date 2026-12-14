@@ -139,6 +139,18 @@ export function vercelHosting(
       }
     },
 
+    async listDomains(projectId) {
+      const names: string[] = [];
+      let until: number | undefined;
+      do {
+        const page = await vercel.projects.getProjectDomains({ idOrName: projectId, teamId, limit: 100, until });
+        names.push(...page.domains.map((domain) => domain.name));
+        const next = page.pagination?.next;
+        until = typeof next === 'number' ? next : undefined;
+      } while (until !== undefined);
+      return names;
+    },
+
     async domainStatus(projectId, name) {
       const [domain, config] = await Promise.all([
         vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId }),
