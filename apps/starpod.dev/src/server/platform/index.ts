@@ -9,7 +9,7 @@ import { fakeStorage } from './fake/storage';
 import { polarBilling } from './polar-billing';
 import { assertProductionEnv } from './production-env';
 import { resendMailer } from './resend-mailer';
-import type { Platform } from './types';
+import type { Billing, Platform } from './types';
 import { vercelHosting } from './vercel-hosting';
 
 // The one place that decides real or fake: each system is real when its key
@@ -25,6 +25,22 @@ export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.dev';
 
 const vercel = env.VERCEL_TOKEN ? new Vercel({ bearerToken: env.VERCEL_TOKEN }) : null;
 
+/**
+ * Billing with real hosting and no Polar key: nothing sells or grants a
+ * plan, since the fake's unsigned payments would publish real sites unpaid.
+ */
+const noBilling: Billing = {
+  checkoutSubscription: async () => {
+    throw new Error('Billing is not set up: set POLAR_ACCESS_TOKEN (sandbox is fine) to sell Standard.');
+  },
+  parseWebhook: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  portalUrl: async () => {
+    throw new Error('Billing is not set up.');
+  }
+};
+
 export const platform: Platform = {
   hosting: vercel
     ? vercelHosting(vercel, env.VERCEL_TEAM_ID, SITES_DOMAIN)
@@ -38,7 +54,9 @@ export const platform: Platform = {
         // Real money only when asked for by name.
         environment: env.POLAR_ENVIRONMENT === 'production' ? 'production' : 'sandbox'
       })
-    : fakeBilling,
+    : vercel
+      ? noBilling
+      : fakeBilling,
   mailer: env.RESEND_API_KEY
     ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.dev>')
     : fakeMailer,

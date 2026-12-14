@@ -607,15 +607,17 @@ test('a Publish the host took but Studio never recorded holds off rebuilds, then
   expect(await refreshDeployment(stale.id)).toMatchObject({ state: 'error' });
 });
 
-test('a Publish the host refuses holds off nothing, but still counts once the plan ends', async () => {
+test('a Publish the host refuses holds off rebuilds, not the next Publish, and counts once the plan ends', async () => {
   const { deploy } = await import('../src/server/publish');
   const show = { ...showFor('refused', { state: 'active', subscriptionId: 'sub_1' }), published: null };
   await store.saveShow(show);
   const submit = vi.spyOn(platform.platform.hosting, 'deploy').mockRejectedValueOnce(new Error('Vercel is down'));
   await expect(deploy(show, 'production', settings)).rejects.toThrow('Vercel is down');
   submit.mockRestore();
-  // Failed, not building: the next Publish or rebuild goes ahead.
-  expect(await store.deploymentsOf('refused')).toMatchObject([{ state: 'error', target: 'production' }]);
+  // Vercel may still build it: pending, until it ages into a failure.
+  expect(await store.deploymentsOf('refused')).toMatchObject([{ state: 'building', target: 'production' }]);
+  // The owner's retry goes ahead.
+  expect(await deploy(show, 'production', settings)).toMatchObject({ state: 'building' });
   // Vercel may have built it with the answer lost: a lapsed show gains no new domain.
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
   await store.updateShow('refused', { plan: lapsed.plan });

@@ -129,21 +129,12 @@ export async function deploy(
       if (rebuilds !== undefined) throw new Superseded();
       throw new Busy('Another build of your site is starting. Try again in a moment.');
     }
-    let id: string;
-    try {
-      ({ id } = await platform.hosting.deploy(projectId, files, target));
-    } catch (error) {
-      // Refused, or accepted with the answer lost: the row stays, as a
-      // failure whose host ID never came back (unrecorded), so the show
-      // still counts as one that may be serving.
-      await saveDeployment(show.id, {
-        state: 'error',
-        id: pending.id,
-        target,
-        message: 'This build could not be started. Publish again.'
-      });
-      throw error;
-    }
+    // If this throws (refused, or accepted with the answer lost), the
+    // pending row stays as it is: its settings version still holds off
+    // older rebuilds until refreshDeployment ages it into a failure, still
+    // unrecorded, so the show counts as one that may be serving. A Publish
+    // waits for no building row, so the owner can retry at once.
+    const { id } = await platform.hosting.deploy(projectId, files, target);
     const deployment: Deployment = { ...startDeployment(id, target, new Date()), publishes };
     // If this fails the pending row stays, holding off rebuilds until the
     // cron gives up on it.
