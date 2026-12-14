@@ -206,7 +206,8 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
         )
       ).map((row) => [row.name, row.show_id])
     );
-    const records: { id: string; name: string; createdAt?: number | null }[] = [];
+    const records: { id: string; name: string; createdAt?: number | null }[] =
+      [];
     const dnsUnlisted = await failedWhile(() =>
       listing(`DNS records of ${domain}`, async () => {
         let until: string | undefined;
@@ -323,7 +324,12 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     // DNS last of the providers: a kept show's domain keeps its record.
     for (const record of records) {
       const show = showOfRecord(record);
-      if (!aged(record.createdAt) || (show && keptShows.has(show))) continue;
+      // A record routing a show the sweep didn't select is that show's.
+      if (
+        !aged(record.createdAt) ||
+        (show && (keptShows.has(show) || !selected.has(show)))
+      )
+        continue;
       await attempt(`DNS record ${record.name}.${domain}`, () =>
         vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
       );
