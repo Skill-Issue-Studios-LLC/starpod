@@ -205,7 +205,11 @@ sandbox organization, a Vercel team with a domain on Vercel
 DNS, a Resend domain and full-access key, a Blob store and a Turso
 database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and
-`pnpm staging:clean` removes leftovers older than a day.
+`pnpm staging:clean` removes leftovers older than a day. The `stg-`
+namespace is the suite's alone: in the staging team, zone, Polar
+organization, Blob store and database, nothing else may use a name that
+starts with it, because the sweep deletes anything there that's more than a
+day old.
 
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
