@@ -55,8 +55,9 @@ export const REQUIRED: Requirement[] = [
     refuse: (value) =>
       !value.startsWith('libsql://')
         ? 'must be a remote libsql:// URL'
-        : URL.canParse(value) && new URL(value).searchParams.get('tls') === '0'
-          ? 'must keep TLS on (no tls=0)'
+        : // Every value: libSQL reads the last tls= given, URL.get the first.
+          URL.canParse(value) && new URL(value).searchParams.getAll('tls').some((tls) => tls !== '1')
+          ? 'must keep TLS on (no tls= other than 1)'
           : null
   },
   {
