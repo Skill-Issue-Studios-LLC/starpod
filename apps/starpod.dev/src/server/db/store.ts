@@ -251,7 +251,8 @@ export async function recordSubmitted(showId: string, pendingId: string, deploym
   const { state, ...payload } = deployment;
   await db.batch([
     db.delete(t.deployment).where(eq(t.deployment.id, pendingId)),
-    db.insert(t.deployment).values({ id: deployment.id, showId, state, payload })
+    // The lookup of a lost answer may have recorded it first.
+    db.insert(t.deployment).values({ id: deployment.id, showId, state, payload }).onConflictDoNothing()
   ]);
 }
 

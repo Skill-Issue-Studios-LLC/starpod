@@ -142,7 +142,7 @@ export async function deploy(
     // older rebuilds until refreshDeployment ages it into a failure, still
     // unrecorded, so the show counts as one that may be serving. A Publish
     // waits for no building row, so the owner can retry at once.
-    const { id } = await platform.hosting.deploy(projectId, files, target);
+    const { id } = await platform.hosting.deploy(projectId, files, target, pending.id);
     const deployment: Deployment = { ...startDeployment(id, target, new Date()), publishes };
     // If this fails the pending row stays, holding off rebuilds until the
     // cron gives up on it.
@@ -159,6 +159,8 @@ export const unrecorded = (id: string) => id.startsWith(PENDING);
 const pendingId = (token: string) => `${PENDING}${token}`;
 /** How long a pending production build holds off rebuilds before it counts as failed. */
 const PENDING_MS = 10 * 60_000;
+/** When a pending build's lost answer is looked for on the host: its upload is over by then. */
+const LOOKUP_AFTER_MS = 2 * 60_000;
 
 /** Another production build of the show is being submitted. */
 export class Busy extends Error {}
@@ -187,11 +189,24 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   if (!stored) return undefined;
   const { showId, ...deployment } = stored;
   if (deployment.state !== 'building') return deployment;
+  if (unrecorded(id)) {
+    // Submitted, its answer lost: the host has the build under this ref if
+    // it took it, and then it is tracked like any other.
+    const age = Date.now() - Date.parse(deployment.startedAt);
+    if (age < LOOKUP_AFTER_MS) return deployment;
+    const projectId = (await getShow(showId))?.projectId;
+    const found = projectId
+      ? await platform.hosting.findDeployment(projectId, id, Date.parse(deployment.startedAt) - 60_000)
+      : null;
+    if (found) {
+      await recordSubmitted(showId, id, { ...deployment, id: found.id });
+      return refreshDeployment(found.id);
+    }
+    if (age < PENDING_MS) return deployment;
+  }
   const status = unrecorded(id)
-    ? // Submitted but never recorded: the host's ID is unknown.
-      Date.now() - Date.parse(deployment.startedAt) < PENDING_MS
-      ? ({ state: 'building' } as const)
-      : ({ state: 'error', message: 'This build was never recorded. Publish again.' } as const)
+    ? // Not on the host ten minutes on: it never took the build.
+      ({ state: 'error', message: 'This build never started. Publish again.' } as const)
     : await platform.hosting.deploymentStatus(id);
   const next = nextDeployment(deployment, status);
   if (next === deployment) return next;

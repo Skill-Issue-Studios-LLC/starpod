@@ -62,6 +62,9 @@ const ASTRO_SITE = {
  */
 const DOMAIN_CALL = { timeoutMs: 20_000 };
 
+/** The deployment meta key a build's Studio reference goes under. */
+const STUDIO_REF = 'studioRef';
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -131,12 +134,13 @@ export function vercelHosting(
       return projectId;
     },
 
-    async deploy(projectId, files, target) {
+    async deploy(projectId, files, target, ref) {
       const deployment = await vercel.deployments.createDeployment({
         teamId,
         requestBody: {
           name: 'starpod-site',
           project: projectId,
+          ...(ref ? { meta: { [STUDIO_REF]: ref } } : {}),
           // Vercel has no 'preview' target: leaving it out makes a preview, while any
           // other value (even 'preview') builds for production.
           ...(target === 'production' ? { target: 'production' } : {}),
@@ -149,6 +153,16 @@ export function vercelHosting(
         }
       });
       return { id: deployment.id, url: urlOf(deployment) };
+    },
+
+    async findDeployment(projectId, ref, since) {
+      // Vercel lists a deployment as soon as it accepts it.
+      const { deployments } = await vercel.deployments.getDeployments(
+        { projectId, teamId, since, limit: 100 },
+        { timeoutMs: 10_000 }
+      );
+      const found = deployments.find((d) => d.meta?.[STUDIO_REF] === ref);
+      return found ? { id: found.uid } : null;
     },
 
     async productionDeployment(projectId) {

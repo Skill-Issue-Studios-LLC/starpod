@@ -888,3 +888,30 @@ test('a reservation whose project setup failed is still released after a week', 
   later.mockRestore();
   expect(await store.getDomain('noproject.com')).toBeUndefined();
 });
+
+test('a Publish whose answer was lost is found on the host and published, not failed', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('lostanswer', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const { hosting } = platform.platform;
+  const real = hosting.deploy.bind(hosting);
+  // Vercel takes the build; its answer never comes back.
+  const submit = vi.spyOn(hosting, 'deploy').mockImplementationOnce(async (...args) => {
+    await real(...args);
+    throw new Error('socket hang up');
+  });
+  await expect(deploy(show, 'production', { ...settings, blurb: 'kept' })).rejects.toThrow('socket hang up');
+  submit.mockRestore();
+  const [pending] = await store.deploymentsOf('lostanswer');
+  expect(pending).toMatchObject({ state: 'building' });
+
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3 * 60_000);
+  const status = vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://lostanswer.example' });
+  expect(await refreshDeployment(pending.id)).toMatchObject({ state: 'ready' });
+  status.mockRestore();
+  later.mockRestore();
+  // Recorded under the host's ID, and its settings published.
+  const [found] = await store.deploymentsOf('lostanswer');
+  expect(found.id.startsWith('pending:')).toBe(false);
+  expect((await store.getShow('lostanswer'))?.published?.blurb).toBe('kept');
+});

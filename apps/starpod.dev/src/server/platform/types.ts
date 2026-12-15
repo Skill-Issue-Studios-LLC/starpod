@@ -26,11 +26,18 @@ export interface Hosting {
    * still says yes just before it is sent.
    */
   ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
     files: SiteFile[],
-    target: Target
+    target: Target,
+    ref?: string
   ): Promise<{ id: string; url: string }>;
+  /**
+   * The build `deploy` tagged with `ref`, made since `since` (ms), if the
+   * host has it: for a submission whose answer was lost.
+   */
+  findDeployment(projectId: string, ref: string, since: number): Promise<{ id: string } | null>;
   deploymentStatus(id: string): Promise<DeploymentStatus>;
   /**
    * The deployment production serves now, and whether it has finished

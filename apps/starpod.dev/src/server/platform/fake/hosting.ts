@@ -11,7 +11,7 @@ type State = {
   /** `siteUrl` is the url the deployed starpod.json was built for. */
   deployments: Record<
     string,
-    { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true }
+    { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true; ref?: string }
   >;
   domains: Record<string, { projectId: string; verified: boolean; redirectTo?: string }>;
 };
@@ -106,16 +106,22 @@ export function fakeHosting(siteUrl: string): Hosting {
       update((state) => ({ ...state, projects: { ...state.projects, [slug]: projectId } }));
       return projectId;
     },
-    async deploy(projectId, files, target) {
+    async deploy(projectId, files, target, ref) {
       const deploymentId = id('dpl');
       update((state) => ({
         ...state,
         deployments: {
           ...state.deployments,
-          [deploymentId]: { projectId, target, createdAt: Date.now(), siteUrl: siteUrlOf(files) }
+          [deploymentId]: { projectId, target, createdAt: Date.now(), siteUrl: siteUrlOf(files), ref }
         }
       }));
       return { id: deploymentId, url: siteUrl };
+    },
+    async findDeployment(projectId, ref, since) {
+      const found = Object.entries(read().deployments).find(
+        ([, d]) => d.projectId === projectId && d.ref === ref && d.createdAt >= since
+      );
+      return found ? { id: found[0] } : null;
     },
     async productionDeployment(projectId) {
       // The latest submission: entries keep submission order, so `>=` takes
