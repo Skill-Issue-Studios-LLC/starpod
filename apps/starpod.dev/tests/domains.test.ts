@@ -875,3 +875,16 @@ test('the fake host serves the later of two production builds submitted in the s
   expect(await hosting.productionDeployment('prj_tie')).toMatchObject({ id: second.id });
   now.mockRestore();
 });
+
+test('a reservation whose project setup failed is still released after a week', async () => {
+  const show = showFor('noproject', { state: 'trial' });
+  await store.saveShow(show);
+  // Connect reserved the name, then setting up the project failed.
+  await store.addDomain('noproject', 'noproject.com', { state: 'awaiting_dns', records: [] });
+  expect((await store.showsToReconcile()).map((s) => s.id)).toContain('noproject');
+  expect(await domains.reconcileDomains(show)).toMatchObject({ released: [] });
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains(show)).toMatchObject({ released: ['noproject.com'] });
+  later.mockRestore();
+  expect(await store.getDomain('noproject.com')).toBeUndefined();
+});

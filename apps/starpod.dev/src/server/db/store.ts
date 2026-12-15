@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, isNotNull, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -66,8 +66,14 @@ export async function publishedShows(): Promise<Show[]> {
 }
 
 /** Every show with a hosting project: the hourly pass checks their domains. */
-export async function showsWithProjects(): Promise<Show[]> {
-  const rows = await db.query.show.findMany({ where: isNotNull(t.show.projectId) });
+/** Shows the hourly domain pass looks at: any with a project, or with a domain to release. */
+export async function showsToReconcile(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({
+    where: or(
+      isNotNull(t.show.projectId),
+      exists(db.select({ name: t.domain.name }).from(t.domain).where(eq(t.domain.showId, t.show.id)))
+    )
+  });
   return rows.map(toShow);
 }
 

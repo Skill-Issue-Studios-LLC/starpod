@@ -441,12 +441,31 @@ export async function removeDomain(
  * connected is released, so nobody holds a name they can't point here.
  * Hourly, by the cron; it skips a show whose domain is being changed.
  */
+/**
+ * A show whose project setup failed after Connect reserved a name has
+ * nothing on Vercel to detach, so a reservation unverified for a week just
+ * goes. If the show has a project by now, the next pass releases it the
+ * usual way.
+ */
+async function releaseWithoutProject(show: Show): Promise<string[]> {
+  const outcome = await withDomainLock(show.id, 0, async (_fence, token) => {
+    if ((await getShow(show.id))?.projectId) return [];
+    const released: string[] = [];
+    for (const { name, domain, since } of await domainsOf(show.id)) {
+      if (domain.state !== 'awaiting_dns' || domain.kept || Date.now() - since.getTime() <= UNVERIFIED_MS) continue;
+      if (await deleteDomain(show.id, name, token)) released.push(name);
+    }
+    return released;
+  });
+  return outcome === BUSY ? [] : outcome;
+}
+
 export async function reconcileDomains(
   show: Show
 ): Promise<{ removed: string[]; restored: string[]; released: string[] }> {
   const { projectId } = show;
   const none = { removed: [], restored: [], released: [] };
-  if (!projectId) return none;
+  if (!projectId) return { ...none, released: await releaseWithoutProject(show) };
   const outcome = await withDomainLock(show.id, 0, async (fence, token) => {
     const fresh = (await getShow(show.id)) ?? show;
     const barred = await barredFromNewDomains(fresh);
