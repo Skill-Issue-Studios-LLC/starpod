@@ -486,12 +486,13 @@ export async function reconcileDomains(
       if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
         const www = wwwOf(name);
         const whole = present.has(name) && (!www || present.has(www));
-        const ask = !domain.attaching && !barred && whole;
         // Asking can verify it, so whether the show may take a new address
-        // is asked again right here, not from the start of the pass.
-        const mayAsk = ask && !(await barredFromNewDomains((await getShow(show.id)) ?? fresh));
-        if (mayAsk) await fence();
-        const status = mayAsk ? await hostStatus(projectId, name) : null;
+        // is read again right here, not from the start of the pass: a
+        // renewal saved since then keeps the name, a revocation releases it.
+        const ask =
+          !domain.attaching && whole && !(await barredFromNewDomains((await getShow(show.id)) ?? fresh));
+        if (ask) await fence();
+        const status = ask ? await hostStatus(projectId, name) : null;
         if (status?.verified && !status.misconfigured) {
           // Right by now: saved as refreshDomain would, so it can't expire
           // next pass, and the site moves to it once the lock is let go.

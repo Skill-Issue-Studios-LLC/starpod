@@ -34,6 +34,52 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
   return { showId: data.metadata.showId, change };
 }
 
+/** Polar's subscription calls that the plan is read from. */
+export type Subscriptions = {
+  get(id: string): Promise<PolarSubscription>;
+  list(query: {
+    metadata: { showId: string };
+    product_id: string;
+    status: Live[];
+    limit: number;
+  }): Promise<{ items: PolarSubscription[] }>;
+};
+type PolarSubscription = { id: string; status: string; started_at: string | null; created_at: string };
+
+/** Statuses that still give the show access. */
+const LIVE = ['active', 'trialing', 'past_due'] as const;
+type Live = (typeof LIVE)[number];
+const isLive = (status: string): status is Live => (LIVE as readonly string[]).includes(status);
+
+/**
+ * Webhooks arrive late and out of order, and a show can hold more than one
+ * subscription, so an event only says which show to look at: the change is
+ * read from Polar's subscriptions as they stand now. The newest one that
+ * still gives access is the plan's; with none, the event's has ended.
+ */
+export async function currentChange(
+  subscriptions: Subscriptions,
+  productId: string,
+  event: BillingEvent
+): Promise<BillingEvent> {
+  const { showId } = event;
+  const { subscriptionId } = event.change;
+  const [own, { items }] = await Promise.all([
+    subscriptions.get(subscriptionId),
+    subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
+  ]);
+  const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
+  const newest = [own, ...items.filter((s) => s.id !== own.id)]
+    .filter((s) => isLive(s.status))
+    .sort((a, b) => since(b) - since(a))[0];
+  const change: PlanEvent = !newest
+    ? { type: 'ended', subscriptionId }
+    : newest.status === 'past_due'
+      ? { type: 'payment_failed', subscriptionId: newest.id }
+      : { type: 'subscribed', subscriptionId: newest.id };
+  return { showId, change };
+}
+
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
 const STANDARD_PRODUCT = {
   production: '8a6c1b3c-b393-4660-b0e1-6a0111329e72',
@@ -44,8 +90,14 @@ export function polarBilling(options: {
   accessToken: string;
   webhookSecret: string;
   environment: 'sandbox' | 'production';
+  /** Polar's subscription calls; tests pass their own. */
+  subscriptions?: Subscriptions;
 }): Billing {
   const polar = createPolar({ accessToken: options.accessToken, environment: options.environment });
+  const subscriptions: Subscriptions = options.subscriptions ?? {
+    get: (id) => polar.subscriptions.get(id, { timeout: 10 }),
+    list: (query) => polar.subscriptions.list(query, { timeout: 10 })
+  };
 
   return {
     async checkoutSubscription({ showId, email, successUrl, cancelUrl }) {
@@ -72,7 +124,8 @@ export function polarBilling(options: {
         if (error instanceof webhooks.PolarWebhookUnknownTypeError) return null;
         throw error;
       }
-      return toBillingEvent(event);
+      const parsed = toBillingEvent(event);
+      return parsed && currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed);
     },
 
     async portalUrl(subscriptionId, returnUrl) {

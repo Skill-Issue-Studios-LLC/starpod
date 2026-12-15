@@ -994,3 +994,26 @@ test('an offline page that failed on the host is sent again, not taken as offlin
   expect(await takeOffline('failedoffline')).toBeNull();
   production.mockRestore();
 });
+
+test('a renewal saved while the weekly pass lists domains keeps a week-old domain whose DNS is right', async () => {
+  const show = { ...showFor('renewedmid', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'renewedmid.com')).toMatchObject({ ok: true });
+  // Lapsed, and a published site, so barred when the pass starts.
+  await store.updateShow('renewedmid', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('renewedmid'))!;
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  const { hosting } = platform.platform;
+  const list = hosting.listDomains.bind(hosting);
+  const listing = vi.spyOn(hosting, 'listDomains').mockImplementation(async (projectId) => {
+    await store.updateShow('renewedmid', { plan: { state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] } });
+    return list(projectId);
+  });
+  const status = vi.spyOn(hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  status.mockRestore();
+  listing.mockRestore();
+  later.mockRestore();
+  expect((await store.getDomain('renewedmid.com'))?.domain.state).toBe('live');
+});
