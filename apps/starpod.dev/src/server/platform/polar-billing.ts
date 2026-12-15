@@ -31,7 +31,7 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
         : // Access ends: at the end of a canceled period, or when retries run out.
           // `subscription.canceled` only schedules that, so the site stays live until then.
           { type: 'ended', subscriptionId: data.id };
-  return { showId: data.metadata.showId, change };
+  return { showId: data.metadata.showId, changes: [change] };
 }
 
 /** Polar's subscription calls that the plan is read from. */
@@ -56,6 +56,11 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  * subscription, so an event only says which show to look at: the change is
  * read from Polar's subscriptions as they stand now. The newest one that
  * still gives access is the plan's; with none, the event's has ended.
+ *
+ * An event's own subscription that no longer gives access is recorded as
+ * ended first, whatever else holds: ended ones never come back, so of two
+ * deliveries read at different moments, the one committed last can't make
+ * a revoked subscription current again.
  */
 export async function currentChange(
   subscriptions: Subscriptions,
@@ -63,7 +68,7 @@ export async function currentChange(
   event: BillingEvent
 ): Promise<BillingEvent> {
   const { showId } = event;
-  const { subscriptionId } = event.change;
+  const { subscriptionId } = event.changes[0];
   const [own, { items }] = await Promise.all([
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
@@ -72,12 +77,12 @@ export async function currentChange(
   const newest = [own, ...items.filter((s) => s.id !== own.id)]
     .filter((s) => isLive(s.status))
     .sort((a, b) => since(b) - since(a))[0];
-  const change: PlanEvent = !newest
-    ? { type: 'ended', subscriptionId }
-    : newest.status === 'past_due'
-      ? { type: 'payment_failed', subscriptionId: newest.id }
-      : { type: 'subscribed', subscriptionId: newest.id };
-  return { showId, change };
+  const changes: PlanEvent[] = isLive(own.status) ? [] : [{ type: 'ended', subscriptionId }];
+  if (newest) {
+    changes.push({ type: 'subscribed', subscriptionId: newest.id });
+    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
+  }
+  return { showId, changes };
 }
 
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */

@@ -27,7 +27,7 @@ export const fakeBilling: Billing = {
   async checkoutSubscription({ showId, successUrl }) {
     const id = `sub_fake_${crypto.randomUUID().slice(0, 8)}`;
     return startCheckout(
-      { showId, change: { type: 'subscribed', subscriptionId: id } },
+      { showId, changes: [{ type: 'subscribed', subscriptionId: id }] },
       successUrl
     );
   },

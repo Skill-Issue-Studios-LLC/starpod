@@ -59,7 +59,8 @@ export interface Hosting {
 export type Checkout = { id: string; url: string };
 
 /** What a billing webhook means to a show's plan; everything else is dropped. */
-export type BillingEvent = { showId: string; change: PlanEvent };
+/** What a payment event does to a show's plan: its changes, in order. */
+export type BillingEvent = { showId: string; changes: PlanEvent[] };
 
 export interface Billing {
   checkoutSubscription(input: {

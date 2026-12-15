@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
+import type { BillingEvent } from '../src/server/platform/types';
 
 // The domain section's server side on the fake platform and a scratch
 // database: connect, verify, go live and remove.
@@ -700,7 +701,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
-  const ended = { showId: 'lapsing', change: { type: 'ended', subscriptionId: 'sub_1' } } as const;
+  const ended = { showId: 'lapsing', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
   await handleBillingEvent(ended);
   // Sent once: not again while it builds, nor once production serves it.
   await handleBillingEvent(ended);
@@ -710,7 +711,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   expect(offline).toHaveBeenCalledTimes(1);
   expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
-  await handleBillingEvent({ showId: 'lapsing', change: { type: 'subscribed', subscriptionId: 'sub_2' } });
+  await handleBillingEvent({ showId: 'lapsing', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);

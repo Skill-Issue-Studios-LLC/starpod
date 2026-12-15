@@ -10,7 +10,7 @@ import { syncWithPlan } from './publish';
  * pass does it (takeOffline, redeployIfStale).
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
-  await changePlan(event.showId, (plan) => nextPlan(plan, event.change));
+  await changePlan(event.showId, (plan) => event.changes.reduce(nextPlan, plan));
   try {
     await syncWithPlan(event.showId);
   } catch (error) {
