@@ -129,6 +129,14 @@ export async function deploy(
       if (rebuilds !== undefined) throw new Superseded();
       throw new Busy('Another build of your site is starting. Try again in a moment.');
     }
+    // The plan once more, as close to the host as it gets: billing saves a
+    // cancellation without this lock, so one saved since the check above is
+    // caught here. One saved after this is taken down by the hourly pass.
+    const plan = (await getShow(show.id))?.plan;
+    if (!plan || !canGoLive(plan)) {
+      await deleteDeployment(pending.id);
+      throw refuse();
+    }
     // If this throws (refused, or accepted with the answer lost), the
     // pending row stays as it is: its settings version still holds off
     // older rebuilds until refreshDeployment ages it into a failure, still

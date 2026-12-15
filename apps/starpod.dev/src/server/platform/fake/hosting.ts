@@ -118,9 +118,14 @@ export function fakeHosting(siteUrl: string): Hosting {
       return { id: deploymentId, url: siteUrl };
     },
     async productionDeployment(projectId) {
-      const [latest] = Object.entries(read().deployments)
+      // The latest submission: entries keep submission order, so `>=` takes
+      // the later of two that share a timestamp.
+      const latest = Object.entries(read().deployments)
         .filter(([, d]) => d.projectId === projectId && d.target === 'production')
-        .toSorted(([, a], [, b]) => b.createdAt - a.createdAt);
+        .reduce<[string, { createdAt: number }] | undefined>(
+          (best, entry) => (!best || entry[1].createdAt >= best[1].createdAt ? entry : best),
+          undefined
+        );
       return latest ? { id: latest[0], ready: Date.now() - latest[1].createdAt >= BUILD_MS } : null;
     },
     async takeOffline(projectId) {

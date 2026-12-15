@@ -866,3 +866,12 @@ test('a lapsed site whose first Publish was never recorded is still taken offlin
   await store.updateShow('neversent', { projectId: 'prj_never' });
   expect(await takeOffline('neversent')).toBeNull();
 });
+
+test('the fake host serves the later of two production builds submitted in the same millisecond', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  const { hosting } = platform.platform;
+  await hosting.deploy('prj_tie', [], 'production');
+  const second = await hosting.deploy('prj_tie', [], 'production');
+  expect(await hosting.productionDeployment('prj_tie')).toMatchObject({ id: second.id });
+  now.mockRestore();
+});
