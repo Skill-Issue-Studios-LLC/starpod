@@ -4,6 +4,7 @@
 // and runs playwright.staging.config.ts, whose webServer starts the app with
 // this environment.
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import { checkPrerequisites, polarCliEnv } from '../e2e-staging/env.ts';
@@ -25,7 +26,9 @@ if (missing.length > 0) {
 }
 
 const port = process.env.STAGING_PORT || '4335';
-const runId = Date.now().toString(36);
+// The time and a random part: a local run and a CI run started in the same
+// millisecond on one staging deployment still get tags of their own.
+const runId = `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
 // Polar's sandbox, always: the CLI and the app both read POLAR_ENVIRONMENT.
 // The CLI gets only its own settings, not the suite's other credentials.
 const cliEnv = polarCliEnv(process.env);
