@@ -15,7 +15,8 @@ export type Sweep = {
   before?: Date;
 };
 
-const SETTINGS = [
+/** What a sweep reads: the only settings it checks before deleting. */
+export const SETTINGS = [
   'TURSO_DATABASE_URL',
   'VERCEL_TEAM_ID',
   'VERCEL_TOKEN',

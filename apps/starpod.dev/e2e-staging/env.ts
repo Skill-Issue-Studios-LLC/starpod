@@ -61,9 +61,13 @@ export const REQUIRED: Requirement[] = [
 
 export type Check = { label: string; ok: boolean; hint: string };
 
-/** Every prerequisite, each passing or not, in the order to fix them. */
-export function checkPrerequisites(env: NodeJS.ProcessEnv): Check[] {
-  const checks: Check[] = REQUIRED.map(({ name, hint, refuse }) => {
+/**
+ * Every prerequisite, each passing or not, in the order to fix them. With
+ * `only`, just those settings, by the same rules: what a sweep reads.
+ */
+export function checkPrerequisites(env: NodeJS.ProcessEnv, only?: readonly string[]): Check[] {
+  const required = only ? REQUIRED.filter(({ name }) => only.includes(name)) : REQUIRED;
+  const checks: Check[] = required.map(({ name, hint, refuse }) => {
     const value = env[name];
     if (!value) return { label: `${name} (not set)`, ok: false, hint };
     const problem = refuse?.(value, env);
@@ -71,6 +75,7 @@ export function checkPrerequisites(env: NodeJS.ProcessEnv): Check[] {
       ? { label: `${name} (${problem})`, ok: false, hint }
       : { label: name, ok: true, hint };
   });
+  if (only) return checks;
   const polar = spawnSync('polar', ['--version'], { encoding: 'utf8' });
   checks.push({
     label: 'Polar CLI on PATH (forwards webhooks to the app)',
