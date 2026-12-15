@@ -338,9 +338,13 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
         (show && (keptShows.has(show) || !selected.has(show)))
       )
         continue;
-      await attempt(`DNS record ${record.name}.${domain}`, () =>
-        vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+      const failed = await failedWhile(() =>
+        attempt(`DNS record ${record.name}.${domain}`, () =>
+          vercel.dns.removeRecord({ domain, recordId: record.id, teamId })
+        )
       );
+      // Its row keeps the name claimed until a later sweep removes the record.
+      if (failed && show) keepShow(show);
     }
 
     // The database last, once nothing above needs to look a row up.
