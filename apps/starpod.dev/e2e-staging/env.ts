@@ -51,14 +51,17 @@ export const REQUIRED: Requirement[] = [
   {
     name: 'TURSO_DATABASE_URL',
     hint: 'turso db create starpod-studio-staging; turso db show starpod-studio-staging --url (libsql://…)',
-    // libSQL sends the token over plain HTTP when the URL says tls=0.
+    // libSQL sends the token over plain HTTP when the URL says tls=0. A URL
+    // this can't parse can't be checked, so it's refused too.
     refuse: (value) =>
       !value.startsWith('libsql://')
         ? 'must be a remote libsql:// URL'
-        : // Every value: libSQL reads the last tls= given, URL.get the first.
-          URL.canParse(value) && new URL(value).searchParams.getAll('tls').some((tls) => tls !== '1')
-          ? 'must keep TLS on (no tls= other than 1)'
-          : null
+        : !URL.canParse(value)
+          ? 'must be a URL that parses'
+          : // Every value: libSQL reads the last tls= given, URL.get the first.
+            new URL(value).searchParams.getAll('tls').some((tls) => tls !== '1')
+            ? 'must keep TLS on (no tls= other than 1)'
+            : null
   },
   {
     name: 'TURSO_AUTH_TOKEN',
