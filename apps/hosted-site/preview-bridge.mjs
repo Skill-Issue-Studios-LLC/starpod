@@ -5,7 +5,9 @@
  * shows before it is published. Starpod runs a head script once per visit,
  * so it re-applies the CSS itself after each client-side navigation.
  * Escape pressed inside the frame goes to the dashboard, which closes the
- * preview it opened over the settings.
+ * preview it opened over the settings. It says it's ready when it starts,
+ * and again whenever the dashboard asks, which it does after each load of
+ * the frame, so the dashboard knows the page now in the frame has a bridge.
  *
  * @param {string} dashboard
  * @returns {string}
@@ -23,7 +25,9 @@ export function previewBridge(dashboard) {
     document.head.append(style);
   };
   addEventListener('message', (event) => {
-    if (event.origin !== origin || event.data?.type !== 'starpod:theme' || typeof event.data.css !== 'string') return;
+    if (event.origin !== origin) return;
+    if (event.data?.type === 'starpod:hello') parent.postMessage({ type: 'starpod:ready' }, origin);
+    if (event.data?.type !== 'starpod:theme' || typeof event.data.css !== 'string') return;
     css = event.data.css;
     apply();
   });
