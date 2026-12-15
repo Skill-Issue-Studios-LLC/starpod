@@ -296,11 +296,18 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       // A show made since the user was selected keeps the user, and the
       // database step below would keep it too: asked again just before
       // anything of theirs is deleted.
-      const since = await db.execute({
-        sql: 'select 1 from show where owner_id = ? and id not in (select value from json_each(?)) limit 1',
-        args: [id, JSON.stringify(shows.map((show) => show.id))]
-      });
-      if (since.rows.length > 0) {
+      // Unanswered, the user stays too, and the sweep goes on to the rest.
+      let madeSince = true;
+      try {
+        const since = await db.execute({
+          sql: 'select 1 from show where owner_id = ? and id not in (select value from json_each(?)) limit 1',
+          args: [id, JSON.stringify(shows.map((show) => show.id))]
+        });
+        madeSince = since.rows.length > 0;
+      } catch (error) {
+        failures.push(`Shows ${email} made since: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (madeSince) {
         keepUser(id);
         continue;
       }
