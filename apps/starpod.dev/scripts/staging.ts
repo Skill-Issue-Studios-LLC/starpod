@@ -6,7 +6,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
-import { checkPrerequisites } from '../e2e-staging/env.ts';
+import { checkPrerequisites, polarCliEnv } from '../e2e-staging/env.ts';
 
 const ENV_FILE = '.env.staging';
 if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
@@ -27,18 +27,25 @@ if (missing.length > 0) {
 const port = process.env.STAGING_PORT || '4335';
 const runId = Date.now().toString(36);
 // Polar's sandbox, always: the CLI and the app both read POLAR_ENVIRONMENT.
-const polarEnv = { ...process.env, POLAR_ENVIRONMENT: 'sandbox' };
+// The CLI gets only its own settings, not the suite's other credentials.
+const cliEnv = polarCliEnv(process.env);
 // The CLI signs what it forwards with a secret it can print up front.
 const webhookSecret =
   process.env.POLAR_WEBHOOK_SECRET ||
-  execFileSync('polar', ['webhook', 'listen', '--print-secret'], { encoding: 'utf8', env: polarEnv }).trim();
+  execFileSync('polar', ['webhook', 'listen', '--print-secret'], { encoding: 'utf8', env: cliEnv }).trim();
 
-const env = { ...polarEnv, STAGING_RUN_ID: runId, STAGING_PORT: port, POLAR_WEBHOOK_SECRET: webhookSecret };
+const env = {
+  ...process.env,
+  POLAR_ENVIRONMENT: 'sandbox',
+  STAGING_RUN_ID: runId,
+  STAGING_PORT: port,
+  POLAR_WEBHOOK_SECRET: webhookSecret
+};
 console.log(`\nRun ${runId}: everything it creates is tagged stg-${runId}-.\n`);
 
 const listen = spawn('polar', ['webhook', 'listen', `http://localhost:${port}/api/billing/webhook`], {
   stdio: ['ignore', 'inherit', 'inherit'],
-  env
+  env: { ...cliEnv, POLAR_WEBHOOK_SECRET: webhookSecret }
 });
 
 const suite = spawn(

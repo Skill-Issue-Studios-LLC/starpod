@@ -62,6 +62,17 @@ export const REQUIRED: Requirement[] = [
 export type Check = { label: string; ok: boolean; hint: string };
 
 /**
+ * What the Polar CLI is given: its own settings and what a process needs to
+ * run, not the suite's other credentials. Always Polar's sandbox.
+ */
+export function polarCliEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const kept = Object.entries(env).filter(
+    ([name]) => name.startsWith('POLAR_') || ['PATH', 'HOME', 'TMPDIR', 'LANG'].includes(name)
+  );
+  return { ...Object.fromEntries(kept), POLAR_ENVIRONMENT: 'sandbox' };
+}
+
+/**
  * Every prerequisite, each passing or not, in the order to fix them. With
  * `only`, just those settings, by the same rules: what a sweep reads.
  */
@@ -76,7 +87,7 @@ export function checkPrerequisites(env: NodeJS.ProcessEnv, only?: readonly strin
       : { label: name, ok: true, hint };
   });
   if (only) return checks;
-  const polar = spawnSync('polar', ['--version'], { encoding: 'utf8' });
+  const polar = spawnSync('polar', ['--version'], { encoding: 'utf8', env: polarCliEnv(env) });
   checks.push({
     label: 'Polar CLI on PATH (forwards webhooks to the app)',
     ok: polar.status === 0,

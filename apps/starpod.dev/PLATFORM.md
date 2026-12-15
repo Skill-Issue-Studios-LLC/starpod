@@ -208,8 +208,8 @@ deletes its own, the global teardown sweeps the run, and
 `pnpm staging:clean` removes leftovers older than a day. The `stg-`
 namespace is the suite's alone: in the staging team, zone, Polar
 organization, Blob store and database, nothing else may use a name that
-starts with it, because the sweep deletes anything there that's more than a
-day old.
+starts with it, or a Vercel project name that starts with `starpod-stg-`,
+because the sweep deletes anything there that's more than a day old.
 
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
