@@ -1,21 +1,14 @@
 name: starpod.dev staging
 # The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
-# Resend, a staging Vercel team, Blob and Turso. Each run does real Vercel
-# builds, so it runs nightly, on request, and on pull requests that touch the
-# code those services meet, not on every push. Its values are the `staging`
-# environment's secrets; `pnpm staging:secrets` copies them from .env.staging.
+# Resend, a staging Vercel team, Blob and Turso. Each run does a dozen real
+# Vercel builds, so it runs only on demand: from the Actions tab, or on a pull
+# request when it's given the `run-staging` label (remove and add it again to
+# run again on the latest commit). Its values are the `staging` environment's
+# secrets; `pnpm staging:secrets` copies them from .env.staging.
 on:
-  schedule:
-    - cron: '0 8 * * *'
   workflow_dispatch:
   pull_request:
-    paths:
-      - 'apps/starpod.dev/src/server/**'
-      - 'apps/starpod.dev/src/pages/api/**'
-      - 'apps/starpod.dev/e2e-staging/**'
-      - 'apps/starpod.dev/playwright.staging.config.ts'
-      - 'apps/starpod.dev/scripts/staging*.ts'
-      - '.github/workflows/starpod-dev-staging.yml'
+    types: [labeled]
 
 # One run at a time: runs share the staging domain and team.
 concurrency:
@@ -27,8 +20,12 @@ permissions:
 
 jobs:
   staging:
-    # Forks get no secrets, and their schedules would fail.
-    if: github.repository == 'Skill-Issue-Studios-LLC/starpod' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # Only for the label, and never for forks, which get no secrets.
+    if: >-
+      github.repository == 'Skill-Issue-Studios-LLC/starpod' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.label.name == 'run-staging' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     environment: staging

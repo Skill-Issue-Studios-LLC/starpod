@@ -208,8 +208,9 @@ deletes its own, the global teardown sweeps the run, and
 `pnpm staging:clean` removes leftovers older than a day.
 
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
-nightly, on request from the Actions tab, and on pull requests that touch
-`src/server`, `src/pages/api` or the suite itself, one run at a time. Its
+only on demand, one run at a time: from the Actions tab, or on a pull
+request given the `run-staging` label (remove the label and add it again
+to run on a later commit). Each run spends about a dozen Vercel builds. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
