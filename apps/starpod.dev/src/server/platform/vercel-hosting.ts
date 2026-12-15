@@ -54,6 +54,14 @@ const ASTRO_SITE = {
   outputDirectory: null
 };
 
+/**
+ * Every domain call gives up well inside the domain lock's two-minute
+ * lease. The lock renews its lease right before each write (fence), so a
+ * holder's write lands at Vercel while it still holds the lock, never
+ * after a successor took over.
+ */
+const DOMAIN_CALL = { timeoutMs: 20_000 };
+
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
@@ -61,7 +69,7 @@ export function vercelHosting(
 ): Hosting {
   async function addDomain(projectId: string, name: string, redirectTo?: string) {
     try {
-      await vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId });
+      await vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId }, DOMAIN_CALL);
       return;
     } catch (error) {
       if (status(error) !== 404) {
@@ -72,7 +80,7 @@ export function vercelHosting(
       idOrName: projectId,
       teamId,
       requestBody: redirectTo ? { name, redirect: redirectTo, redirectStatusCode: 308 } : { name }
-    });
+    }, DOMAIN_CALL);
   }
 
   async function findProject(name: string): Promise<string | null> {
@@ -187,7 +195,7 @@ export function vercelHosting(
 
     async removeDomain(projectId, name) {
       try {
-        await vercel.projects.removeProjectDomain({ idOrName: projectId, domain: name, teamId });
+        await vercel.projects.removeProjectDomain({ idOrName: projectId, domain: name, teamId }, DOMAIN_CALL);
       } catch (error) {
         if (status(error) !== 404) {
           throw error;
@@ -199,7 +207,7 @@ export function vercelHosting(
       const names: string[] = [];
       let until: number | undefined;
       do {
-        const page = await vercel.projects.getProjectDomains({ idOrName: projectId, teamId, limit: 100, until });
+        const page = await vercel.projects.getProjectDomains({ idOrName: projectId, teamId, limit: 100, until }, DOMAIN_CALL);
         names.push(...page.domains.map((domain) => domain.name));
         const next = page.pagination?.next;
         until = typeof next === 'number' ? next : undefined;
@@ -209,8 +217,8 @@ export function vercelHosting(
 
     async domainStatus(projectId, name) {
       const [domain, config] = await Promise.all([
-        vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId }),
-        vercel.domains.getDomainConfig({ domain: name, projectIdOrName: projectId, teamId })
+        vercel.projects.getProjectDomain({ idOrName: projectId, domain: name, teamId }, DOMAIN_CALL),
+        vercel.domains.getDomainConfig({ domain: name, projectIdOrName: projectId, teamId }, DOMAIN_CALL)
       ]);
       const apex = domain.name === domain.apexName;
       const label = apex ? '@' : name.slice(0, -(domain.apexName.length + 1));
@@ -229,7 +237,7 @@ export function vercelHosting(
       let verified = domain.verified;
       if (!verified) {
         try {
-          verified = (await vercel.projects.verifyProjectDomain({ idOrName: projectId, domain: name, teamId })).verified;
+          verified = (await vercel.projects.verifyProjectDomain({ idOrName: projectId, domain: name, teamId }, DOMAIN_CALL)).verified;
         } catch (error) {
           if (status(error) !== 400) {
             throw error;

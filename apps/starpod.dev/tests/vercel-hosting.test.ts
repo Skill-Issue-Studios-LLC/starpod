@@ -58,3 +58,10 @@ test('a site build resets what the static pages set, so the Astro build runs', a
     outputDirectory: null
   });
 });
+
+test('a domain call gives up well inside the domain lock’s lease', async () => {
+  const removeProjectDomain = vi.fn().mockResolvedValue({});
+  const vercel = { projects: { removeProjectDomain } } as unknown as Vercel;
+  await vercelHosting(vercel, 'team_1', 'sites.example').removeDomain('prj_1', 'show.com');
+  expect(removeProjectDomain.mock.calls[0][1]).toEqual({ timeoutMs: 20_000 });
+});
