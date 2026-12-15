@@ -81,3 +81,18 @@ test('a lost build is looked for past the first page of deployments, back to whe
   expect(await hosting.findDeployment('prj_1', 'pending:abc', 1_000)).toBeNull();
   expect(getDeployments).toHaveBeenCalledTimes(1);
 });
+
+test.each([
+  ['READY', 'ready'],
+  ['BUILDING', 'building'],
+  ['QUEUED', 'building'],
+  ['ERROR', 'failed'],
+  ['CANCELED', 'failed']
+])('a production target %s reads as %s', async (readyState, state) => {
+  const getProject = vi.fn().mockResolvedValue({ targets: { production: { id: 'dpl_1', readyState } } });
+  const vercel = { projects: { getProject } } as unknown as Vercel;
+  expect(await vercelHosting(vercel, 'team_1', 'sites.example').productionDeployment('prj_1')).toEqual({
+    id: 'dpl_1',
+    state
+  });
+});

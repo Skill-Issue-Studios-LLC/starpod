@@ -40,10 +40,12 @@ export interface Hosting {
   findDeployment(projectId: string, ref: string, since: number): Promise<{ id: string } | null>;
   deploymentStatus(id: string): Promise<DeploymentStatus>;
   /**
-   * The deployment production serves now, and whether it has finished
-   * building; null when the project has none.
+   * Production's target deployment and where it stands: still building,
+   * ready, or failed (errored or cancelled); null when the project has none.
    */
-  productionDeployment(projectId: string): Promise<{ id: string; ready: boolean } | null>;
+  productionDeployment(
+    projectId: string
+  ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
   /** Sends production a page saying the site is offline; earlier builds stay. */
   takeOffline(projectId: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */

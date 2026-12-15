@@ -132,7 +132,9 @@ export function fakeHosting(siteUrl: string): Hosting {
           (best, entry) => (!best || entry[1].createdAt >= best[1].createdAt ? entry : best),
           undefined
         );
-      return latest ? { id: latest[0], ready: Date.now() - latest[1].createdAt >= BUILD_MS } : null;
+      return latest
+        ? { id: latest[0], state: Date.now() - latest[1].createdAt >= BUILD_MS ? 'ready' : 'building' }
+        : null;
     },
     async takeOffline(projectId) {
       const deploymentId = id('dpl');

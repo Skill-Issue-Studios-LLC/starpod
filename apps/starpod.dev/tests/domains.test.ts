@@ -684,7 +684,7 @@ test('a production build is refused if the plan ends while it is prepared', asyn
 const serves = (id: () => Promise<string | undefined>) =>
   vi.spyOn(platform.platform.hosting, 'productionDeployment').mockImplementation(async () => {
     const current = await id();
-    return current ? { id: current, ready: true } : null;
+    return current ? { id: current, state: 'ready' as const } : null;
   });
 const latestProduction = (showId: string) => async () =>
   (await store.deploymentsOf(showId)).find((d) => d.target === 'production' && d.state === 'ready')?.id;
@@ -851,7 +851,7 @@ test('a lapsed site whose first Publish was never recorded is still taken offlin
   await store.updateShow('unrecordedfirst', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
   const production = vi
     .spyOn(platform.platform.hosting, 'productionDeployment')
-    .mockResolvedValue({ id: 'dpl_lostfirst', ready: true });
+    .mockResolvedValue({ id: 'dpl_lostfirst', state: 'ready' });
   expect(await takeOffline('unrecordedfirst')).toMatchObject({ target: 'production', offline: true });
   production.mockRestore();
   // A project that never sent production anything has nothing to take down.
@@ -960,4 +960,37 @@ test('a domain the weekly pass takes live moves the site even if the rest of the
   later.mockRestore();
   expect((await store.getDomain('lateandfail.com'))?.domain.state).toBe('live');
   expect(fakeDeployments().slice(builds)).toEqual([expect.objectContaining({ siteUrl: 'https://lateandfail.com' })]);
+});
+
+test('an offline page that failed on the host is sent again, not taken as offline', async () => {
+  const { takeOffline } = await import('../src/server/publish');
+  const show = { ...showFor('failedoffline', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  await store.updateShow('failedoffline', {
+    projectId: 'prj_failedoffline',
+    plan: { state: 'canceled', subscriptionId: 'sub_1' }
+  });
+  // Recorded as the offline page, settled as a failure.
+  await store.saveDeployment('failedoffline', {
+    state: 'ready',
+    id: 'dpl_offline_failed',
+    target: 'production',
+    url: 'https://failedoffline.example',
+    offline: true
+  });
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockResolvedValue({ id: 'dpl_offline_failed', state: 'failed' });
+  expect(await takeOffline('failedoffline')).toMatchObject({ target: 'production', offline: true });
+  // Ready, the same page counts as offline, and nothing more is sent.
+  production.mockResolvedValue({ id: 'dpl_offline_failed', state: 'ready' });
+  await store.saveDeployment('failedoffline', {
+    state: 'ready',
+    id: (await store.deploymentsOf('failedoffline')).find((d) => d.id !== 'dpl_offline_failed')!.id,
+    target: 'production',
+    url: 'https://failedoffline.example',
+    offline: true
+  });
+  expect(await takeOffline('failedoffline')).toBeNull();
+  production.mockRestore();
 });

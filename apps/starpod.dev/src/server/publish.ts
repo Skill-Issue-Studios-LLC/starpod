@@ -252,11 +252,14 @@ export const mayServe = (show: Show, deployments: Deployment[]): boolean =>
  * lost, such as an offline page whose response never came back). Asked of
  * the host because a stalled request can land after a later one, so
  * Studio's own records can't say. Null while a production build settles.
+ * A target that failed counts as anything else, whatever it was meant to
+ * be, so a stuck or failed one is acted on rather than waited for.
  */
 async function serving(show: Hosted, deployments: Deployment[]) {
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const current = await platform.hosting.productionDeployment(show.projectId);
-  if (!current?.ready) return null;
+  if (!current || current.state === 'building') return null;
+  if (current.state === 'failed') return 'other';
   const row = deployments.find((d) => d.id === current.id);
   if (row?.offline) return 'offline';
   const published = row?.state === 'ready' && show.publication && row.publishes?.build === show.publication.build;

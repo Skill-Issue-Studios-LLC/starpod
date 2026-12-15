@@ -178,7 +178,10 @@ export function vercelHosting(
       // Bounded: billing's sync and the takedown's lock wait on it.
       const project = await vercel.projects.getProject({ idOrName: projectId, teamId }, { timeoutMs: 10_000 });
       const production = project.targets?.production;
-      return production ? { id: production.id, ready: production.readyState === 'READY' } : null;
+      if (!production) return null;
+      const { readyState } = production;
+      const state = readyState === 'READY' ? 'ready' : readyState === 'ERROR' || readyState === 'CANCELED' ? 'failed' : 'building';
+      return { id: production.id, state };
     },
 
     async takeOffline(projectId) {
