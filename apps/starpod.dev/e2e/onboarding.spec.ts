@@ -54,6 +54,8 @@ for (const { width, height, name } of [
       await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
       await shot(page, `${name}-3-settings`);
 
+      // Edits before the island hydrates would be lost.
+      await hydrated(page);
       await tagline.fill('Five minutes of silence, every week.');
       await page.getByRole('radio', { name: 'Coral' }).click();
       if (name === 'desktop') {
@@ -63,6 +65,11 @@ for (const { width, height, name } of [
           .poll(() => preview.locator('#starpod-preview-theme').evaluate((style) => style.textContent))
           .toContain('--accent: oklch(62% 0.15 35)');
         await expect(page.getByText('Colour changes show here as you make them.')).toBeVisible();
+        // Reloaded on its own, the frame gets the theme again.
+        await preview.locator('body').evaluate(() => location.reload());
+        await expect
+          .poll(() => preview.locator('#starpod-preview-theme').evaluate((style) => style.textContent).catch(() => null))
+          .toContain('--accent: oklch(62% 0.15 35)');
       }
       await page.getByRole('button', { name: 'Add a link' }).click();
       await page.getByLabel('Label').fill('Store');

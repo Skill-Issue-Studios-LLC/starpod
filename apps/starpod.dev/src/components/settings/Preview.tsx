@@ -44,7 +44,10 @@ const originOf = (url: string) => {
 
 export default function Preview(props: Props) {
   const [device, setDevice] = useState<Device>(props.device);
-  const [bridged, setBridged] = useState(false);
+  // How many times the frame's document said it is ready: each new one
+  // (the frame reloaded) needs the theme again.
+  const [readies, setReadies] = useState(0);
+  const bridged = readies > 0;
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -67,11 +70,11 @@ export default function Preview(props: Props) {
   close.current = props.onClose;
   // A layout effect: listening before the frame can load and say it is ready.
   useLayoutEffect(() => {
-    setBridged(false);
+    setReadies(0);
     setLoaded(false);
     const listen = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'starpod:ready') setBridged(true);
+      if (event.data?.type === 'starpod:ready') setReadies((n) => n + 1);
       if (event.data?.type === 'starpod:escape') close.current?.();
     };
     addEventListener('message', listen);
@@ -83,7 +86,7 @@ export default function Preview(props: Props) {
     if (bridged && origin) {
       frame.current?.contentWindow?.postMessage({ type: 'starpod:theme', css }, origin);
     }
-  }, [bridged, css]);
+  }, [readies, css]);
 
   // Desktop fills the frame at a laptop's width; the phone keeps a phone's shape.
   const { width } = DEVICES[device];
