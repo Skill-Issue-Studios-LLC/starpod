@@ -522,10 +522,21 @@ export async function reconcileDomains(
     }
     const restored: string[] = [];
     for (const entry of wanted) {
-      const www = wwwOf(entry.name);
-      if (present.has(entry.name) && (!www || present.has(www))) continue;
-      await restore(fresh, projectId, entry, fence, token);
-      restored.push(entry.name);
+      const { name, domain } = entry;
+      const www = wwwOf(name);
+      if (!(present.has(name) && (!www || present.has(www)))) {
+        await restore(fresh, projectId, entry, fence, token);
+        restored.push(name);
+        continue;
+      }
+      // A kept address back on the project but still waiting: a repair that
+      // stopped after re-adding it never asked Vercel to verify it. Asked on
+      // every pass until it's live, whether or not anything was missing.
+      if (domain.state === 'awaiting_dns' && domain.kept && !domain.attaching) {
+        await fence();
+        const next = nextDomain(domain, await hostStatus(projectId, name));
+        if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;
+      }
     }
     return { removed, restored, released };
   });

@@ -1018,3 +1018,22 @@ test('a renewal saved while the weekly pass lists domains keeps a week-old domai
   later.mockRestore();
   expect((await store.getDomain('renewedmid.com'))?.domain.state).toBe('live');
 });
+
+test('a kept domain a repair re-added but never verified goes live on the next pass, with no refresh', async () => {
+  const show = { ...showFor('keptpass', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptpass.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptpass.com');
+  expect(await domains.refreshDomain(show, 'keptpass.com')).toMatchObject({ state: 'live' });
+  const fresh = (await store.getShow('keptpass'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptpass.com');
+  // The repair re-adds it, then stops before Vercel says it's verified.
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  status.mockRestore();
+  expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
+  // Both bindings are back, so nothing is missing: the next pass still asks.
+  platform.fakeControls.verifyDomain!('keptpass.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: [] });
+  expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
+});
