@@ -771,12 +771,6 @@ test('a domain that never verifies is released after a week', async () => {
 
   const now = Date.now();
   const later = vi.spyOn(Date, 'now').mockReturnValue(now + domains.UNVERIFIED_MS + 60_000);
-  // DNS right by now, though nobody's tab took it live: it stays.
-  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
-  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
-  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
-  status.mockRestore();
-
   expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: ['squatted.com'] });
   later.mockRestore();
   const left = await platform.platform.hosting.listDomains(fresh.projectId!);
@@ -914,4 +908,37 @@ test('a Publish whose answer was lost is found on the host and published, not fa
   const [found] = await store.deploymentsOf('lostanswer');
   expect(found.id.startsWith('pending:')).toBe(false);
   expect((await store.getShow('lostanswer'))?.published?.blurb).toBe('kept');
+});
+
+test('a week-old domain whose DNS is right by then goes live in the weekly pass, and stays', async () => {
+  const show = showFor('lateright', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lateright.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('lateright'))!;
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  // DNS right by now, though nobody's tab took it live.
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  status.mockRestore();
+  expect((await store.getDomain('lateright.com'))?.domain.state).toBe('live');
+  // Live, so a later pass, whatever Vercel says now, doesn't release it.
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  later.mockRestore();
+  expect(await store.getDomain('lateright.com')).toBeDefined();
+});
+
+test('a second rebuild of the same publication waits for the one already building', async () => {
+  const { deploy, rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('replayed', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://replayed.example' });
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'once' })).id);
+  status.mockRestore();
+  const published = (await store.getShow('replayed'))!;
+  // A repeated webhook: the first rebuild is still building when the second comes.
+  expect(await rebuildPublished(published)).toMatchObject({ state: 'building' });
+  expect(await rebuildPublished(published)).toBeNull();
+  expect((await store.deploymentsOf('replayed')).filter((d) => d.state === 'building')).toHaveLength(1);
 });

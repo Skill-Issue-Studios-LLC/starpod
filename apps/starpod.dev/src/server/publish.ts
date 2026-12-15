@@ -106,13 +106,20 @@ export async function deploy(
     const deployments = await deploymentsOf(show.id);
     const current = await getShow(show.id);
     if (!current || !canGoLive(current.plan)) throw refuse();
-    if (rebuilds !== undefined) {
-      const newer = deployments.some(
-        (d) => d.state === 'building' && (d.publishes?.seq ?? 0) > (rebuilds?.seq ?? 0)
-      );
-      if (newer || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-    }
     const nowUrl = await siteUrl(current);
+    if (rebuilds !== undefined) {
+      // A newer publish on its way, or this same rebuild already building
+      // (a repeated webhook: same settings, same address) adds nothing. One
+      // for a new address goes ahead.
+      const seqOf = (d: Deployment) => ('publishes' in d ? (d.publishes?.seq ?? 0) : 0);
+      const ahead = deployments.some(
+        (d) =>
+          d.state === 'building' &&
+          d.target === 'production' &&
+          (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
+      );
+      if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+    }
     if (nowUrl !== url) {
       url = nowUrl;
       files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
@@ -277,7 +284,10 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
     if (now === null || now === 'offline') return null;
     const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline: true };
     await saveDeployment(showId, pending);
-    if (!(await renewLock('submit', showId, token))) {
+    // The plan once more, as close to the host as it gets: a renewal saved
+    // since the check above would find this site still published and leave
+    // it, and this page would then take a paid site offline.
+    if (!(await renewLock('submit', showId, token)) || !lapsed(await getShow(showId))) {
       await deleteDeployment(pending.id);
       return null;
     }

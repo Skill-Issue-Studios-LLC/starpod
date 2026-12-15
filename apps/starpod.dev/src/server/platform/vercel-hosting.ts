@@ -128,7 +128,7 @@ export function vercelHosting(
             files: [{ file: 'public/index.html', data: NOT_LIVE_YET }],
             projectSettings: STATIC_PAGE
           }
-        });
+        }, { timeoutMs: 30_000 });
       }
       await addDomain(projectId, `${slug}.${sitesDomain}`);
       return projectId;
@@ -151,7 +151,9 @@ export function vercelHosting(
           })),
           projectSettings: ASTRO_SITE
         }
-      });
+        // Time to upload the whole site, and no longer: a stalled upload
+        // must not hold the hourly pass.
+      }, { timeoutMs: 120_000 });
       return { id: deployment.id, url: urlOf(deployment) };
     },
 
@@ -182,7 +184,7 @@ export function vercelHosting(
           files: [{ file: 'public/index.html', data: OFFLINE }],
           projectSettings: STATIC_PAGE
         }
-      });
+      }, { timeoutMs: 30_000 });
       return { id: deployment.id };
     },
 

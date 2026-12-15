@@ -466,6 +466,7 @@ export async function reconcileDomains(
   const { projectId } = show;
   const none = { removed: [], restored: [], released: [] };
   if (!projectId) return { ...none, released: await releaseWithoutProject(show) };
+  let wentLive = false;
   const outcome = await withDomainLock(show.id, 0, async (fence, token) => {
     const fresh = (await getShow(show.id)) ?? show;
     const barred = await barredFromNewDomains(fresh);
@@ -487,8 +488,13 @@ export async function reconcileDomains(
         const whole = present.has(name) && (!www || present.has(www));
         const ask = !domain.attaching && !barred && whole;
         if (ask) await fence();
-        const ready = ask && (await hostStatus(projectId, name).then((s) => s.verified && !s.misconfigured));
-        if (!ready) {
+        const status = ask ? await hostStatus(projectId, name) : null;
+        if (status?.verified && !status.misconfigured) {
+          // Right by now: saved as refreshDomain would, so it can't expire
+          // next pass, and the site moves to it once the lock is let go.
+          const next = nextDomain(domain, status);
+          if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;
+        } else {
           await detach(projectId, name, fence);
           if (await deleteDomain(show.id, name, token)) released.push(name);
           // Detached already: not strays to take off again below.
@@ -519,5 +525,6 @@ export async function reconcileDomains(
     }
     return { removed, restored, released };
   });
+  if (wentLive) await republish(show.id);
   return outcome === BUSY ? none : outcome;
 }
