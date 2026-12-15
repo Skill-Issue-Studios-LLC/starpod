@@ -45,9 +45,11 @@ const originOf = (url: string) => {
 export default function Preview(props: Props) {
   const [device, setDevice] = useState<Device>(props.device);
   // How many times the frame's document said it is ready: each new one
-  // (the frame reloaded) needs the theme again.
+  // (the frame reloaded) needs the theme again. Bridged only while the page
+  // now in the frame has said so: each load asks again, and a page the
+  // preview's links lead to, without a bridge, never answers.
   const [readies, setReadies] = useState(0);
-  const bridged = readies > 0;
+  const [bridged, setBridged] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -71,10 +73,14 @@ export default function Preview(props: Props) {
   // A layout effect: listening before the frame can load and say it is ready.
   useLayoutEffect(() => {
     setReadies(0);
+    setBridged(false);
     setLoaded(false);
     const listen = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'starpod:ready') setReadies((n) => n + 1);
+      if (event.data?.type === 'starpod:ready') {
+        setBridged(true);
+        setReadies((n) => n + 1);
+      }
       if (event.data?.type === 'starpod:escape') close.current?.();
     };
     addEventListener('message', listen);
@@ -153,7 +159,12 @@ export default function Preview(props: Props) {
                 ref={frame}
                 src={src}
                 title="Your site, as last built"
-                onLoad={() => setLoaded(true)}
+                onLoad={() => {
+                  setLoaded(true);
+                  // A new page in the frame: bridged once it says so.
+                  setBridged(false);
+                  if (origin) frame.current?.contentWindow?.postMessage({ type: 'starpod:hello' }, origin);
+                }}
                 class="size-full border-0 bg-night"
               />
             </div>
