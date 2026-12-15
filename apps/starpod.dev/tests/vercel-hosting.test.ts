@@ -65,3 +65,19 @@ test('a domain call gives up well inside the domain lock’s lease', async () =>
   await vercelHosting(vercel, 'team_1', 'sites.example').removeDomain('prj_1', 'show.com');
   expect(removeProjectDomain.mock.calls[0][1]).toEqual({ timeoutMs: 20_000 });
 });
+
+test('a lost build is looked for past the first page of deployments, back to when it was sent', async () => {
+  const getDeployments = vi
+    .fn()
+    .mockResolvedValueOnce({ deployments: [{ uid: 'dpl_new', meta: {} }], pagination: { next: 5_000 } })
+    .mockResolvedValueOnce({ deployments: [{ uid: 'dpl_lost', meta: { studioRef: 'pending:abc' } }], pagination: { next: 2_000 } });
+  const vercel = { deployments: { getDeployments } } as unknown as Vercel;
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  expect(await hosting.findDeployment('prj_1', 'pending:abc', 1_000)).toEqual({ id: 'dpl_lost' });
+  expect(getDeployments.mock.calls[1][0]).toMatchObject({ until: 5_000, since: 1_000 });
+  // Nothing older than `since` is asked for.
+  getDeployments.mockReset();
+  getDeployments.mockResolvedValueOnce({ deployments: [], pagination: { next: 500 } });
+  expect(await hosting.findDeployment('prj_1', 'pending:abc', 1_000)).toBeNull();
+  expect(getDeployments).toHaveBeenCalledTimes(1);
+});

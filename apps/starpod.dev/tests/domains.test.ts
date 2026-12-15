@@ -942,3 +942,22 @@ test('a second rebuild of the same publication waits for the one already buildin
   expect(await rebuildPublished(published)).toBeNull();
   expect((await store.deploymentsOf('replayed')).filter((d) => d.state === 'building')).toHaveLength(1);
 });
+
+test('a domain the weekly pass takes live moves the site even if the rest of the pass fails', async () => {
+  const show = { ...showFor('lateandfail', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lateandfail.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('lateandfail'))!;
+  await platform.platform.hosting.addDomain(fresh.projectId!, 'stray-lateandfail.com');
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  const strays = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValue(new Error('Vercel hiccup'));
+  const builds = fakeDeployments().length;
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  strays.mockRestore();
+  status.mockRestore();
+  later.mockRestore();
+  expect((await store.getDomain('lateandfail.com'))?.domain.state).toBe('live');
+  expect(fakeDeployments().slice(builds)).toEqual([expect.objectContaining({ siteUrl: 'https://lateandfail.com' })]);
+});

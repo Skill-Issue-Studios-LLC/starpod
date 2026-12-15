@@ -467,7 +467,7 @@ export async function reconcileDomains(
   const none = { removed: [], restored: [], released: [] };
   if (!projectId) return { ...none, released: await releaseWithoutProject(show) };
   let wentLive = false;
-  const outcome = await withDomainLock(show.id, 0, async (fence, token) => {
+  const pass = () => withDomainLock(show.id, 0, async (fence, token) => {
     const fresh = (await getShow(show.id)) ?? show;
     const barred = await barredFromNewDomains(fresh);
     const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
@@ -487,8 +487,11 @@ export async function reconcileDomains(
         const www = wwwOf(name);
         const whole = present.has(name) && (!www || present.has(www));
         const ask = !domain.attaching && !barred && whole;
-        if (ask) await fence();
-        const status = ask ? await hostStatus(projectId, name) : null;
+        // Asking can verify it, so whether the show may take a new address
+        // is asked again right here, not from the start of the pass.
+        const mayAsk = ask && !(await barredFromNewDomains((await getShow(show.id)) ?? fresh));
+        if (mayAsk) await fence();
+        const status = mayAsk ? await hostStatus(projectId, name) : null;
         if (status?.verified && !status.misconfigured) {
           // Right by now: saved as refreshDomain would, so it can't expire
           // next pass, and the site moves to it once the lock is let go.
@@ -525,6 +528,16 @@ export async function reconcileDomains(
     }
     return { removed, restored, released };
   });
-  if (wentLive) await republish(show.id);
-  return outcome === BUSY ? none : outcome;
+  try {
+    const outcome = await pass();
+    return outcome === BUSY ? none : outcome;
+  } finally {
+    // Once the lock is let go, and even if the pass failed after saving it:
+    // the next pass sees it live and wouldn't move the site again.
+    if (wentLive) {
+      await republish(show.id).catch((error: unknown) =>
+        console.error(`[domains] could not move ${show.slug} to its domain`, error)
+      );
+    }
+  }
 }

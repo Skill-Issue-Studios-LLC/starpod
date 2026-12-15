@@ -158,13 +158,20 @@ export function vercelHosting(
     },
 
     async findDeployment(projectId, ref, since) {
-      // Vercel lists a deployment as soon as it accepts it.
-      const { deployments } = await vercel.deployments.getDeployments(
-        { projectId, teamId, since, limit: 100 },
-        { timeoutMs: 10_000 }
-      );
-      const found = deployments.find((d) => d.meta?.[STUDIO_REF] === ref);
-      return found ? { id: found.uid } : null;
+      // Vercel lists a deployment as soon as it accepts it, newest first,
+      // paging back in time (`until`) to `since`.
+      let until: number | undefined;
+      do {
+        const page = await vercel.deployments.getDeployments(
+          { projectId, teamId, since, until, limit: 100 },
+          { timeoutMs: 10_000 }
+        );
+        const found = page.deployments.find((d) => d.meta?.[STUDIO_REF] === ref);
+        if (found) return { id: found.uid };
+        const next = page.pagination?.next;
+        until = typeof next === 'number' && next > since ? next : undefined;
+      } while (until !== undefined);
+      return null;
     },
 
     async productionDeployment(projectId) {
