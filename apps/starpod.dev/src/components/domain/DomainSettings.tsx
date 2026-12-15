@@ -93,8 +93,8 @@ export default function DomainSettings(props: {
           api={api}
           freeAddress={freeAddress}
           canGoLive={canGoLive}
-          onChange={(view) => setDomains([view])}
-          onRemoved={() => setDomains([])}
+          onChange={(view) => setDomains((all) => (all ?? []).map((d) => (d.name === view.name ? view : d)))}
+          onRemoved={() => setDomains((all) => (all ?? []).filter((d) => d.name !== current.name))}
         />
       )}
 
