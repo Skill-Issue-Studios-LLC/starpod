@@ -87,7 +87,8 @@ for (const { width, height, name } of [
         const close = page.getByRole('button', { name: 'Close' });
         await expect(close).toBeFocused();
         await expect(page.getByRole('dialog', { name: 'Preview of your site' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Start Standard — $19/mo' })).toHaveCount(0);
+        const behind = page.getByRole('button', { name: 'Start Standard — $19/mo' });
+        expect(await behind.evaluate((button) => button.closest('[inert]') !== null)).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
         await page.getByRole('button', { name: 'Preview', exact: true }).click();
