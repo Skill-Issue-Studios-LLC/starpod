@@ -4,6 +4,8 @@
  * from `dashboard` and applies it over the site's own, so a colour change
  * shows before it is published. Starpod runs a head script once per visit,
  * so it re-applies the CSS itself after each client-side navigation.
+ * Escape pressed inside the frame goes to the dashboard, which closes the
+ * preview it opened over the settings.
  *
  * @param {string} dashboard
  * @returns {string}
@@ -26,6 +28,9 @@ export function previewBridge(dashboard) {
     apply();
   });
   document.addEventListener('astro:after-swap', apply);
+  addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') parent.postMessage({ type: 'starpod:escape' }, origin);
+  });
   parent.postMessage({ type: 'starpod:ready' }, origin);
 })();`;
 }
