@@ -191,14 +191,9 @@ export class FeedError extends Error {}
 /** Big enough for a feed with thousands of episodes. */
 const FEED_MAX_BYTES = 25 * 1024 * 1024;
 
-const getFeed = (url: string) => fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES });
-
-/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
-export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
-  let response: Response;
-  try {
-    response = await getFeed(url);
-  } catch (error) {
+/** The feed's response, or a FeedError the owner can act on. */
+const getFeed = (url: string) =>
+  fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES }).catch((error: unknown) => {
     throw new FeedError(
       error instanceof NotPublic
         ? 'That is not a public web address. Paste the feed link from your podcast host.'
@@ -208,7 +203,11 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
             ? 'That address took too long to answer. Try again in a minute.'
             : 'We could not reach that address. Check it for typos.'
     );
-  }
+  });
+
+/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
+export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+  const response = await getFeed(url);
   if (!response.ok) {
     throw new FeedError(
       response.status === 404 || response.status === 410

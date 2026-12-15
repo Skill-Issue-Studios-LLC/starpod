@@ -104,3 +104,10 @@ test('a host’s photo in the feed becomes their photo', () => {
   );
   expect(draftFromFeed(feed).people[0].photo).toBe('https://example.com/mo.jpg');
 });
+
+test('episode reads name a private address in words the owner can act on, as the feed check does', async () => {
+  const { FeedError, readEpisodes } = await import('../src/server/feed');
+  const read = readEpisodes('http://10.0.0.1/feed.xml');
+  await expect(read).rejects.toBeInstanceOf(FeedError);
+  await expect(read).rejects.toThrow('That is not a public web address.');
+});
