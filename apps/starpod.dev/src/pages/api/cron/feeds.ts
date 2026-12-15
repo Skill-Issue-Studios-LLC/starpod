@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { publishedShows, showsWithProjects } from '../../../server/db/store';
+import { publishedShows, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
@@ -41,7 +41,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Feed check failed', result.reason);
   }
   const reconciled = await Promise.allSettled(
-    (await showsWithProjects()).map(async (show) => {
+    (await showsToReconcile()).map(async (show) => {
       // One whose first Publish was never recorded isn't in the pass above.
       // A failed takedown is retried next hour, and doesn't hold up the domains.
       if (!canGoLive(show.plan) && !show.published) {

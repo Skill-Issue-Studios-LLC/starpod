@@ -62,14 +62,17 @@ export default function Preview(props: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Escape inside the frame never reaches this page: the bridge forwards it.
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
   // A layout effect: listening before the frame can load and say it is ready.
   useLayoutEffect(() => {
     setBridged(false);
     setLoaded(false);
     const listen = (event: MessageEvent) => {
-      if (event.origin === origin && event.source === frame.current?.contentWindow && event.data?.type === 'starpod:ready') {
-        setBridged(true);
-      }
+      if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
+      if (event.data?.type === 'starpod:ready') setBridged(true);
+      if (event.data?.type === 'starpod:escape') close.current?.();
     };
     addEventListener('message', listen);
     return () => removeEventListener('message', listen);

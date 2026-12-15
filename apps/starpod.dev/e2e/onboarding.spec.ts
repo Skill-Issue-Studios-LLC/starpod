@@ -91,6 +91,11 @@ for (const { width, height, name } of [
         expect(await behind.evaluate((button) => button.closest('[inert]') !== null)).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
+        // Escape with focus inside the site closes it too.
+        await page.getByRole('button', { name: 'Preview', exact: true }).click();
+        await page.frameLocator('iframe[title="Your site, as last built"]').locator('body').click();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Preview of your site' })).toHaveCount(0);
         await page.getByRole('button', { name: 'Preview', exact: true }).click();
         await close.click();
       }
