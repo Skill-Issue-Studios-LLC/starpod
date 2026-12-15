@@ -42,7 +42,7 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
   const config = await client.domains.getDomainConfig({ domain: name, projectIdOrName: projectName, teamId: teamId() });
   const [cname] = [...config.recommendedCNAME].sort((a, b) => a.rank - b.rank);
   expect(cname?.value, 'Vercel recommends a CNAME').toBeTruthy();
-  await client.dns.createRecord({
+  const record = await client.dns.createRecord({
     domain: apex,
     teamId: teamId(),
     requestBody: { name: label, type: 'CNAME', value: cname!.value.replace(/\.$/, ''), ttl: 60 }
@@ -68,6 +68,11 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
       intervals: [10_000]
     })
     .toBe(true);
+
+  // The record goes before Studio lets the name go: removed while the show
+  // still claims it, nothing can claim the name and inherit its routing.
+  expect(record.uid, 'Vercel names the record it made').toBeTruthy();
+  await client.dns.removeRecord({ domain: apex, recordId: record.uid!, teamId: teamId() });
 
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, remove it' }).click();
