@@ -72,11 +72,16 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
   // The record goes before Studio lets the name go: removed while the show
   // still claims it, nothing can claim the name and inherit its routing.
   // Vercel may answer an accepted create with no uid: found by its name then,
-  // on the newest page, where a record made minutes ago is.
+  // paging back through the zone (`until` = the page's `next`).
   let recordId = record.uid;
-  if (!recordId) {
-    const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100' });
-    recordId = typeof page === 'object' ? page.records.find((r) => r.name === label && r.type === 'CNAME')?.id : undefined;
+  let until: string | undefined;
+  while (!recordId) {
+    const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100', until });
+    if (typeof page !== 'object') break;
+    recordId = page.records.find((r) => r.name === label && r.type === 'CNAME')?.id;
+    const next = 'pagination' in page ? page.pagination.next : null;
+    if (next === null) break;
+    until = String(next);
   }
   expect(recordId, 'the record made for the domain is found').toBeTruthy();
   await client.dns.removeRecord({ domain: apex, recordId: recordId!, teamId: teamId() });
