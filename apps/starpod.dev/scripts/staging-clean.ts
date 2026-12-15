@@ -4,10 +4,20 @@
 import { existsSync } from 'node:fs';
 
 import { cleanUp } from '../e2e-staging/cleanup.ts';
+import { checkPrerequisites } from '../e2e-staging/env.ts';
 
 if (existsSync('.env.staging')) process.loadEnvFile('.env.staging');
 // A key left blank in the file means unset, so the defaults apply.
 for (const [key, value] of Object.entries(process.env)) if (value === '') delete process.env[key];
+
+// The target checks the suite makes, made again here: the sweep runs even
+// when the suite refused to start, and deletes only on a target it accepts.
+const refused = checkPrerequisites(process.env).filter((check) => !check.ok);
+if (refused.length > 0) {
+  for (const check of refused) console.error(`  [ ] ${check.label}\n        ${check.hint}`);
+  console.error(`\n${refused.length} missing. Nothing was swept.`);
+  process.exit(1);
+}
 
 const before = new Date(Date.now() - 24 * 60 * 60 * 1000);
 try {

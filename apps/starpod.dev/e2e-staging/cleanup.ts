@@ -24,6 +24,28 @@ const SETTINGS = [
   'POLAR_ACCESS_TOKEN'
 ] as const;
 
+type ProjectPage<P> = P[] | { projects: P[]; pagination?: { next?: number | string | null } | null };
+
+/**
+ * Every project of a Vercel listing. Vercel pages it one of two ways: a
+ * timestamp, which asks for what is older (`until`), or a continuation
+ * token (`from`).
+ */
+export async function everyProject<P>(
+  get: (page: { from?: string; until?: number }) => Promise<ProjectPage<P>>
+): Promise<P[]> {
+  const projects: P[] = [];
+  let page: { from?: string; until?: number } = {};
+  do {
+    const found = await get(page);
+    if (Array.isArray(found)) return [...projects, ...found];
+    projects.push(...found.projects);
+    const next = found.pagination?.next;
+    page = typeof next === 'number' ? { until: next } : typeof next === 'string' ? { from: next } : {};
+  } while (page.from !== undefined || page.until !== undefined);
+  return projects;
+}
+
 export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
   const log: string[] = [];
   const failures: string[] = [];
@@ -73,7 +95,9 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       `select id, email from user where email like ? and created_at < ?
        and not exists (select 1 from show where show.owner_id = user.id
          and not (show.slug like ? and show.created_at < ?))`,
-      [`delivered+${prefix}%`, cutoff, `${prefix}%`, cutoff]
+      // The fixtures' own inboxes only: a staging account that merely
+      // starts the same way is someone's.
+      [`delivered+${prefix}%@resend.dev`, cutoff, `${prefix}%`, cutoff]
     );
     // Shows the sweep leaves: a project of theirs is theirs, however old.
     const selected = new Set(shows.map((show) => show.id));
@@ -124,29 +148,12 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     const projects: { id: string; name: string; createdAt?: number }[] = [];
     const unlisted = await failedWhile(() =>
       listing('Vercel projects', async () => {
-        // Vercel pages this list one of two ways: a timestamp, which asks for
-        // what is older (`until`), or a continuation token (`from`).
-        let page: { from?: string; until?: number } = {};
-        do {
-          const found = await vercel.projects.getProjects({
-            teamId,
-            search: `starpod-${prefix}`,
-            limit: '100',
-            ...page
-          });
-          if (Array.isArray(found)) {
-            projects.push(...found);
-            break;
-          }
-          projects.push(...found.projects);
-          const next = found.pagination?.next;
-          page =
-            typeof next === 'number'
-              ? { until: next }
-              : typeof next === 'string'
-                ? { from: next }
-                : {};
-        } while (page.from !== undefined || page.until !== undefined);
+        projects.push(
+          ...(await everyProject<(typeof projects)[number]>(async (page) => {
+            const found = await vercel.projects.getProjects({ teamId, search: `starpod-${prefix}`, limit: '100', ...page });
+            return Array.isArray(found) ? found : { projects: found.projects, pagination: found.pagination };
+          }))
+        );
       })
     );
     const ownerOf = (project: { name: string }) =>
