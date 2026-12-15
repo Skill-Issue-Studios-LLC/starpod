@@ -58,7 +58,7 @@ test('connects a staging subdomain and redeploys production to it', async ({ pag
   // show the same page without the domain working.
   const servedHome = async () => {
     const response = await fetch(`https://${name}`).catch(() => null);
-    if (!response?.ok || new URL(response.url).origin !== `https://${name}`) return false;
+    if (response?.status !== 200 || new URL(response.url).origin !== `https://${name}`) return false;
     // A body cut off mid-read is one more try, not a failed poll.
     return (await response.text().catch(() => '')).includes(`https://${name}`);
   };
