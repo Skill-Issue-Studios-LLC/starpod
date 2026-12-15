@@ -264,15 +264,16 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       };
       const failed = await failedWhile(() =>
         listing(`Polar customers of ${email}`, async () => {
-          for (const customer of (
-            await polar.customers.list({ email, limit: 100 })
-          ).items) {
+          // Every page of both, all read before anything is deleted.
+          for await (const customer of polar.customers.iterList({
+            email,
+            limit: 100
+          })) {
             if (!old(customer.created_at)) keepUser(id);
-            const { items } = await polar.subscriptions.list({
+            for await (const subscription of polar.subscriptions.iterList({
               customer_id: customer.id,
               limit: 100
-            });
-            for (const subscription of items) {
+            })) {
               if (
                 ['canceled', 'incomplete_expired'].includes(subscription.status)
               )
@@ -292,6 +293,17 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     // its shows, so nothing of theirs goes after it.
     for (const { id, email } of users) {
       if (keptUsers.has(id)) continue;
+      // A show made since the user was selected keeps the user, and the
+      // database step below would keep it too: asked again just before
+      // anything of theirs is deleted.
+      const since = await db.execute({
+        sql: 'select 1 from show where owner_id = ? and id not in (select value from json_each(?)) limit 1',
+        args: [id, JSON.stringify(shows.map((show) => show.id))]
+      });
+      if (since.rows.length > 0) {
+        keepUser(id);
+        continue;
+      }
       const { customers, subscriptions } = billing.get(id)!;
       const failed = await failedWhile(async () => {
         for (const subscription of subscriptions) {
@@ -354,31 +366,40 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     const userIds = users
       .map((user) => user.id)
       .filter((id) => !keptUsers.has(id));
-    await attempt(
-      `${showIds.length} show(s) and ${userIds.length} user(s) in Turso`,
-      () =>
-        db.batch(
-          [
-            ...inList('delete from domain where show_id in', showIds),
-            ...inList('delete from deployment where show_id in', showIds),
-            ...inList('delete from show where id in', showIds),
-            // A user who made another show since it was selected stays.
-            ...inList(
-              'delete from session where not exists (select 1 from show where show.owner_id = session.user_id) and user_id in',
-              userIds
-            ),
-            ...inList(
-              'delete from account where not exists (select 1 from show where show.owner_id = account.user_id) and user_id in',
-              userIds
-            ),
-            ...inList(
-              'delete from user where not exists (select 1 from show where show.owner_id = user.id) and id in',
-              userIds
-            )
-          ],
-          'write'
-        )
+    // Counted from what the batch removed, not what was selected: a user
+    // who made another show since stays. Nothing selected, nothing to log.
+    const showRows = inList('delete from show where id in', showIds);
+    const userRows = inList(
+      'delete from user where not exists (select 1 from show where show.owner_id = user.id) and id in',
+      userIds
     );
+    const statements = [
+      ...inList('delete from domain where show_id in', showIds),
+      ...inList('delete from deployment where show_id in', showIds),
+      ...showRows,
+      // A user who made another show since it was selected stays.
+      ...inList(
+        'delete from session where not exists (select 1 from show where show.owner_id = session.user_id) and user_id in',
+        userIds
+      ),
+      ...inList(
+        'delete from account where not exists (select 1 from show where show.owner_id = account.user_id) and user_id in',
+        userIds
+      ),
+      ...userRows
+    ];
+    if (statements.length > 0) {
+      try {
+        const results = await db.batch(statements, 'write');
+        const removed = (rows: typeof statements) =>
+          rows.length === 0 ? 0 : results[statements.indexOf(rows[0])].rowsAffected;
+        const goneShows = removed(showRows);
+        const goneUsers = removed(userRows);
+        if (goneShows + goneUsers > 0) log.push(`${goneShows} show(s) and ${goneUsers} user(s) in Turso`);
+      } catch (error) {
+        failures.push(`Shows and users in Turso: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   } finally {
     db.close();
   }
