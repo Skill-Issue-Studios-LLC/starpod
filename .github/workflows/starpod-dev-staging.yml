@@ -1,0 +1,96 @@
+name: starpod.dev staging
+# The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
+# Resend, a staging Vercel team, Blob and Turso. Each run does a dozen real
+# Vercel builds, so it runs only on demand: from the Actions tab, or on a pull
+# request when it's given the `run-staging` label (remove and add it again to
+# run again on the latest commit). Its values are the `staging` environment's
+# secrets; `pnpm staging:secrets` copies them from .env.staging.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    # Only for the label, and never for forks, which get no secrets.
+    if: >-
+      github.repository == 'Skill-Issue-Studios-LLC/starpod' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.label.name == 'run-staging' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
+    # One run at a time: runs share the staging domain and team. Set on the
+    # job, so a run skipped for another label never holds or takes the slot.
+    concurrency:
+      group: starpod-dev-staging
+      cancel-in-progress: false
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    environment: staging
+    defaults:
+      run:
+        working-directory: apps/starpod.dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .tool-versions
+      - uses: pnpm/action-setup@v4
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v4
+        name: Setup pnpm cache
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies
+        run: pnpm install
+      # The suite drives Chrome (channel: 'chrome'), which the runner image ships.
+      - name: Install Chrome's system dependencies
+        run: pnpm exec playwright install-deps chromium
+      # The provider secrets go only to the two steps below that use them, not
+      # to setup (dependency install scripts, the Polar CLI's install).
+      # Forwards the sandbox's webhooks to the app; it dials out, so a runner works.
+      - name: Install the Polar CLI
+        run: npm install -g @polar-sh/cli
+      - name: Run the staging suite
+        run: pnpm test:staging
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          POLAR_WEBHOOK_SECRET: ${{ secrets.POLAR_WEBHOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          STAGING_DOMAIN: ${{ secrets.STAGING_DOMAIN }}
+          SITES_DOMAIN: ${{ secrets.SITES_DOMAIN }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          STAGING_FEED_URL: ${{ secrets.STAGING_FEED_URL }}
+      # The global teardown cleans this run; this sweeps anything older a crashed run left.
+      - name: Sweep leftovers from earlier runs
+        if: always()
+        run: pnpm staging:clean
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          STAGING_DOMAIN: ${{ secrets.STAGING_DOMAIN }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: staging-report
+          path: apps/starpod.dev/playwright-report/
+          retention-days: 14
