@@ -1,0 +1,356 @@
+// Reads and writes the platform's rows. Unions go in as a discriminant
+// column plus a JSON payload and come out parsed, so callers only ever hold
+// the types in ../model.
+import { and, desc, eq, exists, isNotNull, or, sql } from 'drizzle-orm';
+import * as v from 'valibot';
+
+import {
+  DeploymentSchema,
+  DomainSchema,
+  FeedSnapshotSchema,
+  PlanSchema,
+  PublicationSchema,
+  ShowSettingsSchema,
+  type Deployment,
+  type DnsRecord,
+  type Domain,
+  type Plan,
+  type Publication,
+  type Show,
+  type ShowSettings
+} from '../model';
+import { db } from './index';
+import * as t from './schema';
+
+const settings = (json: unknown) => v.parse(ShowSettingsSchema, json);
+
+function toShow(row: typeof t.show.$inferSelect): Show {
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    slug: row.slug,
+    feed: v.parse(FeedSnapshotSchema, row.feed),
+    draft: settings(row.draft),
+    published: row.published === null ? null : settings(row.published),
+    publication: row.publication === null ? null : v.parse(PublicationSchema, row.publication),
+    projectId: row.projectId,
+    plan: v.parse(PlanSchema, {
+      ...(row.plan as object),
+      state: row.planState
+    })
+  };
+}
+
+export async function getShow(id: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.id, id) });
+  return row && toShow(row);
+}
+
+export async function getShowBySlug(slug: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.slug, slug) });
+  return row && toShow(row);
+}
+
+export async function showsOf(ownerId: string): Promise<Show[]> {
+  const rows = await db.query.show.findMany({
+    where: eq(t.show.ownerId, ownerId),
+    orderBy: desc(t.show.createdAt)
+  });
+  return rows.map(toShow);
+}
+
+/** Every show with a published site: what the feed cron walks. */
+export async function publishedShows(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({ where: isNotNull(t.show.published) });
+  return rows.map(toShow);
+}
+
+/** Every show with a hosting project: the hourly pass checks their domains. */
+/** Shows the hourly domain pass looks at: any with a project, or with a domain to release. */
+export async function showsToReconcile(): Promise<Show[]> {
+  const rows = await db.query.show.findMany({
+    where: or(
+      isNotNull(t.show.projectId),
+      exists(db.select({ name: t.domain.name }).from(t.domain).where(eq(t.domain.showId, t.show.id)))
+    )
+  });
+  return rows.map(toShow);
+}
+
+const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });
+
+/** Writes the whole show: for creating one. Changes go through updateShow. */
+export async function saveShow(show: Show): Promise<void> {
+  const row = { ...show, ...planColumns(show.plan) };
+  await db
+    .insert(t.show)
+    .values(row)
+    .onConflictDoUpdate({ target: t.show.id, set: row });
+}
+
+// Publication changes only through publishIfNewer.
+export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
+
+/**
+ * Writes only the given fields. Billing, publishing, the feed cron and the
+ * draft each hold a show across slow calls, so a whole-row write from one
+ * would undo what another saved meanwhile, such as a canceled plan.
+ */
+export async function updateShow(id: string, change: ShowChange): Promise<void> {
+  const { plan, ...fields } = change;
+  await db
+    .update(t.show)
+    .set({ ...fields, ...(plan && planColumns(plan)) })
+    .where(eq(t.show.id, id));
+}
+
+/**
+ * Applies `change` to the stored plan. The write lands only if the plan is
+ * still the one `change` saw, and otherwise starts again from the newer one,
+ * so two webhooks at once can't write back a plan the other replaced.
+ */
+export async function changePlan(id: string, change: (plan: Plan) => Plan): Promise<void> {
+  for (;;) {
+    const row = await db.query.show.findFirst({
+      columns: { planState: true, plan: true },
+      where: eq(t.show.id, id)
+    });
+    if (!row) return;
+    const plan = v.parse(PlanSchema, { ...(row.plan as object), state: row.planState });
+    const { rowsAffected } = await db
+      .update(t.show)
+      .set(planColumns(change(plan)))
+      .where(and(eq(t.show.id, id), eq(t.show.planState, row.planState), eq(t.show.plan, row.plan)));
+    if (rowsAffected) return;
+  }
+}
+
+export async function saveDeployment(
+  showId: string,
+  deployment: Deployment
+): Promise<void> {
+  const { state, ...payload } = deployment;
+  const row = { id: deployment.id, showId, state, payload };
+  await db
+    .insert(t.deployment)
+    .values(row)
+    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload } });
+}
+
+const toDeployment = (row: typeof t.deployment.$inferSelect): Deployment =>
+  v.parse(DeploymentSchema, { ...(row.payload as object), state: row.state });
+
+export async function getDeployment(
+  id: string
+): Promise<(Deployment & { showId: string }) | undefined> {
+  const row = await db.query.deployment.findFirst({
+    where: eq(t.deployment.id, id)
+  });
+  return row && { ...toDeployment(row), showId: row.showId };
+}
+
+/** Newest first. */
+export async function deploymentsOf(showId: string): Promise<Deployment[]> {
+  const rows = await db.query.deployment.findMany({
+    where: eq(t.deployment.showId, showId),
+    orderBy: desc(t.deployment.createdAt)
+  });
+  return rows.map(toDeployment);
+}
+
+const LOCK_MS = 2 * 60_000;
+
+/**
+ * A show's leased locks: `submit` while a production build is being sent,
+ * `domain` while its domain changes. A holder that stops is overtaken once
+ * its lease lapses; one that is slow renews it.
+ */
+export type LockKind = 'submit' | 'domain';
+const LOCKS = {
+  submit: { token: t.show.submitLock, at: t.show.submitLockAt, set: (token: string | null, at: number | null) => ({ submitLock: token, submitLockAt: at }) },
+  domain: { token: t.show.domainLock, at: t.show.domainLockAt, set: (token: string | null, at: number | null) => ({ domainLock: token, domainLockAt: at }) }
+};
+
+/** Takes the show's lock for `token`, unless someone else holds it. */
+export async function takeLock(kind: LockKind, showId: string, token: string): Promise<boolean> {
+  const lock = LOCKS[kind];
+  const now = Date.now();
+  const rows = await db
+    .update(t.show)
+    .set(lock.set(token, now))
+    .where(and(eq(t.show.id, showId), sql`(${lock.token} is null or ${lock.at} < ${now - LOCK_MS})`))
+    .returning({ id: t.show.id });
+  return rows.length > 0;
+}
+
+/** Renews the lock's lease, if `token` still holds it. */
+export async function renewLock(kind: LockKind, showId: string, token: string): Promise<boolean> {
+  const lock = LOCKS[kind];
+  const rows = await db
+    .update(t.show)
+    .set(lock.set(token, Date.now()))
+    .where(and(eq(t.show.id, showId), eq(lock.token, token)))
+    .returning({ id: t.show.id });
+  return rows.length > 0;
+}
+
+export async function releaseLock(kind: LockKind, showId: string, token: string): Promise<void> {
+  const lock = LOCKS[kind];
+  await db
+    .update(t.show)
+    .set(lock.set(null, null))
+    .where(and(eq(t.show.id, showId), eq(lock.token, token)));
+}
+
+/** The next production build's number for the show. */
+export async function nextBuildSeq(showId: string): Promise<number> {
+  const [row] = await db
+    .update(t.show)
+    .set({ buildSeq: sql`${t.show.buildSeq} + 1` })
+    .where(eq(t.show.id, showId))
+    .returning({ seq: t.show.buildSeq });
+  if (!row) throw new Error(`No show ${showId}`);
+  return row.seq;
+}
+
+/**
+ * Publishes a ready build's settings, in one write that lands only if
+ * nothing newer is published: two builds turning ready at once can't leave
+ * the older one published, whichever settles first.
+ */
+export async function publishIfNewer(
+  showId: string,
+  { seq, build, settings: published, siteUrl, fingerprint }: { seq: number; build: number; settings: ShowSettings; siteUrl: string; fingerprint: string }
+): Promise<boolean> {
+  const publication: Publication = { seq, build, siteUrl };
+  const rows = await db
+    .update(t.show)
+    .set({
+      published,
+      publication,
+      feed: sql`json_set(${t.show.feed}, '$.fingerprint', ${fingerprint})`
+    })
+    .where(
+      and(
+        eq(t.show.id, showId),
+        // Ordered by (settings version, build): a later rebuild of the same
+        // settings may update the address and fingerprint, an earlier one not.
+        sql`(coalesce(json_extract(${t.show.publication}, '$.seq'), -1), coalesce(json_extract(${t.show.publication}, '$.build'), -1)) < (${seq}, ${build})`
+      )
+    )
+    .returning({ id: t.show.id });
+  return rows.length > 0;
+}
+
+export async function deleteDeployment(id: string): Promise<void> {
+  await db.delete(t.deployment).where(eq(t.deployment.id, id));
+}
+
+/** Replaces a pending production build's row with the host's, in one batch. */
+export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<void> {
+  const { state, ...payload } = deployment;
+  await db.batch([
+    db.delete(t.deployment).where(eq(t.deployment.id, pendingId)),
+    // The lookup of a lost answer may have recorded it first.
+    db.insert(t.deployment).values({ id: deployment.id, showId, state, payload }).onConflictDoNothing()
+  ]);
+}
+
+/** The deployments still building, oldest first. */
+export async function buildingDeploymentIds(): Promise<string[]> {
+  const rows = await db.query.deployment.findMany({
+    columns: { id: true },
+    where: eq(t.deployment.state, 'building'),
+    orderBy: t.deployment.createdAt
+  });
+  return rows.map((row) => row.id);
+}
+
+/** `since`: when the name was recorded for the show. */
+export type NamedDomain = { name: string; showId: string; domain: Domain; since: Date };
+
+/**
+ * Saves the domain only if it is still in state `from`, and says whether it
+ * did. Of several polling tabs applying the same transition at once,
+ * exactly one wins and runs what follows.
+ */
+export async function moveDomain(
+  showId: string,
+  name: string,
+  from: Domain['state'],
+  domain: Domain,
+  lock: string
+): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const result = await db
+    .update(t.domain)
+    .set({ state, payload })
+    .where(and(eq(t.domain.name, name), eq(t.domain.state, from), holdsDomainLock(showId, lock)));
+  return result.rowsAffected > 0;
+}
+
+/** The domain is the show's, and `lock` still holds the show's domain lock. */
+const holdsDomainLock = (showId: string, lock: string) =>
+  and(
+    eq(t.domain.showId, showId),
+    sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.domainLock} = ${lock})`
+  );
+
+const toDomain = (row: typeof t.domain.$inferSelect): NamedDomain => ({
+  name: row.name,
+  showId: row.showId,
+  since: row.createdAt,
+  domain: v.parse(DomainSchema, {
+    ...(row.payload as object),
+    state: row.state
+  })
+});
+
+export async function getDomain(name: string): Promise<NamedDomain | undefined> {
+  const row = await db.query.domain.findFirst({ where: eq(t.domain.name, name) });
+  return row && toDomain(row);
+}
+
+export async function domainsOf(showId: string): Promise<NamedDomain[]> {
+  const rows = await db.query.domain.findMany({
+    where: eq(t.domain.showId, showId)
+  });
+  return rows.map(toDomain);
+}
+
+/**
+ * Records a new domain, or answers false when the name, or another domain
+ * for the show, is already recorded.
+ */
+/**
+ * Records a new domain for the show, if the name is free and `lock` still
+ * holds the show's domain lock: a request that lost its lease can't reserve
+ * a name another request has since removed.
+ */
+export async function reserveDomain(showId: string, name: string, domain: Domain, lock: string): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const now = Date.now();
+  const result = await db.run(sql`
+    insert into ${t.domain} (name, show_id, state, payload, created_at, updated_at)
+    select ${name}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${now}, ${now}
+    where exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.domainLock} = ${lock})
+    on conflict do nothing`);
+  return result.rowsAffected > 0;
+}
+
+/** Records a domain without the lock: for fixtures and the dev pages. */
+export async function addDomain(showId: string, name: string, domain: Domain): Promise<boolean> {
+  const { state, ...payload } = domain;
+  const rows = await db
+    .insert(t.domain)
+    .values({ name, showId, state, payload })
+    .onConflictDoNothing()
+    .returning({ name: t.domain.name });
+  return rows.length > 0;
+}
+
+/** Deletes the domain, if it is still the show's and `lock` still holds its domain lock. */
+export async function deleteDomain(showId: string, name: string, lock: string): Promise<boolean> {
+  const result = await db.delete(t.domain).where(and(eq(t.domain.name, name), holdsDomainLock(showId, lock)));
+  return result.rowsAffected > 0;
+}

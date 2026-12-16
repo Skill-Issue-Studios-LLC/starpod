@@ -1,0 +1,555 @@
+// A show's custom domain, end to end: connect one it owns, keep checking
+// until it is live, then move the site to it. Connect, refresh and remove
+// take turns under the show's domain lock; every state change goes through
+// nextDomain and is saved with moveDomain, so the many tabs that poke at one
+// domain apply each transition once.
+import {
+  checkRecords,
+  dnsProviderOf,
+  domainStatus,
+  hostOf,
+  type DnsProvider,
+  type Issue,
+  type Observed,
+  type RecordCheck,
+  type Status
+} from '../lib/dns-check';
+import { apexOf, isApex, parseDomain } from '../lib/domain-name';
+import {
+  reserveDomain,
+  deleteDomain,
+  deploymentsOf,
+  domainsOf,
+  getDomain,
+  getShow,
+  moveDomain,
+  renewLock,
+  type NamedDomain
+} from './db/store';
+import { nextDomain } from './domain';
+import type { DnsRecord, Domain, Show } from './model';
+import { canGoLive } from './plan';
+import { platform, SITES_DOMAIN } from './platform';
+import type { DomainStatus } from './platform/types';
+import { releaseLock, waitForLock } from './lock';
+import { Busy, mayServe, projectOf, rebuildPublished } from './publish';
+
+/** One domain as the domain section shows it. */
+export type DomainView = {
+  name: string;
+  /** The www twin that redirects to an apex. */
+  www: string | null;
+  state: Domain['state'];
+  /** While waiting for DNS: what to set, each marked found or not. */
+  records: RecordCheck[];
+  issues: Issue[];
+  provider: DnsProvider | null;
+  /** When the name is released if it hasn't verified by then (ISO); null once it has, or when kept. */
+  releasesAt: string | null;
+  /** Was live, and is the site's address while it is checked again. */
+  kept: boolean;
+  /** When it was connected (ISO): Remove names this connection, not a later one of the same name. */
+  since: string;
+  status: Status;
+};
+
+export type Outcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: number; message: string };
+const fail = (status: number, message: string): Outcome<never> => ({
+  ok: false,
+  status,
+  message
+});
+
+/** How long a connected domain may wait for its DNS before its name is released. */
+export const UNVERIFIED_MS = 7 * 24 * 60 * 60_000;
+
+const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
+
+/** Serves the domain, and points its www twin at it. */
+/** Renews the domain lock right before a write at Vercel; see withDomainLock. */
+type Fence = () => Promise<void>;
+
+async function attach(projectId: string, name: string, fence: Fence) {
+  await fence();
+  await platform.hosting.addDomain(projectId, name);
+  const www = wwwOf(name);
+  if (www) {
+    await fence();
+    await platform.hosting.addDomain(projectId, www, name);
+  }
+}
+
+/**
+ * Puts a recorded domain's bindings back, but only an address the show
+ * keeps: a live one, or a pending one Connect would still allow. A live one
+ * is first marked `kept` and waiting for DNS, since re-adding can bring a
+ * new verification challenge; refresh checks it from there, and it goes
+ * live again once verified, even if reading its status here fails.
+ */
+async function restore(show: Show, projectId: string, entry: NamedDomain, fence: Fence, token: string) {
+  const { name, domain } = entry;
+  if (domain.state === 'awaiting_dns') {
+    if (domain.attaching || (!domain.kept && (await barredFromNewDomains(show)))) return;
+    await attach(projectId, name, fence);
+    return;
+  }
+  if (!(await moveDomain(show.id, name, 'live', { state: 'awaiting_dns', records: [], kept: true }, token))) return;
+  await attach(projectId, name, fence);
+  await fence();
+  const next = nextDomain({ state: 'awaiting_dns', records: [], kept: true }, await hostStatus(projectId, name));
+  await moveDomain(show.id, name, 'awaiting_dns', next, token);
+}
+
+async function detach(projectId: string, name: string, fence: Fence) {
+  const www = wwwOf(name);
+  if (www) {
+    await fence();
+    await platform.hosting.removeDomain(projectId, www);
+  }
+  await fence();
+  await platform.hosting.removeDomain(projectId, name);
+}
+
+/** The domain's status, with its www twin's records alongside its own. */
+async function hostStatus(
+  projectId: string,
+  name: string
+): Promise<DomainStatus> {
+  const www = wwwOf(name);
+  const [main, twin] = await Promise.all([
+    platform.hosting.domainStatus(projectId, name),
+    www ? platform.hosting.domainStatus(projectId, www) : null
+  ]);
+  const records: DnsRecord[] = [];
+  for (const record of [...main.records, ...(twin?.records ?? [])]) {
+    if (
+      !records.some(
+        (r) =>
+          r.type === record.type &&
+          r.name === record.name &&
+          r.value === record.value
+      )
+    ) {
+      records.push(record);
+    }
+  }
+  // Live only once both are: the twin redirects visitors too.
+  return {
+    verified: main.verified && (twin?.verified ?? true),
+    misconfigured: main.misconfigured || (twin?.misconfigured ?? false),
+    records
+  };
+}
+
+async function observe(name: string, records: DnsRecord[]): Promise<Observed> {
+  const hosts = [...new Set(records.map((record) => hostOf(record, name)))];
+  const [nameservers, ...lookups] = await Promise.all([
+    platform.dns.nameservers(apexOf(name)),
+    ...hosts.map((host) => platform.dns.lookup(host, ['A', 'AAAA', 'TXT']))
+  ]);
+  return {
+    nameservers,
+    hosts: Object.fromEntries(hosts.map((host, i) => [host, lookups[i]]))
+  };
+}
+
+async function viewOf(
+  show: Show,
+  { name, domain, since }: NamedDomain
+): Promise<DomainView> {
+  const base = {
+    name,
+    www: wwwOf(name),
+    state: domain.state,
+    records: [] as RecordCheck[],
+    issues: [] as Issue[],
+    provider: null as DnsProvider | null,
+    releasesAt: null as string | null,
+    kept: domain.state === 'awaiting_dns' && Boolean(domain.kept),
+    since: since.toISOString()
+  };
+  switch (domain.state) {
+    case 'awaiting_dns': {
+      const observed = await observe(name, domain.records);
+      const { records, issues } = checkRecords(name, domain.records, observed);
+      const provider = dnsProviderOf(observed.nameservers);
+      return {
+        ...base,
+        records,
+        issues,
+        provider,
+        releasesAt: domain.kept ? null : new Date(since.getTime() + UNVERIFIED_MS).toISOString(),
+        status: domainStatus({
+          state: 'awaiting_dns',
+          records,
+          issues,
+          provider
+        })
+      };
+    }
+    case 'live':
+      return {
+        ...base,
+        status: domainStatus({
+          state: 'live',
+          name,
+          canGoLive: canGoLive(show.plan)
+        })
+      };
+  }
+}
+
+/**
+ * Moves the site to its new address. The rule: a domain connects and gets
+ * checked before the show subscribes, but the site is only published to it while the plan
+ * may go live; starting Standard publishes, and that publish picks the live
+ * domain up through siteUrl.
+ */
+async function republish(showId: string) {
+  const show = await getShow(showId);
+  if (!show || !canGoLive(show.plan)) return;
+  try {
+    // Only what the owner published: a domain is never a first publish.
+    await rebuildPublished(show);
+  } catch (error) {
+    // The domain is live either way; the hourly pass (redeployIfStale) rebuilds for it.
+    console.error(`[domains] could not republish ${show.slug}`, error);
+  }
+}
+
+const BUSY = Symbol('busy');
+
+/**
+ * Runs `change` holding the show's domain lock: connect, refresh and remove
+ * take turns, so none of them acts on a row another has half changed. The
+ * host has no identity for a binding, so this, not a check of the row, is
+ * what keeps their writes at Vercel in order. `fence` renews the lease
+ * right before each write there, and stops a holder that lost it; writes
+ * here carry `token`, so they land only while it is held. What a holder
+ * that stalled past its lease does at Vercel anyway, the hourly
+ * reconcileDomains takes back.
+ */
+async function withDomainLock<T>(
+  showId: string,
+  patienceMs: number,
+  change: (fence: Fence, token: string) => Promise<T>
+): Promise<T | typeof BUSY> {
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('domain', showId, token, patienceMs))) return BUSY;
+  try {
+    return await change(async () => {
+      if (!(await renewLock('domain', showId, token))) {
+        throw new Busy('Your domain was changed by another request. Reload to see it.');
+      }
+    }, token);
+  } finally {
+    await releaseLock('domain', showId, token);
+  }
+}
+
+const busy = () => fail(409, 'Your domain is being changed in another tab. Try again in a moment.');
+
+/** The domain as it is now, if it is still the show's. */
+async function currentView(show: Show, name: string): Promise<DomainView | null> {
+  const latest = await getDomain(name);
+  if (!latest || latest.showId !== show.id) return null;
+  return viewOf((await getShow(show.id)) ?? show, latest);
+}
+
+/**
+ * Asks the host how a domain is doing and applies the answer. Tabs poll it
+ * every few seconds: one at a time checks with the host, the others wait a
+ * moment for its answer, and past that show the domain as it stands.
+ */
+export async function refreshDomain(
+  show: Show,
+  name: string
+): Promise<DomainView | null> {
+  const outcome = await withDomainLock(show.id, 2_000, async (fence, token) => {
+    const entry = await getDomain(name);
+    if (!entry || entry.showId !== show.id) return 'gone';
+    const { domain } = entry;
+    if (domain.state !== 'awaiting_dns' || domain.attaching) return 'checked';
+    // Checking asks Vercel to verify, which would let a lapsed site gain
+    // the address: it waits until the plan may go live again.
+    const fresh = await getShow(show.id);
+    if (!fresh || (!domain.kept && (await barredFromNewDomains(fresh)))) return 'checked';
+    const projectId = await projectOf(fresh);
+    // Reading the status can ask Vercel to verify: a write there too.
+    await fence();
+    const next = nextDomain(domain, await hostStatus(projectId, name));
+    const changed = JSON.stringify(next) !== JSON.stringify(domain);
+    // A kept address was the site's all along: going live again needs no rebuild.
+    return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live' && !domain.kept
+      ? 'live'
+      : 'checked';
+  });
+  if (outcome === 'gone') return null;
+  if (outcome === 'live') await republish(show.id);
+  return currentView(show, name);
+}
+
+export async function listDomains(show: Show): Promise<DomainView[]> {
+  const views = await Promise.all(
+    (await domainsOf(show.id)).map(({ name }) => refreshDomain(show, name))
+  );
+  return views.filter((view) => view !== null);
+}
+
+/** Whether a lapsed plan bars the show from gaining a domain: see connectDomain. */
+async function barredFromNewDomains(show: Show): Promise<boolean> {
+  // A site that stays up after its plan ended keeps its addresses, but
+  // gains no new one until the plan may go live again. A production build
+  // counts before it's recorded as published: it serves once it's ready.
+  // So does one never recorded (its pending row aged into an error): the
+  // host may have built it all the same.
+  if (canGoLive(show.plan)) return false;
+  return Boolean(show.published) || mayServe(show, await deploymentsOf(show.id));
+}
+
+export async function connectDomain(
+  show: Show,
+  input: string
+): Promise<Outcome<DomainView>> {
+  const parsed = parseDomain(input, SITES_DOMAIN);
+  if (!parsed.ok) return fail(400, parsed.problem);
+  const { name } = parsed.domain;
+  const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    const existing = await getDomain(name);
+    if (existing && existing.showId !== show.id) {
+      return fail(409, `${name} is already connected to another Starpod show.`);
+    }
+    // Connected already, unless connecting stopped before the host had it.
+    const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
+    if (existing && !unfinished) return null;
+    const fresh = await getShow(show.id);
+    if (!fresh) return fail(404, 'Not found');
+    if (await barredFromNewDomains(fresh)) {
+      return fail(402, 'Renew Standard to connect a domain to your site.');
+    }
+    if (!existing) {
+      const [current] = await domainsOf(show.id);
+      if (current) {
+        return fail(409, `Your show already uses ${current.name}. Remove it first to use another domain.`);
+      }
+      // Recorded before the host hears of it, so any address attached is
+      // one Studio can list and remove.
+      if (!(await reserveDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: true }, token))) {
+        return fail(409, `${name} was just connected to another Starpod show.`);
+      }
+    }
+    const projectId = await projectOf(fresh);
+    // Entitled still, right before Vercel hears of it: a revocation may
+    // have landed while the project was set up.
+    const latest = await getShow(show.id);
+    if (!latest || (await barredFromNewDomains(latest))) {
+      // A resumed connect may have attached before it stopped: let Vercel
+      // go of it first, keeping the row until it has.
+      if (existing) await detach(projectId, name, fence);
+      await deleteDomain(show.id, name, token);
+      return fail(402, 'Renew Standard to connect a domain to your site.');
+    }
+    try {
+      await attach(projectId, name, fence);
+      // Reading the status can ask Vercel to verify: a write there too.
+      await fence();
+      const { records } = await hostStatus(projectId, name);
+      if (!(await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token))) {
+        // The lease lapsed and another request took over: what this
+        // attached, the hourly reconcileDomains takes back if it's stray.
+        throw new Busy('Your domain was changed by another request. Reload to see it.');
+      }
+    } catch (error) {
+      // Taken back, still holding the lock. If that fails too, the row
+      // stays, for Remove or another try to finish.
+      try {
+        await detach(projectId, name, fence);
+        await deleteDomain(show.id, name, token);
+      } catch (cleanup) {
+        console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
+      }
+      throw error;
+    }
+    return null;
+  });
+  if (outcome === BUSY) return busy();
+  if (outcome) return outcome;
+  const view = await refreshDomain(show, name);
+  return view ? { ok: true, value: view } : fail(404, 'Not found');
+}
+
+export async function removeDomain(
+  show: Show,
+  name: string,
+  /** The connection the owner confirmed removing (DomainView.since); any, if left out. */
+  since?: string
+): Promise<Outcome<null>> {
+  const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    const entry = await getDomain(name);
+    if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
+    if (since !== undefined && entry.since.toISOString() !== since) {
+      return fail(409, `${name} was connected again in another tab. Reload to see it.`);
+    }
+    // The show as it is now: a project set up since `show` was read has the
+    // domain too, and a plan that ended since may not put a pending one back.
+    const current = (await getShow(show.id)) ?? show;
+    const { projectId } = current;
+    if (projectId) {
+      try {
+        await detach(projectId, name, fence);
+      } catch (error) {
+        // An apex is two bindings: one gone and one not, put both back, so
+        // the domain is whole while it stays listed. If that fails too, the
+        // hourly reconcileDomains restores them. With the plan as it is
+        // now: one that ended during the detach puts no pending one back.
+        const latest = (await getShow(show.id)) ?? current;
+        await restore(latest, projectId, entry, fence, token).catch(() => {});
+        throw error;
+      }
+    }
+    if (!(await deleteDomain(show.id, name, token))) {
+      throw new Busy('Your domain was changed by another request. Reload to see it.');
+    }
+    // Whether it was the site's address: live, or kept while checked again.
+    const { domain } = entry;
+    return domain.state === 'live' || (domain.state === 'awaiting_dns' && domain.kept) ? 'served' : 'unused';
+  });
+  if (outcome === BUSY) return busy();
+  if (typeof outcome !== 'string') return outcome;
+  // The site moves back to its free address.
+  const fresh = await getShow(show.id);
+  if (outcome === 'served' && fresh?.published && canGoLive(fresh.plan)) {
+    try {
+      await rebuildPublished(fresh);
+    } catch (error) {
+      // The hourly pass (redeployIfStale) rebuilds for the free address.
+      console.error(`[domains] could not republish ${show.slug}`, error);
+    }
+  }
+  return { ok: true, value: null };
+}
+
+/**
+ * Makes the show's project match Studio's records: takes off every domain
+ * Studio has no record of for it, such as one a request that stalled past
+ * its lock attached after Remove, and puts back any recorded binding that
+ * is missing, such as an apex's www twin a failed Remove could not restore.
+ * A pending domain of a lapsed site isn't put back, as it would be a new
+ * address, and one that has not verified within UNVERIFIED_MS of being
+ * connected is released, so nobody holds a name they can't point here.
+ * Hourly, by the cron; it skips a show whose domain is being changed.
+ */
+/**
+ * A show whose project setup failed after Connect reserved a name has
+ * nothing on Vercel to detach, so a reservation unverified for a week just
+ * goes. If the show has a project by now, the next pass releases it the
+ * usual way.
+ */
+async function releaseWithoutProject(show: Show): Promise<string[]> {
+  const outcome = await withDomainLock(show.id, 0, async (_fence, token) => {
+    if ((await getShow(show.id))?.projectId) return [];
+    const released: string[] = [];
+    for (const { name, domain, since } of await domainsOf(show.id)) {
+      if (domain.state !== 'awaiting_dns' || domain.kept || Date.now() - since.getTime() <= UNVERIFIED_MS) continue;
+      if (await deleteDomain(show.id, name, token)) released.push(name);
+    }
+    return released;
+  });
+  return outcome === BUSY ? [] : outcome;
+}
+
+export async function reconcileDomains(
+  show: Show
+): Promise<{ removed: string[]; restored: string[]; released: string[] }> {
+  const { projectId } = show;
+  const none = { removed: [], restored: [], released: [] };
+  if (!projectId) return { ...none, released: await releaseWithoutProject(show) };
+  let wentLive = false;
+  const pass = () => withDomainLock(show.id, 0, async (fence, token) => {
+    const fresh = (await getShow(show.id)) ?? show;
+    const barred = await barredFromNewDomains(fresh);
+    const known = new Set([`${show.slug}.${SITES_DOMAIN}`]);
+    const wanted: NamedDomain[] = [];
+    const released: string[] = [];
+    const present = new Set(await platform.hosting.listDomains(projectId));
+    for (const entry of await domainsOf(show.id)) {
+      const { name, domain } = entry;
+      // Not verified in a week: the name comes off the project first, as
+      // Remove does, then goes back for anyone to connect. One whose DNS is
+      // right by now (verified, and configured to point here) stays, for the
+      // next refresh to take live; asking can
+      // verify it, so only for a show that may take a new address, and only
+      // while Vercel still has both its bindings (a release that stopped
+      // halfway may have detached one).
+      if (domain.state === 'awaiting_dns' && !domain.kept && Date.now() - entry.since.getTime() > UNVERIFIED_MS) {
+        const www = wwwOf(name);
+        const whole = present.has(name) && (!www || present.has(www));
+        // Asking can verify it, so whether the show may take a new address
+        // is read again right here, not from the start of the pass: a
+        // renewal saved since then keeps the name, a revocation releases it.
+        const ask =
+          !domain.attaching && whole && !(await barredFromNewDomains((await getShow(show.id)) ?? fresh));
+        if (ask) await fence();
+        const status = ask ? await hostStatus(projectId, name) : null;
+        if (status?.verified && !status.misconfigured) {
+          // Right by now: saved as refreshDomain would, so it can't expire
+          // next pass, and the site moves to it once the lock is let go.
+          const next = nextDomain(domain, status);
+          if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;
+        } else {
+          await detach(projectId, name, fence);
+          if (await deleteDomain(show.id, name, token)) released.push(name);
+          // Detached already: not strays to take off again below.
+          present.delete(name);
+          if (www) present.delete(www);
+          continue;
+        }
+      }
+      const www = wwwOf(name);
+      known.add(name);
+      if (www) known.add(www);
+      // One still attaching is finished by connecting again.
+      // A kept one was live: the site keeps it whatever the plan.
+      const pending = domain.state === 'awaiting_dns';
+      if (!(pending && (domain.attaching || (barred && !domain.kept)))) wanted.push(entry);
+    }
+    const removed = [...present].filter((name) => !known.has(name) && !name.endsWith('.vercel.app'));
+    for (const name of removed) {
+      await fence();
+      await platform.hosting.removeDomain(projectId, name);
+    }
+    const restored: string[] = [];
+    for (const entry of wanted) {
+      const { name, domain } = entry;
+      const www = wwwOf(name);
+      if (!(present.has(name) && (!www || present.has(www)))) {
+        await restore(fresh, projectId, entry, fence, token);
+        restored.push(name);
+        continue;
+      }
+      // A kept address back on the project but still waiting: a repair that
+      // stopped after re-adding it never asked Vercel to verify it. Asked on
+      // every pass until it's live, whether or not anything was missing.
+      if (domain.state === 'awaiting_dns' && domain.kept && !domain.attaching) {
+        await fence();
+        const next = nextDomain(domain, await hostStatus(projectId, name));
+        if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;
+      }
+    }
+    return { removed, restored, released };
+  });
+  try {
+    const outcome = await pass();
+    return outcome === BUSY ? none : outcome;
+  } finally {
+    // Once the lock is let go, and even if the pass failed after saving it:
+    // the next pass sees it live and wouldn't move the site again.
+    if (wentLive) {
+      await republish(show.id).catch((error: unknown) =>
+        console.error(`[domains] could not move ${show.slug} to its domain`, error)
+      );
+    }
+  }
+}

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `domain_show_id_unique` ON `domain` (`show_id`);

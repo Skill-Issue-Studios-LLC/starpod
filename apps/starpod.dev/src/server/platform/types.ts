@@ -1,0 +1,102 @@
+// One interface per external system. ./index.ts picks the real or fake
+// implementation of each from the environment; nothing else knows which.
+import type { HostLookup } from '../../lib/dns-check';
+import type { DnsRecord, Target } from '../model';
+import type { PlanEvent } from '../plan';
+
+/** A file of a site, as Vercel's createDeployment takes it. */
+export type SiteFile = { file: string; data: string | Uint8Array };
+
+export type DeploymentStatus =
+  | { state: 'building' }
+  | { state: 'ready'; url: string }
+  | { state: 'error'; message: string };
+
+export type DomainStatus = {
+  verified: boolean;
+  misconfigured: boolean;
+  /** What to set at the domain's DNS host for it to point at the site. */
+  records: DnsRecord[];
+};
+
+export interface Hosting {
+  /**
+   * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
+   * A new project's placeholder goes to production only if `mayDeploy`
+   * still says yes just before it is sent.
+   */
+  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
+  deploy(
+    projectId: string,
+    files: SiteFile[],
+    target: Target,
+    ref?: string
+  ): Promise<{ id: string; url: string }>;
+  /**
+   * The build `deploy` tagged with `ref`, made since `since` (ms), if the
+   * host has it: for a submission whose answer was lost.
+   */
+  findDeployment(projectId: string, ref: string, since: number): Promise<{ id: string } | null>;
+  deploymentStatus(id: string): Promise<DeploymentStatus>;
+  /**
+   * Production's target deployment and where it stands: still building,
+   * ready, or failed (errored or cancelled); null when the project has none.
+   */
+  productionDeployment(
+    projectId: string
+  ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
+  /** Sends production a page saying the site is offline; earlier builds stay. */
+  takeOffline(projectId: string): Promise<{ id: string }>;
+  /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
+  addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
+  removeDomain(projectId: string, name: string): Promise<void>;
+  /** Every domain on the project, its own `*.vercel.app` ones included. */
+  listDomains(projectId: string): Promise<string[]>;
+  domainStatus(projectId: string, name: string): Promise<DomainStatus>;
+}
+
+export type Checkout = { id: string; url: string };
+
+/** What a billing webhook means to a show's plan; everything else is dropped. */
+/** What a payment event does to a show's plan: its changes, in order. */
+export type BillingEvent = { showId: string; changes: PlanEvent[] };
+
+export interface Billing {
+  checkoutSubscription(input: {
+    showId: string;
+    email: string;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<Checkout>;
+  /**
+   * The event a webhook request carries, or null for ones we ignore. Throws
+   * when the request is not signed by the billing provider.
+   */
+  parseWebhook(request: Request): Promise<BillingEvent | null>;
+  /** Where the customer manages their card, receipts and cancellation. */
+  portalUrl(subscriptionId: string, returnUrl: string): Promise<string>;
+}
+
+/** Public DNS as any resolver sees it, to tell people what is in the way. */
+export interface Dns {
+  /** Never throws: an unreachable resolver answers nothing. */
+  lookup(host: string, types: ('A' | 'AAAA' | 'TXT')[]): Promise<HostLookup>;
+  nameservers(apex: string): Promise<string[]>;
+}
+
+export interface Mailer {
+  sendSignInLink(email: string, url: string): Promise<void>;
+}
+
+export interface Storage {
+  putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
+}
+
+export type Platform = {
+  hosting: Hosting;
+  dns: Dns;
+  billing: Billing;
+  mailer: Mailer;
+  storage: Storage;
+};

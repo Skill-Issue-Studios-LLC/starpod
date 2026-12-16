@@ -1,0 +1,349 @@
+// The one way a show's site gets built: Publish, the preview button, a
+// domain going live and the feed cron all call deploy().
+import {
+  buildingDeploymentIds,
+  deleteDeployment,
+  deploymentsOf,
+  domainsOf,
+  getDeployment,
+  getShow,
+  nextBuildSeq,
+  publishIfNewer,
+  recordSubmitted,
+  renewLock,
+  saveDeployment,
+  updateShow
+} from './db/store';
+import { nextDeployment, startDeployment } from './deployment';
+import { readEpisodes } from './feed';
+import { releaseLock, waitForLock } from './lock';
+import type { Deployment, Publication, Show, ShowSettings, Target } from './model';
+import { canGoLive } from './plan';
+import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
+import { siteFiles } from './site/files';
+
+/** Where the show is served: its live domain, else its starpod subdomain. */
+export async function siteUrl(show: Show): Promise<string> {
+  const live = (await domainsOf(show.id)).find(
+    ({ domain }) => domain.state === 'live' || (domain.state === 'awaiting_dns' && domain.kept)
+  );
+  return `https://${live?.name ?? `${show.slug}.${SITES_DOMAIN}`}`;
+}
+
+/**
+ * The show's hosting project, made and saved the first time it's needed.
+ * Made under the submit lock: setting a project up sends a placeholder to
+ * production, which must not land after a real build.
+ */
+export async function projectOf(show: Show): Promise<string> {
+  if (show.projectId) return show.projectId;
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('submit', show.id, token, 30_000))) {
+    throw new Busy('Your site is being set up. Try again in a moment.');
+  }
+  try {
+    const current = await getShow(show.id);
+    if (current?.projectId) return current.projectId;
+    // Still ours, renewed, right before the placeholder goes out: a holder
+    // that stalled past the lease must not send it after a real build.
+    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+      renewLock('submit', show.id, token)
+    );
+    await updateShow(show.id, { projectId });
+    return projectId;
+  } finally {
+    await releaseLock('submit', show.id, token);
+  }
+}
+
+export class CannotGoLive extends Error {}
+
+/** A rebuild of the published settings that a newer publish overtook. */
+export class Superseded extends Error {}
+
+/**
+ * Builds the show. A preview builds the given settings, the draft by
+ * default. A production build either publishes new settings, or, given
+ * `rebuilds` (the publication they came from, null for none recorded),
+ * rebuilds the published ones for a new episode or address. Production
+ * needs a plan that may go live, and publishes once the build is ready:
+ * see refreshDeployment.
+ */
+export async function deploy(
+  show: Show,
+  target: Target,
+  settings: ShowSettings = show.draft,
+  rebuilds?: Publication | null
+): Promise<Deployment> {
+  const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
+  if (target === 'production' && !canGoLive(show.plan)) throw refuse();
+  const projectId = await projectOf(show);
+  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
+  let url = await siteUrl(show);
+  // A preview counts no visitors: the owner may not have seen the switch yet.
+  const built = target === 'preview' ? { ...settings, analytics: false } : settings;
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
+  if (target === 'preview') {
+    const { id } = await platform.hosting.deploy(projectId, files, target);
+    const deployment = startDeployment(id, target, new Date());
+    await saveDeployment(show.id, deployment);
+    return deployment;
+  }
+
+  // Production is checked and recorded under the show's submit lock, and
+  // recorded as pending before the host hears of it, so a rebuild's check
+  // sees every Publish that may have gone out before it, recorded or not.
+  // A Publish waits its turn; a rebuild yields, and the cron tries again.
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('submit', show.id, token, rebuilds === undefined ? 30_000 : 0))) {
+    if (rebuilds !== undefined) throw new Superseded();
+    throw new Busy('Another build of your site is starting. Try again in a moment.');
+  }
+  try {
+    // Again now: a cancellation, a newer publish or another address may have
+    // landed while the feed was read. Builds first, then the publication: a
+    // build that turned ready in between shows up in one or the other.
+    const deployments = await deploymentsOf(show.id);
+    const current = await getShow(show.id);
+    if (!current || !canGoLive(current.plan)) throw refuse();
+    const nowUrl = await siteUrl(current);
+    if (rebuilds !== undefined) {
+      // A newer publish on its way, or this same rebuild already building
+      // (a repeated webhook: same settings, same address) adds nothing. One
+      // for a new address goes ahead.
+      const seqOf = (d: Deployment) => ('publishes' in d ? (d.publishes?.seq ?? 0) : 0);
+      const ahead = deployments.some(
+        (d) =>
+          d.state === 'building' &&
+          d.target === 'production' &&
+          (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
+      );
+      if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+    }
+    if (nowUrl !== url) {
+      url = nowUrl;
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
+    }
+    const build = await nextBuildSeq(show.id);
+    const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
+    const publishes = { seq, build, settings, siteUrl: url, fingerprint };
+    const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
+    await saveDeployment(show.id, pending);
+    // Still ours, renewed: a holder that stalled past the lease must not
+    // submit after the one that took the lock over.
+    if (!(await renewLock('submit', show.id, token))) {
+      await deleteDeployment(pending.id);
+      if (rebuilds !== undefined) throw new Superseded();
+      throw new Busy('Another build of your site is starting. Try again in a moment.');
+    }
+    // The plan once more, as close to the host as it gets: billing saves a
+    // cancellation without this lock, so one saved since the check above is
+    // caught here. One saved after this is taken down by the hourly pass.
+    const plan = (await getShow(show.id))?.plan;
+    if (!plan || !canGoLive(plan)) {
+      await deleteDeployment(pending.id);
+      throw refuse();
+    }
+    // If this throws (refused, or accepted with the answer lost), the
+    // pending row stays as it is: its settings version still holds off
+    // older rebuilds until refreshDeployment ages it into a failure, still
+    // unrecorded, so the show counts as one that may be serving. A Publish
+    // waits for no building row, so the owner can retry at once.
+    const { id } = await platform.hosting.deploy(projectId, files, target, pending.id);
+    const deployment: Deployment = { ...startDeployment(id, target, new Date()), publishes };
+    // If this fails the pending row stays, holding off rebuilds until the
+    // cron gives up on it.
+    await recordSubmitted(show.id, pending.id, deployment);
+    return deployment;
+  } finally {
+    await releaseLock('submit', show.id, token);
+  }
+}
+
+const PENDING = 'pending:';
+/** A build recorded before it was submitted, whose host ID never came back. */
+export const unrecorded = (id: string) => id.startsWith(PENDING);
+const pendingId = (token: string) => `${PENDING}${token}`;
+/** How long a pending production build holds off rebuilds before it counts as failed. */
+const PENDING_MS = 10 * 60_000;
+/** When a pending build's lost answer is looked for on the host: its upload is over by then. */
+const LOOKUP_AFTER_MS = 2 * 60_000;
+
+/** Another production build of the show is being submitted. */
+export class Busy extends Error {}
+
+/**
+ * Rebuilds what is published, never the unpublished draft. Null when
+ * nothing is published, or a newer publish is on its way or live.
+ */
+export async function rebuildPublished(show: Show): Promise<Deployment | null> {
+  if (!show.published) return null;
+  try {
+    return await deploy(show, 'production', show.published, show.publication);
+  } catch (error) {
+    if (error instanceof Superseded) return null;
+    throw error;
+  }
+}
+
+/**
+ * Asks the host how a building deployment is doing and stores the answer.
+ * A production build that turns ready publishes its settings, unless
+ * newer settings are published already.
+ */
+export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
+  const stored = await getDeployment(id);
+  if (!stored) return undefined;
+  const { showId, ...deployment } = stored;
+  if (deployment.state !== 'building') return deployment;
+  if (unrecorded(id)) {
+    // Submitted, its answer lost: the host has the build under this ref if
+    // it took it, and then it is tracked like any other.
+    const age = Date.now() - Date.parse(deployment.startedAt);
+    if (age < LOOKUP_AFTER_MS) return deployment;
+    const projectId = (await getShow(showId))?.projectId;
+    const found = projectId
+      ? await platform.hosting.findDeployment(projectId, id, Date.parse(deployment.startedAt) - 60_000)
+      : null;
+    if (found) {
+      await recordSubmitted(showId, id, { ...deployment, id: found.id });
+      return refreshDeployment(found.id);
+    }
+    if (age < PENDING_MS) return deployment;
+  }
+  const status = unrecorded(id)
+    ? // Not on the host ten minutes on: it never took the build.
+      ({ state: 'error', message: 'This build never started. Publish again.' } as const)
+    : await platform.hosting.deploymentStatus(id);
+  const next = nextDeployment(deployment, status);
+  if (next === deployment) return next;
+  if (next.state === 'ready' && deployment.publishes) {
+    await publishIfNewer(showId, deployment.publishes);
+  }
+  await saveDeployment(showId, next);
+  return next;
+}
+
+/**
+ * Settles every build still marked building, for builds nobody's tab
+ * watched to the end: the feed cron runs it before checking feeds.
+ */
+export async function refreshBuildingDeployments(): Promise<void> {
+  const results = await Promise.allSettled((await buildingDeploymentIds()).map(refreshDeployment));
+  for (const result of results) {
+    if (result.status === 'rejected') console.error('Deployment refresh failed', result.reason);
+  }
+}
+
+type Hosted = Show & { projectId: string };
+
+/**
+ * Whether the show's project may serve a site: it has published, or a
+ * production build went out that the host didn't report failed (one whose
+ * ID never came back may have been built all the same).
+ */
+export const mayServe = (show: Show, deployments: Deployment[]): boolean =>
+  show.publication !== null ||
+  deployments.some((d) => d.target === 'production' && (d.state !== 'error' || unrecorded(d.id)));
+
+/**
+ * What production serves, as the host reports it: the published build, an
+ * offline page, or anything else (an older build, or one whose record was
+ * lost, such as an offline page whose response never came back). Asked of
+ * the host because a stalled request can land after a later one, so
+ * Studio's own records can't say. Null while a production build settles.
+ * A target that failed counts as anything else, whatever it was meant to
+ * be, so a stuck or failed one is acted on rather than waited for.
+ */
+async function serving(show: Hosted, deployments: Deployment[]) {
+  if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+  const current = await platform.hosting.productionDeployment(show.projectId);
+  if (!current || current.state === 'building') return null;
+  if (current.state === 'failed') return 'other';
+  const row = deployments.find((d) => d.id === current.id);
+  if (row?.offline) return 'offline';
+  const published = row?.state === 'ready' && show.publication && row.publishes?.build === show.publication.build;
+  return published ? 'published' : 'other';
+}
+
+/**
+ * Takes a published show whose plan ended offline: production gets the
+ * offline page, recorded like any build, and the published settings and
+ * earlier builds stay, so subscribing again rebuilds the site as it was.
+ * Null when there is nothing to do, or production is still settling: the
+ * hourly pass looks again, and sends it again until production serves it.
+ */
+export async function takeOffline(showId: string): Promise<Deployment | null> {
+  const lapsed = (show: Show | undefined): show is Hosted =>
+    show !== undefined && Boolean(show.projectId) && !canGoLive(show.plan);
+  if (!lapsed(await getShow(showId))) return null;
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('submit', showId, token, 0))) return null;
+  try {
+    const deployments = await deploymentsOf(showId);
+    const current = await getShow(showId);
+    if (!lapsed(current) || !mayServe(current, deployments)) return null;
+    const now = await serving(current, deployments);
+    if (now === null || now === 'offline') return null;
+    const pending: Deployment = { ...startDeployment(pendingId(token), 'production', new Date()), offline: true };
+    await saveDeployment(showId, pending);
+    // The plan once more, as close to the host as it gets: a renewal saved
+    // since the check above would find this site still published and leave
+    // it, and this page would then take a paid site offline.
+    if (!(await renewLock('submit', showId, token)) || !lapsed(await getShow(showId))) {
+      await deleteDeployment(pending.id);
+      return null;
+    }
+    let id: string;
+    try {
+      ({ id } = await platform.hosting.takeOffline(current.projectId));
+    } catch (error) {
+      // Accepted or not, the next pass asks Vercel what production serves.
+      await deleteDeployment(pending.id);
+      throw error;
+    }
+    const deployment: Deployment = { ...startDeployment(id, 'production', new Date()), offline: true };
+    await recordSubmitted(showId, pending.id, deployment);
+    return deployment;
+  } finally {
+    await releaseLock('submit', showId, token);
+  }
+}
+
+/** Whether a show that may go live serves something other than its published build. */
+async function servesOtherThanPublished(show: Show): Promise<boolean> {
+  if (!show.projectId || !show.publication) return false;
+  const now = await serving({ ...show, projectId: show.projectId }, await deploymentsOf(show.id));
+  return now === 'offline' || now === 'other';
+}
+
+/**
+ * Brings the site in line with the plan after a billing event: offline once
+ * the plan has ended, rebuilt once a show may go live again and production
+ * serves anything but its published build. The hourly pass does the same
+ * (takeOffline, redeployIfStale) if this fails.
+ */
+export async function syncWithPlan(showId: string): Promise<void> {
+  const show = await getShow(showId);
+  if (!show) return;
+  if (!canGoLive(show.plan)) await takeOffline(showId);
+  else if (await servesOtherThanPublished(show)) await rebuildPublished(show);
+}
+
+/**
+ * Rebuilds a live show whose site is out of date: its published feed has a
+ * new episode, its address changed since its published build (a domain
+ * went live or was removed, and that rebuild failed), or production serves
+ * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
+ * the build is ready, so a failed build is tried again on the next pass.
+ */
+export async function redeployIfStale(showId: string, fingerprint: string) {
+  const show = await getShow(showId);
+  if (!show?.published || !canGoLive(show.plan)) return null;
+  // One rebuild at a time: the next pass looks again once it settles.
+  const deployments = await deploymentsOf(showId);
+  if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+  const moved = (await servesOtherThanPublished(show)) || show.publication?.siteUrl !== (await siteUrl(show));
+  if (show.feed.fingerprint === fingerprint && !moved) return null;
+  return rebuildPublished(show);
+}

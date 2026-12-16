@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+
+import vercel from '@astrojs/vercel';
+import { defineConfig } from 'astro/config';
+import starpod from 'starpod';
+import { castFile } from 'starpod/cast';
+
+import { previewBridge } from './preview-bridge.mjs';
+
+// starpod.dev writes starpod.json, cast.json (each episode's people and
+// sponsors) and theme.css for each show. Photos are URLs in storage. There
+// is no database: cast.json takes its place.
+const site = JSON.parse(readFileSync(new URL('./starpod.json', import.meta.url), 'utf8'));
+
+export default defineConfig({
+  output: 'static',
+  site: site.url,
+  adapter: vercel({
+    imageService: true,
+    imagesConfig: {
+      formats: ['image/avif'],
+      remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }],
+      sizes: [160, 320, 640, 960, 1280, 1920]
+    },
+    webAnalytics: { enabled: site.analytics }
+  }),
+  integrations: [
+    starpod({
+      ...site.config,
+      cast: castFile('./cast.json'),
+      customCss: ['./theme.css'],
+      head: [{ tag: 'script', content: previewBridge(site.dashboard) }]
+    })
+  ]
+});

@@ -1,0 +1,102 @@
+import { readFileSync } from 'node:fs';
+
+import { extractGuids } from 'starpod/src/lib/feed-media.ts';
+import { expect, test } from 'vitest';
+
+import type { Person, Sponsor } from '../src/server/cast';
+import { type FeedEpisode, parseEpisodes } from '../src/server/feed';
+import { castFileOf } from '../src/server/site/cast-file';
+
+const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
+
+test('episodes are keyed as Starpod keys them, oldest first, without trailers', () => {
+  const episodes = parseEpisodes(fixtureXml);
+  expect(episodes).toHaveLength(70);
+  // Starpod's id: the guid, else the audio's URL (one fixture item has no guid).
+  const guids = new Set(extractGuids(fixtureXml));
+  expect(episodes.filter((episode) => !guids.has(episode.id)).map((e) => e.id)).toEqual([
+    'https://media.fixture.example/quiet-5min.mp3?item=34'
+  ]);
+  const dates = episodes.map((episode) => episode.published);
+  expect(dates).toEqual(dates.toSorted((a, b) => a - b));
+  expect(episodes.some((episode) => /trailer/i.test(episode.title))).toBe(false);
+});
+
+test('an episode with no guid is keyed by its audio', () => {
+  const xml = `<rss><channel><title>T</title>
+    <item><title>Old</title><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
+      <enclosure url="https://cdn.example/cover.jpg" type="image/jpeg"/>
+      <enclosure url="https://cdn.example/old.mp3" type="audio/mpeg"/></item>
+    <item><title>None at all</title></item>
+  </channel></rss>`;
+  expect(parseEpisodes(xml).map((episode) => episode.id)).toEqual(['https://cdn.example/old.mp3']);
+});
+
+const person = (id: string, name: string, more: Partial<Person> = {}): Person => ({
+  id,
+  name,
+  bio: '',
+  photo: null,
+  exceptions: {},
+  ...more
+});
+
+const episode = (id: string, people: FeedEpisode['people'] = []): FeedEpisode => ({
+  id,
+  title: id,
+  published: Number(id.slice(1)),
+  people
+});
+
+test('the show’s people decide; feed tags fill in only what they leave open', () => {
+  const people = [
+    person('robbie', 'Robbie', { hosting: {}, exceptions: { e2: 'absent' } }),
+    person('chuck', 'Chuck', { hosting: { until: 'e1' } })
+  ];
+  const episodes = [
+    episode('e1', [{ name: 'chuck', role: 'guest' }]),
+    episode('e2', [
+      { name: 'Robbie', role: 'host' },
+      { name: 'Chuck', role: 'guest' },
+      { name: 'Jane', role: 'guest', img: 'https://cdn.example/jane.jpg' }
+    ]),
+    episode('e3', [{ name: 'Jane', role: 'guest' }])
+  ];
+  const file = castFileOf(people, [], episodes);
+  expect(file.appearances).toEqual([
+    // Chuck hosts e1 by his run, whatever the tag says.
+    { episode: 'e1', personId: 'robbie', isHost: true },
+    { episode: 'e1', personId: 'chuck', isHost: true },
+    // Robbie is marked absent from e2: his tag does not bring him back.
+    // Chuck's run is over, so his tag adds him, as a guest.
+    { episode: 'e2', personId: 'chuck', isHost: false },
+    { episode: 'e2', personId: 'jane', isHost: false },
+    { episode: 'e3', personId: 'robbie', isHost: true },
+    { episode: 'e3', personId: 'jane', isHost: false }
+  ]);
+  // Jane, whom only the feed names, is one person across episodes.
+  expect(file.people).toEqual([
+    { id: 'robbie', name: 'Robbie', img: null },
+    { id: 'chuck', name: 'Chuck', img: null },
+    { id: 'jane', name: 'Jane', img: 'https://cdn.example/jane.jpg' }
+  ]);
+});
+
+test('a feed person whose name slug is taken gets an id of their own', () => {
+  const file = castFileOf(
+    [person('jane', 'Jane Q', { hosting: {} })],
+    [],
+    [episode('e1', [{ name: 'Jane', role: 'guest' }])]
+  );
+  expect(file.people.map((p) => p.id)).toEqual(['jane', 'jane-2']);
+  expect(file.appearances).toContainEqual({ episode: 'e1', personId: 'jane-2', isHost: false });
+});
+
+test('sponsors list against the episodes the feed still has', () => {
+  const sponsors: Sponsor[] = [
+    { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e2', 'gone'] }
+  ];
+  const file = castFileOf([], sponsors, [episode('e1'), episode('e2')]);
+  expect(file.sponsors).toEqual([{ id: 'acme', name: 'Acme', url: 'https://acme.example', img: null }]);
+  expect(file.sponsorships).toEqual([{ episode: 'e2', sponsorId: 'acme' }]);
+});

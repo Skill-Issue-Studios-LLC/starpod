@@ -1,0 +1,1039 @@
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { beforeAll, expect, test, vi } from 'vitest';
+
+import { hue, type Show } from '../src/server/model';
+import type { BillingEvent } from '../src/server/platform/types';
+
+// The domain section's server side on the fake platform and a scratch
+// database: connect, verify, go live and remove.
+const migrations = resolve('drizzle');
+let store: typeof import('../src/server/db/store');
+let domains: typeof import('../src/server/domains');
+let platform: typeof import('../src/server/platform');
+
+const settings = {
+  blurb: 'b',
+  description: 'd',
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  sponsors: [],
+  platforms: {},
+  rssFeed: 'https://example.com/feed.xml',
+  theme: { accent: hue(292), mode: 'system' as const },
+  analytics: true,
+};
+
+// Publishing reads the feed's episodes to write the site's cast.json.
+const feedXml = `<rss><channel><title>Fixture</title><item><guid>ep-1</guid><title>One</title></item></channel></rss>`;
+const realFetch = globalThis.fetch;
+// A feed of its own for the cron test, which takes it down for a while.
+const cronFeed = 'https://example.com/cron.xml';
+let cronFeedDown = false;
+// A feed that, while it's read, has the show's subscription end.
+const cancelFeed = 'https://example.com/cancel.xml';
+vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) =>
+  String(input) === cancelFeed
+    ? store.updateShow('canceling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } }).then(() => new Response(feedXml))
+    : String(input) === cronFeed && cronFeedDown
+    ? Promise.resolve(new Response('', { status: 503 }))
+    : String(input) === settings.rssFeed || String(input) === cronFeed
+      ? Promise.resolve(new Response(feedXml))
+      : realFetch(input, init)
+);
+
+const showFor = (id: string, plan: Show['plan']): Show => ({
+  id,
+  ownerId: 'u1',
+  slug: id,
+  feed: {
+    url: 'https://example.com/feed.xml',
+    title: 'Fixture',
+    description: '',
+    people: [],
+    fingerprint: 'g:1'
+  },
+  draft: settings,
+  // A trial cannot publish, so only a subscribed (or once subscribed) show has a site.
+  published: plan.state === 'trial' ? null : settings,
+  publication: null,
+  projectId: null,
+  plan
+});
+
+beforeAll(async () => {
+  for (const key of [
+    'VERCEL_TOKEN',
+    'POLAR_ACCESS_TOKEN',
+    'RESEND_API_KEY',
+    'BLOB_READ_WRITE_TOKEN'
+  ]) {
+    delete process.env[key];
+  }
+  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-domains-')));
+  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  const { db } = await import('../src/server/db');
+  await (
+    await import('drizzle-orm/libsql/migrator')
+  ).migrate(db, { migrationsFolder: migrations });
+  const { user } = await import('../src/server/db/schema');
+  await db
+    .insert(user)
+    .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  store = await import('../src/server/db/store');
+  domains = await import('../src/server/domains');
+  platform = await import('../src/server/platform');
+});
+
+const fakeDeployments = () =>
+  existsSync('.data/fake-hosting.json')
+    ? Object.values(
+        JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8'))
+          .deployments as Record<string, { target: string; siteUrl?: string }>
+      )
+    : [];
+
+test('an own apex domain shows its records, goes live once verified, and moves the site', async () => {
+  const show = showFor('own', {
+    state: 'active',
+    subscriptionId: 'sub_1'
+  });
+  await store.saveShow(show);
+
+  const connected = await domains.connectDomain(show, 'https://www.MyShow.fm/');
+  if (!connected.ok) throw new Error(connected.message);
+  expect(connected.value).toMatchObject({
+    name: 'myshow.fm',
+    www: 'www.myshow.fm',
+    state: 'awaiting_dns',
+    status: { tone: 'waiting', title: 'Waiting for your DNS…' }
+  });
+  expect(
+    connected.value.records.map(({ type, name, found }) => ({
+      type,
+      name,
+      found
+    }))
+  ).toEqual([
+    { type: 'A', name: '@', found: false },
+    { type: 'CNAME', name: 'www', found: false }
+  ]);
+
+  platform.fakeControls.verifyDomain!('myshow.fm');
+  // Many tabs poll at once: one transition, one deploy.
+  const views = await Promise.all(
+    [1, 2, 3].map(() => domains.refreshDomain(show, 'myshow.fm'))
+  );
+  expect(views.map((view) => view?.status.title)).toEqual(
+    Array(3).fill('Connected — HTTPS is on')
+  );
+  const production = fakeDeployments().filter((d) => d.target === 'production');
+  expect(production).toEqual([
+    expect.objectContaining({ siteUrl: 'https://myshow.fm' })
+  ]);
+  expect((await store.getDomain('myshow.fm'))!.domain).toEqual({
+    state: 'live'
+  });
+
+  // Removing it moves the site back to its free address.
+  expect(
+    await domains.removeDomain((await store.getShow('own'))!, 'myshow.fm')
+  ).toEqual({ ok: true, value: null });
+  expect(fakeDeployments().at(-1)).toMatchObject({
+    target: 'production',
+    siteUrl: 'https://own.starpod.dev'
+  });
+});
+
+test('on a trial the domain connects but the site is not published to it', async () => {
+  const show = showFor('trial', { state: 'trial' });
+  await store.saveShow(show);
+  const before = fakeDeployments().length;
+  await domains.connectDomain(show, 'trialshow.fm');
+  platform.fakeControls.verifyDomain!('trialshow.fm');
+  const view = await domains.refreshDomain(show, 'trialshow.fm');
+  expect(view?.status.title).toBe(
+    'Connected — goes live when you start Standard'
+  );
+  expect(fakeDeployments().length).toBe(before);
+});
+
+test('one domain per show, and never another show’s', async () => {
+  const owner = showFor('owner', { state: 'trial' });
+  await store.saveShow(owner);
+  expect(await domains.connectDomain(owner, 'ownershow.fm')).toMatchObject({ ok: true });
+  const other = showFor('other', { state: 'trial' });
+  await store.saveShow(other);
+  expect(await domains.connectDomain(other, 'ownershow.fm')).toMatchObject({
+    ok: false,
+    status: 409
+  });
+  expect(await domains.connectDomain(owner, 'second.fm')).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('already uses ownershow.fm')
+  });
+  expect(await domains.connectDomain(owner, 'not a domain')).toMatchObject({
+    ok: false,
+    status: 400
+  });
+});
+
+test('two tabs connecting different domains at once get one', async () => {
+  const show = showFor('racing', { state: 'trial' });
+  await store.saveShow(show);
+  const results = await Promise.all([
+    domains.connectDomain(show, 'racing-one.com'),
+    domains.connectDomain(show, 'racing-two.com')
+  ]);
+  expect(results.filter((r) => r.ok)).toHaveLength(1);
+  expect(results.find((r) => !r.ok)).toMatchObject({ status: 409 });
+  expect(await store.domainsOf('racing')).toHaveLength(1);
+});
+
+test('connecting again finishes an attach that stopped, unless the plan has lapsed', async () => {
+  const show = showFor('resumed', { state: 'trial' });
+  await store.saveShow(show);
+  // Connecting stopped after recording the name, before the host had it.
+  await store.addDomain('resumed', 'resumedshow.com', { state: 'awaiting_dns', records: [], attaching: true });
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  const resumed = await domains.connectDomain(show, 'resumedshow.com');
+  expect(resumed).toMatchObject({ ok: true, value: { name: 'resumedshow.com', state: 'awaiting_dns' } });
+  expect(add).toHaveBeenCalledWith(expect.any(String), 'resumedshow.com');
+  expect((await store.getDomain('resumedshow.com'))!.domain).not.toHaveProperty('attaching');
+  add.mockRestore();
+
+  const lapsed = { ...showFor('lapsedresume', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(lapsed);
+  await store.addDomain('lapsedresume', 'lapsedresume.com', { state: 'awaiting_dns', records: [], attaching: true });
+  expect(await domains.connectDomain(lapsed, 'lapsedresume.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('connect, refresh and remove take turns on a show’s domain', async () => {
+  const show = { ...showFor('turns', { state: 'trial' }), projectId: 'prj_turns' };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'turnsshow.com')).toMatchObject({ ok: true });
+
+  // While another request changes the domain, a refresh shows it as it
+  // stands, without asking the host.
+  expect(await store.takeLock('domain', 'turns', 'other')).toBe(true);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  expect(await domains.refreshDomain(show, 'turnsshow.com')).toMatchObject({ name: 'turnsshow.com' });
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+
+  // A removal waits its turn, then removes.
+  setTimeout(() => void store.releaseLock('domain', 'turns', 'other'), 700);
+  const started = Date.now();
+  expect(await domains.removeDomain(show, 'turnsshow.com')).toEqual({ ok: true, value: null });
+  expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+  expect(await store.getDomain('turnsshow.com')).toBeUndefined();
+  // A second removal finds nothing to remove, and touches no one else's row.
+  expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('remove detaches from a project set up after the caller read the show', async () => {
+  const stale = showFor('latesetup', { state: 'trial' });
+  await store.saveShow(stale);
+  expect(await domains.connectDomain(stale, 'latesetup.com')).toMatchObject({ ok: true });
+  const projectId = (await store.getShow('latesetup'))!.projectId;
+  expect(projectId).toBeTruthy();
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  // `stale` has no projectId; Remove reads the show again.
+  await domains.removeDomain(stale, 'latesetup.com');
+  expect(detach).toHaveBeenCalledWith(projectId, 'latesetup.com');
+  detach.mockRestore();
+});
+
+test('an attach that fails is undone, and a retry connects cleanly', async () => {
+  const show = showFor('undone', { state: 'trial' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  await expect(domains.connectDomain(show, 'undoneshow.com')).rejects.toThrow('Vercel hiccup');
+  expect(detach).toHaveBeenCalledWith(expect.any(String), 'undoneshow.com');
+  expect(await store.getDomain('undoneshow.com')).toBeUndefined();
+  status.mockRestore();
+  detach.mockRestore();
+  expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
+});
+
+test('a holder whose lease was taken over can no longer write the domain', async () => {
+  const show = showFor('fencedwrite', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('fencedwrite', 'fencedwrite.com', { state: 'awaiting_dns', records: [] });
+  expect(await store.takeLock('domain', 'fencedwrite', 'stalled')).toBe(true);
+  await store.releaseLock('domain', 'fencedwrite', 'stalled');
+  expect(await store.takeLock('domain', 'fencedwrite', 'successor')).toBe(true);
+  expect(await store.moveDomain('fencedwrite', 'fencedwrite.com', 'awaiting_dns', { state: 'live' }, 'stalled')).toBe(false);
+  expect(await store.deleteDomain('fencedwrite', 'fencedwrite.com', 'stalled')).toBe(false);
+  expect(await store.moveDomain('fencedwrite', 'fencedwrite.com', 'awaiting_dns', { state: 'live' }, 'successor')).toBe(true);
+  await store.releaseLock('domain', 'fencedwrite', 'successor');
+});
+
+test('the hourly pass takes back a binding Studio has no record of', async () => {
+  const show = showFor('strays', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'kept.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('strays'))!;
+  const projectId = fresh.projectId!;
+  // Attached by a connect that stalled past its lease, after Remove.
+  await platform.platform.hosting.addDomain(projectId, 'stray.com');
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: ['stray.com'], restored: [], released: [] });
+  const left = await platform.platform.hosting.listDomains(projectId);
+  expect(left).toContain('kept.com');
+  expect(left).toContain('www.kept.com');
+  expect(left).not.toContain('stray.com');
+});
+
+test('a lapsed site’s pending domain is not verified until the plan may go live', async () => {
+  const show = { ...showFor('lapsedpending', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_lp' };
+  await store.saveShow(show);
+  await store.addDomain('lapsedpending', 'lapsedpending.com', { state: 'awaiting_dns', records: [] });
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  expect(await domains.refreshDomain(show, 'lapsedpending.com')).toMatchObject({ state: 'awaiting_dns' });
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+});
+
+test('a remove that fails halfway puts the domain back whole', async () => {
+  const show = showFor('halfway', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'halfway.com')).toMatchObject({ ok: true });
+  const projectId = (await store.getShow('halfway'))!.projectId!;
+  const real = platform.platform.hosting.removeDomain;
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockImplementation(async (id, name) => {
+    if (name === 'halfway.com') throw new Error('Vercel hiccup');
+    return real(id, name);
+  });
+  await expect(domains.removeDomain(show, 'halfway.com')).rejects.toThrow('Vercel hiccup');
+  remove.mockRestore();
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.halfway.com');
+  expect(await store.getDomain('halfway.com')).toBeDefined();
+});
+
+test('a twin a failed remove could not put back is restored by the hourly pass', async () => {
+  const show = showFor('unrestored', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unrestored.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('unrestored'))!;
+  const projectId = fresh.projectId!;
+  const real = platform.platform.hosting.removeDomain;
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockImplementation(async (id, name) => {
+    if (name === 'unrestored.com') throw new Error('Vercel hiccup');
+    return real(id, name);
+  });
+  // Putting it back fails too.
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValue(new Error('Vercel down'));
+  await expect(domains.removeDomain(show, 'unrestored.com')).rejects.toThrow('Vercel hiccup');
+  remove.mockRestore();
+  add.mockRestore();
+  expect(await platform.platform.hosting.listDomains(projectId)).not.toContain('www.unrestored.com');
+  expect(await domains.reconcileDomains(fresh)).toEqual({ removed: [], restored: ['unrestored.com'], released: [] });
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('www.unrestored.com');
+});
+
+test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pass takes its binding back', async () => {
+  const show = showFor('lapsedlease', { state: 'trial' });
+  await store.saveShow(show);
+  // Set up first, so the stall below happens in the attach itself.
+  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject('lapsedlease', async () => true) });
+  const real = platform.platform.hosting.addDomain;
+  const realNow = Date.now;
+  let stalled = false;
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockImplementation(async (id, name, redirectTo) => {
+    if (!stalled && name === 'lapsedlease.com') {
+      stalled = true;
+      // Connect stalls past its lease right after renewing it: Remove
+      // takes the lock over and deletes the row.
+      const later = realNow() + 3 * 60_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => later);
+      expect(await domains.removeDomain(show, 'lapsedlease.com')).toEqual({ ok: true, value: null });
+      vi.mocked(Date.now).mockRestore();
+    }
+    return real(id, name, redirectTo);
+  });
+  // Connect resumes, attaches late, and loses: it can't record or undo.
+  await expect(domains.connectDomain(show, 'lapsedlease.com')).rejects.toThrow('changed by another request');
+  add.mockRestore();
+  expect(await store.getDomain('lapsedlease.com')).toBeUndefined();
+  const fresh = (await store.getShow('lapsedlease'))!;
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).toContain('lapsedlease.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ removed: expect.arrayContaining(['lapsedlease.com']) });
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).not.toContain('lapsedlease.com');
+});
+
+test('a live domain that comes back unverified waits for DNS again', async () => {
+  const show = showFor('reverify', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'reverify.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('reverify'))!;
+  const entry = (await store.getDomain('reverify.com'))!;
+  // Live, then its binding is lost; the fake re-adds it unverified.
+  expect(await store.takeLock('domain', 'reverify', 'setup')).toBe(true);
+  expect(await store.moveDomain('reverify', 'reverify.com', entry.domain.state, { state: 'live' }, 'setup')).toBe(true);
+  await store.releaseLock('domain', 'reverify', 'setup');
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'reverify.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: ['reverify.com'] });
+  expect((await store.getDomain('reverify.com'))!.domain).toMatchObject({ state: 'awaiting_dns' });
+});
+
+test('a request that lost its lease cannot reserve a name', async () => {
+  const show = showFor('reserve', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await store.reserveDomain('reserve', 'reserve.com', { state: 'awaiting_dns', records: [] }, 'stale')).toBe(false);
+  expect(await store.takeLock('domain', 'reserve', 'holder')).toBe(true);
+  expect(await store.reserveDomain('reserve', 'reserve.com', { state: 'awaiting_dns', records: [] }, 'holder')).toBe(true);
+  await store.releaseLock('domain', 'reserve', 'holder');
+});
+
+test('a revocation that lands while the project is set up stops the connect', async () => {
+  const show = { ...showFor('revoked', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  const real = platform.platform.hosting.ensureProject;
+  const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
+    await store.updateShow('revoked', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    return real(slug, mayDeploy);
+  });
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  expect(await domains.connectDomain(show, 'revoked.com')).toMatchObject({ ok: false, status: 402 });
+  expect(add).not.toHaveBeenCalledWith(expect.any(String), 'revoked.com');
+  expect(await store.getDomain('revoked.com')).toBeUndefined();
+  setup.mockRestore();
+  add.mockRestore();
+});
+
+test('a restored live domain whose status read fails is checked again by refresh, even on a lapsed plan', async () => {
+  const show = { ...showFor('keptlive', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptlive.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptlive.com');
+  expect(await domains.refreshDomain(show, 'keptlive.com')).toMatchObject({ state: 'live' });
+  // Lapsed and published, then its binding is lost.
+  await store.updateShow('keptlive', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('keptlive'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptlive.com');
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  status.mockRestore();
+  // Still the site's address, waiting to be checked again.
+  expect((await store.getDomain('keptlive.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
+  const { siteUrl } = await import('../src/server/publish');
+  expect(await siteUrl(fresh)).toBe('https://keptlive.com');
+  platform.fakeControls.verifyDomain!('keptlive.com');
+  expect(await domains.refreshDomain(fresh, 'keptlive.com')).toMatchObject({ state: 'live' });
+});
+
+test('a failed remove does not attach a pending domain Connect would refuse', async () => {
+  const show = { ...showFor('norestore', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_norestore' };
+  await store.saveShow(show);
+  await store.addDomain('norestore', 'norestore.com', { state: 'awaiting_dns', records: [] });
+  const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValue(new Error('Vercel hiccup'));
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  await expect(domains.removeDomain(show, 'norestore.com')).rejects.toThrow('Vercel hiccup');
+  expect(add).not.toHaveBeenCalled();
+  remove.mockRestore();
+  add.mockRestore();
+});
+
+test('an apex goes live only once its www twin is verified too', async () => {
+  const show = showFor('twinwait', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'twinwait.com')).toMatchObject({ ok: true });
+  const real = platform.platform.hosting.domainStatus;
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockImplementation(async (id, name) =>
+    name === 'www.twinwait.com'
+      ? { verified: false, misconfigured: true, records: [] }
+      : { ...(await real(id, name)), verified: true, misconfigured: false }
+  );
+  expect(await domains.refreshDomain(show, 'twinwait.com')).toMatchObject({ state: 'awaiting_dns' });
+  status.mockRestore();
+});
+
+test('a kept address whose reattach failed is retried by the hourly pass on a lapsed plan', async () => {
+  const show = { ...showFor('keptretry', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptretry.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptretry.com');
+  expect(await domains.refreshDomain(show, 'keptretry.com')).toMatchObject({ state: 'live' });
+  await store.updateShow('keptretry', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('keptretry'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptretry.com');
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  add.mockRestore();
+  expect((await store.getDomain('keptretry.com'))!.domain).toMatchObject({ kept: true });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: ['keptretry.com'] });
+  expect(await platform.platform.hosting.listDomains(fresh.projectId!)).toContain('keptretry.com');
+});
+
+test('removing a kept address moves the site back to its free address', async () => {
+  const show = { ...showFor('keptremove', { state: 'active', subscriptionId: 'sub_1' }), published: settings, projectId: 'prj_keptremove' };
+  await store.saveShow(show);
+  await store.addDomain('keptremove', 'keptremove.com', { state: 'awaiting_dns', records: [], kept: true });
+  const before = fakeDeployments().filter((d) => d.target === 'production').length;
+  expect(await domains.removeDomain(show, 'keptremove.com')).toEqual({ ok: true, value: null });
+  expect(fakeDeployments().filter((d) => d.target === 'production').length).toBe(before + 1);
+});
+
+test('a resumed connect refused late lets Vercel go of what it attached', async () => {
+  const show = { ...showFor('lateresume', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  await store.addDomain('lateresume', 'lateresume.com', { state: 'awaiting_dns', records: [], attaching: true });
+  const real = platform.platform.hosting.ensureProject;
+  const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
+    await store.updateShow('lateresume', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    return real(slug, mayDeploy);
+  });
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await domains.connectDomain(show, 'lateresume.com')).toMatchObject({ ok: false, status: 402 });
+  expect(detach).toHaveBeenCalledWith(expect.any(String), 'lateresume.com');
+  expect(await store.getDomain('lateresume.com')).toBeUndefined();
+  setup.mockRestore();
+  detach.mockRestore();
+});
+
+test('a stray record is named while DNS is wrong', async () => {
+  const show = showFor('stray', { state: 'trial' });
+  await store.saveShow(show);
+  const connected = await domains.connectDomain(show, 'strayshow.com');
+  expect(connected.ok && connected.value.status.title).toBe(
+    'Found an old record pointing elsewhere — remove it'
+  );
+});
+
+// The fingerprint of feedXml, which every build here reads.
+const READ = 'ep-1:1';
+
+test('a feed rebuild that fails is tried again on the next pass', async () => {
+  const { redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('cron', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow({ ...show, published: { ...settings, rssFeed: cronFeed } });
+  cronFeedDown = true;
+  await expect(redeployIfStale('cron', READ)).rejects.toThrow();
+  cronFeedDown = false;
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+
+  // Submitted, then failed while building: still not seen.
+  const failed = (await redeployIfStale('cron', READ))!;
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
+  await refreshDeployment(failed.id);
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe('g:1');
+
+  const retried = (await redeployIfStale('cron', READ))!;
+  // One production build at a time.
+  expect(await redeployIfStale('cron', READ)).toBeNull();
+  status.mockResolvedValueOnce({ state: 'ready', url: 'https://cron.example' });
+  await refreshDeployment(retried.id);
+  // What is seen is what the build read.
+  expect((await store.getShow('cron'))!.feed.fingerprint).toBe(READ);
+  expect(await redeployIfStale('cron', READ)).toBeNull();
+  status.mockRestore();
+});
+
+test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('ordered', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const first = await deploy(show, 'production', { ...settings, blurb: 'first' });
+  const second = await deploy(show, 'production', { ...settings, blurb: 'second' });
+  expect((await store.getShow('ordered'))!.published).toBeNull();
+
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://ordered.example' });
+  // Both turn ready at once, the newer one first.
+  await Promise.all([refreshDeployment(second.id), refreshDeployment(first.id)]);
+  expect((await store.getShow('ordered'))!.published?.blurb).toBe('second');
+  status.mockRestore();
+});
+
+test('a rebuild of published settings gives way to a newer publish', async () => {
+  const { deploy, rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('overtaken', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://overtaken.example' });
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'old' })).id);
+  const held = (await store.getShow('overtaken'))!;
+
+  // The owner publishes while a rebuild still holds the old publication.
+  await refreshDeployment((await deploy(held, 'production', { ...settings, blurb: 'new' })).id);
+  expect(await rebuildPublished(held)).toBeNull();
+  expect((await store.getShow('overtaken'))!.published?.blurb).toBe('new');
+
+  // A rebuild of what is published now goes out, and keeps it published.
+  const current = (await store.getShow('overtaken'))!;
+  await refreshDeployment((await rebuildPublished(current))!.id);
+  expect((await store.getShow('overtaken'))!.published?.blurb).toBe('new');
+  status.mockRestore();
+});
+
+test('a rebuild yields while a Publish is being submitted, and a Publish waits its turn', async () => {
+  const { deploy, rebuildPublished } = await import('../src/server/publish');
+  // Published, so its project exists.
+  const show = { ...showFor('locked', { state: 'active', subscriptionId: 'sub_1' }), projectId: 'prj_locked' };
+  await store.saveShow(show);
+  // A Publish holds the lock: submitted to the host, its row not yet saved.
+  expect(await store.takeLock('submit', 'locked', 'publish')).toBe(true);
+  expect(await rebuildPublished(show)).toBeNull();
+  expect(await store.deploymentsOf('locked')).toEqual([]);
+
+  setTimeout(() => void store.releaseLock('submit', 'locked', 'publish'), 700);
+  const waited = await deploy(show, 'production', settings);
+  expect(waited).toMatchObject({ target: 'production', state: 'building' });
+  // Released after use: the next one goes straight out.
+  expect(await store.takeLock('submit', 'locked', 'next')).toBe(true);
+  await store.releaseLock('submit', 'locked', 'next');
+});
+
+test('a Publish the host took but Studio never recorded holds off rebuilds, then counts as failed', async () => {
+  const { rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('unrecorded', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const pending = (startedAt: Date) => ({
+    state: 'building' as const,
+    id: `pending:${startedAt.getTime()}`,
+    target: 'production' as const,
+    startedAt: startedAt.toISOString(),
+    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.dev', fingerprint: READ }
+  });
+  const fresh = pending(new Date());
+  await store.saveDeployment('unrecorded', fresh);
+  expect(await rebuildPublished(show)).toBeNull();
+  expect(await refreshDeployment(fresh.id)).toMatchObject({ state: 'building' });
+
+  const stale = pending(new Date(Date.now() - 11 * 60_000));
+  await store.saveDeployment('unrecorded', stale);
+  expect(await refreshDeployment(stale.id)).toMatchObject({ state: 'error' });
+});
+
+test('a Publish the host refuses holds off rebuilds, not the next Publish, and counts once the plan ends', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const show = { ...showFor('refused', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const submit = vi.spyOn(platform.platform.hosting, 'deploy').mockRejectedValueOnce(new Error('Vercel is down'));
+  await expect(deploy(show, 'production', settings)).rejects.toThrow('Vercel is down');
+  submit.mockRestore();
+  // Vercel may still build it: pending, until it ages into a failure.
+  expect(await store.deploymentsOf('refused')).toMatchObject([{ state: 'building', target: 'production' }]);
+  // The owner's retry goes ahead.
+  expect(await deploy(show, 'production', settings)).toMatchObject({ state: 'building' });
+  // Vercel may have built it with the answer lost: a lapsed show gains no new domain.
+  const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
+  await store.updateShow('refused', { plan: lapsed.plan });
+  expect(await domains.connectDomain(lapsed, 'refused.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('builds nobody watched are settled by the sweep', async () => {
+  const { deploy, refreshBuildingDeployments } = await import('../src/server/publish');
+  const show = { ...showFor('unwatched', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const deployment = await deploy(show, 'production', { ...settings, blurb: 'unwatched' });
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://unwatched.example' });
+  await refreshBuildingDeployments();
+  status.mockRestore();
+  expect(await store.getDeployment(deployment.id)).toMatchObject({ state: 'ready' });
+  expect((await store.getShow('unwatched'))!.published?.blurb).toBe('unwatched');
+});
+
+test('a site still built for its old address is rebuilt by the next pass', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('moved', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://moved.example' });
+  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  expect(await redeployIfStale('moved', READ)).toBeNull();
+
+  // The domain went live but its rebuild never happened.
+  await store.addDomain('moved', 'movedshow.com', { state: 'live' });
+  const rebuilt = (await redeployIfStale('moved', READ))!;
+  expect(rebuilt).toMatchObject({ target: 'production' });
+  await refreshDeployment(rebuilt.id);
+  expect((await store.getShow('moved'))!.publication?.siteUrl).toBe('https://movedshow.com');
+  expect(await redeployIfStale('moved', READ)).toBeNull();
+  status.mockRestore();
+});
+
+test('a production build not yet recorded as published still counts as a site', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const show = { ...showFor('pending', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await deploy(show, 'production', settings);
+  const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
+  await store.updateShow('pending', { plan: lapsed.plan });
+  expect(await domains.connectDomain(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('a site whose plan ended connects no new domain', async () => {
+  const show = showFor('lapsed', { state: 'canceled', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lapsedshow.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await store.getDomain('lapsedshow.com')).toBeUndefined();
+});
+
+test('a production build is refused if the plan ends while it is prepared', async () => {
+  const { deploy, CannotGoLive } = await import('../src/server/publish');
+  const show = showFor('canceling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  await expect(deploy(show, 'production', { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
+});
+
+// What Vercel reports production serves: here, the given deployment, built.
+const serves = (id: () => Promise<string | undefined>) =>
+  vi.spyOn(platform.platform.hosting, 'productionDeployment').mockImplementation(async () => {
+    const current = await id();
+    return current ? { id: current, state: 'ready' as const } : null;
+  });
+const latestProduction = (showId: string) => async () =>
+  (await store.deploymentsOf(showId)).find((d) => d.target === 'production' && d.state === 'ready')?.id;
+
+test('a site whose plan ends goes offline, keeps what it published, and comes back on subscribing again', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const { handleBillingEvent } = await import('../src/server/billing');
+  const show = showFor('lapsing', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://lapsing.example' });
+  const production = serves(latestProduction('lapsing'));
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
+  const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
+
+  const ended = { showId: 'lapsing', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
+  await handleBillingEvent(ended);
+  // Sent once: not again while it builds, nor once production serves it.
+  await handleBillingEvent(ended);
+  const sent = (await store.deploymentsOf('lapsing')).find((d) => d.offline)!;
+  await refreshDeployment(sent.id);
+  await handleBillingEvent(ended);
+  expect(offline).toHaveBeenCalledTimes(1);
+  expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
+
+  await handleBillingEvent({ showId: 'lapsing', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
+  const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
+  expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
+  await refreshDeployment(rebuilt.id);
+  // Production serves the published build again: nothing left to bring back.
+  expect(await redeployIfStale('lapsing', (await store.getShow('lapsing'))!.feed.fingerprint)).toBeNull();
+  for (const spy of [offline, status, production]) spy.mockRestore();
+});
+
+test('an offline page waits for production to settle, and is sent again until production serves it', async () => {
+  const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
+  const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://settling.example' });
+  const site = (await deploy(show, 'production', settings)).id;
+  await refreshDeployment(site);
+  let current: string | undefined = site;
+  const production = serves(async () => current);
+  const building = await deploy(show, 'production', settings);
+  await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  expect(await takeOffline('settling')).toBeNull();
+
+  await refreshDeployment(building.id);
+  current = building.id;
+  const first = (await takeOffline('settling'))!;
+  expect(first).toMatchObject({ target: 'production', offline: true });
+  // It failed: production still serves the site.
+  status.mockResolvedValueOnce({ state: 'error', message: 'Build failed' });
+  await refreshDeployment(first.id);
+  const second = (await takeOffline('settling'))!;
+  expect(second.id).not.toBe(first.id);
+  await refreshDeployment(second.id);
+  current = second.id;
+  expect(await takeOffline('settling')).toBeNull();
+  for (const spy of [status, production]) spy.mockRestore();
+});
+
+test('a site that may go live is rebuilt when production serves a deployment Studio never recorded', async () => {
+  const { deploy, refreshDeployment, syncWithPlan } = await import('../src/server/publish');
+  const show = showFor('lostresponse', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://lost.example' });
+  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  // An offline page whose response was lost, or that landed after the restoring build.
+  const production = serves(async () => 'dpl_untracked');
+  await syncWithPlan('lostresponse');
+  expect((await store.deploymentsOf('lostresponse')).filter((d) => d.state === 'building')).toHaveLength(1);
+  for (const spy of [status, production]) spy.mockRestore();
+});
+
+test('a domain that never verifies is released after a week', async () => {
+  const show = showFor('squat', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'squatted.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('squat'))!;
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+
+  const now = Date.now();
+  const later = vi.spyOn(Date, 'now').mockReturnValue(now + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: ['squatted.com'] });
+  later.mockRestore();
+  const left = await platform.platform.hosting.listDomains(fresh.projectId!);
+  expect(left).not.toContain('squatted.com');
+  expect(left).not.toContain('www.squatted.com');
+  expect(await store.getDomain('squatted.com')).toBeUndefined();
+  const other = showFor('claimant', { state: 'trial' });
+  await store.saveShow(other);
+  expect(await domains.connectDomain(other, 'squatted.com')).toMatchObject({ ok: true });
+});
+
+test('the weekly release asks Vercel nothing for a lapsed site, or for a binding already gone', async () => {
+  const lapsed = showFor('lapsedsquat', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(lapsed);
+  expect(await domains.connectDomain(lapsed, 'lapsedsquat.com')).toMatchObject({ ok: true });
+  await store.updateShow('lapsedsquat', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const half = showFor('halfreleased', { state: 'trial' });
+  await store.saveShow(half);
+  expect(await domains.connectDomain(half, 'halfreleased.com')).toMatchObject({ ok: true });
+  const halfShow = (await store.getShow('halfreleased'))!;
+  // A release that detached the www twin and stopped before the apex.
+  await platform.platform.hosting.removeDomain(halfShow.projectId!, 'www.halfreleased.com');
+
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains((await store.getShow('lapsedsquat'))!)).toMatchObject({
+    released: ['lapsedsquat.com'],
+    removed: []
+  });
+  expect(await domains.reconcileDomains(halfShow)).toMatchObject({ released: ['halfreleased.com'] });
+  later.mockRestore();
+  expect(status).not.toHaveBeenCalled();
+  status.mockRestore();
+});
+
+test('a lapsed site whose only build was never recorded still connects no new domain', async () => {
+  const show = { ...showFor('unrecorded', { state: 'canceled', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await store.saveDeployment('unrecorded', {
+    state: 'error',
+    id: 'pending:lost',
+    target: 'production',
+    message: 'This build was never recorded. Publish again.'
+  });
+  expect(await domains.connectDomain(show, 'unrecorded.com')).toMatchObject({ ok: false, status: 402 });
+});
+
+test('Remove takes off only the connection the owner confirmed', async () => {
+  const show = showFor('reconnected', { state: 'trial' });
+  await store.saveShow(show);
+  const first = await domains.connectDomain(show, 'reconnected.com');
+  if (!first.ok) throw new Error(first.message);
+  const fresh = (await store.getShow('reconnected'))!;
+  expect(await domains.removeDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
+  vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] });
+  expect(await domains.connectDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
+  vi.useRealTimers();
+  // A confirmation still open from before.
+  expect(await domains.removeDomain(fresh, 'reconnected.com', first.value.since)).toMatchObject({
+    ok: false,
+    status: 409
+  });
+  expect(await store.getDomain('reconnected.com')).toBeDefined();
+});
+
+test('a lapsed site whose first Publish was never recorded is still taken offline', async () => {
+  const { projectOf, takeOffline } = await import('../src/server/publish');
+  const show = { ...showFor('unrecordedfirst', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  await projectOf(show);
+  // Vercel built it; its ID never came back.
+  await store.saveDeployment('unrecordedfirst', {
+    state: 'error',
+    id: 'pending:lostfirst',
+    target: 'production',
+    message: 'This build could not be started. Publish again.'
+  });
+  await store.updateShow('unrecordedfirst', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockResolvedValue({ id: 'dpl_lostfirst', state: 'ready' });
+  expect(await takeOffline('unrecordedfirst')).toMatchObject({ target: 'production', offline: true });
+  production.mockRestore();
+  // A project that never sent production anything has nothing to take down.
+  const never = { ...showFor('neversent', { state: 'canceled', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(never);
+  await store.updateShow('neversent', { projectId: 'prj_never' });
+  expect(await takeOffline('neversent')).toBeNull();
+});
+
+test('the fake host serves the later of two production builds submitted in the same millisecond', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  const { hosting } = platform.platform;
+  await hosting.deploy('prj_tie', [], 'production');
+  const second = await hosting.deploy('prj_tie', [], 'production');
+  expect(await hosting.productionDeployment('prj_tie')).toMatchObject({ id: second.id });
+  now.mockRestore();
+});
+
+test('a reservation whose project setup failed is still released after a week', async () => {
+  const show = showFor('noproject', { state: 'trial' });
+  await store.saveShow(show);
+  // Connect reserved the name, then setting up the project failed.
+  await store.addDomain('noproject', 'noproject.com', { state: 'awaiting_dns', records: [] });
+  expect((await store.showsToReconcile()).map((s) => s.id)).toContain('noproject');
+  expect(await domains.reconcileDomains(show)).toMatchObject({ released: [] });
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  expect(await domains.reconcileDomains(show)).toMatchObject({ released: ['noproject.com'] });
+  later.mockRestore();
+  expect(await store.getDomain('noproject.com')).toBeUndefined();
+});
+
+test('a Publish whose answer was lost is found on the host and published, not failed', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const show = { ...showFor('lostanswer', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  const { hosting } = platform.platform;
+  const real = hosting.deploy.bind(hosting);
+  // Vercel takes the build; its answer never comes back.
+  const submit = vi.spyOn(hosting, 'deploy').mockImplementationOnce(async (...args) => {
+    await real(...args);
+    throw new Error('socket hang up');
+  });
+  await expect(deploy(show, 'production', { ...settings, blurb: 'kept' })).rejects.toThrow('socket hang up');
+  submit.mockRestore();
+  const [pending] = await store.deploymentsOf('lostanswer');
+  expect(pending).toMatchObject({ state: 'building' });
+
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3 * 60_000);
+  const status = vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://lostanswer.example' });
+  expect(await refreshDeployment(pending.id)).toMatchObject({ state: 'ready' });
+  status.mockRestore();
+  later.mockRestore();
+  // Recorded under the host's ID, and its settings published.
+  const [found] = await store.deploymentsOf('lostanswer');
+  expect(found.id.startsWith('pending:')).toBe(false);
+  expect((await store.getShow('lostanswer'))?.published?.blurb).toBe('kept');
+});
+
+test('a week-old domain whose DNS is right by then goes live in the weekly pass, and stays', async () => {
+  const show = showFor('lateright', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lateright.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('lateright'))!;
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  // DNS right by now, though nobody's tab took it live.
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  status.mockRestore();
+  expect((await store.getDomain('lateright.com'))?.domain.state).toBe('live');
+  // Live, so a later pass, whatever Vercel says now, doesn't release it.
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  later.mockRestore();
+  expect(await store.getDomain('lateright.com')).toBeDefined();
+});
+
+test('a second rebuild of the same publication waits for the one already building', async () => {
+  const { deploy, rebuildPublished, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('replayed', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  status.mockResolvedValue({ state: 'ready', url: 'https://replayed.example' });
+  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'once' })).id);
+  status.mockRestore();
+  const published = (await store.getShow('replayed'))!;
+  // A repeated webhook: the first rebuild is still building when the second comes.
+  expect(await rebuildPublished(published)).toMatchObject({ state: 'building' });
+  expect(await rebuildPublished(published)).toBeNull();
+  expect((await store.deploymentsOf('replayed')).filter((d) => d.state === 'building')).toHaveLength(1);
+});
+
+test('a domain the weekly pass takes live moves the site even if the rest of the pass fails', async () => {
+  const show = { ...showFor('lateandfail', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'lateandfail.com')).toMatchObject({ ok: true });
+  const fresh = (await store.getShow('lateandfail'))!;
+  await platform.platform.hosting.addDomain(fresh.projectId!, 'stray-lateandfail.com');
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  const strays = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValue(new Error('Vercel hiccup'));
+  const builds = fakeDeployments().length;
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  strays.mockRestore();
+  status.mockRestore();
+  later.mockRestore();
+  expect((await store.getDomain('lateandfail.com'))?.domain.state).toBe('live');
+  expect(fakeDeployments().slice(builds)).toEqual([expect.objectContaining({ siteUrl: 'https://lateandfail.com' })]);
+});
+
+test('an offline page that failed on the host is sent again, not taken as offline', async () => {
+  const { takeOffline } = await import('../src/server/publish');
+  const show = { ...showFor('failedoffline', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  await store.updateShow('failedoffline', {
+    projectId: 'prj_failedoffline',
+    plan: { state: 'canceled', subscriptionId: 'sub_1' }
+  });
+  // Recorded as the offline page, settled as a failure.
+  await store.saveDeployment('failedoffline', {
+    state: 'ready',
+    id: 'dpl_offline_failed',
+    target: 'production',
+    url: 'https://failedoffline.example',
+    offline: true
+  });
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockResolvedValue({ id: 'dpl_offline_failed', state: 'failed' });
+  expect(await takeOffline('failedoffline')).toMatchObject({ target: 'production', offline: true });
+  // Ready, the same page counts as offline, and nothing more is sent.
+  production.mockResolvedValue({ id: 'dpl_offline_failed', state: 'ready' });
+  await store.saveDeployment('failedoffline', {
+    state: 'ready',
+    id: (await store.deploymentsOf('failedoffline')).find((d) => d.id !== 'dpl_offline_failed')!.id,
+    target: 'production',
+    url: 'https://failedoffline.example',
+    offline: true
+  });
+  expect(await takeOffline('failedoffline')).toBeNull();
+  production.mockRestore();
+});
+
+test('a renewal saved while the weekly pass lists domains keeps a week-old domain whose DNS is right', async () => {
+  const show = { ...showFor('renewedmid', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'renewedmid.com')).toMatchObject({ ok: true });
+  // Lapsed, and a published site, so barred when the pass starts.
+  await store.updateShow('renewedmid', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  const fresh = (await store.getShow('renewedmid'))!;
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
+  const { hosting } = platform.platform;
+  const list = hosting.listDomains.bind(hosting);
+  const listing = vi.spyOn(hosting, 'listDomains').mockImplementation(async (projectId) => {
+    await store.updateShow('renewedmid', { plan: { state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] } });
+    return list(projectId);
+  });
+  const status = vi.spyOn(hosting, 'domainStatus');
+  status.mockResolvedValue({ verified: true, misconfigured: false, records: [] });
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
+  status.mockRestore();
+  listing.mockRestore();
+  later.mockRestore();
+  expect((await store.getDomain('renewedmid.com'))?.domain.state).toBe('live');
+});
+
+test('a kept domain a repair re-added but never verified goes live on the next pass, with no refresh', async () => {
+  const show = { ...showFor('keptpass', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'keptpass.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('keptpass.com');
+  expect(await domains.refreshDomain(show, 'keptpass.com')).toMatchObject({ state: 'live' });
+  const fresh = (await store.getShow('keptpass'))!;
+  await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptpass.com');
+  // The repair re-adds it, then stops before Vercel says it's verified.
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.reconcileDomains(fresh)).rejects.toThrow('Vercel hiccup');
+  status.mockRestore();
+  expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
+  // Both bindings are back, so nothing is missing: the next pass still asks.
+  platform.fakeControls.verifyDomain!('keptpass.com');
+  expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: [] });
+  expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
+});

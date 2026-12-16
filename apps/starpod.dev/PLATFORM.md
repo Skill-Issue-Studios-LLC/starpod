@@ -1,0 +1,219 @@
+# Hosted Starpod: design
+
+Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
+Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+feed, edits a handful of settings beside a live preview, and connects a
+domain they own. Standard is $19 a month and includes no domain: shows buy
+and renew theirs at any registrar, and we never sell one.
+
+## Shape
+
+Starpod builds one static site per show from a feed and a config, so each
+show is **its own Vercel project, deployed from uploaded files** (no Git
+link: Vercel caps a repository at 150 connected projects). Vercel builds the
+upload itself, so there is no build worker of ours.
+
+```
+starpod.dev (this app, Astro on Vercel)
+  landing page            static
+  /sign-in, /app/**       on demand; Better Auth sessions
+  /api/auth/**            Better Auth
+  /api/billing/webhook    Polar subscription events
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
+        │
+        │ Platform (one interface, real or fake by env)
+        ▼
+  Hosting   @vercel/sdk: project per show, createDeployment(files), domains
+  Billing   Polar (merchant of record): checkout, webhooks, portal
+  Mailer    Resend (sign-in links)
+  Storage   Vercel Blob (people's photos, sponsors' logos)
+```
+
+The Vercel team (`VERCEL_TEAM_ID`) is Studio's alone. Studio finds a show's
+project by its name, `starpod-<slug>`, and the hourly pass removes any
+domain on it that Studio has no record of, so a project of another workload
+in the same team could be adopted and stripped of its domains.
+
+Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
+needs a Vercel account), so auth is **Better Auth** with magic links, on the
+same libSQL/Turso database through Drizzle.
+
+## Data
+
+`ShowSettings` is the one editable document. Everything the hosted site
+needs is derived from it by a pure function,
+`siteFiles({ url, dashboard }, settings, episodes) → SiteFile[]`, where
+`url` is the site's live domain or `https://<slug>.<SITES_DOMAIN>`; people's
+photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
+with `database: false`, people come from `podcast:person`, and nothing per
+site is stored beyond the show row and its uploaded photos.
+
+```ts
+type Hue = number & { __brand: 'Hue' }          // 0–360, OKLCH hue
+type Theme = { accent: Hue; mode: 'light' | 'dark' | 'system' }
+
+type ShowSettings = StarpodConfig & {            // blurb, description, hosts,
+  theme: Theme                                   // platforms, rssFeed, links
+  analytics: boolean                             // Vercel Web Analytics
+}
+
+type Show = {
+  id; ownerId; slug                              // slug.starpod.dev
+  feed: FeedSnapshot                             // title, artwork, fingerprint
+  draft: ShowSettings                            // autosaved
+  published: ShowSettings | null                 // set only by publishIfNewer
+  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
+  projectId: string | null                       // Vercel project
+  plan: Plan
+}
+
+type Plan =                                      // ended?: earlier subscriptions, never to return
+  | { state: 'trial' }                           // can preview, not go live
+  | { state: 'active'; subscriptionId; ended? }
+  | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
+  | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
+
+type Deployment =
+  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes? }
+  | { state: 'ready'; id; target; url; publishes? }  // publishes: production's seq, settings, siteUrl, fingerprint
+  | { state: 'error'; id; target; message }
+
+type Domain =                                    // keyed by name; one the show owns
+  | { state: 'awaiting_dns'; records: DnsRecord[]; attaching?: true; kept?: true }
+      // attaching: not on the host yet; kept: was live, checked again after its binding was put back
+  | { state: 'live' }
+```
+
+Transitions live in one module per machine (`plan.ts`, `domain.ts`,
+`deployment.ts`); routes and webhooks call them and never set states by hand.
+A change to a show is saved with `updateShow`, which writes only the fields
+it names, so a slow deploy cannot undo a plan billing saved meanwhile.
+
+## Rules
+
+- **Boundaries.** Feeds, webhooks, form posts and Vercel/Polar responses are
+  parsed with valibot where they arrive. Inside, types are trusted.
+- **Domains.** Bring your own, one per show (a unique index on
+  `domain.show_id`), recorded before it is attached to the host. An apex gets its `www` twin, which redirects
+  to it. A domain connects and is checked before the show subscribes (not
+  once a site's plan has ended), but the site is published to it only while
+  `canGoLive`: going live rebuilds the published settings,
+  and starting Standard publishes through `siteUrl`, which picks the live
+  domain. Connect, refresh and remove take turns under the show's domain
+  lock (`withDomainLock`, leased like the submit lock and renewed before each
+  call to Vercel), because Vercel has no identity for a domain binding that
+  a check of the row could fence. Writes to the row land only while the
+  lock is held, and what a holder that stalled past its lease does at Vercel
+  anyway, the hourly `reconcileDomains` takes back: it removes every domain
+  on a show's project that Studio has no record of. A connect that stops
+  before Vercel has the domain leaves it `attaching`, and connecting it
+  again finishes the job. A domain that has not verified a week after it
+  was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
+  nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
+  until the plan may go live again, but a `kept` one (live before, and its
+  binding put back) is: it stays the site's address while it is checked
+  again. An apex goes live only once its `www` twin verifies too.
+  Every change goes through `nextDomain` and is saved with `moveDomain`
+  (compare-and-set, scoped to the show), so polling tabs apply each
+  transition, and its deploy, once.
+- **Billing.** Skill Issue Studios LLC sells Standard through Polar, the
+  merchant of record, so Polar collects and files sales tax and VAT.
+  Checkout carries `showId` in its metadata, which Polar copies onto the
+  subscription. `subscription.active` (start, or a late payment recovered)
+  makes the plan active, `subscription.past_due` makes it past due, and
+  `subscription.revoked` ends it; `subscription.canceled` only schedules
+  the end, so the site stays live until the period runs out. Once the plan
+  has ended, `takeOffline` sends production a page saying the site is
+  offline, after the billing event and again in the hourly pass until
+  Vercel reports production serves it. The published settings, earlier
+  builds and domains stay, and once the plan may go live again, a site
+  whose production serves anything but its published build is rebuilt.
+  Both ask Vercel what production serves (`productionDeployment`), since a
+  stalled request can land after a later one and Studio's records can't
+  tell. Polar is
+  sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
+  picks the Standard product: both IDs are in `polar-billing.ts`, since
+  they aren't secret and each belongs to one environment. The app is pinned to
+  Polar's API version 2026-10 through the SDK's `@polar-sh/sdk/2026-10`
+  import, and the webhook endpoint in Polar's dashboard must be set to the
+  same version, or the payloads won't match what `validateEvent` parses.
+  Moving versions means changing every import and the endpoint together. Merchants of record do not
+  sell other companies' services, so we never sell domains, and custom
+  work is invoiced outside the app.
+- **Publishing.** `siteFiles` is pure, and the cron, domains and the
+  Publish button all call `deploy`. Each Publish takes the show's next
+  build number; a rebuild (new episode or address) carries the number of
+  the published settings it rebuilds, and gives way to newer settings.
+  Production builds are checked and recorded under the show's submit
+  lock, and recorded as pending before Vercel hears of them, so that check
+  sees every Publish that may have gone out first; a pending build that is
+  never recorded counts as failed after ten minutes. A
+  production build publishes only once it is ready, through
+  `publishIfNewer`, one conditional write that never replaces a higher
+  number. The hourly cron settles builds no tab watched, then rebuilds a
+  show whose published feed or address changed since its published build;
+  a build that fails is retried on the next pass.
+- **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
+  `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
+  (chosen only in `src/server/platform/index.ts`): deployments resolve
+  after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
+  checkout pays at once through `/api/dev/checkout/<id>` and emits the
+  same `BillingEvent` the Polar webhook does, sign-in links print to the
+  console and land in `.data/mail.json`. The two dev routes answer only
+  while hosting and billing are both fake. The e2e suite runs on the fakes.
+
+## Settings page
+
+Grouped by what a listener sees, one page, with a live preview of the real
+site on the right (desktop and phone):
+
+| Section | Fields | Beyond the competitors |
+| --- | --- | --- |
+| Show | blurb, description | filled from the feed; "from your feed" with reset |
+| Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
+| Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
+| People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
+| Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
+| Navigation | extra links | icon picked from the URL |
+| Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
+| Plan | Standard status, Manage billing | Polar's portal for card, receipts and cancelling; a past-due notice that says what to do |
+| Search & sharing | share card preview, analytics | the actual card a link unfurls to |
+
+Edits autosave to the draft. One bar says what changed and publishes it;
+deploy progress shows in the bar.
+
+## Staging
+
+`pnpm test:staging` runs `e2e-staging/` against the real services in their
+test modes, one flow at a time. It loads `.env.staging` (copy
+`.env.staging.example`; every variable says where to get it), prints a
+checklist and starts nothing if a variable or the Polar CLI is missing,
+then runs `polar webhook listen` forwarding to the app and the app's dev server on
+`STAGING_PORT` (4335).
+
+| System | In staging | Specs |
+| --- | --- | --- |
+| Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
+| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live |
+| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
+| Storage, database | a staging Blob store and Turso database | go-live, all |
+
+Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
+the runner passes the token), a token for Skill Issue Studios' Polar
+sandbox organization, a Vercel team with a domain on Vercel
+DNS, a Resend domain and full-access key, a Blob store and a Turso
+database. Everything a run creates is tagged `stg-<run id>-`; each spec
+deletes its own, the global teardown sweeps the run, and
+`pnpm staging:clean` removes leftovers older than a day.
+
+In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
+nightly, on request from the Actions tab, and on pull requests that touch
+`src/server`, `src/pages/api` or the suite itself, one run at a time. Its
+values are secrets in the repository's `staging` environment:
+`pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
+so the file stays the one place they are edited.
+
+Cost: Polar's sandbox is free. Each run makes about six Vercel builds
+(build minutes on the staging team's plan). Resend's free tier covers the
+handful of emails.

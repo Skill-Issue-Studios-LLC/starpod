@@ -1,0 +1,197 @@
+// The platform's data, as PLATFORM.md names it. Each type is the output of
+// its valibot schema, so JSON read from the database or a request is parsed
+// into exactly these shapes and nothing else.
+import type { StarpodConfig } from 'starpod/config';
+import * as v from 'valibot';
+
+import { PersonSchema as CastPersonSchema, type Person, type Sponsor, SponsorSchema } from './cast';
+
+export const HueSchema = v.pipe(
+  v.number(),
+  v.minValue(0),
+  v.maxValue(360),
+  v.brand('Hue')
+);
+export type Hue = v.InferOutput<typeof HueSchema>;
+export const hue = (value: number): Hue => v.parse(HueSchema, value);
+
+export const ThemeSchema = v.object({
+  accent: HueSchema,
+  mode: v.picklist(['light', 'dark', 'system'])
+});
+export type Theme = v.InferOutput<typeof ThemeSchema>;
+
+// The shape of a draft. Starpod's own validation (non-empty blurb, at least
+// one current host) runs when a site is built, since a draft may be mid-edit.
+export const ShowSettingsSchema = v.object({
+  blurb: v.string(),
+  description: v.string(),
+  /** Everyone on the show: its hosts, past and present, and its guests. */
+  people: v.array(CastPersonSchema),
+  sponsors: v.array(SponsorSchema),
+  platforms: v.object({
+    apple: v.optional(v.string()),
+    appleIdNumber: v.optional(v.string()),
+    overcast: v.optional(v.string()),
+    pocketCasts: v.optional(v.string()),
+    spotify: v.optional(v.string()),
+    youtube: v.optional(v.string())
+  }),
+  rssFeed: v.string(),
+  links: v.optional(
+    v.array(
+      v.object({
+        label: v.string(),
+        href: v.string(),
+        icon: v.optional(
+          v.picklist(['external', 'heart', 'link', 'sponsor', 'store'])
+        )
+      })
+    )
+  ),
+  theme: ThemeSchema,
+  analytics: v.boolean()
+});
+export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
+  people: Person[];
+  sponsors: Sponsor[];
+  theme: Theme;
+  analytics: boolean;
+};
+
+export const PersonSchema = v.object({
+  name: v.string(),
+  role: v.string(),
+  img: v.optional(v.string()),
+  href: v.optional(v.string())
+});
+export type FeedPerson = v.InferOutput<typeof PersonSchema>;
+
+export const FeedSnapshotSchema = v.object({
+  url: v.string(),
+  title: v.string(),
+  description: v.string(),
+  artwork: v.optional(v.string()),
+  author: v.optional(v.string()),
+  people: v.array(PersonSchema),
+  /** Latest episode guid and episode count: changes when an episode lands. */
+  fingerprint: v.string(),
+  appleId: v.optional(v.string())
+});
+export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
+
+/**
+ * `ended` lists subscriptions that ended before the current one, so a late
+ * event for one of them cannot bring it back. A canceled plan's own
+ * subscription has ended too, without being listed.
+ */
+const subscription = { subscriptionId: v.string(), ended: v.optional(v.array(v.string())) };
+export const PlanSchema = v.variant('state', [
+  v.object({ state: v.literal('trial') }),
+  v.object({ state: v.literal('active'), ...subscription }),
+  v.object({ state: v.literal('past_due'), ...subscription }),
+  v.object({ state: v.literal('canceled'), ...subscription })
+]);
+export type Plan = v.InferOutput<typeof PlanSchema>;
+
+export const TargetSchema = v.picklist(['preview', 'production']);
+export type Target = v.InferOutput<typeof TargetSchema>;
+
+/**
+ * What a production build publishes: its settings, the address it was built
+ * for, and the feed fingerprint it was built from. They become the show's
+ * published settings and fingerprint only once the build is ready, so a
+ * build that fails changes neither.
+ */
+const PublishesSchema = v.object({
+  /**
+   * The settings' version: a Publish's own build number, and for a rebuild
+   * the version of the published settings it rebuilds.
+   */
+  seq: v.number(),
+  /**
+   * The build's own number, in submission order. A build publishes unless
+   * a newer settings version, or a later build of the same version, is
+   * published already.
+   */
+  build: v.number(),
+  settings: ShowSettingsSchema,
+  siteUrl: v.string(),
+  fingerprint: v.string()
+});
+
+export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
+/** Which build the published settings came from, and the address it was built for. */
+export type Publication = v.InferOutput<typeof PublicationSchema>;
+
+export const DeploymentSchema = v.variant('state', [
+  v.object({
+    state: v.literal('building'),
+    id: v.string(),
+    target: TargetSchema,
+    startedAt: v.string(),
+    publishes: v.optional(PublishesSchema),
+    offline: v.optional(v.literal(true))
+  }),
+  v.object({
+    state: v.literal('ready'),
+    id: v.string(),
+    target: TargetSchema,
+    url: v.string(),
+    publishes: v.optional(PublishesSchema),
+    offline: v.optional(v.literal(true))
+  }),
+  v.object({
+    state: v.literal('error'),
+    id: v.string(),
+    target: TargetSchema,
+    message: v.string(),
+    offline: v.optional(v.literal(true))
+  })
+]);
+/**
+ * A production deployment either builds the site (`publishes`, or none for
+ * an old row) or, with `offline`, sends the page saying the site is
+ * offline once the plan has ended.
+ */
+export type Deployment = v.InferOutput<typeof DeploymentSchema>;
+
+export const DnsRecordSchema = v.object({
+  type: v.picklist(['A', 'CNAME', 'TXT']),
+  name: v.string(),
+  value: v.string()
+});
+export type DnsRecord = v.InferOutput<typeof DnsRecordSchema>;
+
+export const DomainSchema = v.variant('state', [
+  v.object({
+    state: v.literal('awaiting_dns'),
+    records: v.array(DnsRecordSchema),
+    /**
+     * Set until the host has the domain: connecting stopped before it was
+     * attached. Connecting it again finishes the job.
+     */
+    attaching: v.optional(v.literal(true)),
+    /**
+     * Was live, and is being checked again after its binding was put back:
+     * still the site's address, and a lapsed site may verify it, as it is
+     * one the site keeps, not a new one.
+     */
+    kept: v.optional(v.literal(true))
+  }),
+  v.object({ state: v.literal('live') })
+]);
+export type Domain = v.InferOutput<typeof DomainSchema>;
+
+export type Show = {
+  id: string;
+  ownerId: string;
+  /** `<slug>.<SITES_DOMAIN>` */
+  slug: string;
+  feed: FeedSnapshot;
+  draft: ShowSettings;
+  published: ShowSettings | null;
+  publication: Publication | null;
+  projectId: string | null;
+  plan: Plan;
+};
