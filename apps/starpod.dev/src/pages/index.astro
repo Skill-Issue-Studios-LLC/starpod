@@ -1,0 +1,614 @@
+---
+import '../styles/global.css';
+
+// Where every "get in touch" goes until there is a sign-up flow.
+const CONTACT = 'hello@starpod.dev';
+const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
+const PRICE = 19;
+
+const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
+
+const features = [
+  {
+    clip: 'watch',
+    title: 'Watch or listen',
+    body: 'If your feed carries video, every episode opens on a stage with the video playing. Listeners who would rather not watch switch to audio with one tap.'
+  },
+  {
+    clip: 'transcript',
+    title: 'A transcript that follows along',
+    body: 'The line being spoken lights up as the episode plays, large enough to read from across the room.'
+  },
+  {
+    clip: 'seek',
+    title: 'Every line is a timestamp',
+    body: 'Click anywhere in the transcript and the player jumps straight to that moment.'
+  },
+  {
+    clip: 'search',
+    title: 'Search the whole back catalogue',
+    body: 'Press ⌘K on any page to find an episode or a guest as you type.'
+  },
+  {
+    clip: 'follow',
+    title: 'Playback that never stops',
+    body: 'Listeners can keep browsing. The player comes with them and the video tucks into a corner.'
+  },
+  {
+    clip: 'phone',
+    title: 'Just as good on a phone',
+    body: 'The same site, the same player, laid out for a thumb.'
+  }
+];
+
+const themes = [
+  { id: 'mint', label: 'Mint' },
+  { id: 'dark', label: 'Midnight' },
+  { id: 'amber', label: 'Amber' }
+];
+
+const steps = [
+  { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
+  { title: 'Make it yours', body: 'Add your hosts, platform links and colours on your settings page.' },
+  { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
+];
+
+const faqs = [
+  {
+    q: 'Do I have to change podcast hosts?',
+    a: 'No. Starpod builds your site from your public RSS feed, so your host, your downloads and your listeners stay exactly where they are.'
+  },
+  {
+    q: 'What if my show is audio only?',
+    a: 'Everything works without video. Episodes play as audio, and transcripts, search and the player all behave the same.'
+  },
+  {
+    q: 'Where do transcripts come from?',
+    a: 'From your feed’s transcript tag, if your host provides one. You can also add your own.'
+  },
+  {
+    q: 'Can I use my own domain?',
+    a: 'Yes, bring the domain you already own. You buy and renew it with any registrar; we connect it to your site and handle HTTPS. Standard does not include the domain itself.'
+  },
+  {
+    q: 'What if I want to leave?',
+    a: 'Starpod is open source under the MIT licence. You can take your site and host it yourself at any time.'
+  },
+  {
+    q: 'How is custom work priced?',
+    a: 'By scope. Tell us what you have in mind, whether that is your brand’s colours and type, new pages or a layout of your own, and we will send you a quote.'
+  }
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Starpod: a website as good as your podcast</title>
+    <meta
+      name="description"
+      content="Starpod turns your podcast feed into a fast, video-first website with live transcripts, search and a player that keeps playing. Hosted for $19 a month."
+    />
+    <meta property="og:title" content="Starpod: a website as good as your podcast" />
+    <meta property="og:image" content="https://starpod.dev/media/film.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://whiskey.fm" />
+  </head>
+  <body class="overflow-x-clip">
+    <header class="sticky top-0 z-30 border-b border-hair bg-deep/75 backdrop-blur-xl">
+      <nav class="mx-auto flex h-16 max-w-7xl items-center gap-8 px-6" aria-label="Main">
+        <a href="/" class="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
+          <svg viewBox="0 0 32 32" class="size-5 fill-aqua" aria-hidden="true">
+            <path d="M16 1.5c1.3 8.9 5.9 13.5 14.5 14.5C21.9 17 17.3 21.6 16 30.5 14.7 21.6 10.1 17 1.5 16 10.1 15 14.7 10.4 16 1.5Z"></path>
+          </svg>
+          Starpod
+        </a>
+        <div class="hidden gap-7 text-[15px] text-muted md:flex">
+          <a class="transition-colors hover:text-ink" href="#features">Features</a>
+          <a class="transition-colors hover:text-ink" href="#pricing">Pricing</a>
+          <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
+        </div>
+        <a
+          href="#pricing"
+          class="ml-auto rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
+        >
+          Get started
+        </a>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Hero: the product itself, live. -->
+      <section class="relative px-6 pt-20 pb-24 md:pt-28">
+        <div class="glow pointer-events-none absolute inset-x-0 top-40 h-[900px]" aria-hidden="true"></div>
+        <div class="relative mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.25fr_1fr] md:items-end">
+          <h1 class="display text-hero" data-intro>A website as good as your podcast.</h1>
+          <div class="space-y-7 md:pb-3" data-intro>
+            <p class="max-w-md text-lede text-soft">
+              Starpod turns your podcast feed into a fast, video-first site with live transcripts, instant search and a
+              player that keeps going while people browse. We host it. You make it yours.
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+              <a
+                href="#pricing"
+                class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+              >
+                Start for ${PRICE} a month
+              </a>
+              <a
+                href="#features"
+                class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+              >
+                Take the tour
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <figure class="relative mx-auto mt-16 max-w-7xl md:mt-20" data-intro data-intro-late>
+          <div class="frame">
+            <div class="flex h-10 items-center gap-2 border-b border-hair bg-raised px-4">
+              <span class="size-2.5 rounded-full bg-hair-strong"></span>
+              <span class="size-2.5 rounded-full bg-hair-strong"></span>
+              <span class="size-2.5 rounded-full bg-hair-strong"></span>
+              <span
+                class="mx-auto flex items-center gap-2 rounded-md bg-night px-4 py-1 font-mono text-[13px] text-muted md:px-24"
+              >
+                <svg viewBox="0 0 10 12" class="h-3 w-2.5 fill-faint" aria-hidden="true">
+                  <rect x="1" y="5" width="8" height="6.5" rx="1.5"></rect>
+                  <path d="M3 5V3.5a2 2 0 0 1 4 0V5" fill="none" stroke="currentColor" class="stroke-faint" stroke-width="1.3"></path>
+                </svg>
+                whiskey.fm
+              </span>
+              <span class="w-12"></span>
+            </div>
+            <div class="demo-viewport" data-demo>
+              <iframe src="https://whiskey.fm/" title="whiskey.fm, a podcast site built with Starpod" loading="eager"></iframe>
+            </div>
+          </div>
+          <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
+            <span>
+              This is <span class="text-soft">whiskey.fm</span>, a real show running on Starpod. It is live, so click around.
+            </span>
+            <a href="https://whiskey.fm" target="_blank" rel="noopener" class="text-aqua underline-offset-4 hover:underline">Open whiskey.fm in a new tab</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- Feature tour: copy scrolls past a stage that plays each feature. -->
+      <section id="features" class="scroll-mt-16 border-t border-hair px-6 py-28">
+        <div class="mx-auto max-w-7xl">
+          <h2 class="display max-w-2xl text-section">Everything your listeners reach for.</h2>
+          <p class="mt-5 max-w-xl text-lede text-muted">
+            Recorded on whiskey.fm. Every Starpod site gets all of it from day one.
+          </p>
+          <button
+            type="button"
+            class="mt-7 rounded-full px-5 py-2 text-[15px] font-semibold text-muted ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua aria-pressed:bg-ink aria-pressed:text-deep"
+            aria-pressed="false"
+            data-clips-toggle
+          >
+            Pause clips
+          </button>
+
+          <div class="mt-20 grid gap-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
+            <ol class="space-y-10 lg:space-y-0">
+              {
+                features.map((f, i) => (
+                  <li class="feature lg:flex lg:min-h-[70vh] lg:items-center" data-feature={i}>
+                    <div>
+                      <h3 class="display text-2xl md:text-[1.75rem]">{f.title}</h3>
+                      <p class="mt-3 max-w-sm leading-relaxed text-muted">{f.body}</p>
+                      <div class="frame mt-6 lg:hidden">
+                        <video
+                          class="block w-full"
+                          src={`/media/${f.clip}.mp4`}
+                          poster={`/media/${f.clip}.jpg`}
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                          data-autoplay
+                        />
+                      </div>
+                    </div>
+                  </li>
+                ))
+              }
+            </ol>
+
+            <div class="hidden lg:block">
+              <div class="sticky top-[calc(50vh-17rem)]">
+                <div class="frame relative aspect-[1440/938]">
+                  <div class="flex h-[30px] items-center gap-1.5 border-b border-hair bg-raised px-3">
+                    <span class="size-2 rounded-full bg-hair-strong"></span>
+                    <span class="size-2 rounded-full bg-hair-strong"></span>
+                    <span class="size-2 rounded-full bg-hair-strong"></span>
+                  </div>
+                  <div class="absolute inset-x-0 top-[30px] bottom-0 bg-white">
+                    {
+                      features.map((f, i) =>
+                        f.clip === 'phone' ? (
+                          <div class="stage-clip flex items-center justify-center bg-night" data-stage={i}>
+                            <video
+                              class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
+                              src={`/media/${f.clip}.mp4`}
+                              poster={`/media/${f.clip}.jpg`}
+                              muted
+                              loop
+                              playsinline
+                              preload="none"
+                            />
+                          </div>
+                        ) : (
+                          <video
+                            class="stage-clip h-full w-full object-cover object-top"
+                            data-stage={i}
+                            src={`/media/${f.clip}.mp4`}
+                            poster={`/media/${f.clip}.jpg`}
+                            muted
+                            loop
+                            playsinline
+                            preload="none"
+                          />
+                        )
+                      )
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Theming: three looks, one site. -->
+      <section class="border-t border-hair px-6 py-28">
+        <div class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20">
+          <div>
+            <h2 class="display text-section">Make it look like your show.</h2>
+            <p class="mt-5 max-w-md text-lede text-muted">
+              Every colour in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
+              follows.
+            </p>
+            <div class="mt-9 inline-flex rounded-full p-1 ring-1 ring-hair-strong" role="group" aria-label="Preview a theme">
+              {
+                themes.map((t, i) => (
+                  <button
+                    type="button"
+                    class="rounded-full px-5 py-2 text-[15px] font-semibold text-muted transition hover:text-ink aria-pressed:bg-ink aria-pressed:text-deep"
+                    aria-pressed={i === 0 ? 'true' : 'false'}
+                    data-theme={t.id}
+                  >
+                    {t.label}
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+          <div class="frame relative isolate aspect-[1440/900]" data-themes>
+            {
+              themes.map((t, i) => (
+                <img
+                  class="theme-shot"
+                  src={`/media/theme-${t.id}.jpg`}
+                  alt={`whiskey.fm in the ${t.label} theme`}
+                  data-shot={t.id}
+                  data-active={i === 0 ? '' : undefined}
+                  loading="lazy"
+                />
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- Agents: show the real output. -->
+      <section class="border-t border-hair px-6 py-28">
+        <div class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20">
+          <div>
+            <h2 class="display text-section">Readable by AI assistants, too.</h2>
+            <p class="mt-5 max-w-md text-lede text-muted">
+              Every page has a plain markdown version, and every site publishes an llms.txt and a JSON API. When someone
+              asks an assistant about your show, it can find the right episode, quote it and link back to you.
+            </p>
+          </div>
+          <div class="frame">
+            <div class="flex h-10 items-center border-b border-hair bg-raised px-4">
+              <span class="font-mono text-[13px] text-faint">Terminal</span>
+            </div>
+            <pre
+              class="overflow-x-auto p-6 font-mono text-[13.5px] leading-[1.75] text-muted md:p-8 md:text-[14.5px]"><code><span class="text-aqua">$</span> <span class="text-ink">curl https://whiskey.fm/llms.txt</span>
+<span class="text-ink"># Whiskey Web and Whatnot</span>
+
+<span class="text-iris">&gt; The authoritative voice of AI, programming, and the modern web.</span>
+
+Hosted by: RobbieTheWagner, Adam Argyle
+
+<span class="text-ink">## When To Use This Site</span>
+
+- Find, summarize, or quote a specific episode
+- Retrieve full episode transcripts, show notes and audio links
+- Check whether a person has appeared on the show
+- Link a user to an episode page or a platform to listen on</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- The film. -->
+      <section class="border-t border-hair px-6 py-28">
+        <div class="mx-auto max-w-6xl">
+          <h2 class="display text-center text-section">See it in a minute.</h2>
+          <div class="frame mt-14">
+            <video class="block w-full" src="/media/film.mp4" poster="/media/film.jpg" controls preload="none" playsinline
+            ></video>
+          </div>
+        </div>
+      </section>
+
+      <!-- How it works: a real sequence, so it is numbered. -->
+      <section class="border-t border-hair px-6 py-28">
+        <div class="mx-auto max-w-7xl">
+          <h2 class="display max-w-2xl text-section">Live in an afternoon.</h2>
+          <ol class="mt-16 grid gap-px overflow-hidden rounded-frame bg-hair md:grid-cols-3">
+            {
+              steps.map((s, i) => (
+                <li class="bg-deep p-8 md:p-10">
+                  <span class="font-display text-5xl font-light text-faint" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <h3 class="display mt-8 text-2xl">{s.title}</h3>
+                  <p class="mt-3 max-w-xs leading-relaxed text-muted">{s.body}</p>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+
+      <!-- Pricing -->
+      <section id="pricing" class="scroll-mt-16 border-t border-hair px-6 py-28">
+        <div class="mx-auto max-w-7xl">
+          <h2 class="display max-w-2xl text-section">One plan. Or one of a kind.</h2>
+          <p class="mt-5 max-w-xl text-lede text-muted">
+            Most shows need Standard. If you want a site nobody else has, we will build it with you.
+          </p>
+
+          <div class="mt-16 grid gap-6 lg:grid-cols-[1fr_1.25fr_1fr] lg:items-stretch">
+            <div class="flex flex-col rounded-frame p-8 ring-1 ring-hair">
+              <h3 class="text-lg font-semibold">Open source</h3>
+              <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Free</p>
+              <p class="mt-4 leading-relaxed text-muted">
+                Run Starpod yourself. It is an Astro integration under the MIT licence, and every feature on this page is
+                in it.
+              </p>
+              <a
+                href={GITHUB}
+                class="mt-auto rounded-full px-5 py-3 text-center font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+                >View on GitHub</a
+              >
+            </div>
+
+            <div class="relative flex flex-col rounded-frame bg-panel p-8 ring-1 ring-aqua/50 md:p-10">
+              <div class="glow pointer-events-none absolute -inset-10 -z-10 opacity-70" aria-hidden="true"></div>
+              <h3 class="text-lg font-semibold">Standard</h3>
+              <p class="mt-6 flex items-baseline gap-2">
+                <span class="font-display text-6xl font-semibold tracking-tight">${PRICE}</span>
+                <span class="text-muted">a month</span>
+              </p>
+              <p class="mt-4 leading-relaxed text-soft">We host your Starpod site and keep it up to date.</p>
+              <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-soft">
+                {
+                  [
+                    'Connect a domain you own, with HTTPS',
+                    'A settings page for your name, hosts, links and colours',
+                    'New episodes published automatically',
+                    'Video, live transcripts, search and the persistent player',
+                    'Every Starpod improvement, as it ships'
+                  ].map((item) => (
+                    <li class="flex gap-3">
+                      <svg viewBox="0 0 16 16" class="mt-1 size-4 shrink-0 fill-none stroke-aqua" stroke-width="2" aria-hidden="true">
+                        <path d="M3 8.5l3 3 7-7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      {item}
+                    </li>
+                  ))
+                }
+              </ul>
+              <a
+                href={mail('Starting with Starpod Standard')}
+                class="mt-auto rounded-full bg-aqua px-5 py-3 text-center font-semibold text-deep transition hover:bg-ink"
+                >Start with Standard</a
+              >
+            </div>
+
+            <div class="flex flex-col rounded-frame p-8 ring-1 ring-hair">
+              <h3 class="text-lg font-semibold">Custom</h3>
+              <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Let’s talk</p>
+              <p class="mt-4 leading-relaxed text-muted">For shows that want a site that is entirely their own. Priced by scope.</p>
+              <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-muted">
+                {
+                  [
+                    'Your brand’s exact colours and type',
+                    'Bespoke layouts and extra pages',
+                    'Features built for your show',
+                    'Setup and launch handled for you'
+                  ].map((item) => (
+                    <li class="flex gap-3">
+                      <span class="mt-2.5 h-px w-3 shrink-0 bg-faint" aria-hidden="true"></span>
+                      {item}
+                    </li>
+                  ))
+                }
+              </ul>
+              <a
+                href={mail('A custom Starpod site')}
+                class="mt-auto rounded-full px-5 py-3 text-center font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+                >Tell us what you need</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="border-t border-hair px-6 py-28">
+        <div class="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
+          <h2 class="display text-section">Questions</h2>
+          <div class="divide-y divide-hair border-y border-hair">
+            {
+              faqs.map((f) => (
+                <details class="group py-6">
+                  <summary class="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <svg viewBox="0 0 16 16" class="size-4 shrink-0 stroke-muted transition-transform group-open:rotate-45" stroke-width="1.6" aria-hidden="true">
+                      <path d="M8 2v12M2 8h12" />
+                    </svg>
+                  </summary>
+                  <p class="mt-3 max-w-2xl leading-relaxed text-muted">{f.a}</p>
+                </details>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- Close -->
+      <section class="relative overflow-hidden border-t border-hair px-6 py-32 text-center">
+        <div class="glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
+        <div class="relative">
+          <h2 class="display mx-auto max-w-3xl text-section">Give your show the site it deserves.</h2>
+          <div class="mt-10 flex flex-wrap justify-center gap-3">
+            <a href={mail('Starting with Starpod Standard')} class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+              >Start for ${PRICE} a month</a
+            >
+            <a
+              href={mail('A custom Starpod site')}
+              class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+              >Talk to us about custom work</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+        <span>Starpod is open source, made by Ship Shape.</span>
+        <div class="flex gap-6">
+          <a class="hover:text-ink" href={GITHUB}>GitHub</a>
+          <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
+          <a class="hover:text-ink" href={`mailto:${CONTACT}`}>{CONTACT}</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // The live demo renders whiskey.fm at desktop size (a phone's on narrow
+      // screens) and scales it to the frame.
+      const demo = document.querySelector<HTMLElement>('[data-demo]');
+      if (demo) {
+        const fit = () => {
+          const width = demo.clientWidth;
+          const [w, h] = width < 640 ? [390, 760] : [1440, 900];
+          demo.style.setProperty('--demo-w', String(w));
+          demo.style.setProperty('--demo-h', String(h));
+          demo.style.setProperty('--demo-scale', String(width / w));
+        };
+        new ResizeObserver(fit).observe(demo);
+      }
+
+      // Feature tour: the feature nearest the middle of the screen owns the
+      // stage, and only its clip plays, while the stage is on screen. The
+      // stage only shows on wide screens, so its clips stay still on narrow
+      // ones. Reduced motion starts paused; the toggle pauses or resumes
+      // every clip.
+      const wide = matchMedia('(min-width: 64rem)');
+      let paused = still;
+      let stageSeen = false;
+      let current = 0;
+      const features = [...document.querySelectorAll<HTMLElement>('[data-feature]')];
+      const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')];
+      const clipOf = (el: HTMLElement) => (el instanceof HTMLVideoElement ? el : el.querySelector('video'));
+      const show = (i: number) => {
+        current = i;
+        features.forEach((f) => f.toggleAttribute('data-active', Number(f.dataset.feature) === i));
+        stages.forEach((s) => {
+          const on = Number(s.dataset.stage) === i;
+          s.toggleAttribute('data-active', on);
+          const v = clipOf(s);
+          if (!v) return;
+          if (on && stageSeen && wide.matches && !paused) v.play().catch(() => {});
+          else v.pause();
+        });
+      };
+      show(0);
+      wide.addEventListener('change', () => show(current));
+      const stageBox = stages[0]?.parentElement;
+      if (stageBox) {
+        new IntersectionObserver(([entry]) => {
+          stageSeen = entry.isIntersecting;
+          show(current);
+        }).observe(stageBox);
+      }
+      const tour = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) if (e.isIntersecting) show(Number((e.target as HTMLElement).dataset.feature));
+        },
+        { rootMargin: '-45% 0px -45% 0px' }
+      );
+      features.forEach((f) => tour.observe(f));
+
+      // On narrow screens each feature has its own clip; play it while it is
+      // on screen.
+      const inlineClips = [...document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]')];
+      const onScreen = new Set<HTMLVideoElement>();
+      const playInline = (v: HTMLVideoElement) => {
+        if (onScreen.has(v) && !paused) v.play().catch(() => {});
+        else v.pause();
+      };
+      const inline = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            const v = e.target as HTMLVideoElement;
+            if (e.isIntersecting) onScreen.add(v);
+            else onScreen.delete(v);
+            playInline(v);
+          }
+        },
+        { threshold: 0.5 }
+      );
+      inlineClips.forEach((v) => inline.observe(v));
+
+      const toggle = document.querySelector<HTMLButtonElement>('[data-clips-toggle]');
+      toggle?.setAttribute('aria-pressed', String(paused));
+      toggle?.addEventListener('click', () => {
+        paused = !paused;
+        toggle.setAttribute('aria-pressed', String(paused));
+        show(current);
+        inlineClips.forEach(playInline);
+      });
+
+      // Theme preview: the chosen look wipes in over the current one.
+      const shots = [...document.querySelectorAll<HTMLElement>('[data-shot]')];
+      document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) =>
+        button.addEventListener('click', () => {
+          const next = button.dataset.theme;
+          const current = shots.find((s) => s.hasAttribute('data-active'));
+          if (!current || current.dataset.shot === next) return;
+          document
+            .querySelectorAll('[data-theme]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          shots.forEach((s) => s.removeAttribute('data-was'));
+          current.removeAttribute('data-active');
+          current.setAttribute('data-was', '');
+          shots.find((s) => s.dataset.shot === next)?.setAttribute('data-active', '');
+        })
+      );
+    </script>
+  </body>
+</html>
