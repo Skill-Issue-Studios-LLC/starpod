@@ -4,7 +4,7 @@ import * as v from 'valibot';
 
 import { getShow } from './db/store';
 import type { Show, ShowSettings, Target } from './model';
-import { Busy, deploy } from './publish';
+import { Busy, CannotGoLive, deploy } from './publish';
 
 export const problem = (error: string, status: number) => Response.json({ error }, { status });
 
@@ -43,6 +43,8 @@ export async function build(show: Show, target: Target, settings: ShowSettings) 
     // Starpod's config check. The settings page names these fields before
     // Publish is pressed, so this is the backstop for one it missed.
     if (error instanceof Busy) return problem(error.message, 409);
+    // The plan ended while the request was on its way.
+    if (error instanceof CannotGoLive) return problem(error.message, 402);
     if (error instanceof Error && error.message.startsWith('[starpod]')) {
       return problem(error.message.replace(/\n\nSee .*$/s, ''), 422);
     }

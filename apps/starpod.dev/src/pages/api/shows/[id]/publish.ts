@@ -1,0 +1,43 @@
+import type { APIRoute } from 'astro';
+
+import { sameSettings } from '../../../../lib/same-settings';
+import { getShow } from '../../../../server/db/store';
+import { build, ownedShow, parseBody } from '../../../../server/http';
+import { ShowSettingsSchema } from '../../../../server/model';
+import { canGoLive } from '../../../../server/plan';
+import { platform } from '../../../../server/platform';
+
+export const prerender = false;
+
+/**
+ * Publishes the sent draft, only if it is the one saved. On a plan that cannot go live it answers with
+ * Standard's checkout instead, which returns to the settings page to publish.
+ */
+export const POST: APIRoute = async ({ params, request, locals, url }) => {
+  const show = await ownedShow(locals, params.id);
+  if (show instanceof Response) return show;
+  if (!canGoLive(show.plan)) {
+    const page = `${url.origin}/app/${show.slug}`;
+    const checkout = await platform.billing.checkoutSubscription({
+      showId: show.id,
+      email: locals.signedIn.user.email,
+      successUrl: `${page}?subscribed=1`,
+      cancelUrl: page
+    });
+    return Response.json({ checkout: checkout.url });
+  }
+  const settings = await parseBody(request, ShowSettingsSchema);
+  if (settings instanceof Response) return settings;
+  // Only what is saved: another tab may have saved over the draft this
+  // page meant, and publishing that is the owner's call. Read again now
+  // the body is in, for a save that landed while it was on its way; one
+  // after this is an edit made once Publish was under way.
+  const saved = (await getShow(show.id))?.draft;
+  if (!saved || !sameSettings(settings, saved)) {
+    return Response.json(
+      { error: 'Your draft changed in another tab. Load it to look it over, then publish.', conflict: 'draft' },
+      { status: 409 }
+    );
+  }
+  return build(show, 'production', settings);
+};

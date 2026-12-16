@@ -1,0 +1,111 @@
+---
+// Dev only: the domain section on its own, for a show of the signed-in
+// user, until the settings page mounts it. 404 when the real host runs.
+// ?plan=active|trial sets the show's plan, and active stands for a
+// subscribed show that has published; ?feed= its feed, which publishing
+// reads. Remove once settings ships.
+import DomainSettings from '../../components/domain/DomainSettings';
+import Plain from '../../layouts/Plain.astro';
+import { deploymentsOf, getShow, nextBuildSeq, publishIfNewer, saveShow, showsOf, updateShow } from '../../server/db/store';
+import { hue, type Show } from '../../server/model';
+import { canGoLive } from '../../server/plan';
+import { fakeControls, SITES_DOMAIN } from '../../server/platform';
+import { siteUrl } from '../../server/publish';
+
+export const prerender = false;
+
+if (!fakeControls.verifyDomain) {
+  return new Response('Not found', { status: 404 });
+}
+const { auth } = await import('../../server/auth');
+const signedIn = await auth.api.getSession({ headers: Astro.request.headers });
+if (!signedIn) {
+  return Astro.redirect('/sign-in');
+}
+
+let show: Show | undefined = (await showsOf(signedIn.user.id))[0];
+if (!show) {
+  const settings = {
+    blurb: 'A show about everything.',
+    description: 'A show about everything, made to try the domain section.',
+    people: [{ id: 'ada', name: 'Ada', bio: 'Host.', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+    sponsors: [],
+    platforms: {},
+    rssFeed: Astro.url.searchParams.get('feed') ?? 'https://example.com/feed.xml',
+    theme: { accent: hue(292), mode: 'dark' as const },
+    analytics: false,
+  };
+  const local = signedIn.user.email
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 20);
+  show = {
+    id: crypto.randomUUID(),
+    ownerId: signedIn.user.id,
+    slug: `${local}-${crypto.randomUUID().slice(0, 4)}`,
+    feed: {
+      url: settings.rssFeed,
+      title: 'Dev show',
+      description: '',
+      people: [],
+      fingerprint: 'dev:1'
+    },
+    draft: settings,
+    published: null,
+    publication: null,
+    projectId: null,
+    plan: { state: 'trial' }
+  };
+  await saveShow(show);
+}
+const plan = Astro.url.searchParams.get('plan');
+if (plan === 'active' || plan === 'trial') {
+  await updateShow(show.id, {
+    plan: plan === 'active' ? { state: 'active', subscriptionId: 'sub_dev' } : { state: 'trial' }
+  });
+  if (plan === 'active' && !show.published) {
+    const build = await nextBuildSeq(show.id);
+    await publishIfNewer(show.id, {
+      seq: build,
+      build,
+      settings: show.draft,
+      siteUrl: await siteUrl(show),
+      fingerprint: show.feed.fingerprint
+    });
+  }
+  show = (await getShow(show.id))!;
+}
+const deployments = (await deploymentsOf(show.id)).slice(0, 5);
+const url = await siteUrl(show);
+---
+
+<Plain title="Domain (dev)">
+  <div class="mx-auto w-full max-w-5xl space-y-10 py-12">
+    <DomainSettings
+      client:load
+      showId={show.id}
+      slug={show.slug}
+      sitesDomain={SITES_DOMAIN}
+      canGoLive={canGoLive(show.plan)}
+    />
+    <aside
+      class="border-hair text-faint space-y-2 border-t pt-6 font-mono text-[13px]"
+      data-testid="dev-panel"
+    >
+      <p>
+        Dev panel · plan <span data-testid="dev-plan">{show.plan.state}</span>
+      </p>
+      <p>Site URL: <span data-testid="dev-site-url">{url}</span></p>
+      <ul data-testid="dev-deployments">
+        {
+          deployments.map((d) => (
+            <li>
+              {d.target} {d.state} {d.id}
+            </li>
+          ))
+        }
+      </ul>
+    </aside>
+  </div>
+</Plain>
