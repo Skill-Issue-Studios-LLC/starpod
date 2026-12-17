@@ -18,7 +18,8 @@
  */
 import { effect, signal, untracked } from '@preact/signals';
 
-import { flip, hold, nudge, type FlipProps } from '../../motion/propflip';
+import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip';
+import { trail, type Trail } from '../../motion/trail';
 import { formatDuration } from '../../utils/playable';
 import {
   currentEpisode,
@@ -518,6 +519,7 @@ export function mountBoard(host: HTMLElement): Board {
     x: number;
     y: number;
     p: FlipProps | null;
+    trail: Trail;
     moved: boolean;
     over: HTMLElement | null;
   } | null = null;
@@ -572,6 +574,7 @@ export function mountBoard(host: HTMLElement): Board {
         x: event.clientX,
         y: event.clientY,
         p: null,
+        trail: trail(event),
         moved: false,
         over: null
       };
@@ -580,6 +583,7 @@ export function mountBoard(host: HTMLElement): Board {
       if (drag?.tile !== tile || event.pointerId !== drag.pointerId) {
         return;
       }
+      drag.trail.add(event);
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (!drag.moved) {
@@ -609,6 +613,7 @@ export function mountBoard(host: HTMLElement): Board {
         return;
       }
       const { moved } = drag;
+      const speed = drag.trail.velocity(event.timeStamp);
       // The slot under the pointer as it lets go: the card may have scrolled
       // since the last move.
       const at = [...host.querySelectorAll<HTMLElement>('.slot')].find((slot) => {
@@ -622,8 +627,10 @@ export function mountBoard(host: HTMLElement): Board {
       });
       release();
       if (moved) {
-        // Its click is a drag's, not a tap; it flies on from where it is.
+        // Its click is a drag's, not a tap; it flies on from where it is, at
+        // the hand's speed, to the slot it was let go over.
         tile.dataset.dragged = '';
+        fling(face(tile), speed);
         drop(tile, at?.dataset.slot ?? null);
       }
     };
