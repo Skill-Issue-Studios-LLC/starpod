@@ -600,3 +600,42 @@ test('arrow keys move the seek bar five seconds at a time', async ({ page }) => 
     await expect(scrubber).toHaveValue(String(at));
   }
 });
+
+test.describe('on a tablet', () => {
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 }
+  ]) {
+    test(`the card closes by its close and its grabber at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      // Firefox and WebKit have no touch screen to emulate: say the pointer is
+      // coarse, as the player asks it.
+      await page.addInitScript(() => {
+        const ask = window.matchMedia.bind(window);
+        window.matchMedia = (query) => ask(query === '(pointer: coarse)' ? 'all' : query);
+      });
+      const island = await openCard(page);
+      const close = page.getByRole('button', { name: 'Close the now-playing card', exact: true });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const box = (await close.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      // Beside the home control, not over it.
+      const station = (await island.locator('.island-station').first().boundingBox())!;
+      expect(box.x).toBeGreaterThan(station.x + station.width);
+      await close.click();
+      await expect(island).toHaveAttribute('data-state', 'dock');
+      await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+
+      await page.keyboard.press('2');
+      await expect(island).toHaveAttribute('data-state', 'card');
+      await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+      const grabber = (await island.locator('.island-grab i').boundingBox())!;
+      const x = grabber.x + grabber.width / 2;
+      await page.mouse.move(x, grabber.y + 2);
+      await page.mouse.down();
+      await page.mouse.move(x, grabber.y + viewport.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await expect(island).toHaveAttribute('data-state', 'dock');
+    });
+  }
+});
