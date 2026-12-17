@@ -430,3 +430,63 @@ test('a cover shows wherever it is dragged or flies, not only over its slot', as
   expect(Math.hypot(flying.x - slot.x, flying.y - slot.y)).toBeGreaterThan(100);
   expect(await shown(flying.x + flying.width / 2, flying.y + flying.height / 2)).toContain(id);
 });
+
+test('the clock holds its place while the medium or the episode changes', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox plays no audio");
+  // Both were left partway.
+  await page.addInitScript(
+    ([hero, next]) => {
+      localStorage.setItem(`starpod:pos:${hero}`, '100');
+      localStorage.setItem(`starpod:pos:${next}`, '200');
+    },
+    [hero.guid, featured.heroNeighbour.guid]
+  );
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expect.poll(() => playhead(page), { timeout: 15_000 }).toBeGreaterThan(100);
+
+  // Every time the player shows, under the title it shows it for: the text,
+  // the slider and the track's fill.
+  await page.evaluate(() => {
+    const island = document.getElementById('player')!;
+    const scrub = island.querySelector<HTMLElement>('.island-scrub')!;
+    const seen: Array<[string, number, number, number]> = [];
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const read = () => {
+      const [minutes, seconds] = scrub.querySelector('.dock-time')!.textContent!.split(':').map(Number);
+      seen.push([
+        island.querySelector('.island-name b')!.textContent!,
+        minutes! * 60 + seconds!,
+        Number(scrub.querySelector<HTMLInputElement>('.scrubber')!.value),
+        Number(scrub.style.getPropertyValue('--live-current-time'))
+      ]);
+    };
+    const tick = () => {
+      read();
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const seen = () =>
+    page.evaluate(() =>
+      (window as unknown as { seen: Array<[string, number, number, number]> }).seen.splice(0)
+    );
+  const expectAllFrom = (times: Array<Array<string | number>>, from: number, to: number) =>
+    expect(times.filter((time) => time.slice(1).some((shown) => Number(shown) < from || Number(shown) > to))).toEqual([]);
+
+  for (const medium of ['listen', 'watch']) {
+    await page.keyboard.press('w');
+    await expect(page.locator('html')).toHaveAttribute('data-medium', medium);
+    await expectPlaying(page);
+    expectAllFrom(await seen(), 99, 199);
+  }
+
+  const skip = page.locator('#player .island-skip button');
+  await expect(skip).toHaveAccessibleName(`Skip to ${featured.heroNeighbour.title}`);
+  await skip.click();
+  await expect(page.locator('#player .island-name b')).toHaveText(featured.heroNeighbour.title);
+  await expectPlaying(page);
+  const shown = await seen();
+  // (The track's fill is written a frame after the title.)
+  expectAllFrom(shown.filter(([title]) => title === featured.heroNeighbour.title).slice(1), 199, 299);
+});
