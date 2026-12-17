@@ -452,6 +452,62 @@ test('says so when nothing matches, and offers a way back', async ({
   await expect(cards(page)).toHaveCount(await page.locator('.xp-card').count());
 });
 
+test('clearing a filter typed at the top of the page stays by the results', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  // With the first results peeking in under the hero.
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await box.fill(episodes.at(-2)!.title);
+  await expect(page).toHaveURL(/#q=/);
+  await expect(box).toBeFocused();
+  await box.fill('');
+  await expect(page).toHaveURL(/\/#all$/);
+  await expect(cards(page)).toHaveCount(episodes.length);
+  // Never past the first row: the newest episode is in view, or further down.
+  const first = () =>
+    page
+      .locator('.xp-card[data-index="0"]')
+      .evaluate((li) => Math.round(li.getBoundingClientRect().top));
+  for (let i = 0; i < 5; i++) {
+    expect(await first()).toBeGreaterThan(0);
+    await page.waitForTimeout(150);
+  }
+});
+
+test('Escape in the field clears it without moving the page', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'Escape leaves the text here');
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await box.fill(episodes.at(-2)!.title);
+  await expect(page).toHaveURL(/#q=/);
+  await box.press('Escape');
+  await expect(box).toHaveValue('');
+  await expect(page).toHaveURL(/\/#all$/);
+  expect(
+    await page
+      .locator('.xp-card[data-index="0"]')
+      .evaluate((li) => li.getBoundingClientRect().top)
+  ).toBeGreaterThan(0);
+});
+
+test('Reset and Show every episode leave the focus in the field', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  for (const name of ['Reset', 'Show every episode']) {
+    await box.fill('zzqx nothing at all');
+    const button = page.getByRole('button', { name });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toBeHidden();
+    await expect(box).toBeFocused();
+  }
+});
+
 /** Where a part is on screen, rounded to the pixel. */
 const rect = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => {

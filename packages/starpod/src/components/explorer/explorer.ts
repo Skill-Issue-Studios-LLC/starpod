@@ -1144,8 +1144,8 @@ export function startExplorer() {
   /**
    * Run a layout change and carry the cards on screen through it.
    * `keep` is the card that should hold its place in the viewport. Left
-   * out, the first card on screen that stays does; `null` (a re-sort) keeps
-   * none. When there is nothing to hold and the visitor is down in the
+   * out, the first card on screen that stays does, once the visitor is down
+   * in the results; `null` (a re-sort) keeps none. When there is nothing to hold and the visitor is down in the
    * results, they start under the toolbar again. `place` replaces all of
    * that (the close-up places the reader itself).
    */
@@ -1187,13 +1187,17 @@ export function startExplorer() {
     // Every read before the change comes first, in one pass; the first write
     // (marking the cards as flying) waits until the flip has measured them.
     const top = fold();
-    // Where the reader is, unless the change places them itself.
-    const seen = (place ? [] : keep !== undefined ? [keep] : [...before])
+    // Where the reader is, unless the change places them itself. With the top
+    // of the results in view they are there, not at a card further down.
+    const listTop = list.getBoundingClientRect().top;
+    const within = listTop < top - 1;
+    const seen = (
+      place ? [] : keep !== undefined ? [keep] : within ? [...before] : []
+    )
       .filter((card): card is Card => Boolean(card && !card.li.hidden))
       .map((card) => ({ card, y: card.li.getBoundingClientRect().top }))
       .filter(({ y }) => keep || (y >= top - 1 && y < innerHeight))
       .sort((a, b) => a.y - b.y);
-    const listTop = list.getBoundingClientRect().top;
     const shownBefore = new Set(cards.filter((card) => !card.li.hidden));
 
     // Cards on screen that are about to leave fade out where they stand.
@@ -1241,7 +1245,7 @@ export function startExplorer() {
         // results (just under the toolbar).
         const held =
           place || open ? undefined : seen.find(({ card }) => !card.li.hidden);
-        const atTop = !place && !open && !held && listTop < top;
+        const atTop = !place && !open && !held && within;
         if (windowed) {
           reWindow(
             place ? anchor : (open ?? held?.card ?? (atTop ? null : undefined)),
@@ -2158,8 +2162,11 @@ export function startExplorer() {
     { signal }
   );
 
-  const clear = () =>
+  // (The button pressed goes with the filters: the focus moves to the field.)
+  const clear = () => {
     commit({ ...DEFAULT_STATE, sort: state.sort, view: state.view }, 'reset');
+    search.focus({ preventScroll: true });
+  };
 
   form.addEventListener(
     'reset',
