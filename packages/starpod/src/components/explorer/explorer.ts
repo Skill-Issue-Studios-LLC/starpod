@@ -2676,13 +2676,20 @@ export function startExplorer() {
 
   // Back from an episode (EpisodeList starts the explorer as the page is
   // swapped in, before the morph home is captured): the router restored the
-  // scroll the page had when it left, which in the close-up was the strip's.
-  // The card for the episode just left (named for the morph) goes back in
-  // view, under the toolbar, at its exact place.
+  // scroll the page had when it left, in the archive as it arrives; in this
+  // cut and view it may reach further. Home by another way, the card for the
+  // episode just left (named for the morph) is brought into view, under the
+  // toolbar, at its exact place.
   const back = list.querySelector<HTMLElement>('.xp-card[data-vt-named]');
   if (back && !back.hidden && cardOf.has(back) && !open) {
     size();
-    placeHome(cardOf.get(back)!);
+    if (history.state?.scrollY) {
+      window.scrollTo({ top: history.state.scrollY, behavior: 'instant' });
+    }
+    const box = back.getBoundingClientRect();
+    if (box.bottom <= fold() || box.top >= floor()) {
+      placeHome(cardOf.get(back)!);
+    }
   }
 
   document.addEventListener(

@@ -1103,6 +1103,48 @@ test('comes back to the card it left, closing or returning', async ({
   await expect.poll(() => inView(stepped)).toBe(true);
 });
 
+for (const view of ['grid', 'list']) {
+  test(`returns to the same place in the ${view} from a card partly out of view`, async ({
+    page
+  }) => {
+    test.slow();
+    if (view === 'list') {
+      await page.locator('label:has(input[name=view][value=list])').click();
+      await expect(page).toHaveURL(/#view=list$/);
+    }
+    await page.evaluate(() =>
+      scrollTo(0, document.documentElement.scrollHeight * 0.6)
+    );
+    await expect.poll(() => parksInView(page)).toBe(false);
+    await rested(page);
+    const index = await page.evaluate(() => {
+      const bar = document.querySelector('[data-xp-bar]')!;
+      const cards = [
+        ...document.querySelectorAll<HTMLElement>('.xp-list > .xp-card')
+      ];
+      const under = bar.getBoundingClientRect().bottom;
+      const card = cards.find(
+        (li) => li.getBoundingClientRect().top > under + 60
+      )!;
+      // Its lower half under the toolbar.
+      const box = card.getBoundingClientRect();
+      scrollBy(0, box.top + box.height / 2 - under);
+      return card.dataset.index!;
+    });
+    const from = await rested(page);
+    await page
+      .locator(`.xp-card[data-index="${index}"] .xp-title a`)
+      .evaluate((link: HTMLElement) => link.click());
+    await expect(page).not.toHaveURL(/\/(#.*)?$/, { timeout: 15_000 });
+    await expect(page.locator('[data-explorer]')).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
+      timeout: 15_000
+    });
+    near(await rested(page), from);
+  });
+}
+
 test('adds the open episode to Up next', async ({ page }) => {
   await cards(page).nth(1).locator('.xp-art').click();
   const queue = page.locator('.xp-card[data-on] .xp-queue');
