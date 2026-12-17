@@ -129,7 +129,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   and `search-icon.css` first, then tokens in `tokens.css`, the people
   identity in `people.css`, the app shell in `shell.css`, the episode stage
   in `stage.css` and `worlds.css`, hover/press states in
-  `interactions.css`, then the rail and player (`rail.css`, `player.css`).
+  `interactions.css`, then the rail and player (`rail.css`, `player.css`),
+  and `forced-colors.css` last.
   Pages import their own: `index.astro` imports `explorer.css`, and the
   episode and standalone pages import `episode.css`. Prefer Tailwind
   utilities for new work; the palette is exposed as Tailwind colors via
