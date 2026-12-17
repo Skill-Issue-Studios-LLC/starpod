@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import { expect, test } from './fixture';
 
 test.describe('agent-friendly 404s', () => {
@@ -39,5 +41,32 @@ test.describe('agent-friendly 404s', () => {
     const body = await response.json();
     expect(body.error.code).toBe('not_found');
     expect(body.error.hint).toContain('/openapi.json');
+  });
+});
+
+test.describe('the 404 page’s way back', () => {
+  const back = (page: Page) => page.getByRole('button', { name: 'Go back' });
+
+  test('is not offered with nowhere to go back to', async ({ context }) => {
+    // A link opened in its own tab starts a history of its own.
+    const opener = await context.newPage();
+    await opener.goto('/');
+    const [page] = await Promise.all([
+      context.waitForEvent('page'),
+      opener.evaluate(() => {
+        window.open('/no-such-page', '_blank', 'noopener');
+      })
+    ]);
+    await expect(
+      page.getByRole('heading', { name: 'Page not found' })
+    ).toBeVisible();
+    await expect(back(page)).toBeHidden();
+  });
+
+  test('goes back to the page before', async ({ page }) => {
+    await page.goto('/about');
+    await page.goto('/no-such-page');
+    await back(page).click();
+    await page.waitForURL('**/about');
   });
 });

@@ -39,7 +39,19 @@ const links = [
     </ul>
   </nav>
 
-  <button class="button-secondary mt-8" onclick="history.back()" type="button">
+  <button class="button-secondary mt-8" hidden onclick="history.back()" type="button">
     Go back
   </button>
+  <!-- Offered only with somewhere to go back to: not in a tab that opened
+       here, nor on its first page once later ones are all ahead of it. (The
+       browser's own list counts this site's entries, history.length all.) -->
+  <script is:inline>
+    {
+      const list = window.navigation;
+      document.currentScript.previousElementSibling.hidden = !(
+        list?.canGoBack ||
+        history.length > (list?.entries().length || 1)
+      );
+    }
+  </script>
 </div>
