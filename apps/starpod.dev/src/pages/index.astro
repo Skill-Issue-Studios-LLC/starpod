@@ -26,7 +26,7 @@ const features = [
   },
   {
     clip: 'search',
-    title: 'Search the whole back catalogue',
+    title: 'Search the whole back catalog',
     body: 'Press ⌘K on any page to find an episode or a guest as you type.'
   },
   {
@@ -49,7 +49,7 @@ const themes = [
 
 const steps = [
   { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
-  { title: 'Make it yours', body: 'Add your hosts, platform links and colours on your settings page.' },
+  { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
   { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
 ];
 
@@ -76,7 +76,7 @@ const faqs = [
   },
   {
     q: 'How does billing work?',
-    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and cancelling are all in the billing portal.`
+    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
   },
   {
     q: 'What happens if I cancel?',
@@ -84,11 +84,11 @@ const faqs = [
   },
   {
     q: 'Can I host Starpod myself?',
-    a: 'Yes. Starpod is open source under the MIT licence, so you can run it on your own hosting whenever you want.'
+    a: 'Yes. Starpod is open source under the MIT license, so you can run it on your own hosting whenever you want.'
   },
   {
     q: 'How is custom work priced?',
-    a: 'By scope. Tell us what you have in mind, from your brand’s colours and type to new pages or a layout of your own, and we will send you a quote.'
+    a: 'By scope. Tell us what you have in mind, from your brand’s colors and type to new pages or a layout of your own, and we will send you a quote.'
   }
 ];
 ---
@@ -283,7 +283,7 @@ const faqs = [
           <div>
             <h2 class="display text-section">Make it look like your show.</h2>
             <p class="mt-5 max-w-md text-lede text-muted">
-              Every colour in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
+              Every color in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
               follows.
             </p>
             <div class="mt-9 inline-flex rounded-full p-1 ring-1 ring-hair-strong" role="group" aria-label="Preview a theme">
@@ -394,7 +394,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <h3 class="text-lg font-semibold">Open source</h3>
               <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Free</p>
               <p class="mt-4 leading-relaxed text-muted">
-                Run Starpod yourself. It is an Astro integration under the MIT licence, and every feature on this page is
+                Run Starpod yourself. It is an Astro integration under the MIT license, and every feature on this page is
                 in it.
               </p>
               <a
@@ -416,7 +416,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
                 {
                   [
                     'Connect a domain you own, with HTTPS',
-                    'A settings page for your name, hosts, links and colours',
+                    'A settings page for your name, hosts, links and colors',
                     'New episodes published automatically',
                     'Video, live transcripts, search and the persistent player',
                     'Every Starpod improvement, as it ships'
@@ -444,7 +444,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-muted">
                 {
                   [
-                    'Your brand’s exact colours and type',
+                    'Your brand’s exact colors and type',
                     'Bespoke layouts and extra pages',
                     'Features built for your show',
                     'Setup and launch handled for you'
@@ -509,7 +509,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
 
     <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <span>© 2026 Skill Issue Studios. Starpod is open source under the MIT licence.</span>
+        <span>© {new Date().getFullYear()} Skill Issue Studios. Starpod is open source under the MIT license.</span>
         <div class="flex gap-6">
           <a class="hover:text-ink" href={GITHUB}>GitHub</a>
           <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
