@@ -204,3 +204,40 @@ test('a swipe that scrolls the card from the seek bar leaves the playhead; a tap
   await expect.poll(() => playhead(page)).toBeGreaterThan(215);
   expect(await playhead(page)).toBeLessThan(265);
 });
+
+test('a swipe from a cover scrolls the card; held first, the cover drags; a tap still queues', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'real touches need Chromium');
+  const island = await openCard(page);
+  const cover = island.locator('.tile[data-slot="--slot-s0"]');
+  await expect(cover).toBeVisible({ timeout: 15_000 });
+  const center = async (selector: string): Promise<[number, number]> => {
+    const box = (await island.locator(selector).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const queued = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('starpod:queue')!).map(({ id }: { id: string }) => id));
+
+  await island.locator('.board-shelf').evaluate((tray) => tray.scrollIntoView({ block: 'center' }));
+  const scrolled = await island.evaluate((card) => card.scrollTop);
+  const [x, y] = await center('.slot[data-slot="--slot-s0"]');
+  await finger(page, [[x, y], [x, y + 200]]);
+  await expect.poll(() => island.evaluate((card) => card.scrollTop)).toBeLessThan(scrolled - 100);
+  expect(await queued()).toEqual([]);
+
+  await island.locator('.board-next').evaluate((tray) => tray.scrollIntoView({ block: 'start' }));
+  const id = await cover.getAttribute('data-id');
+  await finger(page, [await center('.slot[data-slot="--slot-s0"]'), await center('.slot[data-slot="--slot-drop"]')], {
+    hold: 600
+  });
+  await expect.poll(queued).toEqual([id]);
+
+  const next = await cover.getAttribute('data-id');
+  await expect
+    .poll(() => cover.locator('.tile-face').evaluate((face) => face.getAnimations().length))
+    .toBe(0);
+  await finger(page, [await center('.slot[data-slot="--slot-s0"]')]);
+  await expect.poll(queued).toEqual([next, id]);
+});

@@ -41,6 +41,10 @@ const typedAttr = globalThis.CSS?.supports?.('width: attr(x type(<length>))') ??
 const MAX_NEXT = 6;
 const SHELF = 12;
 const STAGGER = 22;
+/** How long (ms) a finger rests on a cover before it lifts; moving sooner scrolls the card. */
+const LIFT = 400;
+/** How far (px) a press strays before it is no longer a tap: by mouse, and by finger. */
+const STRAY = { mouse: 5, finger: 10 };
 
 /** Episodes the board has met, by id. */
 const known = new Map<string, PlayableEpisode>();
@@ -136,7 +140,7 @@ export function mountBoard(host: HTMLElement): Board {
     </section>
     <section class="board-shelf min-w-0 rounded-tray bg-ink/5 p-3 [grid-area:shelf]" aria-labelledby="board-shelf-title">
       <h3 class="board-title mt-0 mr-0 mb-2.5 ml-1 font-ui text-md leading-tight font-demibold normal-nums text-ink" id="board-shelf-title">More episodes</h3>
-      <p class="-mt-1 mb-3 ml-1 max-w-lead text-xs leading-normal text-muted">Tap a cover to queue it · drag any cover onto any slot</p>
+      <p class="-mt-1 mb-3 ml-1 max-w-lead text-xs leading-normal text-muted">Tap a cover to queue it · <span class="pointer-coarse:hidden">drag any cover onto any slot</span><span class="hidden pointer-coarse:inline">hold one to drag it onto a slot</span></p>
       <p class="board-quiet absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]" id="board-hint">Enter queues a cover, or plays a queued one. Arrows move between covers, Alt with an arrow reorders Up next, Delete takes one out.</p>
       <div class="board-shelf-grid grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] lg:gap-3.5"></div>
     </section>
@@ -217,7 +221,7 @@ export function mountBoard(host: HTMLElement): Board {
     // flying cover twice a frame.
     tile = document.createElement('div');
     tile.className =
-      'tile pointer-events-auto z-2 cursor-grab touch-none select-none';
+      'tile pointer-events-auto z-2 cursor-grab touch-pan-y select-none [-webkit-touch-callout:none]';
     tile.dataset.id = episode.id;
     tile.innerHTML = `<div class="tile-face PropFLIP content-visibility-auto absolute inset-0 overflow-clip bg-media-ground shadow-[0_2px_8px_color-mix(in_oklch,var(--ink)_6%,transparent)] [--also:opacity_calc(0.15s*var(--slomo))_ease] [--r:var(--r-tile)]"><button aria-describedby="board-hint" class="tile-hit absolute inset-0 cursor-[inherit] rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" tabindex="-1" type="button"><img class="absolute inset-0 size-full object-cover" alt="" decoding="async" draggable="false" loading="lazy"><span class="tile-chip absolute top-1.5 left-1.5 rounded-full bg-media-shade/50 px-2 py-0.5 font-ui text-3xs leading-normal font-semibold text-on-media tabular-nums backdrop-blur-sm lg:top-2 lg:left-2 lg:text-3xs"></span></button><button class="tile-remove absolute top-[3px] right-[3px] hidden size-5.5 cursor-pointer place-items-center rounded-full border-0 bg-media-shade/60 p-0 text-on-media opacity-0 backdrop-blur-sm transition-[opacity,background-color] hover:bg-media-shade/85" tabindex="-1" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
     const img = tile.querySelector('img')!;
@@ -524,6 +528,8 @@ export function mountBoard(host: HTMLElement): Board {
     trail: Trail;
     moved: boolean;
     over: HTMLElement | null;
+    /** A finger's: its wait to lift the cover. */
+    lifting?: number;
   } | null = null;
 
   // The slots' rects, read once per drag before anything moves (reading them
@@ -545,8 +551,9 @@ export function mountBoard(host: HTMLElement): Board {
     if (!drag) {
       return null;
     }
-    const { tile, over } = drag;
+    const { tile, over, lifting } = drag;
     drag = null;
+    window.clearTimeout(lifting);
     over?.removeAttribute('data-hot');
     delete tile.dataset.held;
     forget();
@@ -563,6 +570,18 @@ export function mountBoard(host: HTMLElement): Board {
     }
   }
 
+  /** The press is a drag: the cover comes off its slot, exactly where it is (grabbed mid-flight, too). */
+  function take(tile: HTMLElement) {
+    if (!drag) {
+      return;
+    }
+    drag.moved = true;
+    addEventListener('scroll', forget, { capture: true, passive: true });
+    addEventListener('resize', forget, { passive: true });
+    tile.dataset.held = '';
+    drag.p = hold(face(tile));
+  }
+
   function wire(tile: HTMLElement) {
     tile.addEventListener('pointerdown', (event) => {
       // One cover at a time, held by one pointer.
@@ -570,6 +589,8 @@ export function mountBoard(host: HTMLElement): Board {
         return;
       }
       tile.setPointerCapture(event.pointerId);
+      // (A finger's drag ends in no click to take the mark away.)
+      delete tile.dataset.dragged;
       drag = {
         tile,
         pointerId: event.pointerId,
@@ -578,9 +599,16 @@ export function mountBoard(host: HTMLElement): Board {
         p: null,
         trail: trail(event),
         moved: false,
-        over: null
+        over: null,
+        lifting: /touch|pen/.test(event.pointerType) ? window.setTimeout(take, LIFT, tile) : undefined
       };
     });
+    // Once a finger has lifted the cover, its moves are the drag's, not the
+    // card's scroll, and its long press opens no menu.
+    tile.addEventListener('touchmove', (event) => drag?.tile === tile && drag.moved && event.preventDefault(), {
+      passive: false
+    });
+    tile.addEventListener('contextmenu', (event) => drag?.tile === tile && drag.lifting && event.preventDefault());
     tile.addEventListener('pointermove', (event) => {
       if (drag?.tile !== tile || event.pointerId !== drag.pointerId) {
         return;
@@ -589,18 +617,17 @@ export function mountBoard(host: HTMLElement): Board {
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (!drag.moved) {
-        if (Math.hypot(dx, dy) < 5) {
+        if (Math.hypot(dx, dy) < (drag.lifting ? STRAY.finger : STRAY.mouse)) {
           return;
         }
-        drag.moved = true;
-        addEventListener('scroll', forget, { capture: true, passive: true });
-        addEventListener('resize', forget, { passive: true });
+        if (drag.lifting) {
+          letGo();
+          return;
+        }
       }
       rects ??= [...host.querySelectorAll<HTMLElement>('.slot')].map((slot) => ({ slot, r: slot.getBoundingClientRect() }));
       if (!drag.p) {
-        tile.dataset.held = '';
-        // Grabbing mid-flight keeps it exactly where it is.
-        drag.p = hold(face(tile));
+        take(tile);
       }
       nudge(face(tile), { ...drag.p!, tx: drag.p!.tx + dx, ty: drag.p!.ty + dy });
       const over = slotAt(event.clientX, event.clientY);
