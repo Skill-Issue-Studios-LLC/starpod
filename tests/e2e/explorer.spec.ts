@@ -584,6 +584,9 @@ test.describe('a filter set above the results', () => {
       .evaluate((el) => el.focus({ preventScroll: true }));
     await page.keyboard.type('css', { delay: 80 });
     await expect.poll(async () => (await toolbar(page)).off).toBe(0);
+    // Scrolled down to, but in use: the other filters stay within reach.
+    await rested(page);
+    await expect(page.getByRole('button', { name: /^Year/ })).toBeVisible();
   });
 
   test('shows them from a face under the hero, and Back goes back up', async ({

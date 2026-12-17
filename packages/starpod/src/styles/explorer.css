@@ -296,14 +296,15 @@
         visibility 300ms allow-discrete;
     }
 
-    /* (Not in the close-up, which sits under the whole toolbar.) */
+    /* (Not in the close-up, which sits under the whole toolbar, nor while
+       the toolbar is in use.) */
     @container xp-page scroll-state(scrolled: bottom) {
       @container xp-bar scroll-state(stuck: top) {
-        .xp:not([data-open]) .xp-bar-in {
+        .xp:not([data-open]) .xp-bar-in:not(:focus-within) {
           clip-path: inset(0 0 calc(100% - 64px) 0);
         }
 
-        .xp:not([data-open]) .xp-chips {
+        .xp:not([data-open]) .xp-bar-in:not(:focus-within) .xp-chips {
           visibility: hidden;
           opacity: 0;
         }
