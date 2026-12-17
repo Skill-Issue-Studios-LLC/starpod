@@ -160,6 +160,8 @@ function rate(animation: Animation, rates: Rates) {
       return probe.effect!.getComputedTiming().progress ?? 0;
     };
     found = ((at(now) - at(now - back)) / back) * 1000;
+    // Chromium keeps a paused animation for as long as the document lives.
+    probe.cancel();
     rates.set(key, found);
   }
   return found;

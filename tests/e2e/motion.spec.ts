@@ -141,3 +141,44 @@ test('the picture goes to the corner it is flicked at, without being dragged the
     });
   }).toPass({ timeout: 30_000 });
 });
+
+test('a flight turned round leaves no animation behind', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'only Chromium counts its objects');
+  await page.goto('/');
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  const client = await page.context().newCDPSession(page);
+  const count = async () => {
+    await client.send('HeapProfiler.collectGarbage');
+    const { result } = await client.send('Runtime.evaluate', {
+      expression: 'Animation.prototype'
+    });
+    const { objects } = await client.send('Runtime.queryObjects', {
+      prototypeObjectId: result.objectId!
+    });
+    const { result: length } = await client.send('Runtime.callFunctionOn', {
+      objectId: objects.objectId!,
+      functionDeclaration:
+        'function () { return this.filter((a) => !Object.hasOwn(a, "constructor") && a.playState === "paused").length; }',
+      returnByValue: true
+    });
+    return length.value as number;
+  };
+  const before = await count();
+  // Each turned round well before it lands.
+  await page.evaluate(async () => {
+    document.querySelector('.xp-list')!.scrollIntoView({ block: 'start' });
+    for (let i = 0; i < 12; i++) {
+      document
+        .querySelector<HTMLInputElement>(
+          `input[name=view][value=${i % 2 ? 'grid' : 'list'}]`
+        )!
+        .click();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  });
+  await expect(page.locator('.xp-card[data-flying]')).toHaveCount(0);
+  expect((await count()) - before).toBeLessThan(5);
+});
