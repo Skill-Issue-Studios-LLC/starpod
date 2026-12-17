@@ -214,14 +214,16 @@ function keepFocusIn(event: FocusEvent) {
   if (islandAt.value !== 'card' || !island || !(target instanceof Element) || island.contains(target)) {
     return;
   }
-  cardStart(island)?.focus({ preventScroll: true });
+  focusCard();
 }
 
-/** Where focus starts in the card: its close on phones, or else its home control. */
-function cardStart(island: HTMLElement) {
-  return island.querySelector<HTMLElement>(
-    phoneScreen.value ? '.island-close button' : '.island-station input[value="card"]'
-  );
+/**
+ * Where focus starts in the card: its close on phones, or else its home
+ * control; or the title, where the dock had that control parked (hidden until
+ * the journey's next frame, it can't take focus yet).
+ */
+function focusCard() {
+  focusIsland(phoneScreen.value ? '.island-close button' : '.island-station input[value="card"]');
 }
 
 /**
@@ -252,7 +254,7 @@ function holdPage(card: HTMLElement | null) {
 function focusIsland(selector: string) {
   const island = document.getElementById('player');
   const wanted = island?.querySelector<HTMLElement>(selector);
-  const target = wanted?.checkVisibility?.({ visibilityProperty: true })
+  const target = wanted && wanted.checkVisibility?.({ visibilityProperty: true }) !== false
     ? wanted
     : island?.querySelector<HTMLElement>('.island-name');
   target?.focus({ preventScroll: true });
@@ -356,7 +358,7 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
     // goes back to what opened it when it closes.
     if (to === 'card') {
       opener = focused instanceof HTMLElement && focused !== document.body ? focused : null;
-      cardStart(island)?.focus({ preventScroll: true });
+      focusCard();
     }
     return;
   }
@@ -367,14 +369,14 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
     return;
   }
   opener = to === 'card' ? opener : null;
+  if (to === 'card' && !focused.closest('.island-queue')) {
+    focusCard();
+    return;
+  }
   const part = focused.closest<HTMLElement>('#player > *');
-  const target =
-    to === 'card' && !focused.closest('.island-queue')
-      ? cardStart(island)
-      : part && getComputedStyle(part).position === 'absolute'
-        ? island.querySelector<HTMLElement>('.island-name')
-        : null;
-  target?.focus({ preventScroll: true });
+  if (part && getComputedStyle(part).position === 'absolute') {
+    island.querySelector<HTMLElement>('.island-name')?.focus({ preventScroll: true });
+  }
 }
 
 /** What had focus outside the player when the card opened, for its close. */

@@ -529,3 +529,29 @@ test("a cover shows its focus ring, and queueing it from the keyboard keeps focu
   await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q1');
   await expect(page.locator('#player .island-name b')).toHaveText(now!);
 });
+
+test("the card opened from the floating picture's bar takes focus, and keeps it in the player on Escape", async ({
+  page
+}) => {
+  test.slow();
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  await page.mouse.wheel(0, 1200);
+  await expect(page.locator('[data-player-media]')).toHaveAttribute('data-station', 'corner', flight);
+  const open_ = page.locator('.pip-bar').getByRole('button', { name: 'Open the now-playing card' });
+  await open_.focus();
+  await page.keyboard.press('Enter');
+
+  const island = page.locator('#player');
+  const focusIn = () => island.evaluate((player) => player.contains(document.activeElement) && player !== document.activeElement);
+  await expect(island).toHaveAttribute('data-state', 'card');
+  expect(await focusIn()).toBe(true);
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  expect(await focusIn()).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  expect(await focusIn()).toBe(true);
+});
