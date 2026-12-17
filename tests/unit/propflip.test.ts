@@ -175,6 +175,7 @@ describe('carrying speed', () => {
     constructor(public effect: FakeEffect) {
       effect.owner = this;
     }
+    cancel() {}
   }
   beforeEach(() => {
     vi.stubGlobal('KeyframeEffect', FakeEffect);
