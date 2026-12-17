@@ -19,6 +19,7 @@
   everywhere else the stage keeps its grid.
 */
 import { flip } from '../../motion/propflip';
+import { coast, trail, type Trail } from '../../motion/trail';
 
 const A = 'data-⚓️-';
 const KEY = 'starpod:split';
@@ -270,7 +271,7 @@ function split(
     pointer: number;
     x0: number;
     from: number;
-    samples: Array<[number, number]>;
+    trail: Trail;
   } | null = null;
 
   divider.addEventListener(
@@ -287,7 +288,7 @@ function split(
         pointer: event.pointerId,
         x0: event.clientX,
         from: share * width(),
-        samples: [[event.timeStamp, event.clientX]]
+        trail: trail(event)
       };
     },
     { signal }
@@ -298,14 +299,8 @@ function split(
       if (drag?.pointer !== event.pointerId) {
         return;
       }
-      drag.samples.push([event.timeStamp, event.clientX]);
+      drag.trail.add(event);
       chosen = null;
-      while (
-        drag.samples.length > 2 &&
-        event.timeStamp - drag.samples[0][0] > 100
-      ) {
-        drag.samples.shift();
-      }
       share = clamp(drag.from + event.clientX - drag.x0, ...range()) / width();
       apply();
     },
@@ -315,11 +310,8 @@ function split(
     if (drag?.pointer !== event.pointerId) {
       return;
     }
-    const [[t0, x0], [t1, x1]] = [drag.samples[0], drag.samples.at(-1)!];
-    // A pointer that stopped before letting go threw nothing.
-    const velocity =
-      t1 > t0 && event.timeStamp - t1 < 80 ? (x1 - x0) / (t1 - t0) : 0;
-    const resting = share * width() + velocity * 220;
+    const { x } = drag.trail.velocity(event.timeStamp);
+    const resting = coast(share * width(), x);
     drag = null;
     delete divider.dataset.held;
     glide(() => {
