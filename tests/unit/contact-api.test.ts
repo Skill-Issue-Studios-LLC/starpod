@@ -41,6 +41,17 @@ describe('contact API', () => {
     expect(body.error.hint).toBeTruthy();
   });
 
+  it('counts a field of only spaces as missing', async () => {
+    const form = validForm();
+    form.set('message', '  \n ');
+
+    const response = await POST(postContext(form));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error.code).toBe('missing_fields');
+    expect(body.error.message).toBe('Missing required fields: message');
+  });
+
   it('returns structured JSON 500 when the webhook is not configured', async () => {
     const response = await POST(postContext(validForm()));
 

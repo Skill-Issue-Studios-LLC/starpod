@@ -348,7 +348,7 @@ A pill track on Ground with a Line Strong border and 3px inset. An ink thumb sli
 ### Inputs
 - **Style:** 1px Line border, Surface fill, 12px radius, 0.75rem × 1rem padding, with a visible label above (0.875rem 600 ink). Placeholders are Muted and only add an example.
 - **Focus:** the border turns Accent and a 4px Accent Wash ring appears (200ms); the outline is removed so the field keeps its radius.
-- **States:** the submit button disables and reads "Sending…"; errors appear as a bordered note above the button with `role="alert"`; success replaces the form with a Surface panel.
+- **States:** the submit button reads "Sending…" and ignores repeats, keeping its focus (`aria-disabled`); errors appear above the button as an Accent Wash note with an Accent border, an alert icon and a bold "Message not sent", with `role="alert"`; success replaces the form with a Surface panel, which takes the focus.
 - **Search palette:** a Surface panel (`--r-card`) with a Line outline that grows out of the search trigger on screen and flies back into it; the field has no ring of its own, and the hairline under it turns Accent while focused. Before typing it offers the people most on the show (no count yet); a query that names someone puts up to three person rows (44px, a 32px ringed circle, an episode-count chip) above the episodes, and choosing one opens the archive filtered to them (`/#guest=<id>`). What was typed stays plain and the completion is bold. Rows sit 8px in, at the panel's radius less 8. Results carry their art; the selection is a Raised highlight that glides between rows.
 
 ### Navigation
