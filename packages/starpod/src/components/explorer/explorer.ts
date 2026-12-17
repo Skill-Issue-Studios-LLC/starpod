@@ -152,11 +152,14 @@ if (typeof document !== 'undefined') {
   const [loaded] = performance.getEntriesByType(
     'navigation'
   ) as Array<PerformanceNavigationTiming>;
+  restored = history.state?.scrollY;
+  // (First loaded by a move from another page: only one come back to has a
+  // scroll already.)
   returning =
     loaded !== undefined &&
-    loaded.type !== 'navigate' &&
-    new URL(loaded.name).pathname === location.pathname;
-  restored = history.state?.scrollY;
+    (new URL(loaded.name).pathname === location.pathname
+      ? loaded.type !== 'navigate'
+      : Boolean(restored));
   addEventListener('popstate', (event) => {
     if (event.state) {
       restored = event.state.scrollY;
@@ -2381,23 +2384,26 @@ export function startExplorer() {
     { signal }
   );
 
-  // (The button pressed goes with the filters: the focus moves to the field.)
-  const clear = () => {
-    commit({ ...DEFAULT_STATE, sort: state.sort, view: state.view }, 'reset');
-    search.focus({ preventScroll: true });
-  };
-
-  form.addEventListener(
-    'reset',
-    (event) => {
-      event.preventDefault();
-      clear();
-    },
-    { signal }
-  );
-  root
-    .querySelector('[data-xp-clear]')!
-    .addEventListener('click', clear, { signal });
+  // (The button goes with the filters: from the keyboard, the focus moves to
+  // the field. A press leaves it to the page, whose keys play.)
+  for (const button of root.querySelectorAll<HTMLElement>(
+    'button[type="reset"], [data-xp-clear]'
+  )) {
+    button.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        commit(
+          { ...DEFAULT_STATE, sort: state.sort, view: state.view },
+          'reset'
+        );
+        if (event.detail === 0) {
+          search.focus({ preventScroll: true });
+        }
+      },
+      { signal }
+    );
+  }
 
   // Opening a menu puts you on its current choice, and points its caret at
   // its chip, however far the menu was moved to fit (explorer.css).

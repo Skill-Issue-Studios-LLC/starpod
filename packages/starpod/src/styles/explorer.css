@@ -2243,6 +2243,11 @@
   mask-image: linear-gradient(to top, transparent, var(--ink) 1.1rem);
 }
 
+/* (The focus clears the fade; the toolbar and the dock are nowhere near.) */
+.xp-card[data-on] .xp-read :is(a, button) {
+  scroll-margin-block: 4px 1.4rem;
+}
+
 :is(.xp-card[data-on], .xp-fading-detail) .xp-detail > :not(.xp-read) {
   flex: none;
 }

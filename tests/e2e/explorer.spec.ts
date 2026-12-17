@@ -509,6 +509,20 @@ test('says so when nothing matches, and offers a way back', async ({
   await expect(cards(page)).toHaveCount(await page.locator('.xp-card').count());
 });
 
+test('a filter reset with a press leaves the keys to the page', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(box).not.toBeFocused();
+  // From the keyboard it goes on from the field.
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await page.getByRole('button', { name: 'Reset' }).press('Enter');
+  await expect(box).toBeFocused();
+});
+
 test('clearing a filter typed at the top of the page stays by the results', async ({
   page
 }) => {
