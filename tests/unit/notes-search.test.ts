@@ -135,6 +135,37 @@ describe('searchWith', () => {
     ]);
   });
 
+  it('drops hits that share only the first letters of what was typed', async () => {
+    const found = async (query: string, excerpt: string) =>
+      (
+        await searchWith(
+          {
+            options: vi.fn(),
+            init: vi.fn(),
+            search: async () => ({
+              results: [{ data: async () => ({ url: '/slug-1', excerpt }) }]
+            })
+          },
+          query,
+          []
+        )
+      ).length;
+    // Pagefind's fallback: the longest word the typed one starts with.
+    expect(await found('asdfqwer', 'developing <mark>as</mark> a developer')).toBe(0);
+    expect(await found('asdfqwer', 'Future of <mark>PWAs</mark>')).toBe(0);
+    expect(await found('react', '<mark>re:</mark> your talk')).toBe(0);
+    // A slip in one word, the rest found.
+    expect(
+      await found('cotent creation hooks', 'content <mark>creation</mark> <mark>hooks,</mark> survival')
+    ).toBe(1);
+    // Stems, prefixes and punctuation.
+    expect(await found('happiness', 'a <mark>happy</mark> team')).toBe(1);
+    expect(await found('running', 'on the <mark>run</mark>')).toBe(1);
+    expect(await found('hook', '<mark>hooks,</mark>')).toBe(1);
+    expect(await found('next.js', '<mark>Next.js</mark>')).toBe(1);
+    expect(await found('c++', '<mark>C++</mark>')).toBe(1);
+  });
+
   it('filters nothing with nothing to exclude', async () => {
     const { pagefind, search } = pagefindWith(1);
     await searchWith(pagefind, 'ember', []);

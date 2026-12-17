@@ -1056,6 +1056,21 @@ test.describe('search palette', () => {
     await expect.poll(() => results.evaluate((list) => list.scrollTop)).toBe(0);
     await expect(page.getByRole('option').first()).toBeInViewport({ ratio: 1 });
   });
+
+  test('show notes that match only the first letters of a word are not results', async ({ page }) => {
+    test.skip(Boolean(process.env.E2E_DEV), 'astro dev has no show-notes index');
+    await page.goto('/');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const input = page.getByPlaceholder('Search episodes...');
+    // Only in the show notes, and found there.
+    await input.fill('formatting');
+    await expect(page.getByRole('option').first()).toContainText(/formatting/i, { timeout: 10_000 });
+    // The show notes say "as".
+    await input.fill('asdfqwer');
+    await expect(page.getByText('Nothing found')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('option')).toHaveCount(0);
+  });
 });
 
 test.describe('phone shell', () => {
