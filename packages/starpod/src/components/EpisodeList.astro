@@ -219,11 +219,12 @@ const { cards, episodes, people, show, years } = Astro.props;
     name(row);
     // Back to a card: the explorer starts now rather than at page-load, so
     // the archive is in its view and order, and the card in sight, before
-    // the morph home is captured.
-    if (row?.matches('li')) {
+    // the morph home is captured. So does a link to a filtered archive, which
+    // arrives at its results.
+    if (row?.matches('li') || location.hash) {
       startExplorer();
       // Come back to in the close-up, it shows its other face.
-      if (row.dataset.on !== undefined) {
+      if (row?.dataset.on !== undefined) {
         name(row);
       }
     }

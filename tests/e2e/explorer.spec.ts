@@ -32,6 +32,20 @@ const shown = (page: Page) =>
       }))
   );
 
+/** Where the page is scrolled to, once it has come to rest. */
+async function rested(page: Page) {
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const now = await page.evaluate(() => Math.round(scrollY));
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
+}
+
 /** The back catalog's oldest year, a year menu choice. */
 const oldestYear = episodes
   .map(({ published }) => published.slice(0, 4))
@@ -513,6 +527,112 @@ test('clearing a filter typed at the top of the page stays by the results', asyn
   }
 });
 
+/** How far the toolbar is from where it sticks, and the results' top. */
+const toolbar = (page: Page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-xp-bar]')!;
+    return {
+      off: Math.round(
+        bar.getBoundingClientRect().top - parseFloat(getComputedStyle(bar).top)
+      ),
+      results: document.querySelector('.xp-list')!.getBoundingClientRect().top,
+      half: innerHeight / 2
+    };
+  });
+
+/** The results are in view: under the stuck toolbar, or as near as a short
+    page goes. */
+const showsResults = (page: Page) =>
+  expect
+    .poll(async () => {
+      const { results, half } = await toolbar(page);
+      return results < half;
+    })
+    .toBe(true);
+
+test.describe('a filter set above the results', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('shows them as it is typed, with the focus kept', async ({ page }) => {
+    expect((await toolbar(page)).results).toBeGreaterThan(450);
+    const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+    // (Focused where it is, as a press would.)
+    await box.evaluate((el) => el.focus({ preventScroll: true }));
+    await page.keyboard.type('css', { delay: 80 });
+    await showsResults(page);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('css');
+    const at = await rested(page);
+    // In view already, more typing leaves the page where it is.
+    await page.keyboard.type(' c', { delay: 80 });
+    expect(await rested(page)).toBeLessThanOrEqual(at);
+  });
+
+  test('brings the toolbar all the way up on a phone, keys still landing', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await rested(page);
+    await page
+      .getByRole('searchbox', { name: 'Filter episodes' })
+      .evaluate((el) => el.focus({ preventScroll: true }));
+    await page.keyboard.type('css', { delay: 80 });
+    await expect.poll(async () => (await toolbar(page)).off).toBe(0);
+  });
+
+  test('shows them from a face under the hero, and Back goes back up', async ({
+    page
+  }) => {
+    await page.locator('.xp-hero-people a').first().click();
+    await expect(page).toHaveURL(/#guest=/);
+    await showsResults(page);
+    await rested(page);
+    expect((await toolbar(page)).off).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await rested(page)).toBe(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/#guest=/);
+    await showsResults(page);
+  });
+
+  test('shows them on arrival, and leaves a reload at the top there', async ({
+    page
+  }) => {
+    // Three arrivals, each up to 15s in CI's Firefox.
+    test.slow();
+    const person = await page
+      .locator('#xp-people input:not([value=""])')
+      .first()
+      .getAttribute('value');
+    const live = page.locator('[data-explorer][data-live]');
+    // From another page of the site, and from outside it.
+    await page.goto('/about');
+    await page.locator(`a[href="/#guest=${person}"]`).first().click();
+    await expect(page).toHaveURL(/\/#guest=/, { timeout: 15_000 });
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    await showsResults(page);
+    expect((await toolbar(page)).off).toBe(0);
+
+    await page.goto('about:blank');
+    await page.goto(`/#guest=${person}`);
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    await showsResults(page);
+    expect((await toolbar(page)).off).toBe(0);
+
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => history.state.scrollY)).toBe(0);
+    // (Playwright's own reload is a new visit in Firefox.)
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.evaluate(() => location.reload())
+    ]);
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    expect(await rested(page)).toBe(0);
+  });
+});
+
 test('Escape in the field clears it without moving the page', async ({
   page,
   browserName
@@ -619,20 +739,6 @@ test('steps through the results with the arrow keys', async ({ page }) => {
   await next.locator('.xp-art-box').click();
   await expect(next).toHaveAttribute('data-on', '');
 });
-
-/** Where the page is scrolled to, once it has come to rest. */
-async function rested(page: Page) {
-  let last = -1;
-  await expect
-    .poll(async () => {
-      const now = await page.evaluate(() => Math.round(scrollY));
-      const still = now === last;
-      last = now;
-      return still;
-    })
-    .toBe(true);
-  return last;
-}
 
 /** The same place, give or take a pixel's rounding. */
 const near = (at: number, from: number) =>

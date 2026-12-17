@@ -142,6 +142,24 @@ let lastSize: { key: string; width: string; bar: string } | undefined;
 const sizeKey = () =>
   `${innerWidth} ${document.documentElement.dataset.rail ?? ''}`;
 
+// Is the visitor coming back to this page (a reload, Back or Forward), with
+// its scroll restored, rather than arriving at it?
+let returning = false;
+if (typeof document !== 'undefined') {
+  const [loaded] = performance.getEntriesByType(
+    'navigation'
+  ) as Array<PerformanceNavigationTiming>;
+  returning =
+    loaded !== undefined &&
+    loaded.type !== 'navigate' &&
+    new URL(loaded.name).pathname === location.pathname;
+  document.addEventListener('astro:before-swap', (event) => {
+    returning =
+      (event as Event & { navigationType?: string }).navigationType ===
+      'traverse';
+  });
+}
+
 // Coming home as wide as the archive last was, it arrives sized: the router
 // lays the incoming page out once (to restore its scroll), and that is the
 // archive's only layout before the morph home is captured.
@@ -1122,6 +1140,20 @@ export function startExplorer() {
     }
   }
 
+  /** The results start too far down the window to be seen for what they are. */
+  const beneath = () => stage.getBoundingClientRect().top > innerHeight / 2;
+
+  /** Bring the toolbar to where it sticks, the results under it. (The next
+   * key typed stops a smooth scroll: the change it makes sets off again.) */
+  let revealed = -Infinity;
+  function reveal(smooth: boolean) {
+    revealed = performance.now();
+    window.scrollBy({
+      top: stage.getBoundingClientRect().top - ceiling() - 8,
+      behavior: smooth ? 'smooth' : 'instant'
+    });
+  }
+
   /** The toolbar is stuck under the top of the page. */
   const stuck = () =>
     bar.getBoundingClientRect().top <=
@@ -1156,7 +1188,8 @@ export function startExplorer() {
    * in the results; `null` (a re-sort) keeps none. When there is nothing to hold and the visitor is down in the
    * results, they start under the toolbar again. `place` replaces all of
    * that (the close-up places the reader itself), and so does `scroll`, where
-   * the page was on the step through history being returned to.
+   * the page was on the step through history being returned to. `results`
+   * brings the results up into view when they are further down the page.
    */
   function change(
     mutate: () => void,
@@ -1164,12 +1197,14 @@ export function startExplorer() {
       keep,
       place,
       scroll,
+      results,
       anchor,
       now
     }: {
       keep?: Card | null;
       place?: () => void;
       scroll?: number;
+      results?: boolean;
       /** The card the window must hold when `place` places the reader. */
       anchor?: Card | null;
       /** Called from a frame, before it paints. */
@@ -1215,6 +1250,11 @@ export function startExplorer() {
       .map((card) => ({ card, y: card.li.getBoundingClientRect().top }))
       .filter(({ y }) => keep || (y >= top - 1 && y < innerHeight))
       .sort((a, b) => a.y - b.y);
+    const rising = Boolean(
+      results &&
+      !open &&
+      (beneath() || (!within && performance.now() - revealed < 1000))
+    );
     const shownBefore = new Set(cards.filter((card) => !card.li.hidden));
 
     // Cards on screen that are about to leave fade out where they stand.
@@ -1266,9 +1306,11 @@ export function startExplorer() {
           !place && scroll === undefined && !open && !held && within;
         if (windowed) {
           reWindow(
-            place ? anchor : (open ?? held?.card ?? (atTop ? null : undefined)),
+            place
+              ? anchor
+              : (open ?? held?.card ?? (atTop || rising ? null : undefined)),
             new Set(leaving),
-            held ? held.y : atTop ? top + 8 : undefined,
+            held ? held.y : atTop || rising ? ceiling() + 8 : undefined,
             scroll === undefined ? 0 : scrollY - scroll
           );
         }
@@ -1294,6 +1336,8 @@ export function startExplorer() {
             top: held.card.li.getBoundingClientRect().top - held.y,
             behavior: 'instant'
           });
+        } else if (rising) {
+          reveal(!reducedMotion());
         } else if (atTop) {
           window.scrollBy({
             top: list.getBoundingClientRect().top - top - 8,
@@ -1618,6 +1662,10 @@ export function startExplorer() {
     change(() => render(next), {
       keep: next.sort === state.sort ? undefined : null,
       scroll,
+      // Typed, or by a link from elsewhere on the page.
+      results:
+        isFiltered(next) &&
+        (param === 'q' || (param === null && scroll === undefined)),
       now
     });
     state = next;
@@ -2680,8 +2728,14 @@ export function startExplorer() {
   // cut and view it may reach further. Home by another way, the card for the
   // episode just left (named for the morph) is brought into view, under the
   // toolbar, at its exact place.
+  // With a filter, it is the results that are.
   const back = list.querySelector<HTMLElement>('.xp-card[data-vt-named]');
-  if (back && !back.hidden && cardOf.has(back) && !open) {
+  if (!returning && !open && isFiltered(state)) {
+    size();
+    if (beneath()) {
+      reveal(false);
+    }
+  } else if (back && !back.hidden && cardOf.has(back) && !open) {
     size();
     if (history.state?.scrollY) {
       window.scrollTo({ top: history.state.scrollY, behavior: 'instant' });
