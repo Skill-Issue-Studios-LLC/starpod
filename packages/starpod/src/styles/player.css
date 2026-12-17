@@ -930,6 +930,12 @@
   justify-self: start;
 }
 
+/* The picture crosses the close on its way into the card: a tap there is for
+   the close. */
+:root[data-phone][data-island='card']:has(#player[data-moving]) .player-media {
+  pointer-events: none;
+}
+
 /* The narrow dock. Watching, the picture lives in it (it floats only when
    asked): its art grows to a readable 16:9, and the dock with it, which the
    page's own room for the dock follows (--dock-h). Its play and skip fill

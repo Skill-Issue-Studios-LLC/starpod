@@ -59,6 +59,34 @@ test("the picture plays in the dock, clear of the transcript's seek chips", asyn
   expect(covered).toBe(0);
 });
 
+test('the picture flying into the card never takes a tap on its close', async ({ page }) => {
+  await open(page, VIDEO_EPISODE);
+  await start(page);
+  const hits = await page.locator('#player .island-name').evaluate(
+    (name: HTMLElement) =>
+      new Promise<Array<boolean>>((resolve) => {
+        const seen: Array<boolean> = [];
+        name.click();
+        const opened = performance.now();
+        const look = () => {
+          const box = document.querySelector('.island-close button')?.getBoundingClientRect();
+          if (box?.width) {
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            seen.push(!hit?.closest('.player-media'));
+          }
+          if (performance.now() - opened < 1200) {
+            requestAnimationFrame(look);
+          } else {
+            resolve(seen);
+          }
+        };
+        requestAnimationFrame(look);
+      })
+  );
+  expect(hits.length).toBeGreaterThan(5);
+  expect(hits).not.toContain(false);
+});
+
 test('the card closes from its visible close, and from a swipe down its top', async ({ page }) => {
   await open(page, VIDEO_EPISODE);
   await start(page);
