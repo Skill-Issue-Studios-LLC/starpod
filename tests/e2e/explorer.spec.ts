@@ -32,13 +32,18 @@ const shown = (page: Page) =>
       }))
   );
 
-/** Where the page is scrolled to, once it has come to rest. */
+/** Where the page is scrolled to, once it has come to rest and the router has
+    noted it in history (for the way back). */
 async function rested(page: Page) {
   let last = -1;
   await expect
     .poll(async () => {
-      const now = await page.evaluate(() => Math.round(scrollY));
-      const still = now === last;
+      const [now, noted] = await page.evaluate(() => [
+        Math.round(scrollY),
+        Math.round(history.state?.scrollY ?? scrollY)
+      ]);
+      // (Give or take a pixel's rounding.)
+      const still = now === last && Math.abs(now! - noted!) <= 1;
       last = now;
       return still;
     })
@@ -753,6 +758,7 @@ for (const [width, height] of [
         .toBe(true);
     }
     // The words scroll, to the last of the people.
+    await landed(page);
     await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await expect(card.locator('.xp-people > li').last()).toBeInViewport();
     expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -780,6 +786,10 @@ test('steps through the results with the arrow keys', async ({ page }) => {
   await next.locator('.xp-art-box').click();
   await expect(next).toHaveAttribute('data-on', '');
 });
+
+/** The close-up's parts have landed, and stay where they are. */
+const landed = (page: Page) =>
+  expect(page.locator('.xp-card[data-on]:not([data-swap])')).toHaveCount(1);
 
 /** The same place, give or take a pixel's rounding. */
 const near = (at: number, from: number) =>
@@ -1190,20 +1200,23 @@ test('comes back to the card it left, closing or returning', async ({
 }) => {
   // Two navigations, each up to 15s in CI's Firefox.
   test.slow();
-  const inView = (index: string) =>
-    page.evaluate((index) => {
-      const box = document
-        .querySelector(`.xp-card[data-index="${index}"] .xp-art-box`)!
-        .getBoundingClientRect();
-      const bar = document
-        .querySelector('[data-xp-bar]')!
-        .getBoundingClientRect();
-      return (
-        box.height > 0 &&
-        box.top >= bar.bottom - 2 &&
-        box.bottom <= innerHeight + 2
-      );
-    }, index);
+  const inView = (index: string, part = '.xp-art-box') =>
+    page.evaluate(
+      ([index, part]) => {
+        const box = document
+          .querySelector(`.xp-card[data-index="${index}"] ${part}`)!
+          .getBoundingClientRect();
+        const bar = document
+          .querySelector('[data-xp-bar]')!
+          .getBoundingClientRect();
+        return (
+          box.height > 0 &&
+          box.top >= bar.bottom - 2 &&
+          box.bottom <= innerHeight + 2
+        );
+      },
+      [index, part] as const
+    );
   await page.evaluate(() =>
     scrollTo(0, document.documentElement.scrollHeight * 0.4)
   );
@@ -1241,13 +1254,18 @@ test('comes back to the card it left, closing or returning', async ({
   await expect.poll(() => inView(stepped)).toBe(true);
   // Opening its episode from the close-up and coming back does too.
   await page.locator(`.xp-card[data-index="${stepped}"] .xp-art`).click();
+  await landed(page);
   await page.locator('.xp-card[data-on] .xp-open').click();
-  await expect(page).not.toHaveURL(/\/$/, { timeout: 15_000 });
+  await expect(page.locator('[data-explorer]')).toHaveCount(0, {
+    timeout: 15_000
+  });
   await page.goBack();
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
     timeout: 15_000
   });
-  await expect.poll(() => inView(stepped)).toBe(true);
+  // (Back in the close-up, on the same episode.)
+  await expect(on).toHaveAttribute('data-index', stepped);
+  await expect.poll(() => inView(stepped, '.xp-art')).toBe(true);
 });
 
 for (const view of ['grid', 'list']) {
@@ -1295,6 +1313,7 @@ for (const view of ['grid', 'list']) {
 test('adds the open episode to Up next', async ({ page }) => {
   await cards(page).nth(1).locator('.xp-art').click();
   const queue = page.locator('.xp-card[data-on] .xp-queue');
+  await landed(page);
   await queue.click();
   await expect(queue).toHaveAttribute('aria-pressed', 'true');
   await expect(queue).toContainText('In Up next');
