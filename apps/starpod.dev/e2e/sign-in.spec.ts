@@ -15,7 +15,8 @@ const latestLink = (email: string): string | undefined => {
 test('signs in with an emailed link and signs out', async ({ page }) => {
   const email = `host-${Date.now()}@example.com`;
 
-  await page.goto('/app');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start with Standard' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await page.getByLabel('Email').fill(email);

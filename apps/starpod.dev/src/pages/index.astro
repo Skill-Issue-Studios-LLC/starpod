@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 
-// Where every "get in touch" goes until there is a sign-up flow.
+// Custom work is quoted by email; Standard signs up through /app.
 const CONTACT = 'hello@starpod.dev';
 const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
 const PRICE = 19;
@@ -110,9 +110,10 @@ const faqs = [
           <a class="transition-colors hover:text-ink" href="#pricing">Pricing</a>
           <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
         </div>
+        <a href="/app" class="ml-auto text-[15px] text-muted transition-colors hover:text-ink">Sign in</a>
         <a
           href="#pricing"
-          class="ml-auto rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
+          class="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
         >
           Get started
         </a>
@@ -418,7 +419,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
                 }
               </ul>
               <a
-                href={mail('Starting with Starpod Standard')}
+                href="/app"
                 class="mt-auto rounded-full bg-aqua px-5 py-3 text-center font-semibold text-deep transition hover:bg-ink"
                 >Start with Standard</a
               >
@@ -481,7 +482,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
         <div class="relative">
           <h2 class="display mx-auto max-w-3xl text-section">Give your show the site it deserves.</h2>
           <div class="mt-10 flex flex-wrap justify-center gap-3">
-            <a href={mail('Starting with Starpod Standard')} class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+            <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
               >Start for ${PRICE} a month</a
             >
             <a
