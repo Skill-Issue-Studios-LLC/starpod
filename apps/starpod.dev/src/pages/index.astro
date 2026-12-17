@@ -55,28 +55,40 @@ const steps = [
 
 const faqs = [
   {
-    q: 'Do I have to change podcast hosts?',
-    a: 'No. Starpod builds your site from your public RSS feed, so your host, your downloads and your listeners stay exactly where they are.'
+    q: 'Do I have to switch podcast hosts?',
+    a: 'No. Starpod reads the RSS feed you already publish, so your host, your downloads and your subscribers stay exactly where they are.'
   },
   {
-    q: 'What if my show is audio only?',
-    a: 'Everything works without video. Episodes play as audio, and transcripts, search and the player all behave the same.'
+    q: 'How do new episodes get onto my site?',
+    a: 'On their own. Starpod checks your feed every hour and updates your site when a new episode appears.'
+  },
+  {
+    q: 'My show is audio only. Is Starpod still for me?',
+    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
   },
   {
     q: 'Where do transcripts come from?',
-    a: 'From your feed’s transcript tag, if your host provides one. You can also add your own.'
+    a: 'From your feed. If your host publishes a transcript with each episode, Starpod shows it and highlights each line as it is spoken.'
   },
   {
     q: 'Can I use my own domain?',
-    a: 'Yes, bring the domain you already own. You buy and renew it with any registrar; we connect it to your site and handle HTTPS. Standard does not include the domain itself.'
+    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
   },
   {
-    q: 'What if I want to leave?',
-    a: 'Starpod is open source under the MIT licence. You can take your site and host it yourself at any time.'
+    q: 'How does billing work?',
+    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and cancelling are all in the billing portal.`
+  },
+  {
+    q: 'What happens if I cancel?',
+    a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
+  },
+  {
+    q: 'Can I host Starpod myself?',
+    a: 'Yes. Starpod is open source under the MIT licence, so you can run it on your own hosting whenever you want.'
   },
   {
     q: 'How is custom work priced?',
-    a: 'By scope. Tell us what you have in mind, whether that is your brand’s colours and type, new pages or a layout of your own, and we will send you a quote.'
+    a: 'By scope. Tell us what you have in mind, from your brand’s colours and type to new pages or a layout of your own, and we will send you a quote.'
   }
 ];
 ---
@@ -497,7 +509,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
 
     <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <span>Starpod is open source, made by Ship Shape.</span>
+        <span>© 2026 Skill Issue Studios. Starpod is open source under the MIT licence.</span>
         <div class="flex gap-6">
           <a class="hover:text-ink" href={GITHUB}>GitHub</a>
           <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
