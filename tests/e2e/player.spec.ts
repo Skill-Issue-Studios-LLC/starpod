@@ -555,3 +555,27 @@ test("the card opened from the floating picture's bar takes focus, and keeps it 
   await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
   expect(await focusIn()).toBe(true);
 });
+
+test("the player's keys work from its sliders and radios, which keep their own", async ({ page }) => {
+  const island = await openCard(page);
+  const playing = (name: 'Play' | 'Pause') =>
+    expect(island.getByRole('button', { name, exact: true })).toBeVisible();
+
+  // The card opens on its home control, a radio.
+  await island.locator('input[name="island-home"][value="card"]').focus();
+  await page.keyboard.press('k');
+  await playing('Pause');
+  await page.keyboard.press('Space');
+  await playing('Play');
+
+  const scrubber = island.locator('.scrubber');
+  await scrubber.focus();
+  await page.keyboard.press('Space');
+  await playing('Pause');
+  await page.keyboard.press('k');
+  await playing('Play');
+  await page.keyboard.press('m');
+  await expect(island.getByRole('button', { name: 'Unmute', exact: true })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(scrubber).toHaveValue('0');
+});

@@ -49,6 +49,7 @@ import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine }
 import MediumSwitch from './MediumSwitch';
 import PlayToggle from './PlayToggle';
 import Scrubber from './Scrubber';
+import { isTyping } from './shortcuts';
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 const HOME_NAME: Record<IslandHome, string> = { pill: 'Pill', card: 'Card', dock: 'Dock', rail: 'Rail' };
@@ -710,11 +711,6 @@ function closeOnBack() {
   return () => watcher.destroy();
 }
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) &&
-  !(target instanceof HTMLInputElement && (target.type === 'radio' || target.type === 'range'));
-
 /**
  * The player: one island with four homes (pill, dock, card, rail), the
  * floating picture's bar, and the scrim behind the card. Lives in the
@@ -791,7 +787,7 @@ export default function Island() {
   // 1 to 4 choose a home, as in the demo; Escape closes the card.
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!currentEpisode.value || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) {
+      if (!currentEpisode.value || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) {
         return;
       }
       const home = ISLAND_HOMES[Number(event.key) - 1];
