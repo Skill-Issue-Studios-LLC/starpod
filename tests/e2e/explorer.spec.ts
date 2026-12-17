@@ -859,6 +859,35 @@ test('Back closes the close-up and returns the page as it was, and Forward opens
   await expect(page.locator('input[name=kind][value=""]')).toBeChecked();
 });
 
+test('a press on a control of the close-up counts though the page moves under it', async ({
+  page
+}) => {
+  const on = page.locator('.xp-card[data-on]');
+  const press = async (name: RegExp, slide = 0) => {
+    await landed(page);
+    await rested(page);
+    const box = (await page.getByRole('button', { name }).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await on.locator('.xp-detail').evaluate((el) => {
+      (el as HTMLElement).style.translate = '0 -90px';
+    });
+    await page.mouse.move(x + slide, y);
+    await page.mouse.up();
+  };
+  await openPartway(page);
+  // Slid off it, the press is taken back, as anywhere.
+  await press(/^Close episode/, 60);
+  await expect(on).toHaveCount(1);
+  await on.locator('.xp-detail').evaluate((el) => {
+    (el as HTMLElement).style.translate = '';
+  });
+  await press(/^Close episode/);
+  await expect(on).toHaveCount(0);
+});
+
 test('Escape and × take the close-up back out of history', async ({ page }) => {
   const on = page.locator('.xp-card[data-on]');
   const { from, index } = await openPartway(page);

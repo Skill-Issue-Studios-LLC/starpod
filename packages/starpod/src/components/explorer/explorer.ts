@@ -2573,6 +2573,40 @@ export function startExplorer() {
     { signal }
   );
 
+  // Opening, the close-up's controls travel with the page, and can be gone
+  // from under a pointer that only pressed and let go: the click then lands
+  // beside them. It counts for the control it was pressed on.
+  let press: { on: HTMLElement; x: number; y: number } | null = null;
+  root.addEventListener(
+    'pointerdown',
+    ({ target, clientX: x, clientY: y }) => {
+      const on = (target as Element).closest<HTMLElement>(
+        '.xp-card[data-on] .xp-detail :is(a, button)'
+      );
+      press = on && { on, x, y };
+    },
+    { capture: true, signal }
+  );
+  root.addEventListener(
+    'click',
+    (event) => {
+      const pressed = press;
+      press = null;
+      if (
+        !pressed ||
+        !event.detail ||
+        pressed.on.contains(event.target as Element) ||
+        Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      pressed.on.dispatchEvent(new MouseEvent('click', event));
+    },
+    { capture: true, signal }
+  );
+
   // In the close-up: Escape closes and the arrow keys step through the
   // results as they are shown, filtered and sorted, from anywhere in the
   // archive or the page itself (a click leaves focus on the page). A key
