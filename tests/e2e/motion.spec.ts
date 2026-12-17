@@ -1,4 +1,7 @@
+import { featured } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
+
+const { hero } = featured;
 
 test('a view switch turned round midway keeps the cards moving at the speed they had', async ({
   page
@@ -75,4 +78,66 @@ test('a view switch turned round midway keeps the cards moving at the speed they
   expect(Math.hypot(is[0]! - was[0]!, is[1]! - was[1]!)).toBeLessThan(
     size(was) * 0.4
   );
+});
+
+test('the picture goes to the corner it is flicked at, without being dragged there', async ({
+  page
+}) => {
+  test.slow();
+  await page.goto(hero.path);
+  await page.locator('.stage-play').first().click();
+  const media = page.locator('video.starpod-media');
+  await expect
+    .poll(
+      () => media.evaluate((video) => (video as HTMLVideoElement).currentTime),
+      { timeout: 15_000 }
+    )
+    .toBeGreaterThan(0);
+  await page.mouse.wheel(0, 1200);
+  const picture = page.locator('[data-player-media]');
+  await expect(picture).toHaveAttribute('data-station', 'corner', {
+    timeout: 20_000
+  });
+  await expect(picture).toHaveAttribute('data-corner', 'se');
+
+  const flyer = page.locator('.player-media-box');
+  const landed = () =>
+    expect
+      .poll(() => flyer.evaluate((el) => el.getAnimations().length), {
+        timeout: 20_000
+      })
+      .toBe(0);
+  const room = (await page.locator('[data-player-room]').boundingBox())!;
+  const middle = room.x + room.width / 2;
+  // Drag it left, stopping short of the middle.
+  const drag = async () => {
+    await landed();
+    const box = (await flyer.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const travel = x - middle - 30;
+    expect(travel).toBeGreaterThan(100);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 6; step++) {
+      await page.mouse.move(x - (travel * step) / 6, y);
+    }
+  };
+
+  // Let go after a rest, it goes back to the corner it is nearest.
+  await drag();
+  await expect(picture).toHaveAttribute('data-held', '');
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  await expect(picture).not.toHaveAttribute('data-held');
+  await expect(picture).toHaveAttribute('data-corner', 'se');
+
+  // (Again if a slow machine took the last move and the release too far apart,
+  // which is a rest.)
+  await expect(async () => {
+    await drag();
+    await page.mouse.up();
+    await expect(picture).toHaveAttribute('data-corner', 'sw', {
+      timeout: 1000
+    });
+  }).toPass({ timeout: 30_000 });
 });
