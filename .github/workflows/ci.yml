@@ -242,7 +242,7 @@ jobs:
         working-directory: /tmp/scaffold-smoke
         run: |
           echo "export default [{ id: 'ada-guest', name: 'Ada Guest', img: null }];" > db/data/people.ts
-          echo "export default { 'colour-bars-and-other-quiet-pictures': [{ id: 'ada-guest' }] } as Record<string, Array<{ id: string; isHost?: boolean }>>;" > db/data/people-per-episode.ts
+          echo "export default { 'color-bars-and-other-quiet-pictures': [{ id: 'ada-guest' }] } as Record<string, Array<{ id: string; isHost?: boolean }>>;" > db/data/people-per-episode.ts
           pnpm exec drizzle-kit push
           NODE_OPTIONS="--import $GITHUB_WORKSPACE/tests/fixture-site/feed/msw.mjs" pnpm db:seed
       - name: Type-check the scaffolded project
@@ -266,7 +266,7 @@ jobs:
             echo "::error::the build could not read the Turso cast"
             exit 1
           fi
-          grep -q 'Ada Guest' dist/client/colour-bars-and-other-quiet-pictures/index.html
+          grep -q 'Ada Guest' dist/client/color-bars-and-other-quiet-pictures/index.html
       - name: Verify the Vercel output
         if: matrix.adapter == 'vercel'
         run: |

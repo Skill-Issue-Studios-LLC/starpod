@@ -37,7 +37,7 @@ function BlueskyCard(card: Card) {
   );
 }
 
-/** iMessage's rich link: the image, then a grey strip with title and domain. */
+/** iMessage's rich link: the image, then a gray strip with title and domain. */
 function MessagesCard(card: Card) {
   return (
     <figure class="space-y-2">

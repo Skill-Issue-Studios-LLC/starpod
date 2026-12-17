@@ -33,7 +33,7 @@ export default {
   [featured.longTranscript.slug]: [...both, { id: guests.tess.id }],
   [featured.ethics.slug]: [...both, { id: guests.casey.id }],
   [caseyArchive.slug]: [...both, { id: guests.casey.id }],
-  // Every fifth episode of the back catalogue has a guest from the rotation.
+  // Every fifth episode of the back catalog has a guest from the rotation.
   ...Object.fromEntries(
     episodes
       .filter(({ guid }) => guid.startsWith('fixture-archive-'))

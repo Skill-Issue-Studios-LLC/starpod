@@ -46,7 +46,7 @@
 
 .xp-hero {
   /* The pointer over the picture (prop-for-that pointer-local, hoisted
-     here), centred, and nothing at all while it is elsewhere. */
+     here), centered, and nothing at all while it is elsewhere. */
   --px: calc(
     (var(--live-local-pointer-x-ratio, 0.5) - 0.5) *
       var(--live-local-pointer-inside, 0)
@@ -1098,14 +1098,14 @@
    artwork leaves for the close-up and is never the box that artwork is
    placed against. (Its square is in its markup.) */
 
-/* Under the pointer the artwork grows: a flat scale, from its centre,
+/* Under the pointer the artwork grows: a flat scale, from its center,
    eased both ways (a tile by 6%, a list row's thumb by 12%, so both read).
    At rest no card in the wall is in 3D. The scale is tweened through a
    number on the artwork, which carries its flip transform (and so its own
    transform node) already: as a transition of scale itself, each hover
    promoted a new layer and dropped it after, and its first frames went out
    before its tiles were drawn (a flicker under load). The flip scales from
-   the top left corner; the translate keeps this growth centred. (Not on
+   the top left corner; the translate keeps this growth centered. (Not on
    the art's cell: any transform there makes it the box the open card's
    artwork is placed against, instead of the close-up's slot.) Never on the
    card in the close-up or on its way out: it is under the pointer there
@@ -1261,7 +1261,7 @@
 
 /* A card stepped away from goes home to the strip: on the way it takes the
    strip's perspective, so it lands as a strip cell, with nothing left to
-   change when it stops travelling. */
+   change when it stops traveling. */
 .xp[data-open] .xp-card[data-swap]:not([data-on]) .xp-tilt {
   perspective: var(--xp-depth, 1500px);
   transition: perspective calc(var(--xp-turn-d) * var(--slomo)) var(--ease-out)

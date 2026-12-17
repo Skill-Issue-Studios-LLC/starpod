@@ -1,5 +1,5 @@
 /**
- * Reads a 16×16 video frame back and finds its colours, on its own thread.
+ * Reads a 16×16 video frame back and finds its colors, on its own thread.
  * Reading pixels back from the GPU waits for it, and while the page scrolls
  * hard that wait reached 40–65ms; here it holds up nothing on screen.
  */
@@ -14,7 +14,7 @@ self.onmessage = ({ data: frame }: MessageEvent<ImageBitmap>) => {
   self.postMessage(context ? tones(context.getImageData(0, 0, 16, 16).data) : null);
 };
 
-/** The most common colour in the frame, and the most vivid one that is not rare. */
+/** The most common color in the frame, and the most vivid one that is not rare. */
 function tones(pixels: Uint8ClampedArray) {
   const buckets = new Map<number, Array<number>>();
   for (let i = 0; i < pixels.length; i += 4) {
@@ -31,13 +31,13 @@ function tones(pixels: Uint8ClampedArray) {
   let most = 0;
   let vivid = -1;
   for (const [r, g, b, n] of buckets.values()) {
-    const colour = [r / n, g / n, b / n];
-    const chroma = Math.max(...colour) - Math.min(...colour);
+    const color = [r / n, g / n, b / n];
+    const chroma = Math.max(...color) - Math.min(...color);
     if (n > most) {
-      [most, dominant] = [n, colour];
+      [most, dominant] = [n, color];
     }
     if (chroma * Math.sqrt(n) > vivid) {
-      [vivid, accent] = [chroma * Math.sqrt(n), colour];
+      [vivid, accent] = [chroma * Math.sqrt(n), color];
     }
   }
   return { video: dominant, accent };

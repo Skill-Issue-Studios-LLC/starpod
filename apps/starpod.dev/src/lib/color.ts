@@ -1,5 +1,5 @@
 // OKLCH maths for the Look section: the hues an artwork is made of, and how
-// readable a colour is on another. Pure, so the browser samples the artwork
+// readable a color is on another. Pure, so the browser samples the artwork
 // and the tests feed it pixels.
 
 export type Oklch = { l: number; c: number; h: number };
@@ -9,7 +9,7 @@ const toLinear = (channel: number) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-/** An sRGB colour (0–255 channels) in OKLCH; `l` is 0–1, `h` in degrees. */
+/** An sRGB color (0–255 channels) in OKLCH; `l` is 0–1, `h` in degrees. */
 export function rgbToOklch(red: number, green: number, blue: number): Oklch {
   const r = toLinear(red);
   const g = toLinear(green);
@@ -39,12 +39,12 @@ function toLinearRgb({ l, c, h }: Oklch): [number, number, number] {
   ];
 }
 
-const luminance = (colour: Oklch) => {
-  const [r, g, b] = toLinearRgb(colour);
+const luminance = (color: Oklch) => {
+  const [r, g, b] = toLinearRgb(color);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-/** WCAG contrast ratio between two colours, 1 to 21. */
+/** WCAG contrast ratio between two colors, 1 to 21. */
 export function contrast(a: Oklch, b: Oklch): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
@@ -60,9 +60,9 @@ const hueDistance = (a: number, b: number) => {
 
 /**
  * The hues an image is made of, strongest first: pixels grouped into 10°
- * bins weighted by how colourful they are, greys and near-black or
+ * bins weighted by how colorful they are, grays and near-black or
  * near-white ignored, and hues closer than 35° merged. `pixels` is RGBA, as
- * a canvas's getImageData gives it. An all-grey image has none.
+ * a canvas's getImageData gives it. An all-gray image has none.
  */
 export function artworkHues(pixels: ArrayLike<number>, max = 4): number[] {
   const weight = new Float64Array(BINS);
@@ -95,6 +95,6 @@ export function artworkHues(pixels: ArrayLike<number>, max = 4): number[] {
 /** Reads `oklch(62% 0.15 292)`, as the theme's tokens are written. */
 export function parseOklch(css: string): Oklch {
   const match = /oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)/.exec(css);
-  if (!match) throw new Error(`Not an oklch() colour: ${css}`);
+  if (!match) throw new Error(`Not an oklch() color: ${css}`);
   return { l: Number(match[1]) / 100, c: Number(match[2]), h: Number(match[3]) };
 }

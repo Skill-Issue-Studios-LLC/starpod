@@ -96,7 +96,7 @@
 
 /*
   Shadows, radii, easings, fonts and the layout spacing are the tokens in
-  tokens.css (the colours and shadows follow the scheme).
+  tokens.css (the colors and shadows follow the scheme).
   `inline reference` writes var(--shadow-soft) straight into the utility
   and emits no theme variable, so a key named like its token
   (--shadow-soft, --radius-frame) can't end up defined as itself.
@@ -168,7 +168,7 @@
 }
 
 /*
-  The typography plugin's prose (the show notes) in the token colours, which
+  The typography plugin's prose (the show notes) in the token colors, which
   follow light and dark themselves, rather than its gray scales.
 */
 .prose {

@@ -100,7 +100,7 @@
   visibility: hidden;
 }
 
-/* The colour stays here: the global `a { color: inherit }` would beat a utility. */
+/* The color stays here: the global `a { color: inherit }` would beat a utility. */
 .link-on {
   color: var(--accent-ink);
 }

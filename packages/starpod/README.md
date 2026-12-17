@@ -141,7 +141,7 @@ export default defineStarpodConfig({
 ```
 
 For a different look, set the theme's variables (see Theming). For
-different markup or behaviour, override the component. Class names inside
+different markup or behavior, override the component. Class names inside
 the built-in components aren't part of the API and can change between
 releases, so don't style against them.
 
@@ -166,7 +166,7 @@ head: [
 Starpod writes each page's title, description, canonical link, icons and
 social cards itself, so `head` can't add a second one: `title` and `base`
 aren't accepted, and neither is a `meta` for the description, viewport,
-charset, theme colour, `og:*` or `twitter:*`, or a `link` with `rel` of
+charset, theme color, `og:*` or `twitter:*`, or a `link` with `rel` of
 `canonical`, `icon`, `apple-touch-icon`, `manifest` or `sitemap`. Each is
 refused with the entry it came from. Anything else in `head` is written as
 given, so keep each tag's attributes to one spelling. A script in `head` runs on the first page someone loads, not on
@@ -229,13 +229,13 @@ the light and the dark scheme. To change one scheme only, wrap the rule in
 A font you name in `--font-ui` needs its own `@font-face` or `@import` in
 the same stylesheet.
 
-### Colour
+### Color
 
-Write colours in OKLCH, as the built-in palette does.
+Write colors in OKLCH, as the built-in palette does.
 
 - **Accent scales:** `--iris-100` to `--iris-700` (the light scheme's
   accent) and `--aqua-100` to `--aqua-700` (the dark scheme's). Changing a
-  scale re-colours that scheme's accents. The one exception is the dark
+  scale re-colors that scheme's accents. The one exception is the dark
   scheme's `--accent-soft`, a deep tint of its own, so set it alongside the
   aqua scale.
 - **Surfaces and text, set per scheme:** `--ground` (the page),
@@ -244,7 +244,7 @@ Write colours in OKLCH, as the built-in palette does.
   fill).
 - **Accent roles:** `--accent`, `--accent-ink`, `--accent-soft`, the
   `--glow-a`/`--glow-b` gradient and `--on-glow` (text on it), and
-  `--voice-0`/`--voice-1` (the two hosts' transcript colours).
+  `--voice-0`/`--voice-1` (the two hosts' transcript colors).
 - **Over video and artwork, the same in both schemes:** `--on-media`,
   `--on-media-ink`, `--media-shade`, `--media-glass`, `--media-ground`.
 - **Effects:** `--hairline` (the edge drawn over images), and the
@@ -276,7 +276,7 @@ Write colours in OKLCH, as the built-in palette does.
   `--r-tray` and `--r-card` (28px). Each inner radius is its container's
   radius minus the gap between them, so change them together.
 - **Easing:** `--ease-out` and `--ease-spring`, and `--quick` for small
-  colour changes.
+  color changes.
 
 Layout measurements such as `--rail-w`, `--topbar-h` and `--gutter` are
 also variables, but the layout's geometry depends on them, so they aren't
@@ -502,7 +502,7 @@ the server handles the contact form, the agent-friendly 404s, and Astro's
 
 Images go through Astro's own image service (sharp), so episode artwork is
 resized to real files under `dist/client/_astro/` at build time. A large back
-catalogue makes that the slowest part of a cold build. Astro keeps the
+catalog makes that the slowest part of a cold build. Astro keeps the
 results in `node_modules/.astro/assets/` and reuses them on the next build,
 so keep that directory between builds (in CI, cache it).
 

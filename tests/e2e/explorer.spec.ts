@@ -32,7 +32,7 @@ const shown = (page: Page) =>
       }))
   );
 
-/** The back catalogue's oldest year, a year menu choice. */
+/** The back catalog's oldest year, a year menu choice. */
 const oldestYear = episodes
   .map(({ published }) => published.slice(0, 4))
   .sort()[0];

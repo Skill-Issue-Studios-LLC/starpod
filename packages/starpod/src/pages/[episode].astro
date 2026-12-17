@@ -225,7 +225,7 @@ const speakers = Object.fromEntries(
   })
 );
 
-// Related: the guests' other episodes first, then neighbours in time.
+// Related: the guests' other episodes first, then neighbors in time.
 const seen = new Set([episode.id, newer?.id, older?.id]);
 const relatedEpisodes: Array<[Episode, string?, string?]> = [];
 for (const guest of people.filter((person) => person.guest)) {

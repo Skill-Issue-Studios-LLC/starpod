@@ -10,6 +10,11 @@ full podcast site from an RSS feed and a `starpod.config.ts` configuration file.
 The reference deployment is [whiskey.fm](https://whiskey.fm) (Whiskey Web and
 Whatnot podcast).
 
+Write American English everywhere: UI text, docs, comments, identifiers and
+test names (color, catalog, center, gray, license, canceled). The whiskey.fm
+transcripts in the site's `src/content/transcripts/` are speech and stay as
+spoken.
+
 ## Commands
 
 - **Dev server:** `pnpm dev` (runs on localhost:4321)
@@ -173,7 +178,7 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   which every spec imports. Any other request fails the build or the test,
   except the build's requests to Google Fonts, which Astro's font resolver
   needs and `feed/msw.mjs` lets through.
-  The media is generated silence and colour bars (`feed/media.sh`). Its
+  The media is generated silence and color bars (`feed/media.sh`). Its
   guests and sponsors come from `castFile('./cast.json')`, which
   `feed:write` also writes, from `tests/fixture-site/cast/`. The Turso source
   is covered by `tests/unit/turso-cast.test.ts` and CI's whiskey-fm build.

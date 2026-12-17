@@ -461,7 +461,7 @@
   }
 
   /* Pressable, so a pill; in the icon rail the same pill is a circle, its
-     20px icon centred by the inset. */
+     20px icon centered by the inset. */
   .rail-nav a {
     padding-inline: 14px;
     border-radius: 999px;
@@ -721,7 +721,7 @@
   }
 }
 
-/* The travelling pieces need typed attr() for their anchors. Elsewhere the
+/* The traveling pieces need typed attr() for their anchors. Elsewhere the
    same slots hold the pieces in flow: the rail still collapses and lays out,
    it just doesn't travel. */
 @supports (anchor-name: attr(data-a type(<custom-ident>))) {
@@ -739,7 +739,7 @@
        flush): in flow a piece is 100% of its slot, anchored it is the
        anchor's size, and eased between the two while anchored the 100%
        resolves against the rail, so the art grew to the rail's whole box
-       and shrank back before travelling. */
+       and shrank back before traveling. */
     .rail[data-held]:not([data-reforming]) [data-⚓️-to],
     .rail[data-anchoring][data-reforming] [data-⚓️-to] {
       transition-duration: 0s;
@@ -809,7 +809,7 @@
       scale: 0.97;
     }
 
-    /* Through a re-form the highlight rides its link's travelling box, not
+    /* Through a re-form the highlight rides its link's traveling box, not
        the slot the link is bound for, and takes no glide of its own: on its
        own clock it led the link, and mid-expand sat under the next one. */
     .rail[data-reforming] .rail-nav {
@@ -1552,7 +1552,7 @@
   --person-size: 32px;
 }
 
-/* The follow sheet's labelled pills: two to a row on a phone, three where
+/* The follow sheet's labeled pills: two to a row on a phone, three where
    there is room, each row filled edge to edge. Without sibling-count() the
    same grid without the balance. */
 .sheet .platforms {
@@ -1605,7 +1605,7 @@
   }
 }
 
-/* The collapsed rail's flyout lists them one to a row, labelled; one is
+/* The collapsed rail's flyout lists them one to a row, labeled; one is
    always balanced. */
 
 /* A sheet's scrim fades with it, and its contents rise in behind it, one

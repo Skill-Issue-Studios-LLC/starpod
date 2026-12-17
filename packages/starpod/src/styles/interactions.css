@@ -95,7 +95,7 @@
   --halo: 100;
 }
 
-/* 2. Solid fills. Each control states its resting colour in both stops so
+/* 2. Solid fills. Each control states its resting color in both stops so
    the gradient can grow out of it. */
 .dock-play,
 .stage-play,
@@ -155,7 +155,7 @@
 
 /* The fade lives on whatever actually paints. An SVG gradient isn't
    repainted while an inherited value animates on its ancestor, so the stops
-   transition their own colour; the platform marks (masked boxes) transition
+   transition their own color; the platform marks (masked boxes) transition
    their own copy of the stops. */
 .icon-stop-a,
 .icon-stop-b {
@@ -215,8 +215,8 @@
 }
 
 /* An outlined control's icon fades into the gradient with its outline. At
-   rest it keeps the colour it would have had (currentColor, so the icon's
-   own colour, e.g. a muted chevron). */
+   rest it keeps the color it would have had (currentColor, so the icon's
+   own color, e.g. a muted chevron). */
 :where(.halo, .btn, .button-secondary, .text-button, .ep-pill) {
   --icon-a: currentColor;
   --icon-b: currentColor;

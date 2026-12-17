@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates the fixture feed's media with ffmpeg. Every file is generated:
-# colour bars and solid colours, so nothing here is anyone's content.
+# color bars and solid colors, so nothing here is anyone's content.
 # (media/quiet-5min.mp3, five minutes of near silence, is kept as is.)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,7 +11,7 @@ ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 rm -rf "$files/media/video" "$files/art"
 mkdir -p "$files/media/video" "$files/art" "$people"
 
-# The video episodes' stream: five minutes of colour bars over silence, as
+# The video episodes' stream: five minutes of color bars over silence, as
 # ten-second HLS segments behind a master playlist that names its codecs,
 # as a real host's does (H.264 Main and AAC).
 ff -f lavfi -i "smptebars=size=192x108:rate=5" -f lavfi -i "anullsrc=r=44100:cl=mono" \

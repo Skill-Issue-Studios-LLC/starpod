@@ -105,7 +105,7 @@ describe('checkRecords', () => {
     expect(issues).toEqual([]);
   });
 
-  test('a Cloudflare-proxied record asks for the grey cloud', () => {
+  test('a Cloudflare-proxied record asks for the gray cloud', () => {
     const { issues } = checkRecords(
       'myshow.fm',
       apexRecords,
@@ -154,7 +154,7 @@ test('isCloudflareIp checks the published ranges', () => {
 test('dnsProviderOf reads the nameservers', () => {
   expect(dnsProviderOf(['ns01.domaincontrol.com.'])?.name).toBe('GoDaddy');
   expect(dnsProviderOf(['dns1.registrar-servers.com'])?.name).toBe('Namecheap');
-  expect(dnsProviderOf(['ada.ns.cloudflare.com'])?.tip).toMatch(/grey cloud/);
+  expect(dnsProviderOf(['ada.ns.cloudflare.com'])?.tip).toMatch(/gray cloud/);
   expect(dnsProviderOf(['ns-cloud-a1.googledomains.com'])?.name).toBe(
     'Squarespace'
   );

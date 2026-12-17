@@ -182,8 +182,8 @@ const feedHosts: Array<FeedPerson> = [
 
 /**
  * The episodes the suite opens by name, newest first, so each has the
- * neighbours its tests need. Every one plays the same five minutes of
- * silence; video episodes play the same five minutes of colour bars.
+ * neighbors its tests need. Every one plays the same five minutes of
+ * silence; video episodes play the same five minutes of color bars.
  */
 const featuredEpisodes = {
   /** The newest: the home page's hero, video with a JSON feed transcript. */
@@ -213,10 +213,10 @@ const featuredEpisodes = {
       }
     ]
   },
-  /** The hero's older neighbour, with video. */
+  /** The hero's older neighbor, with video. */
   heroNeighbour: {
-    guid: 'fixture-hero-neighbour',
-    title: 'Colour Bars and Other Quiet Pictures',
+    guid: 'fixture-hero-neighbor',
+    title: 'Color Bars and Other Quiet Pictures',
     number: 69,
     type: 'full',
     published: day('2026-11-13'),
@@ -227,7 +227,7 @@ const featuredEpisodes = {
   },
   /**
    * Every section of an episode page: notes, people (two hosts, two guests),
-   * a sponsor, a long VTT feed transcript and numbered neighbours.
+   * a sponsor, a long VTT feed transcript and numbered neighbors.
    */
   sections: {
     guid: 'fixture-sections',
@@ -248,7 +248,7 @@ const featuredEpisodes = {
     }
   },
   sectionsNeighbour: {
-    guid: 'fixture-sections-neighbour',
+    guid: 'fixture-sections-neighbor',
     title: 'Another Video Before the Sections',
     number: 67,
     type: 'full',
@@ -420,13 +420,13 @@ const LONG_TITLE =
   'A Very Long Title About Everything a Podcast Episode Might Cover in One Sitting, Including CSS, JavaScript, Accessibility, Performance, Design Systems, Testing, Deployment and Whatever Else Came Up';
 
 const IMAGE_NOTES = `<p>Show notes with an image, a list and a link:</p>
-<p><img src="${art('episode-teal.jpg')}" alt="Colour"></p>
+<p><img src="${art('episode-teal.jpg')}" alt="Color"></p>
 <ul><li>One</li><li><a href="https://example.com/two">Two</a></li></ul>
 ${'<p>A long paragraph of notes. '.repeat(40)}</p>`;
 
 /**
  * What real feeds send that the site must survive, each on an episode of
- * the back catalogue (by number). The build must not fail on any of them.
+ * the back catalog (by number). The build must not fail on any of them.
  */
 const quirks: Record<number, Partial<FixtureEpisode>> = {
   // Artwork: redirected across hosts (flightcast's art redirected to S3,
@@ -486,7 +486,7 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
 };
 
 /**
- * The back catalogue: plain audio episodes a fortnight apart back into 2024,
+ * The back catalog: plain audio episodes a fortnight apart back into 2024,
  * so the explorer has enough cards to window its grid and years to filter by.
  */
 const ARCHIVE_SIZE = 58;
@@ -505,7 +505,7 @@ const archive: Array<FixtureEpisode> = Array.from(
         .replace('.000', ''),
       // Distinct lengths, so each sort has one right order.
       duration: 1800 + ((i * 37) % ARCHIVE_SIZE) * 60 + i,
-      summary: `<p>Episode ${number} of the back catalogue, about ${topic}.</p>`,
+      summary: `<p>Episode ${number} of the back catalog, about ${topic}.</p>`,
       ...quirks[number]
     };
   }
@@ -542,11 +542,11 @@ export const feedItems: Array<Episode> = [
 /** The episodes the site shows, in feed order, as `getAllEpisodes` returns them. */
 export const episodes = feedItems.filter(({ type }) => type !== 'trailer');
 
-/** The back catalogue's episode by number. */
+/** The back catalog's episode by number. */
 export const archived = (number: number) =>
   episodes.find((episode) => episode.guid === `fixture-archive-${number}`)!;
 
-/** Casey's third episode, deep in the back catalogue. */
+/** Casey's third episode, deep in the back catalog. */
 export const caseyArchive = archived(30);
 
 export const show = {

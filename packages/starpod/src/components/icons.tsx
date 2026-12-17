@@ -10,7 +10,7 @@ export type IconProps = { class?: string; size?: number };
 /**
  * Each icon carries its own vertical gradient whose stops read `--icon-a` and
  * `--icon-b` from the control around it. Controls that opt in (tokens.css)
- * paint the icon with it, so hovering fades the icon from its resting colour
+ * paint the icon with it, so hovering fades the icon from its resting color
  * into the Iris/Aqua gradient. The id is per instance because a `url(#id)`
  * paint resolves to the first match in the document.
  */

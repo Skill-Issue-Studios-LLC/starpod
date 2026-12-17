@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-/** A 16×16 frame: 192 pixels of one colour, 64 of another. */
+/** A 16×16 frame: 192 pixels of one color, 64 of another. */
 function frame(common: Array<number>, rare: Array<number>) {
   const data = new Uint8ClampedArray(16 * 16 * 4);
   for (let i = 0; i < 256; i++) {
@@ -12,7 +12,7 @@ function frame(common: Array<number>, rare: Array<number>) {
 describe('the tone worker', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('draws the frame at 16×16 and posts its common and vivid colours', async () => {
+  it('draws the frame at 16×16 and posts its common and vivid colors', async () => {
     const drawImage = vi.fn();
     const pixels = frame([40, 40, 48], [200, 30, 30]);
     vi.stubGlobal(

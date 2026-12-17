@@ -1,6 +1,6 @@
 /* ---------- App shell: rail, top bar, main, tab bar, dock, sheets ---------- */
 
-/* The colour stays here: the global `a { color: inherit }` would beat a utility. */
+/* The color stays here: the global `a { color: inherit }` would beat a utility. */
 /* The player is there only while an episode is loaded (the island renders
    nothing before), so its skip link waits for one. */
 :root:is(:not([data-episode]), [data-episode='']) .skip-link[href='#player'] {
@@ -283,7 +283,7 @@
   margin-bottom: 1.25rem;
 }
 
-/* Labelled pills: the follow sheet and the collapsed rail's flyout. */
+/* Labeled pills: the follow sheet and the collapsed rail's flyout. */
 :is(.sheet, .rail-fly) .platform {
   width: auto;
   height: auto;

@@ -4,7 +4,7 @@
 // width. Letting go projects the throw, picks a stop and PropFLIPs only the
 // divider there; the rail rides it, the page re-lays once and glides, and
 // other areas' registered boxes flip. The toggle, "[", double-click and the
-// arrow keys take the same glide. Also runs the collapsed rail's travelling
+// arrow keys take the same glide. Also runs the collapsed rail's traveling
 // tooltip.
 import { flipLayout, nudge, reducedMotion, slomo } from '../motion/propflip';
 
@@ -320,7 +320,7 @@ export function press(event: PointerEvent, edge: HTMLElement) {
   const [shut, open] = stops();
   const rail = $('.rail')!;
   const narrow = w0 < (shut + open) / 2;
-  // Caught mid-glide, pieces in flight finish travelling, and a rail held on
+  // Caught mid-glide, pieces in flight finish traveling, and a rail held on
   // the far side of the middle from its form re-forms.
   const inFlight = caught || narrow !== collapsed();
   edge.dataset.held = '';

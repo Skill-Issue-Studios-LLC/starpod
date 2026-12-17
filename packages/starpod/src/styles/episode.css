@@ -477,7 +477,7 @@
     inset 0 0 0 1px var(--line),
     0 2px 8px color-mix(in oklch, var(--ink) 6%, transparent);
   /* The opening card reveals its panel as it grows, rather than spilling
-     over its neighbours mid-flight. The margin keeps focus rings whole. */
+     over its neighbors mid-flight. The margin keeps focus rings whole. */
   overflow: clip;
   overflow-clip-margin: 5px;
 }
@@ -595,7 +595,7 @@ button.ep-person-who:focus-visible::after {
     );
   }
 
-  /* Opening a card ripples out from it: the neighbours it moves set off one
+  /* Opening a card ripples out from it: the neighbors it moves set off one
      after another by their distance from it (People.astro writes which card
      on the list). A custom property can't fall back, so this is gated. */
   @supports (width: calc(abs(sibling-index() - 1) * 1px)) {
@@ -1144,10 +1144,10 @@ button.ep-person-who:focus-visible::after {
 /* ---------- About: the hosts ---------- */
 
 /* One poster per host, two across from 1024px: the photo on top, its lower
-   third fading into a colour sampled from it (img-color), then the name in
+   third fading into a color sampled from it (img-color), then the name in
    the host's voice, what they have done on the show, the bio, their two
    latest episodes and the way to all of them, and their links. Until the
-   colour arrives the poster is plain Surface. */
+   color arrives the poster is plain Surface. */
 .ab-host {
   --ab-ground: color-mix(
     in oklch,

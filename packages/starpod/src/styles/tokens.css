@@ -1,6 +1,6 @@
 /*
   Starpod tokens. One palette (Iris for light, Aqua for dark) and one Stage
-  world; DESIGN.md documents the system. All colour is OKLCH.
+  world; DESIGN.md documents the system. All color is OKLCH.
 */
 
 @property --halo {
@@ -111,7 +111,7 @@
   /* The hairline drawn over every image and portrait, so light and dark art
      meet the page with the same edge. */
   --hairline: color-mix(in oklch, var(--ink) 10%, transparent);
-  /* Colour and fill changes on small controls: Tailwind's default
+  /* Color and fill changes on small controls: Tailwind's default
      transition (tailwind.css), so transition-colors and var(--quick) match. */
   --quick: var(--default-transition-duration)
     var(--default-transition-timing-function);
@@ -170,7 +170,7 @@
 /* ---------- Browser surfaces ---------- */
 
 /* Element defaults sit in the base layer, under Tailwind's utilities: a
-   class on an element (text-muted on a link, a heading's colour) wins over
+   class on an element (text-muted on a link, a heading's color) wins over
    them, as everything else in the system does. */
 @layer base {
   html {

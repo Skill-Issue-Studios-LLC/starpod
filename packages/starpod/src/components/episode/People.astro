@@ -213,7 +213,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
     }
 
     // Opening a card re-flows the grid: it takes the full row and its
-    // neighbours slide into the gaps. Every card flips from where it was.
+    // neighbors slide into the gaps. Every card flips from where it was.
     const button = target.closest?.('[data-ep-person] button[aria-expanded]');
     const card = button?.closest<HTMLElement>('[data-ep-person]');
     const panel = card?.querySelector<HTMLElement>('.ep-person-more');
@@ -221,7 +221,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
       return;
     }
     const open = button.getAttribute('aria-expanded') !== 'true';
-    // The card you touched flies over its neighbours, opening or closing,
+    // The card you touched flies over its neighbors, opening or closing,
     // and the ripple through them starts from it.
     card.style.zIndex = String(++layer);
     const list = card.parentElement!;

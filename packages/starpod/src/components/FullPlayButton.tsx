@@ -17,7 +17,7 @@ type Props = {
   episode: PlayableEpisode | null;
   /**
    * `row`: the round play disc on an episode card. `disc`: the large disc
-   * over featured media. `pill`: a labelled primary button that offers to
+   * over featured media. `pill`: a labeled primary button that offers to
    * resume where the visitor left off.
    */
   look?: 'row' | 'disc' | 'pill';

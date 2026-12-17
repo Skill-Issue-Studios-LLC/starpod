@@ -12,7 +12,7 @@
 
    (`PersonFace.astro` renders exactly that.) The ring is the person's voice:
    `data-voice="0"` or `"1"` on the face or any ancestor wears that voice's
-   colour, everyone else Line Strong. While they are speaking, `data-speaking`
+   color, everyone else Line Strong. While they are speaking, `data-speaking`
    on the face or an ancestor brightens the ring to the accent, by opacity
    on a pseudo-element; under reduced motion a `.person-speaking` label
    shows instead.

@@ -32,7 +32,7 @@
 }
 
 .tilt {
-  /* -1…1 from the centre while the pointer is over the art, else 0. */
+  /* -1…1 from the center while the pointer is over the art, else 0. */
   --tilt-in: var(--live-local-pointer-inside, 0);
   --tilt-x: calc(
     (var(--live-local-pointer-x-ratio, 0.5) * 2 - 1) * var(--tilt-in)
