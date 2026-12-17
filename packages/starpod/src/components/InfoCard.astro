@@ -41,7 +41,8 @@ const items: Array<{
   href: string;
   Icon: typeof LinkIcon;
   label: string;
-  rel?: string;
+  /** Another site: it opens its own tab, so the player plays on here. */
+  external?: boolean;
 }> = [
   { href: '/about', Icon: InfoIcon, label: 'About' },
   { href: '/contact', Icon: MailIcon, label: 'Contact' },
@@ -49,7 +50,7 @@ const items: Array<{
     href: link.href,
     Icon: iconFor(link),
     label: link.label,
-    rel: isExternal(link.href) ? 'noopener' : undefined
+    external: isExternal(link.href)
   }))
 ];
 const slot = Astro.props.anchored ? '--slot' : undefined;
@@ -57,7 +58,7 @@ const on = Astro.props.anchored ? '' : undefined;
 ---
 
 {
-  items.map(({ href, Icon, label, rel }) => (
+  items.map(({ external, href, Icon, label }) => (
     <span
       class={slot && 'rail-slot'}
       {...{ 'data-⚓️-name': slot, 'data-⚓️-scope-name': slot }}
@@ -67,7 +68,8 @@ const on = Astro.props.anchored ? '' : undefined;
         data-tip={on}
         {...{ 'data-⚓️-to': slot, 'data-⚓️-fill': on }}
         href={href}
-        rel={rel}
+        rel={external ? 'noopener' : undefined}
+        target={external ? '_blank' : undefined}
       >
         <Icon />
         <span data-props-for={slot && 'truncated'}>{label}</span>

@@ -42,6 +42,8 @@ const entries = [
           aria-label={`${entry.key === 'youtube' ? 'Watch' : 'Listen to'} ${show.title} on ${entry.label}`}
           class="platform halo"
           href={entry.href}
+          rel="noopener"
+          target="_blank"
           title={entry.label}
           {...{ 'data-⚓️-to': slot, 'data-⚓️-fill': on }}
         >
@@ -59,6 +61,8 @@ const entries = [
       aria-label={`${show.title} RSS feed`}
       class="platform halo"
       href={rssFeed}
+      rel="noopener"
+      target="_blank"
       title="RSS feed"
       {...{ 'data-⚓️-to': slot, 'data-⚓️-fill': on }}
     >

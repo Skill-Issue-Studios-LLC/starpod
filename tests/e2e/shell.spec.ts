@@ -744,6 +744,31 @@ test.describe('rail popovers', () => {
   });
 });
 
+test('links out of the site open their own tab, so the player plays on', async ({
+  page
+}) => {
+  await page.goto('/about');
+  const links = await page
+    .locator('a[href^="http"]')
+    .evaluateAll((all) =>
+      (all as Array<HTMLAnchorElement>)
+        .filter((link) => link.origin !== location.origin)
+        .map(({ href, rel, target }) => ({ href, rel, target }))
+    );
+  for (const part of ['store', 'spotify', '/ada', 'show.xml']) {
+    expect(links.some((link) => link.href.includes(part))).toBe(true);
+  }
+  expect(
+    links.filter(
+      (link) => link.target !== '_blank' || !link.rel.includes('noopener')
+    )
+  ).toEqual([]);
+  // The site's own pages stay in this one.
+  await expect(
+    page.locator('.rail-nav').getByRole('link', { name: 'Contact' })
+  ).not.toHaveAttribute('target');
+});
+
 test.describe('skip links', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
