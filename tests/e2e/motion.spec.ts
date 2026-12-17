@@ -182,3 +182,29 @@ test('a flight turned round leaves no animation behind', async ({
   await expect(page.locator('.xp-card[data-flying]')).toHaveCount(0);
   expect((await count()) - before).toBeLessThan(5);
 });
+
+test('a view switch turned round leaves no copies of titles that had not shown yet', async ({
+  page
+}) => {
+  await page.goto('/');
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page
+    .locator('.xp-list')
+    .evaluate((list) => list.scrollIntoView({ block: 'start' }));
+  const copies = await page.evaluate(async () => {
+    document.documentElement.style.setProperty('--slomo', '20');
+    const pick = (view: string) =>
+      document
+        .querySelector<HTMLInputElement>(`input[name=view][value=${view}]`)!
+        .click();
+    const of = (view: string) =>
+      document.querySelectorAll(`.xp-fading-text[data-view=${view}] .xp-text`)
+        .length;
+    pick('list');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    pick('grid');
+    return { grid: of('grid'), list: of('list') };
+  });
+  expect(copies.grid).toBeGreaterThan(0);
+  expect(copies.list).toBe(0);
+});

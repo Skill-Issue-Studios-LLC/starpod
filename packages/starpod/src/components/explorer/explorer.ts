@@ -833,6 +833,13 @@ export function startExplorer() {
     layer.inert = true;
     layer.setAttribute('aria-hidden', 'true');
     for (const [el, , first] of texts) {
+      // Turned round while it was still fading in, it goes from there: text
+      // that had not shown yet leaves no copy. (Timing alone: no style read.)
+      const shown =
+        refitting.get(el)?.effect?.getComputedTiming().progress ?? 1;
+      if (!shown) {
+        continue;
+      }
       const li = document.createElement('div');
       li.className = 'xp-fading-card contents';
       li.toggleAttribute(
@@ -846,7 +853,7 @@ export function startExplorer() {
         node.removeAttribute('data-props-for');
         node.classList.remove('PropFLIP');
       }
-      copy.style.cssText = `position: absolute; left: ${first.left - frame.left}px; top: ${first.top - frame.top}px; width: ${first.width}px; height: ${first.height}px; margin: 0; transform: none;`;
+      copy.style.cssText = `position: absolute; left: ${first.left - frame.left}px; top: ${first.top - frame.top}px; width: ${first.width}px; height: ${first.height}px; margin: 0; transform: none; opacity: ${shown};`;
       li.append(copy);
       layer.append(li);
     }
@@ -1812,6 +1819,8 @@ export function startExplorer() {
     const img = front.cloneNode() as HTMLImageElement;
     img.loading = 'eager';
     img.sizes = '(min-width: 1024px) 560px, 40vw';
+    // The picture the front has already, until the larger one is here.
+    img.style.background = `center / cover url("${front.currentSrc}")`;
     const layer = (name: string, text = '') => {
       const span = document.createElement('span');
       span.className = name;
@@ -1987,7 +1996,7 @@ export function startExplorer() {
     if (closing && scroll !== undefined) {
       scroll = Math.max(
         scroll,
-        scrollY + stage.getBoundingClientRect().top - ceiling()
+        scrollY + stage.getBoundingClientRect().top - ceiling() - 8
       );
     }
     const homing =

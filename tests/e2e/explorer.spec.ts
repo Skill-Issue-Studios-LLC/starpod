@@ -902,6 +902,26 @@ test('a press on a control of the close-up counts though the page moves under it
   await expect(on).toHaveCount(0);
 });
 
+test('an episode opened from a filtered link closes to where the page was, its focus ring with it', async ({
+  page
+}) => {
+  await page.goto('about:blank');
+  await page.goto('/#kind=video');
+  await showsResults(page);
+  const from = await rested(page);
+  const art = cards(page).nth(1).locator('.xp-art');
+  await art.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Enter');
+  await landed(page);
+  await page.keyboard.press('Escape');
+  await expect(art).toBeFocused();
+  const ring = () => art.evaluate((el) => getComputedStyle(el).outlineColor);
+  // Out of sight while the card turns over, and there once it has landed.
+  expect(await ring()).toMatch(/, 0\)$|\/ 0\)$|transparent/);
+  await expect.poll(ring).toMatch(/^oklch\([^/]+\)$/);
+  near(await rested(page), from);
+});
+
 test('Escape and × take the close-up back out of history', async ({ page }) => {
   const on = page.locator('.xp-card[data-on]');
   const { from, index } = await openPartway(page);
