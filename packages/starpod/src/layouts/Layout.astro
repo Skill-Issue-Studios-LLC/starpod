@@ -669,6 +669,22 @@ const publicationLinkTag =
         }
       });
 
+      // The player is fixed to the screen, so the skip link to it only moves
+      // the focus: followed as a fragment, Chrome scrolls the page for it.
+      document.addEventListener(
+        'click',
+        (event) => {
+          const player =
+            (event.target as Element).closest('.skip-link[href="#player"]') &&
+            document.getElementById('player');
+          if (player) {
+            event.preventDefault();
+            player.focus({ preventScroll: true });
+          }
+        },
+        { capture: true }
+      );
+
       // A sheet rises over the button that opened it, so a second tap there,
       // made while it rises, meets whatever link has arrived under the finger.
       // It closes the sheet, as a second tap on the button does.

@@ -811,6 +811,30 @@ test.describe('skip links', () => {
       .toBe(true);
   });
 
+  test('reach the player without moving the page', async ({
+    page,
+    browserName
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+    await page
+      .locator('.xp-hero')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .click();
+    await expect(page.locator('#player')).toBeAttached();
+    await page.locator('.skip-link[href="#player"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#player')).toBeFocused();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    // Nor does moving about inside it.
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    }
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
   test('jump in place after the explorer has pushed its state', async ({
     page,
     browserName
@@ -853,6 +877,41 @@ test.describe('skip links', () => {
       page.getByRole('searchbox', { name: 'Filter episodes' })
     ).toHaveValue('css');
   });
+});
+
+test('a control the keyboard reaches scrolls clear of the player', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page
+    .locator('.xp-hero')
+    .getByRole('button', { name: 'Play episode', exact: true })
+    .click();
+  await expect(page.locator('#player')).toBeVisible();
+  await page.locator('.rail-nav').getByRole('link', { name: 'Contact' }).click();
+  await page.waitForURL('**/contact');
+  await page.waitForFunction(
+    () => !document.documentElement.hasAttribute('data-astro-transition')
+  );
+
+  // A control just on screen, but under the player: the browser counts it
+  // as in view, and scrolls only for the page's scroll padding.
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/about';
+    link.textContent = 'Under the player';
+    link.style.cssText = 'position: absolute; left: 400px';
+    const main = document.querySelector('main')!;
+    link.style.top = `${innerHeight - 50 - main.getBoundingClientRect().top}px`;
+    main.style.minHeight = '3000px';
+    main.append(link);
+    link.focus();
+  });
+  const below = await page.evaluate(
+    () =>
+      document.querySelector('#player')!.getBoundingClientRect().top -
+      document.activeElement!.getBoundingClientRect().bottom
+  );
+  expect(below).toBeGreaterThanOrEqual(0);
 });
 
 test.describe('search palette', () => {
