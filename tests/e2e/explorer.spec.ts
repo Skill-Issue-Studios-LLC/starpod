@@ -167,6 +167,42 @@ test('a set filter turns solid, and its × clears it', async ({ page }) => {
   await expect(year).toBeFocused();
 });
 
+test('a cleared filter lets go of its choice, so it can be chosen again', async ({
+  page
+}) => {
+  const kind = (value: string) =>
+    page.locator(`input[name=kind][value="${value}"]`);
+  const choose = () =>
+    page.locator('label:has(input[name=kind][value=video])').click();
+  await choose();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(kind('')).toBeChecked();
+  await choose();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(kind('')).toBeChecked();
+
+  // Year and With, by their own ×.
+  const person = await page
+    .locator('#xp-people input:not([value=""])')
+    .first()
+    .getAttribute('value');
+  for (const [menu, value, clear] of [
+    ['xp-year', oldestYear!, 'Clear year filter'],
+    ['xp-people', person!, 'Clear person filter']
+  ] as const) {
+    await pick(page, menu, value);
+    await page.getByRole('button', { name: clear }).click();
+    await expect(page.locator(`#${menu} input[value=""]`)).toBeChecked();
+    await pick(page, menu, value);
+    await expect(page).toHaveURL(new RegExp(`=${value}$`));
+    await page.getByRole('button', { name: clear }).click();
+  }
+});
+
 test('every toolbar control is one height', async ({ page }) => {
   // (Polled: the chips arrive scaling up from 0.8 as the page loads.)
   await expect

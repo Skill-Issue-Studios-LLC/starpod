@@ -1401,9 +1401,11 @@ export function startExplorer() {
       search.value = next.q;
     }
     for (const name of ['view', 'kind', 'sort', 'year', 'guest'] as const) {
-      const field = form.elements.namedItem(name) as RadioNodeList | null;
-      if (field) {
-        field.value = next[name];
+      // (Set through the list, '' checks nothing in Chromium and WebKit.)
+      for (const input of form.querySelectorAll<HTMLInputElement>(
+        `input[name="${name}"]`
+      )) {
+        input.checked = input.value === next[name];
       }
     }
     progressButton.setAttribute('aria-pressed', String(next.progress));
