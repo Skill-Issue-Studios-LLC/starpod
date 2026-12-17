@@ -21,7 +21,7 @@
  * it): sampled once a second from a 16×16 frame made asynchronously and read
  * back in a worker, then eased and stepped coarsely, so it writes only when
  * the scene changes, and written as `oklch()`. Nothing is sampled until the media
- * plays, and a pause stops it with the last colour held.
+ * plays, and a pause stops it with the last color held.
  * `video-color` itself reads the frame back synchronously, which stalled the
  * main thread 24–41ms per sample here (once 900ms).
  *
@@ -91,13 +91,13 @@ const STEP = 16;
 
 const PAUSES = ['pause', 'ended', 'emptied'];
 
-/** Halfway from the last colour to the new one, in coarse steps, so
-    the colour drifts rather than flickers and small changes write nothing. */
+/** Halfway from the last color to the new one, in coarse steps, so
+    the color drifts rather than flickers and small changes write nothing. */
 export function ease(from: Rgb | undefined, to: Rgb): Rgb {
   return to.map((c, i) => Math.round((from ? (from[i] + c) / 2 : c) / STEP) * STEP);
 }
 
-/** An sRGB colour (0–255 a channel, clamped as CSS would) as `oklch()`. */
+/** An sRGB color (0–255 a channel, clamped as CSS would) as `oklch()`. */
 export function oklch(rgb: Rgb) {
   const [r, g, b] = rgb.map((c) => {
     const v = Math.min(Math.max(c, 0), 255) / 255;
@@ -135,7 +135,7 @@ export function toneSource(media: HTMLVideoElement): Source {
   };
   // The frame is made smaller here, off the main thread, and read back in a
   // worker (tone-worker.ts), so nothing on this thread waits for the GPU.
-  // Only the floating picture's glow shows this colour, so it is sampled only
+  // Only the floating picture's glow shows this color, so it is sampled only
   // while the picture floats in a corner.
   const floating = () => {
     const box = document.querySelector<HTMLElement>('[data-player-media]');
@@ -216,7 +216,7 @@ export function publish(media: HTMLVideoElement) {
   waiting.forEach((attach) => attach(media));
   waiting.clear();
   register(toneSource(media));
-  // The picture's colour lights only the floating picture's glow.
+  // The picture's color lights only the floating picture's glow.
   for (const glow of document.querySelectorAll<HTMLElement>('.player-glow')) {
     propsFor(glow, ['video-tone']);
   }

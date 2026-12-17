@@ -64,7 +64,7 @@ export function changes(before: ShowSettings, after: ShowSettings): string[] {
   const out: string[] = [];
   if (before.blurb !== after.blurb) out.push('Tagline');
   if (before.description !== after.description) out.push('Description');
-  if (before.theme.accent !== after.theme.accent) out.push('Accent colour');
+  if (before.theme.accent !== after.theme.accent) out.push('Accent color');
   if (before.theme.mode !== after.theme.mode) out.push('Light or dark');
   for (const [key, label] of PLATFORMS) {
     if (!same(before.platforms[key], after.platforms[key])) out.push(label);

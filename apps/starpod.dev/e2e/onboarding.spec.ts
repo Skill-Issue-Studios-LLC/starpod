@@ -64,7 +64,7 @@ for (const { width, height, name } of [
         await expect
           .poll(() => preview.locator('#starpod-preview-theme').evaluate((style) => style.textContent))
           .toContain('--accent: oklch(62% 0.15 35)');
-        await expect(page.getByText('Colour changes show here as you make them.')).toBeVisible();
+        await expect(page.getByText('Color changes show here as you make them.')).toBeVisible();
         // Reloaded on its own, the frame gets the theme again: checked once
         // the new document is in, not on the one about to go.
         const framed = () => page.waitForEvent('framenavigated', (f) => f.parentFrame() === page.mainFrame());
@@ -74,15 +74,15 @@ for (const { width, height, name } of [
         await expect
           .poll(() => preview.locator('#starpod-preview-theme').evaluate((style) => style.textContent).catch(() => null))
           .toContain('--accent: oklch(62% 0.15 35)');
-        await expect(page.getByText('Colour changes show here as you make them.')).toBeVisible();
-        // Led to a page with no bridge, the frame takes no live colours, and
+        await expect(page.getByText('Color changes show here as you make them.')).toBeVisible();
+        // Led to a page with no bridge, the frame takes no live colors, and
         // the preview stops saying it does.
         const left = framed();
         await preview.locator('body').evaluate(() => {
           location.href = 'data:text/html,<p>Somewhere else</p>';
         });
         await left;
-        await expect(page.getByText('Colour changes show here as you make them.')).toBeHidden();
+        await expect(page.getByText('Color changes show here as you make them.')).toBeHidden();
       }
       await page.getByRole('button', { name: 'Add a link' }).click();
       await page.getByLabel('Label').fill('Store');

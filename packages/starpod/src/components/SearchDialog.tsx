@@ -27,7 +27,7 @@ export interface PalettePerson {
   count: number;
   avatar?: string;
   host?: boolean;
-  /** The show's first two hosts wear their voice's ring colour. */
+  /** The show's first two hosts wear their voice's ring color. */
   voice?: number;
 }
 

@@ -184,7 +184,7 @@
 
 /* Size, width, and case change instantly in the layout; LiveScript animates
    the move with transforms (FLIP) so text never re-wraps mid-motion. Only
-   the colour-ish properties transition here. */
+   the color-ish properties transition here. */
 .script-line {
   --size: var(--text-lg);
   font-size: var(--size);

@@ -454,7 +454,7 @@ export function startExplorer() {
 
   /**
    * The window around a card: the viewport it will be in (its top at `y`,
-   * or centred) and a screen either side, as following the scroll keeps,
+   * or centered) and a screen either side, as following the scroll keeps,
    * so the window that settles after a change is the one it made.
    */
   function rowsAround(card: Card, y?: number) {
@@ -700,7 +700,7 @@ export function startExplorer() {
    * Re-window after a change: around `card` (the one holding the reader's
    * place, or the close-up's), around the top of the results (`null`), or
    * around the viewport (left out). `y` is where that card's top will be in
-   * the viewport, if not centred. `linger` were on screen: those whose
+   * the viewport, if not centered. `linger` were on screen: those whose
    * place is now out of the window fade out where they stood.
    */
   function reWindow(card?: Card | null, linger?: Set<Card>, y?: number) {
@@ -1032,11 +1032,11 @@ export function startExplorer() {
    * into it is clipped): it is laid out shifted along by as much
    * (--xp-strip-x), and scrolls by that much once it lands.
    */
-  function placeAcross(card: Card, centre: boolean, smooth: boolean) {
+  function placeAcross(card: Card, center: boolean, smooth: boolean) {
     const top = ceiling();
     const view = closeup.getBoundingClientRect();
     const shift = stage.getBoundingClientRect().top - top;
-    if ((centre || view.top < top - 1) && Math.abs(shift) > 0.5) {
+    if ((center || view.top < top - 1) && Math.abs(shift) > 0.5) {
       // The folded archive is short: the page is given the room it needs
       // below the strip for the close-up to come up under the toolbar.
       const room = parseFloat(stage.style.getPropertyValue('--xp-room')) || 0;
@@ -1061,7 +1061,7 @@ export function startExplorer() {
     const most = Math.max(0, 2 * inset + shown.length * pitch - gap - width);
     // Every place it stops at has a cell at its start (scroll snapping).
     let x = now;
-    if (centre) {
+    if (center) {
       x = (at - Math.floor((fit - 1) / 2)) * pitch;
     } else if (at * pitch < now) {
       x = at * pitch;
@@ -1079,20 +1079,20 @@ export function startExplorer() {
   /**
    * In the close-up the page itself scrolls the filmstrip, so nothing in
    * flight is ever clipped by a scroller, and the close-up sticks under the
-   * toolbar. Bring `card`'s cell into view: centred when the close-up opens,
+   * toolbar. Bring `card`'s cell into view: centered when the close-up opens,
    * the least distance when stepping, and not at all when it is in view
    * already (a cell clicked in the strip: nothing moves under the pointer).
    */
-  function placeStrip(card: Card, centre: boolean, smooth = false) {
+  function placeStrip(card: Card, center: boolean, smooth = false) {
     if (metrics() && across) {
-      placeAcross(card, centre, smooth);
+      placeAcross(card, center, smooth);
       return;
     }
     const top = ceiling();
     const bottom = floor();
     const cell = card.li.getBoundingClientRect();
     let shift = 0;
-    if (centre) {
+    if (center) {
       shift = cell.top + cell.height / 2 - (top + bottom) / 2;
     } else if (cell.top < top + 8) {
       shift = cell.top - top - 8;
@@ -2292,9 +2292,9 @@ export function startExplorer() {
   signal.addEventListener('abort', () => cancelAnimationFrame(mendFrame));
 
   // A card's controls carry a scroll margin that clears the sticky toolbar
-  // and the dock (explorer.css). Chromium honours it when focus scrolls a
+  // and the dock (explorer.css). Chromium honors it when focus scrolls a
   // control into view; Firefox doesn't scroll a control that is only partly
-  // hidden, so it can sit under the toolbar. Bringing it in here honours the
+  // hidden, so it can sit under the toolbar. Bringing it in here honors the
   // margin everywhere, and where the browser already did nothing moves.
   // Only keyboard focus: a press focuses its button too, and scrolling then
   // would move the button out from under the pointer before the click.

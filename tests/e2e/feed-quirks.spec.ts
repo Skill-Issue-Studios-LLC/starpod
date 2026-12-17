@@ -5,7 +5,7 @@ import { expect, test } from './fixture';
 
 /*
   What real feeds send that the site must survive (feed/episodes.ts lists
-  each quirk on an episode of the back catalogue). The build meets every one
+  each quirk on an episode of the back catalog). The build meets every one
   of them; these check what a listener then sees.
 */
 

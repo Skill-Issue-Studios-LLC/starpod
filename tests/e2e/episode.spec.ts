@@ -841,7 +841,7 @@ test.describe('the section bar and the dock', () => {
     const play = dock.locator('.dock-play');
     await expect(play).toBeVisible();
     // The dock floats a fixed way up from the window's bottom: size the
-    // window so it centres on the bar.
+    // window so it centers on the bar.
     const [before, floating] = await Promise.all([
       page.locator('.ep-bar').boundingBox(),
       dock.boundingBox()

@@ -91,8 +91,8 @@ test.describe('desktop rail', () => {
   test('keeps its icons on the line the art, headers and faces share', async ({
     page
   }) => {
-    // The inline-start edge, or the centre, of everything a selector finds.
-    const xs = (selector: string, at: 'start' | 'centre') =>
+    // The inline-start edge, or the center, of everything a selector finds.
+    const xs = (selector: string, at: 'start' | 'center') =>
       page.evaluate(
         ([selector, at]) =>
           [...document.querySelectorAll(selector)].map((el) => {
@@ -123,7 +123,7 @@ test.describe('desktop rail', () => {
     expect(open.length).toBeGreaterThanOrEqual(9);
     expect(spread(open)).toBeLessThanOrEqual(0.5);
 
-    // Collapsed, they share one centre line instead.
+    // Collapsed, they share one center line instead.
     await toggle(page).click();
     await expect.poll(() => state(page)).toBe('collapsed');
     await settled(page);
@@ -136,7 +136,7 @@ test.describe('desktop rail', () => {
         '.rail .platforms .platform',
         '.rail-host .person-face'
       ].join(', '),
-      'centre'
+      'center'
     );
     expect(spread(icons)).toBeLessThanOrEqual(0.5);
   });
@@ -978,7 +978,7 @@ test.describe('search palette', () => {
       )
       .toBeLessThan(0.01);
 
-    // A row is where it is drawn: the point at its centre hits it, and a
+    // A row is where it is drawn: the point at its center hits it, and a
     // click there chooses it.
     const first = page.getByRole('option').first();
     expect(

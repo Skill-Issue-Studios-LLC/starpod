@@ -1,7 +1,7 @@
 /**
  * The script for every page's head that lets the dashboard's preview
  * iframe restyle the site: inside that iframe only, it takes theme CSS
- * from `dashboard` and applies it over the site's own, so a colour change
+ * from `dashboard` and applies it over the site's own, so a color change
  * shows before it is published. Starpod runs a head script once per visit,
  * so it re-applies the CSS itself after each client-side navigation.
  * Escape pressed inside the frame goes to the dashboard, which closes the

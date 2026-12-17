@@ -41,7 +41,7 @@ export interface Hosting {
   deploymentStatus(id: string): Promise<DeploymentStatus>;
   /**
    * Production's target deployment and where it stands: still building,
-   * ready, or failed (errored or cancelled); null when the project has none.
+   * ready, or failed (errored or canceled); null when the project has none.
    */
   productionDeployment(
     projectId: string

@@ -196,9 +196,9 @@ export default function Preview(props: Props) {
       </div>
       <p class="min-h-5 text-[13px] text-muted" aria-live="polite">
         {bridged
-          ? 'Colour changes show here as you make them. Other changes show after you update the preview.'
+          ? 'Color changes show here as you make them. Other changes show after you update the preview.'
           : stale
-            ? 'Your new colours show here after you update the preview.'
+            ? 'Your new colors show here after you update the preview.'
             : 'Changes show here after you update the preview.'}
       </p>
     </div>

@@ -157,7 +157,7 @@ const PROVIDERS: { match: RegExp; provider: DnsProvider }[] = [
       name: 'Cloudflare',
       helpUrl:
         'https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/',
-      tip: 'Set each record to “DNS only” (grey cloud), not “Proxied” (orange cloud), or HTTPS cannot be turned on.'
+      tip: 'Set each record to “DNS only” (gray cloud), not “Proxied” (orange cloud), or HTTPS cannot be turned on.'
     }
   },
   {
@@ -238,7 +238,7 @@ function issueStatus(issue: Issue): Status {
       return {
         tone: 'action',
         title: 'Turn off Cloudflare’s proxy',
-        detail: `The record for ${issue.host} is proxied (orange cloud). Click the cloud so it turns grey and says “DNS only”, so HTTPS can be turned on.`
+        detail: `The record for ${issue.host} is proxied (orange cloud). Click the cloud so it turns gray and says “DNS only”, so HTTPS can be turned on.`
       };
   }
 }

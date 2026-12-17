@@ -176,7 +176,7 @@ site on the right (desktop and phone):
 | Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
-| Plan | Standard status, Manage billing | Polar's portal for card, receipts and cancelling; a past-due notice that says what to do |
+| Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
 | Search & sharing | share card preview, analytics | the actual card a link unfurls to |
 
 Edits autosave to the draft. One bar says what changed and publishes it;

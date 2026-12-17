@@ -10,7 +10,7 @@ const RASTER = /^image\/(png|jpeg|gif|webp|avif)(;|$)/;
 
 /**
  * The show's artwork from our origin, so the settings page can sample its
- * colours when the artwork's host does not allow cross-origin reads.
+ * colors when the artwork's host does not allow cross-origin reads.
  */
 export const GET: APIRoute = async ({ params, locals }) => {
   const show = await ownedShow(locals, params.id);

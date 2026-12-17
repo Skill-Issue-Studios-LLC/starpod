@@ -56,7 +56,7 @@ describe('the media clock', () => {
   });
 });
 
-describe('the picture colour', () => {
+describe('the picture color', () => {
   it('drifts halfway to each new sample in coarse steps, so noise writes nothing', () => {
     const first = ease(undefined, [200, 40, 100]);
     expect(first).toEqual([208, 48, 96]);
@@ -65,7 +65,7 @@ describe('the picture colour', () => {
   });
 });
 
-describe('the picture colour as oklch()', () => {
+describe('the picture color as oklch()', () => {
   it('matches the reference OKLab values for white, black and the primaries', () => {
     expect(oklch([255, 255, 255])).toBe('oklch(1 0 0)');
     expect(oklch([0, 0, 0])).toBe('oklch(0 0 0)');
@@ -79,7 +79,7 @@ describe('the picture colour as oklch()', () => {
   });
 });
 
-describe('the picture colour sampler', () => {
+describe('the picture color sampler', () => {
   it('runs only while the media plays', () => {
     const set = vi.spyOn(window, 'setInterval');
     const clear = vi.spyOn(window, 'clearInterval');

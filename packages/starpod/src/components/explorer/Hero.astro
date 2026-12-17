@@ -27,7 +27,7 @@ const art =
   })) ?? show.image;
 const date = new Date(episode.published);
 // The artwork's address as a CSS string (the feed's own, when it couldn't be
-// optimised, may hold anything).
+// optimized, may hold anything).
 const artUrl = `url("${art.replace(/["\\\n\r]/g, (c) => (c === '\n' ? '\\a ' : c === '\r' ? '\\d ' : `\\${c}`))}")`;
 // Who speaks in the transcript wears that voice's ring.
 const cues = card.people.length ? await getEpisodeCues(episode) : null;

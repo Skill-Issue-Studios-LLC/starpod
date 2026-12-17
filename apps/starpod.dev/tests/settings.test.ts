@@ -37,10 +37,10 @@ test('an address must be usable as a subdomain', () => {
   expect(slugProblem('www')).toMatch(/reserved/);
 });
 
-const pixels = (...colours: Array<[number, number, number, number]>) =>
-  colours.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat());
+const pixels = (...colors: Array<[number, number, number, number]>) =>
+  colors.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat());
 
-test('artwork hues come strongest first and skip greys', () => {
+test('artwork hues come strongest first and skip grays', () => {
   const orange = rgbToOklch(230, 120, 30).h;
   const teal = rgbToOklch(20, 150, 150).h;
   const hues = artworkHues(
@@ -51,7 +51,7 @@ test('artwork hues come strongest first and skip greys', () => {
   expect(hues[1]).toBeCloseTo(teal, -1);
 });
 
-test('near hues merge and a grey image has none', () => {
+test('near hues merge and a gray image has none', () => {
   expect(artworkHues(pixels([230, 120, 30, 50], [235, 130, 35, 50]))).toHaveLength(1);
   expect(artworkHues(pixels([40, 40, 40, 10], [200, 200, 200, 10]))).toEqual([]);
 });
@@ -122,7 +122,7 @@ test('changes are listed in the settings page’s words', () => {
   };
   expect(changes(draft, after)).toEqual([
     'Tagline',
-    'Accent colour',
+    'Accent color',
     'Light or dark',
     'Spotify link',
     'Pat’s bio',

@@ -628,7 +628,7 @@ export function mountBoard(host: HTMLElement): Board {
       }
     };
     tile.addEventListener('pointerup', end);
-    // Cancelled, or capture lost without a pointerup (the tile hidden, the
+    // Canceled, or capture lost without a pointerup (the tile hidden, the
     // window blurred): the cover goes home and nothing is dropped.
     const cancel = (event: PointerEvent) => {
       if (drag?.tile === tile && event.pointerId === drag.pointerId) {

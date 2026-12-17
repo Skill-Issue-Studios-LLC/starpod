@@ -3,7 +3,7 @@ import { quietButton, Section } from './ui';
 
 const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
-  active: 'Standard, $19 a month. Your card, receipts and cancelling are in the billing portal.',
+  active: 'Standard, $19 a month. Your card, receipts and canceling are in the billing portal.',
   past_due: 'Your last payment didn’t go through. Update your card to keep your site live.',
   canceled: 'Standard has ended, so your site is offline. Start it again and it comes back as you left it.'
 };

@@ -126,7 +126,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
               <span class="text-iris">{step.error}</span>
             ) : (
               <span class="text-muted">
-                Your host shows it in your show’s settings, often labelled “RSS feed”.
+                Your host shows it in your show’s settings, often labeled “RSS feed”.
               </span>
             )}
           </p>

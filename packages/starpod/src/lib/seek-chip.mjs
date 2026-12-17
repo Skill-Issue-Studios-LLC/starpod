@@ -29,7 +29,7 @@ export function formatClock(seconds) {
 /**
  * The chip's visible label: always `HH:MM:SS`, the format show notes use.
  * One fixed shape means every chip is the same width (with tabular figures)
- * and the label never depends on its neighbours.
+ * and the label never depends on its neighbors.
  */
 export function chipLabel(seconds) {
   const total = Math.max(0, Math.floor(seconds));

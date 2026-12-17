@@ -63,7 +63,7 @@ describe('FullPlayButton', () => {
     expect(isPlaying.value).toBe(true);
   });
 
-  it('offers a labelled play, and to resume where the visitor stopped', () => {
+  it('offers a labeled play, and to resume where the visitor stopped', () => {
     localStorage.setItem('starpod:pos:test-episode-2', '754');
     render(<FullPlayButton episode={mockEpisode} look="pill" />);
     render(<FullPlayButton episode={mockEpisode2} look="pill" />);

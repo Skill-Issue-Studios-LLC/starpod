@@ -1,4 +1,4 @@
-// Accent and light/dark. No colour codes: pick a hue from your artwork, a
+// Accent and light/dark. No color codes: pick a hue from your artwork, a
 // preset, or the slider, and see it on both schemes with its contrast.
 import { useEffect, useState } from 'preact/hooks';
 
@@ -32,7 +32,7 @@ function useArtworkHues(showId: string, artwork: string | undefined) {
   const [hues, setHues] = useState<number[] | null>(artwork ? null : []);
   useEffect(() => {
     if (!artwork) return;
-    let cancelled = false;
+    let canceled = false;
     const sample = (src: string) =>
       new Promise<number[]>((resolve, reject) => {
         const image = new Image();
@@ -53,10 +53,10 @@ function useArtworkHues(showId: string, artwork: string | undefined) {
       });
     sample(artwork)
       .catch(() => sample(`/api/shows/${showId}/artwork`))
-      .then((found) => !cancelled && setHues(found))
-      .catch(() => !cancelled && setHues([]));
+      .then((found) => !canceled && setHues(found))
+      .catch(() => !canceled && setHues([]));
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [artwork]);
   return hues;
@@ -122,10 +122,10 @@ export default function LookSection(props: {
   const track = Array.from({ length: 13 }, (_, i) => swatch(i * 30)).join(', ');
 
   return (
-    <Section id="look" title="Look" lede="One accent colour runs through your site: links, the player, the bits you can press.">
+    <Section id="look" title="Look" lede="One accent color runs through your site: links, the player, the bits you can press.">
       <div class="space-y-5" role="radiogroup" aria-labelledby="accent-label">
         <p id="accent-label" class="text-[15px] font-medium text-soft">
-          Accent colour
+          Accent color
         </p>
         {props.artwork && (
           <div class="flex flex-wrap items-center gap-4">
@@ -135,10 +135,10 @@ export default function LookSection(props: {
               {found === null
                 ? [0, 1, 2].map((i) => <span key={i} class="size-10 animate-pulse rounded-full bg-raised motion-reduce:animate-none" />)
                 : found.map((h, i) => (
-                    <Swatch key={h} h={h} name={`Artwork colour ${i + 1}`} selected={accent === h} onPick={() => setAccent(h)} />
+                    <Swatch key={h} h={h} name={`Artwork color ${i + 1}`} selected={accent === h} onPick={() => setAccent(h)} />
                   ))}
             </div>
-            {found?.length === 0 && <span class="text-[14px] text-muted">Your artwork is mostly grey, so pick a preset.</span>}
+            {found?.length === 0 && <span class="text-[14px] text-muted">Your artwork is mostly gray, so pick a preset.</span>}
           </div>
         )}
         <div class="flex flex-wrap gap-3">
@@ -194,7 +194,7 @@ export default function LookSection(props: {
         </div>
       </fieldset>
 
-      <div class="flex flex-col gap-3 sm:flex-row" aria-label="How your colours look">
+      <div class="flex flex-col gap-3 sm:flex-row" aria-label="How your colors look">
         {mode !== 'dark' && <SchemeChip scheme="light" h={accent} />}
         {mode !== 'light' && <SchemeChip scheme="dark" h={accent} />}
       </div>
