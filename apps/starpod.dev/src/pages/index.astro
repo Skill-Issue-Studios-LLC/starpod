@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 
-// Where every "get in touch" goes until there is a sign-up flow.
+// Custom work is quoted by email; Standard signs up through /app.
 const CONTACT = 'hello@starpod.dev';
 const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
 const PRICE = 19;
@@ -26,7 +26,7 @@ const features = [
   },
   {
     clip: 'search',
-    title: 'Search the whole back catalogue',
+    title: 'Search the whole back catalog',
     body: 'Press ⌘K on any page to find an episode or a guest as you type.'
   },
   {
@@ -49,34 +49,46 @@ const themes = [
 
 const steps = [
   { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
-  { title: 'Make it yours', body: 'Add your hosts, platform links and colours on your settings page.' },
+  { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
   { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
 ];
 
 const faqs = [
   {
-    q: 'Do I have to change podcast hosts?',
-    a: 'No. Starpod builds your site from your public RSS feed, so your host, your downloads and your listeners stay exactly where they are.'
+    q: 'Do I have to switch podcast hosts?',
+    a: 'No. Starpod reads the RSS feed you already publish, so your host, your downloads and your subscribers stay exactly where they are.'
   },
   {
-    q: 'What if my show is audio only?',
-    a: 'Everything works without video. Episodes play as audio, and transcripts, search and the player all behave the same.'
+    q: 'How do new episodes get onto my site?',
+    a: 'On their own. Starpod checks your feed every hour and updates your site when a new episode appears.'
+  },
+  {
+    q: 'My show is audio only. Is Starpod still for me?',
+    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
   },
   {
     q: 'Where do transcripts come from?',
-    a: 'From your feed’s transcript tag, if your host provides one. You can also add your own.'
+    a: 'From your feed. If your host publishes a transcript with each episode, Starpod shows it and highlights each line as it is spoken.'
   },
   {
     q: 'Can I use my own domain?',
-    a: 'Yes, bring the domain you already own. You buy and renew it with any registrar; we connect it to your site and handle HTTPS. Standard does not include the domain itself.'
+    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
   },
   {
-    q: 'What if I want to leave?',
-    a: 'Starpod is open source under the MIT licence. You can take your site and host it yourself at any time.'
+    q: 'How does billing work?',
+    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
+  },
+  {
+    q: 'What happens if I cancel?',
+    a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
+  },
+  {
+    q: 'Can I host Starpod myself?',
+    a: 'Yes. Starpod is open source under the MIT license, so you can run it on your own hosting whenever you want.'
   },
   {
     q: 'How is custom work priced?',
-    a: 'By scope. Tell us what you have in mind, whether that is your brand’s colours and type, new pages or a layout of your own, and we will send you a quote.'
+    a: 'By scope. Tell us what you have in mind, from your brand’s colors and type to new pages or a layout of your own, and we will send you a quote.'
   }
 ];
 ---
@@ -110,9 +122,10 @@ const faqs = [
           <a class="transition-colors hover:text-ink" href="#pricing">Pricing</a>
           <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
         </div>
+        <a href="/app" class="ml-auto text-[15px] text-muted transition-colors hover:text-ink">Sign in</a>
         <a
           href="#pricing"
-          class="ml-auto rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
+          class="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
         >
           Get started
         </a>
@@ -270,7 +283,7 @@ const faqs = [
           <div>
             <h2 class="display text-section">Make it look like your show.</h2>
             <p class="mt-5 max-w-md text-lede text-muted">
-              Every colour in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
+              Every color in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
               follows.
             </p>
             <div class="mt-9 inline-flex rounded-full p-1 ring-1 ring-hair-strong" role="group" aria-label="Preview a theme">
@@ -381,7 +394,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <h3 class="text-lg font-semibold">Open source</h3>
               <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Free</p>
               <p class="mt-4 leading-relaxed text-muted">
-                Run Starpod yourself. It is an Astro integration under the MIT licence, and every feature on this page is
+                Run Starpod yourself. It is an Astro integration under the MIT license, and every feature on this page is
                 in it.
               </p>
               <a
@@ -403,7 +416,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
                 {
                   [
                     'Connect a domain you own, with HTTPS',
-                    'A settings page for your name, hosts, links and colours',
+                    'A settings page for your name, hosts, links and colors',
                     'New episodes published automatically',
                     'Video, live transcripts, search and the persistent player',
                     'Every Starpod improvement, as it ships'
@@ -418,7 +431,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
                 }
               </ul>
               <a
-                href={mail('Starting with Starpod Standard')}
+                href="/app"
                 class="mt-auto rounded-full bg-aqua px-5 py-3 text-center font-semibold text-deep transition hover:bg-ink"
                 >Start with Standard</a
               >
@@ -431,7 +444,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-muted">
                 {
                   [
-                    'Your brand’s exact colours and type',
+                    'Your brand’s exact colors and type',
                     'Bespoke layouts and extra pages',
                     'Features built for your show',
                     'Setup and launch handled for you'
@@ -481,7 +494,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
         <div class="relative">
           <h2 class="display mx-auto max-w-3xl text-section">Give your show the site it deserves.</h2>
           <div class="mt-10 flex flex-wrap justify-center gap-3">
-            <a href={mail('Starting with Starpod Standard')} class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+            <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
               >Start for ${PRICE} a month</a
             >
             <a
@@ -496,7 +509,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
 
     <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <span>Starpod is open source, made by Ship Shape.</span>
+        <span>© {new Date().getFullYear()} Skill Issue Studios. Starpod is open source under the MIT license.</span>
         <div class="flex gap-6">
           <a class="hover:text-ink" href={GITHUB}>GitHub</a>
           <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>

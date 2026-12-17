@@ -15,7 +15,11 @@ const latestLink = (email: string): string | undefined => {
 test('signs in with an emailed link and signs out', async ({ page }) => {
   const email = `host-${Date.now()}@example.com`;
 
-  await page.goto('/app');
+  // The landing page embeds the live whiskey.fm demo; answer it locally so a
+  // slow whiskey.fm can't hold up the page's load event.
+  await page.route('https://whiskey.fm/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start with Standard' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await page.getByLabel('Email').fill(email);
