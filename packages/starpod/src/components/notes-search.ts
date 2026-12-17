@@ -117,6 +117,10 @@ export async function searchWith(
  */
 const SHARED = 0.42;
 
+/** A word whose stem is spelled another way, as that stem: "tries" is "try", "dying" "die". */
+const respelled = (term: string) =>
+  term.replace(/ie[sd]$/, 'y').replace(/^(.)ying$/, '$1ie');
+
 /**
  * Is a typed word really there? Where no indexed word starts with one,
  * Pagefind falls back to the longest that the typed word starts with, so
@@ -127,7 +131,8 @@ function isClose(query: string, excerpt: Array<ExcerptPart>): boolean {
   const found = searchWords(
     excerpt.flatMap(({ mark, text }) => (mark ? [text] : [])).join(' ')
   );
-  return queryTerms(query).some((term) =>
+  const terms = queryTerms(query).flatMap((term) => [term, respelled(term)]);
+  return terms.some((term) =>
     found.some((word) => {
       let shared = 0;
       while (shared < term.length && term[shared] === word[shared]) {
