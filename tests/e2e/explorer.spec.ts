@@ -620,6 +620,143 @@ test('steps through the results with the arrow keys', async ({ page }) => {
   await expect(next).toHaveAttribute('data-on', '');
 });
 
+/** Where the page is scrolled to, once it has come to rest. */
+async function rested(page: Page) {
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const now = await page.evaluate(() => Math.round(scrollY));
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
+}
+
+/** The same place, give or take a pixel's rounding. */
+const near = (at: number, from: number) =>
+  expect(Math.abs(at - from)).toBeLessThanOrEqual(1);
+
+/** Open a card partway down the archive. */
+async function openPartway(page: Page) {
+  await page.evaluate(() =>
+    scrollTo(0, document.documentElement.scrollHeight * 0.35)
+  );
+  await expect.poll(() => parksInView(page)).toBe(false);
+  const from = await rested(page);
+  const index = await page.evaluate(() => {
+    const art = document
+      .elementFromPoint(innerWidth / 2, innerHeight * 0.6)!
+      .closest<HTMLElement>('.xp-card')!;
+    return art.dataset.index!;
+  });
+  await page
+    .locator(`.xp-card[data-index="${index}"] .xp-art`)
+    .evaluate((art: HTMLElement) => {
+      art.focus({ preventScroll: true });
+      art.click();
+    });
+  await expect(page.locator('.xp-card[data-on]')).toHaveAttribute(
+    'data-index',
+    index
+  );
+  return { from, index };
+}
+
+test('Back closes the close-up and returns the page as it was, and Forward opens it again', async ({
+  page
+}) => {
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await expect(page).toHaveURL(/#kind=video$/);
+  const { from } = await openPartway(page);
+  const on = page.locator('.xp-card[data-on]');
+  await expect(page).toHaveURL(/#kind=video&open=/);
+  const entries = await page.evaluate(() => history.length);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('ArrowRight');
+  }
+  const stepped = (await on.getAttribute('data-index'))!;
+  const slug = await on.locator('.xp-title a').getAttribute('href');
+  await expect(page).toHaveURL(new RegExp(`open=${slug!.slice(1)}$`));
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  const strip = await rested(page);
+
+  await page.goBack();
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(page.locator('input[name=kind][value=video]')).toBeChecked();
+  near(await rested(page), from);
+  expect(await parksInView(page)).toBe(false);
+
+  await page.goForward();
+  await expect(on).toHaveAttribute('data-index', stepped);
+  near(await rested(page), strip);
+  await page.goBack();
+  await expect(on).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('input[name=kind][value=""]')).toBeChecked();
+});
+
+test('Escape and × take the close-up back out of history', async ({ page }) => {
+  const on = page.locator('.xp-card[data-on]');
+  const { from, index } = await openPartway(page);
+  const entries = await page.evaluate(() => history.length);
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  near(await rested(page), from);
+  const art = page.locator(`.xp-card[data-index="${index}"] .xp-art`);
+  await expect(art).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(on).toHaveAttribute('data-index', index);
+  await page.getByRole('button', { name: /^Close episode/ }).click();
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+
+  // Filtered while it is open, closing it leaves that cut.
+  await page.keyboard.press('Enter');
+  await expect(on).toHaveCount(1);
+  const person = await page
+    .locator('#xp-people input:not([value=""])')
+    .first()
+    .getAttribute('value');
+  await pick(page, 'xp-people', person!);
+  await expect(page).toHaveURL(/#guest=.+&open=/);
+  await page.locator('.xp-card[data-on] .xp-art').focus();
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#guest=${person}$`));
+});
+
+test('a link or a reload opens the close-up it names', async ({ page }) => {
+  const { slug } = (
+    await page.locator('.xp-card').evaluateAll((items) =>
+      items.map((li) => ({
+        slug: li.querySelector('.xp-title a')!.getAttribute('href')!.slice(1)
+      }))
+    )
+  )[12]!;
+  await page.goto('about:blank');
+  await page.goto(`/#open=${slug}`);
+  const on = page.locator('.xp-card[data-on]');
+  for (const again of [true, false]) {
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+    await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
+    await expect(on.locator('.xp-art')).toBeInViewport({ ratio: 0.9 });
+    if (again) {
+      await rested(page);
+      await page.reload();
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/#all$/);
+});
+
 test('leans the strip cells in view, and the ones it scrolls to', async ({
   page
 }) => {

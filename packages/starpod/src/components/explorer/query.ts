@@ -4,8 +4,9 @@
  *
  * The hash is a contract other pages link into:
  * `/#q=<text>&kind=video|audio&guest=<person id>&year=<yyyy>&sort=newest|oldest|longest|shortest&view=grid|list`,
- * plus `progress=1` for episodes the visitor has started. Defaults are left
- * out of the URL. It is the hash, not the query, because Astro's router
+ * plus `progress=1` for episodes the visitor has started, and `open=<slug>`
+ * for the episode in the close-up over that cut. Defaults are left out of
+ * the URL. It is the hash, not the query, because Astro's router
  * treats a change of hash alone as a move within the page (no fetch, no
  * swap, and Back and Forward step through it), and any change of query as
  * another page.
@@ -43,7 +44,8 @@ const KEYS = new Set([
   'year',
   'progress',
   'sort',
-  'view'
+  'view',
+  'open'
 ]);
 
 /**
@@ -80,8 +82,14 @@ export function parseState(hash: string): ExplorerState {
   };
 }
 
-/** The hash for a state, `''` when everything is at its default. */
-export function toHash(state: ExplorerState): string {
+/** The slug of the episode a hash opens in the close-up, or `''`. */
+export function parseOpen(hash: string): string {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('open') ?? '';
+}
+
+/** The hash for a state, with an episode open over it if there is one:
+ * `''` when everything is at its default. */
+export function toHash(state: ExplorerState, open = ''): string {
   const params = new URLSearchParams();
   if (state.q) {
     params.set('q', state.q);
@@ -103,6 +111,9 @@ export function toHash(state: ExplorerState): string {
   }
   if (state.view !== 'grid') {
     params.set('view', state.view);
+  }
+  if (open) {
+    params.set('open', open);
   }
   const hash = params.toString();
   return hash ? `#${hash}` : '';
