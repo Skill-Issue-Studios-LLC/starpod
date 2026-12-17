@@ -209,15 +209,17 @@ export function mountBoard(host: HTMLElement): Board {
     // image is not draggable: the browser's own drag of it would take the
     // pointer from the cover's at the first move. Covers barely float (only
     // a held one has real elevation, player.css), and off screen (scrolled
-    // out of the card) a cover costs nothing to render. The chip shows only
-    // on the shelf's covers, so it takes the shelf's size rather than the
+    // out of the card) a cover costs nothing to render: set on the face, not
+    // the tile, since it clips to its box all that is inside, and the face
+    // leaves the tile's box to fly or be dragged. The chip shows only on the
+    // shelf's covers, so it takes the shelf's size rather than the
     // cover's: a cover is not a size container, which would restyle every
     // flying cover twice a frame.
     tile = document.createElement('div');
     tile.className =
-      'tile pointer-events-auto z-2 cursor-grab touch-none select-none content-visibility-auto contain-intrinsic-[auto_96px_auto_96px]';
+      'tile pointer-events-auto z-2 cursor-grab touch-none select-none';
     tile.dataset.id = episode.id;
-    tile.innerHTML = `<div class="tile-face PropFLIP absolute inset-0 overflow-clip bg-media-ground shadow-[0_2px_8px_color-mix(in_oklch,var(--ink)_6%,transparent)] [--also:opacity_calc(0.15s*var(--slomo))_ease] [--r:var(--r-tile)]"><button aria-describedby="board-hint" class="tile-hit absolute inset-0 cursor-[inherit] rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" tabindex="-1" type="button"><img class="absolute inset-0 size-full object-cover" alt="" decoding="async" draggable="false" loading="lazy"><span class="tile-chip absolute top-1.5 left-1.5 rounded-full bg-media-shade/50 px-2 py-0.5 font-ui text-3xs leading-normal font-semibold text-on-media tabular-nums backdrop-blur-sm lg:top-2 lg:left-2 lg:text-3xs"></span></button><button class="tile-remove absolute top-[3px] right-[3px] hidden size-5.5 cursor-pointer place-items-center rounded-full border-0 bg-media-shade/60 p-0 text-on-media opacity-0 backdrop-blur-sm transition-[opacity,background-color] hover:bg-media-shade/85" tabindex="-1" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
+    tile.innerHTML = `<div class="tile-face PropFLIP content-visibility-auto absolute inset-0 overflow-clip bg-media-ground shadow-[0_2px_8px_color-mix(in_oklch,var(--ink)_6%,transparent)] [--also:opacity_calc(0.15s*var(--slomo))_ease] [--r:var(--r-tile)]"><button aria-describedby="board-hint" class="tile-hit absolute inset-0 cursor-[inherit] rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" tabindex="-1" type="button"><img class="absolute inset-0 size-full object-cover" alt="" decoding="async" draggable="false" loading="lazy"><span class="tile-chip absolute top-1.5 left-1.5 rounded-full bg-media-shade/50 px-2 py-0.5 font-ui text-3xs leading-normal font-semibold text-on-media tabular-nums backdrop-blur-sm lg:top-2 lg:left-2 lg:text-3xs"></span></button><button class="tile-remove absolute top-[3px] right-[3px] hidden size-5.5 cursor-pointer place-items-center rounded-full border-0 bg-media-shade/60 p-0 text-on-media opacity-0 backdrop-blur-sm transition-[opacity,background-color] hover:bg-media-shade/85" tabindex="-1" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
     const img = tile.querySelector('img')!;
     if (episode.image) {
       img.src = episode.image;

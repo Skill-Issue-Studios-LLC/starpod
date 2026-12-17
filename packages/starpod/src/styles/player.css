@@ -1509,13 +1509,16 @@
   }
 
   /* The board names the slots and the covers' anchors in style instead
-     (board.ts), so each cover fills its slot as it does everywhere else.
-     Always rendered: Firefox misjudges which anchored covers are on screen
-     and leaves some of those scrolled into view blank. */
+     (board.ts), so each cover fills its slot as it does everywhere else. */
   .tile[data-slot] {
     inset: anchor(inside);
     width: anchor-size(width);
     height: anchor-size(height);
+  }
+
+  /* Always rendered: Firefox misjudges which anchored covers are on screen
+     and leaves some of those scrolled into view blank. */
+  .tile-face {
     content-visibility: visible;
   }
 }

@@ -379,3 +379,54 @@ test('a queued cover dragged onto another slot reorders Up next', async ({ page 
     )
   ).toEqual([second, first]);
 });
+
+// The card, landed, with its shelf of covers, over a paused episode.
+async function openCard(page: Page) {
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  const island = page.locator('#player');
+  await island.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  await expect(island.locator('.tile[data-slot="--slot-s1"]')).toBeVisible({ timeout: 15_000 });
+  return island;
+}
+
+test('a cover shows wherever it is dragged or flies, not only over its slot', async ({ page }) => {
+  const island = await openCard(page);
+  const cover = island.locator('.tile[data-slot="--slot-s0"]');
+  await cover.scrollIntoViewIfNeeded();
+  const id = await cover.getAttribute('data-id');
+  const face = (await cover.locator('.tile-face').boundingBox())!;
+  const [x, y] = [face.x + face.width / 2, face.y + face.height / 2];
+  // (Another cover may be flying over it.)
+  const shown = (x: number, y: number) =>
+    page.evaluate(
+      ([x, y]) =>
+        document.elementsFromPoint(x!, y!).map((el) => el.closest<HTMLElement>('.tile')?.dataset.id),
+      [x, y]
+    );
+
+  // Dragged a cover and a half away, into the next one's slot and past it.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + face.width * 1.5, y, { steps: 6 });
+  expect(await shown(x + face.width * 1.5, y)).toContain(id);
+  await page.mouse.move(x, y, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(() => cover.locator('.tile-face').evaluate((el) => el.getAnimations().length))
+    .toBe(0);
+
+  // Queued by a tap, it flies from where it was: at a fiftieth of its speed,
+  // it is still there.
+  await page.evaluate(() => document.documentElement.style.setProperty('--slomo', '50'));
+  await cover.click();
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  const flying = (await island.locator(`.tile[data-id="${id}"] .tile-face`).boundingBox())!;
+  const slot = (await island.locator('.slot[data-slot="--slot-q0"]').boundingBox())!;
+  expect(Math.hypot(flying.x - slot.x, flying.y - slot.y)).toBeGreaterThan(100);
+  expect(await shown(flying.x + flying.width / 2, flying.y + flying.height / 2)).toContain(id);
+});
