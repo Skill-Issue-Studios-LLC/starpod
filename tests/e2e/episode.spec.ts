@@ -955,6 +955,48 @@ test.describe('the stage, split', () => {
     await expect.poll(picture).toBeLessThan(balanced - 50);
   });
 
+  test('a divider thrown outward past its last stop keeps room for the transcript', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
+    );
+    await page.goto(byNumber(split));
+    const divider = page.getByRole('separator', {
+      name: 'Resize the picture and the transcript'
+    });
+    await expect(divider).toBeVisible();
+    const stage = (await page.locator('[data-stage]').boundingBox())!;
+    const box = (await divider.boundingBox())!;
+    const y = box.y + 100;
+    // 240px is as near the edge as a drag takes it; let go 20px short of that.
+    const end = stage.x + stage.width - 260;
+    await page.mouse.move(box.x + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(end, y, { steps: 2 });
+    await page.evaluate(() => {
+      const script = document.querySelector('.stage-script')!;
+      const now = script.getBoundingClientRect().width;
+      const seen = { released: now, least: now };
+      Object.assign(window, { seen });
+      const look = () => {
+        seen.least = Math.min(seen.least, script.getBoundingClientRect().width);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    const { released, least } = await page.evaluate(
+      () =>
+        (window as unknown as { seen: { released: number; least: number } })
+          .seen
+    );
+    expect(least).toBeGreaterThan(released - 2);
+  });
+
   test('a chosen preset stays pressed, its indicator on it, as the window changes width', async ({
     page,
     browserName

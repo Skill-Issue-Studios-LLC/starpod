@@ -324,14 +324,17 @@ function split(
     const resting = coast(at, x);
     drag = null;
     delete divider.dataset.held;
-    // Held against the end of its range, the divider had stopped.
-    if (!range().some((end) => Math.abs(end - at) < 1)) {
+    const all = stops();
+    const stop = nearest(resting, all);
+    // Held against the end of its range, the divider had stopped; and thrown
+    // away from its stop, past the last one, it would leave that range.
+    if (
+      (stop - at) * x > 0 &&
+      !range().some((end) => Math.abs(end - at) < 1)
+    ) {
       fling(divider, { x, y: 0 });
     }
-    glide(() => {
-      const all = stops();
-      chosen = KEYS[all.indexOf(nearest(resting, all))];
-    });
+    glide(() => (chosen = KEYS[all.indexOf(stop)]));
   };
   divider.addEventListener('pointerup', release, { signal });
   divider.addEventListener('pointercancel', release, { signal });
@@ -399,7 +402,7 @@ document.addEventListener('astro:after-swap', () => {
   // moves what is under it, and the browser scrolls to follow: undone.
   const place = returnedTo();
   init();
-  if (place) {
+  if (place && document.querySelector('[data-stage][data-split]')) {
     scrollTo({ top: place, behavior: 'instant' });
   }
 });
