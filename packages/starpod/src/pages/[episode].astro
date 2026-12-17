@@ -313,6 +313,29 @@ const documentLinkTag =
   {documentLinkTag && <Fragment slot="head" set:html={documentLinkTag} />}
   {voiceCss && <style is:inline slot="head" set:html={voiceCss} />}
 
+  {/* A reload returns the reader to a distance down the page, before its
+      fonts and the split stage (split.ts) have laid it out. Until they have,
+      the browser must not scroll to follow what they move. */}
+  <script is:inline slot="head">
+    (() => {
+      const root = document.documentElement;
+      const [visit] = performance.getEntriesByType('navigation');
+      if (visit?.type === 'navigate' || !history.state?.scrollY) {
+        return;
+      }
+      root.style.overflowAnchor = 'none';
+      const settle = () =>
+        document.fonts.ready.then(() =>
+          requestAnimationFrame(() => root.style.removeProperty('overflow-anchor'))
+        );
+      if (document.readyState === 'complete') {
+        settle();
+      } else {
+        addEventListener('load', settle, { once: true });
+      }
+    })();
+  </script>
+
   <!-- Enhanced Open Graph tags -->
   <meta slot="head" property="og:audio" content={episode.audio?.src} />
   <meta

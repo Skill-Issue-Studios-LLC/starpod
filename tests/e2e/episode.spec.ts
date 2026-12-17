@@ -1124,3 +1124,44 @@ test.describe('episode sponsors', () => {
       .toBeGreaterThan(0);
   });
 });
+
+test.describe('the reading place', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  for (const place of [900, 1500]) {
+    test(`Back and a reload return to ${place}px down the page`, async ({ page }) => {
+      // Loaded, hydrated, and done moving (its fonts and transcript arriving).
+      const arrived = async () => {
+        await expect(page.locator('astro-island:has(.stage-play)').first()).not.toHaveAttribute('ssr', {
+          timeout: 30_000
+        });
+        await page.waitForLoadState('load');
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(700);
+      };
+      const read = async () => {
+        await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), place);
+        // The router keeps the place once the scroll has ended.
+        await expect.poll(() => page.evaluate(() => history.state?.scrollY)).toBe(place);
+      };
+      const expectPlace = async () => {
+        await arrived();
+        expect(Math.abs((await page.evaluate(() => scrollY)) - place)).toBeLessThanOrEqual(2);
+      };
+      await page.goto(sections.path);
+      await arrived();
+      await read();
+      // The page's own reload: Playwright's, in Firefox, is a new visit.
+      await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
+      await expectPlace();
+
+      await read();
+      await page.locator('.rail a[href="/about"]').click();
+      await expect(page).toHaveURL(/\/about$/);
+      await page.waitForTimeout(500);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${sections.path}$`));
+      await expectPlace();
+    });
+  }
+});

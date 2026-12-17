@@ -76,6 +76,15 @@ function saveChoice(chosen: Preset | null, share: number) {
 
 let stop: AbortController | undefined;
 
+/** How far down the page the router has just put the reader back, or 0. */
+function returnedTo(): number {
+  const place = Number(history.state?.scrollY) || 0;
+  const { scrollHeight } = document.documentElement;
+  const there =
+    Math.abs(scrollY - place) < 2 || scrollY + innerHeight > scrollHeight - 2;
+  return there ? place : 0;
+}
+
 function init() {
   stop?.abort();
   const stage = document.querySelector<HTMLElement>('[data-stage][data-split]');
@@ -373,6 +382,7 @@ function split(
     { signal }
   );
 
+  apply();
   sizes.observe(gauge);
   signal.addEventListener('abort', () => {
     sizes.disconnect();
@@ -381,4 +391,15 @@ function split(
   });
 }
 
-document.addEventListener('astro:page-load', init);
+// As soon as the page is there, not once it has loaded: the reader may have
+// moved on by then.
+init();
+document.addEventListener('astro:after-swap', () => {
+  // Back returns to a place on the split stage, before it has split. Splitting
+  // moves what is under it, and the browser scrolls to follow: undone.
+  const place = returnedTo();
+  init();
+  if (place) {
+    scrollTo({ top: place, behavior: 'instant' });
+  }
+});
