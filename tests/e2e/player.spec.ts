@@ -490,3 +490,42 @@ test('the clock holds its place while the medium or the episode changes', async 
   // (The track's fill is written a frame after the title.)
   expectAllFrom(shown.filter(([title]) => title === featured.heroNeighbour.title).slice(1), 199, 299);
 });
+
+test("a cover shows its focus ring, and queueing it from the keyboard keeps focus on the shelf", async ({ page, browserName }) => {
+  const island = await openCard(page);
+  const cover = island.locator('.tile[data-slot="--slot-s0"]');
+  const id = await cover.getAttribute('data-id');
+  await cover.locator('.tile-hit').focus();
+  // Arrived at by Tab, as WebKit asks before it shows focus (there with Alt).
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.keyboard.press(`Shift+${tab}`);
+  await page.keyboard.press(tab);
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  // Drawn outside the cover, with nothing between it and the card to clip it.
+  const ring = await cover.evaluate((tile) => {
+    for (let el: Element | null = tile.querySelector('.tile-hit'); el && el !== tile; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      const clipped = el.parentElement !== tile && getComputedStyle(el.parentElement!).overflow !== 'visible';
+      if (style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 2 && !clipped) {
+        return true;
+      }
+    }
+    return false;
+  });
+  expect(ring).toBe(true);
+
+  const now = await page.locator('#player .island-name b').textContent();
+  await page.keyboard.press('Enter');
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  // The next cover has taken its slot, and the focus.
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  await expect(cover).toBeInViewport();
+  const second = await cover.getAttribute('data-id');
+  await page.keyboard.press('Enter');
+  await expect(island.locator(`.tile[data-id="${second}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q1');
+  await expect(page.locator('#player .island-name b')).toHaveText(now!);
+});

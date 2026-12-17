@@ -398,6 +398,26 @@ describe('the Up next board', () => {
     document.removeEventListener('keydown', behind);
   });
 
+  it('keeps focus on the shelf when Enter queues a cover', async () => {
+    await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
+    const at = (slot: string) => document.querySelector(`.tile[data-slot="${slot}"]:not([hidden]) .tile-hit`);
+    const shelf = () =>
+      [...document.querySelectorAll<HTMLElement>('.tile[data-slot^="--slot-s"]:not([hidden])')]
+        .sort((a, b) => Number(a.dataset.slot!.slice(8)) - Number(b.dataset.slot!.slice(8)))
+        .map((tile) => tile.querySelector<HTMLElement>('.tile-hit')!);
+    const [first, second] = shelf();
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Enter' });
+    expect(at('--slot-q0')).toBe(first);
+    expect(at('--slot-s0')).toBe(second);
+    expect(document.activeElement).toBe(second);
+    // From the last slot, the one before it.
+    const [beforeLast, last] = shelf().slice(-2);
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Enter' });
+    expect(document.activeElement).toBe(beforeLast);
+  });
+
   it('labels each cover with where it is and what a tap does', async () => {
     await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
     act(() => enqueue(episode(2)));
