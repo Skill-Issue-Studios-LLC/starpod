@@ -142,3 +142,65 @@ test("the dock's pause and play leave the card closed", async ({ page }) => {
   await expect(island.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+// A finger's path as real touches, which the browser scrolls or drags by.
+// (Only Chromium takes them from a test.)
+async function finger(page: Page, path: Array<[number, number]>, { hold = 0 } = {}) {
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: [number, number]) =>
+    touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+  await send('touchStart', path[0]);
+  await page.waitForTimeout(hold);
+  for (const [i, to] of path.slice(1).entries()) {
+    const from = path[i]!;
+    for (let step = 1; step <= 10; step++) {
+      await send('touchMove', [
+        from[0] + ((to[0] - from[0]) * step) / 10,
+        from[1] + ((to[1] - from[1]) * step) / 10
+      ]);
+      await page.waitForTimeout(16);
+    }
+  }
+  // At rest before it lifts, so nothing scrolls on.
+  await page.waitForTimeout(150);
+  await send('touchEnd');
+}
+
+async function openCard(page: Page) {
+  await open(page, VIDEO_EPISODE);
+  await start(page);
+  const island = page.locator('#player');
+  await island.locator('.island-name').click();
+  await expect(island).toHaveAttribute('data-state', 'card');
+  await expect(island).not.toHaveAttribute('data-moving');
+  return island;
+}
+
+const playhead = (page: Page) => media(page).evaluate((video) => (video as HTMLVideoElement).currentTime);
+
+test('a swipe that scrolls the card from the seek bar leaves the playhead; a tap and a drag seek', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'real touches need Chromium');
+  const island = await openCard(page);
+  const before = await playhead(page);
+  const bar = (await island.locator('.scrubber').boundingBox())!;
+  const y = bar.y + bar.height / 2;
+  const at = (share: number) => bar.x + bar.width * share;
+
+  await finger(page, [[at(0.7), y], [at(0.7), y - 200]]);
+  await expect.poll(() => island.evaluate((card) => card.scrollTop)).toBeGreaterThan(100);
+  expect(Math.abs((await playhead(page)) - before)).toBeLessThan(1);
+  await expect(page.locator('.scrub-preview')).not.toHaveAttribute('data-open');
+
+  await island.evaluate((card) => (card.scrollTop = 0));
+  // (The media is five minutes long.)
+  await finger(page, [[at(0.5), y]]);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(130);
+  expect(await playhead(page)).toBeLessThan(170);
+
+  await finger(page, [[at(0.5), y], [at(0.8), y]]);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(215);
+  expect(await playhead(page)).toBeLessThan(265);
+});

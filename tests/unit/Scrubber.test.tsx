@@ -8,6 +8,7 @@ vi.mock('starpod/src/components/media/cue-cache', () => ({
 }));
 vi.mock('starpod/src/components/media/engine', () => ({ seek: vi.fn() }));
 
+import { seek } from 'starpod/src/components/media/engine';
 import Scrubber from 'starpod/src/components/media/Scrubber';
 
 const episode = (slug: string) => ({
@@ -49,5 +50,37 @@ describe('Scrubber', () => {
     await act(async () => answers.get('b')!([{ s: 0, t: 'A line from B', n: 'Host' }]));
     preview(input);
     expect(screen.queryByText('A line from B')).toBeNull();
+  });
+
+  it('seeks by touch on a tap or a move along the track, never on one that scrolls the page', () => {
+    vi.mocked(seek).mockClear();
+    const { container } = render(<Scrubber duration={100} episode={episode('e')} time={10} />);
+    const input = container.querySelector('input')!;
+    input.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 10 }) as DOMRect;
+    const finger = (type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel', x: number, y = 5) =>
+      fireEvent[type](input, { pointerType: 'touch', clientX: x, clientY: y });
+    // The browser moves the slider as soon as it is touched.
+    const slide = (value: number) => fireEvent.input(input, { target: { value: String(value) } });
+
+    finger('pointerDown', 70);
+    slide(70);
+    expect(input.value).toBe('10');
+    finger('pointerMove', 72, 25);
+    finger('pointerCancel', 72, 25);
+    expect(seek).not.toHaveBeenCalled();
+
+    finger('pointerDown', 50);
+    slide(50);
+    finger('pointerUp', 50);
+    expect(vi.mocked(seek).mock.calls).toEqual([[50]]);
+
+    finger('pointerDown', 50);
+    slide(51);
+    finger('pointerMove', 80);
+    slide(80);
+    expect(vi.mocked(seek).mock.calls).toEqual([[50], [80]]);
+    // Taken away after all: back where it was.
+    finger('pointerCancel', 80);
+    expect(seek).toHaveBeenLastCalledWith(10);
   });
 });
