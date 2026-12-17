@@ -2132,13 +2132,34 @@ export function startExplorer() {
   );
 
   // Picking an option with a click or Space settles the menu; a set
-  // filter's × clears it.
+  // filter's × clears it. (An arrow key clicks the radio it moves to, from
+  // its keydown: the menu stays open to be walked. Space and Enter settle
+  // on the choice it came to rest on; not every browser clicks that one.)
+  let arrowing = false;
+  form.addEventListener(
+    'keydown',
+    (event) => {
+      arrowing = event.key.startsWith('Arrow');
+      const target = event.target as Element;
+      if (
+        (event.key === ' ' || event.key === 'Enter') &&
+        target.matches('.xp-menu input:checked')
+      ) {
+        event.preventDefault();
+        target.closest<HTMLElement>('[popover]')!.hidePopover();
+      }
+    },
+    { signal }
+  );
+  form.addEventListener('keyup', () => (arrowing = false), { signal });
   form.addEventListener(
     'click',
     (event) => {
       const target = event.target as Element;
       const input = target.closest('.xp-menu input');
-      input?.closest<HTMLElement>('[popover]')?.hidePopover();
+      if (input && !arrowing) {
+        input.closest<HTMLElement>('[popover]')?.hidePopover();
+      }
       const unset = target.closest<HTMLElement>('[data-xp-unset]');
       if (unset) {
         const name = unset.dataset.xpUnset as 'year' | 'guest';

@@ -203,6 +203,44 @@ test('a cleared filter lets go of its choice, so it can be chosen again', async 
   }
 });
 
+test('arrow keys walk a menu, and Space or Enter settles it', async ({
+  page
+}) => {
+  for (const id of ['xp-year', 'xp-people', 'xp-sort']) {
+    const menu = page.locator(`#${id}`);
+    const chip = page.locator(`[popovertarget="${id}"]`);
+    const choice = (n: number) => menu.locator('input').nth(n);
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice(0)).toBeFocused();
+    for (const n of [1, 2]) {
+      await page.keyboard.press('ArrowDown');
+      await expect(choice(n)).toBeFocused();
+      await expect(choice(n)).toBeChecked();
+      await expect(menu).toBeVisible();
+    }
+    await page.keyboard.press('Space');
+    await expect(menu).toBeHidden();
+    await expect(chip).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(choice(2)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(choice(1)).toBeChecked();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(choice(0)).toBeChecked();
+  }
+});
+
 test('every toolbar control is one height', async ({ page }) => {
   // (Polled: the chips arrive scaling up from 0.8 as the page loads.)
   await expect
