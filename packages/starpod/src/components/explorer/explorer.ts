@@ -145,6 +145,9 @@ const sizeKey = () =>
 // Is the visitor coming back to this page (a reload, Back or Forward), with
 // its scroll restored, rather than arriving at it?
 let returning = false;
+// Where the page was scrolled to then. Taken as Back or Forward is heard: a
+// page left while still arriving can write its own scroll over it.
+let restored: number | undefined;
 if (typeof document !== 'undefined') {
   const [loaded] = performance.getEntriesByType(
     'navigation'
@@ -153,6 +156,12 @@ if (typeof document !== 'undefined') {
     loaded !== undefined &&
     loaded.type !== 'navigate' &&
     new URL(loaded.name).pathname === location.pathname;
+  restored = history.state?.scrollY;
+  addEventListener('popstate', (event) => {
+    if (event.state) {
+      restored = event.state.scrollY;
+    }
+  });
   document.addEventListener('astro:before-swap', (event) => {
     returning =
       (event as Event & { navigationType?: string }).navigationType ===
@@ -2722,8 +2731,8 @@ export function startExplorer() {
     mendAnchors();
     placeStrip(arriving, true);
     // (Back to it, or reloaded: where its strip was.)
-    if (history.state?.scrollY) {
-      window.scrollTo({ top: history.state.scrollY, behavior: 'instant' });
+    if (returning && restored) {
+      window.scrollTo({ top: restored, behavior: 'instant' });
     }
     deepen(true);
   }
@@ -2744,8 +2753,8 @@ export function startExplorer() {
     }
   } else if (back && !back.hidden && cardOf.has(back) && !open) {
     size();
-    if (history.state?.scrollY) {
-      window.scrollTo({ top: history.state.scrollY, behavior: 'instant' });
+    if (returning && restored) {
+      window.scrollTo({ top: restored, behavior: 'instant' });
     }
     const box = back.getBoundingClientRect();
     if (box.bottom <= fold() || box.top >= floor()) {
