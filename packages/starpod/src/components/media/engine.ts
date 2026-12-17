@@ -573,7 +573,9 @@ export function placeMedia(mode?: 'again') {
   // before anything moves. Another episode's picture is not where this one
   // comes from: a new episode starts from its row's artwork, or else from
   // nowhere (played from its own stage, say), and goes straight home.
-  const from = departure ?? (own && element.isConnected ? element.getBoundingClientRect() : launch);
+  // (In its box it is the box that flies: the picture inside may be leaning.)
+  const seen = element.parentElement === holder ? flyer(outer) : element;
+  const from = departure ?? (own && element.isConnected ? seen.getBoundingClientRect() : launch);
   if (from && from === launch) {
     // Start the box at the artwork's size, so its size tweens from there.
     outer.style.width = `${from.width}px`;
