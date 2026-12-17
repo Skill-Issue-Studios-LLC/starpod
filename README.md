@@ -116,7 +116,7 @@ Links to the platforms your show is available on.
 ```ts
 platforms: {
   apple:
-    'https://podcasts.apple.com/us/podcast/whiskey-web-and-whatnot/id1552776603?uo=4?mt=2&ls=1',
+    'https://podcasts.apple.com/us/podcast/whiskey-web-and-whatnot/id1552776603?uo=4&mt=2&ls=1',
   overcast: 'https://overcast.fm/itunes1552776603',
   spotify: 'https://open.spotify.com/show/19jiuHAqzeKnkleQUpZxDf',
   youtube: 'https://www.youtube.com/@WhiskeyWebAndWhatnot/'
