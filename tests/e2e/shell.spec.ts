@@ -1040,6 +1040,22 @@ test.describe('search palette', () => {
       await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)
     ).toBe(true);
   });
+
+  test('a new query starts its results at the top, with the best match', async ({ page }) => {
+    await page.goto('/');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const input = page.getByPlaceholder('Search episodes...');
+    await input.fill('part');
+    await expect(page.getByRole('option').nth(7)).toBeAttached();
+    const results = page.locator('.sp-results');
+    await results.evaluate((list) => (list.scrollTop = list.scrollHeight));
+    expect(await results.evaluate((list) => list.scrollTop)).toBeGreaterThan(50);
+    await input.fill('css');
+    await expect(page.getByRole('option').first()).toContainText(/css/i);
+    await expect.poll(() => results.evaluate((list) => list.scrollTop)).toBe(0);
+    await expect(page.getByRole('option').first()).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test.describe('phone shell', () => {

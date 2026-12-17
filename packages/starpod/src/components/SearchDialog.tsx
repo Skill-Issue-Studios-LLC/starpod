@@ -324,6 +324,14 @@ export default function SearchDialog({
     );
   }, [open, mounted]);
 
+  // A new query shows its best match, however far the last one's results were
+  // scrolled (before the rows below are measured for their glide).
+  useLayoutEffect(() => {
+    if (resultsRef.current) {
+      resultsRef.current.scrollTop = 0;
+    }
+  }, [typed]);
+
   // Rows that stay in the list glide from where they were; new ones fade in.
   useLayoutEffect(() => {
     const before = rowsBefore.current;
