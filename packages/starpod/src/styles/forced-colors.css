@@ -1,0 +1,65 @@
+/* ---------- Forced colors (Windows high contrast) ----------
+
+   The browser repaints everything in the visitor's own palette and drops
+   gradients, shadows and fills. What was said only by one of those is said
+   again here in system colors. Last in global.css; a page's own sheet
+   (explorer.css, episode.css) may still load after it, so a selector of
+   theirs is raised by :root. */
+@media (forced-colors: active) {
+  /* The chosen segment, and a toggle that is on. */
+  :root .xp-seg label:has(:checked),
+  .medium-option[aria-checked='true'],
+  :root .ep-presets [aria-pressed='true'],
+  :root .xp-pick[aria-pressed='true'],
+  :root .xp-queue[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :root .xp-pick[aria-pressed='true'] :is(b, svg) {
+    color: inherit;
+  }
+
+  /* The chosen radio in a menu. */
+  :root .xp-option:has(:checked) .xp-radio {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  /* Icons painted as a filled mask. */
+  .platform-icon {
+    background: LinkText !important;
+  }
+
+  .search-icon,
+  :root .xp-chip-kind::before,
+  :root .xp-more::after {
+    background: CanvasText;
+  }
+
+  /* Solid play buttons keep a ground under their glyph, over any artwork. */
+  .stage-play,
+  .dock-play,
+  .button-primary,
+  .topbar-follow,
+  [data-episode-row][data-current] .row-play {
+    background: ButtonFace;
+  }
+
+  /* The seek track, and the thin lights that show how far it has played. */
+  .scrubber,
+  .island-track .scrubber {
+    forced-color-adjust: none;
+    --glow-a: Highlight;
+    --glow-b: Highlight;
+    --line: CanvasText;
+  }
+
+  .island-light,
+  .pip-bar-light,
+  :root .xp-progress,
+  :root .xp-hero-progress {
+    background: Highlight;
+  }
+}
