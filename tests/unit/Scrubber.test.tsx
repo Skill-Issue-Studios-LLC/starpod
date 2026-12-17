@@ -6,9 +6,9 @@ vi.mock('starpod/src/components/media/cue-cache', () => ({
   loadCues: vi.fn((slug: string) => new Promise((resolve) => answers.set(slug, resolve))),
   cueIndexAt: () => 0
 }));
-vi.mock('starpod/src/components/media/engine', () => ({ seek: vi.fn() }));
+vi.mock('starpod/src/components/media/engine', () => ({ seek: vi.fn(), skip: vi.fn() }));
 
-import { seek } from 'starpod/src/components/media/engine';
+import { seek, skip } from 'starpod/src/components/media/engine';
 import Scrubber from 'starpod/src/components/media/Scrubber';
 
 const episode = (slug: string) => ({
@@ -50,6 +50,16 @@ describe('Scrubber', () => {
     await act(async () => answers.get('b')!([{ s: 0, t: 'A line from B', n: 'Host' }]));
     preview(input);
     expect(screen.queryByText('A line from B')).toBeNull();
+  });
+
+  it('moves five seconds an arrow, and leaves Alt with one to the browser', () => {
+    const { container } = render(<Scrubber duration={100} episode={episode('f')} time={10} />);
+    const input = container.querySelector('input')!;
+    expect(fireEvent.keyDown(input, { key: 'ArrowRight' })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'Home' })).toBe(true);
+    expect(vi.mocked(skip).mock.calls).toEqual([[5], [-5]]);
   });
 
   it('seeks by touch on a tap or a move along the track, never on one that scrolls the page', () => {

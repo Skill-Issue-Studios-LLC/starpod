@@ -579,3 +579,24 @@ test("the player's keys work from its sliders and radios, which keep their own",
   await page.keyboard.press('Home');
   await expect(scrubber).toHaveValue('0');
 });
+
+test('arrow keys move the seek bar five seconds at a time', async ({ page }) => {
+  const island = await openCard(page);
+  const scrubber = island.locator('.scrubber');
+  await scrubber.focus();
+  // (Home alone does nothing to a slider already showing 0.)
+  await page.keyboard.press('PageUp');
+  await page.keyboard.press('Home');
+  await expect.poll(() => playhead(page)).toBe(0);
+  for (const [key, at] of [
+    ['ArrowRight', 5],
+    ['ArrowUp', 10],
+    ['ArrowLeft', 5],
+    ['ArrowDown', 0],
+    ['ArrowLeft', 0]
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(() => playhead(page)).toBeCloseTo(at, 1);
+    await expect(scrubber).toHaveValue(String(at));
+  }
+});

@@ -5,7 +5,7 @@ import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
 import type { PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
-import { seek } from './engine';
+import { seek, skip } from './engine';
 
 type Props = {
   duration: number;
@@ -17,6 +17,8 @@ const BUBBLE_HALF = 160;
 const EDGE = 12;
 /** How far (px) a finger goes along the track before it is seeking. */
 const SLOP = 8;
+/** What an arrow key moves by, in seconds: the slider's own step is one. */
+const ARROWS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
 
 /**
  * The dock's timeline. Hovering it (or dragging it on touch) previews the
@@ -85,6 +87,13 @@ export default function Scrubber({ duration, episode, time }: Props) {
           if (touch.current && input.current) {
             const rect = input.current.getBoundingClientRect();
             show(rect.left + (duration ? (value / duration) * rect.width : 0));
+          }
+        }}
+        onKeyDown={(event) => {
+          const by = ARROWS[event.key];
+          if (by && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            skip(by);
           }
         }}
         onPointerDown={(event) => {
