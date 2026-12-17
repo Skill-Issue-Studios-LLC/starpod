@@ -649,6 +649,20 @@ test.describe('episode page navigation', () => {
 const tabKey = (browserName: string) =>
   browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
 
+test("the stage's people link to the episodes they are on", async ({ page }) => {
+  await page.goto(sections.path);
+  const cast = page.locator('.stage .cast');
+  const names = await cast.locator('.cast-name').allTextContents();
+  expect(names.length).toBeGreaterThan(1);
+  await expect(cast.getByRole('link')).toHaveCount(names.length);
+
+  await cast.getByRole('link', { name: guests.casey.name }).click();
+  await page.waitForURL(`**/#guest=${guests.casey.id}`);
+  await expect(
+    page.locator('.xp [data-episode-row]:visible').first()
+  ).toBeVisible();
+});
+
 test.describe('episode page review fixes', () => {
   test("each person gets their own lines, not a namesake's", async ({
     page

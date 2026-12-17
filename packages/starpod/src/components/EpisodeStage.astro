@@ -60,6 +60,7 @@ const cast = await Promise.all(
   sortCast(people, starpodConfig.hosts.map((host) => host.name)).map(async (person) => {
     return {
       guest: !person.isHost,
+      id: person.id,
       name: person.name,
       speaksAs: speakerOf.get(person.name),
       src: await faceOf(person.img, 112),
@@ -138,17 +139,22 @@ const cast = await Promise.all(
         <ul aria-label="Creators and guests" class="cast mb-5 hidden flex-wrap gap-x-5.5 gap-y-2.5">
           {cast.map((person) => (
             <li
-              class="cast-member flex items-center gap-2.5"
+              class="cast-member"
               data-speaks-as={person.speaksAs}
               data-voice={person.voice ?? 'none'}
             >
-              <PersonFace src={person.src} />
-              <span class="flex flex-col leading-snug">
-                <span class="cast-name text-ink font-semibold">{person.name}</span>
-                <span class="text-muted text-xs leading-4 font-semibold">
-                  {person.guest ? 'Guest' : 'Host'}
+              <a
+                class="group flex items-center gap-2.5 no-underline"
+                href={`/#guest=${encodeURIComponent(person.id)}`}
+              >
+                <PersonFace src={person.src} />
+                <span class="flex flex-col leading-snug">
+                  <span class="cast-name text-ink font-semibold transition-colors group-hover:text-accent-ink!">{person.name}</span>
+                  <span class="text-muted text-xs leading-4 font-semibold">
+                    {person.guest ? 'Guest' : 'Host'}
+                  </span>
                 </span>
-              </span>
+              </a>
             </li>
           ))}
         </ul>
