@@ -622,9 +622,11 @@ test.describe('on a tablet', () => {
       // Beside the home control, not over it.
       const station = (await island.locator('.island-station').first().boundingBox())!;
       expect(box.x).toBeGreaterThan(station.x + station.width);
-      await close.click();
+      await close.press('Enter');
       await expect(island).toHaveAttribute('data-state', 'dock');
       await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+      // The close goes with the card: the focus stays in the player.
+      await expect(island.locator(':focus')).toHaveCount(1);
 
       await page.keyboard.press('2');
       await expect(island).toHaveAttribute('data-state', 'card');

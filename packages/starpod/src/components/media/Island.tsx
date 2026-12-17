@@ -376,7 +376,8 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
     return;
   }
   const part = focused.closest<HTMLElement>('#player > *');
-  if (part && getComputedStyle(part).position === 'absolute') {
+  const style = part && getComputedStyle(part);
+  if (style && (style.position === 'absolute' || style.display === 'none')) {
     island.querySelector<HTMLElement>('.island-name')?.focus({ preventScroll: true });
   }
 }
