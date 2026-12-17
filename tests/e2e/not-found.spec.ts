@@ -69,4 +69,20 @@ test.describe('the 404 page’s way back', () => {
     await back(page).click();
     await page.waitForURL('**/about');
   });
+
+  test('is offered again at the next one, reached by links', async ({
+    page
+  }) => {
+    await page.goto('/about');
+    for (const path of ['/no-such-page', '/nor-this-one']) {
+      await page.evaluate((href) => {
+        const link = document.createElement('a');
+        link.href = href;
+        document.querySelector('main')!.append(link);
+        link.click();
+      }, path);
+      await page.waitForURL(`**${path}`);
+      await expect(back(page)).toBeVisible();
+    }
+  });
 });
