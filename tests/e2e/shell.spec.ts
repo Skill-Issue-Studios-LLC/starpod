@@ -1101,6 +1101,73 @@ test.describe('search palette', () => {
 test.describe('phone shell', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  for (const wait of [150, 300, 500]) {
+    test(`a second tap on More ${wait}ms after the first closes the sheet`, async ({
+      page
+    }) => {
+      await page.goto('/');
+      await page.addStyleTag({
+        content: 'astro-dev-toolbar { display: none !important; }'
+      });
+      // Whatever link the tap would have followed is noted, not followed.
+      await page.evaluate(() => {
+        const notes = window as unknown as { followed: Array<string> };
+        notes.followed = [];
+        document.addEventListener('click', (event) => {
+          const link = (event.target as Element).closest('a');
+          if (link && !event.defaultPrevented) {
+            notes.followed.push(link.href);
+            event.preventDefault();
+          }
+        });
+      });
+      const more = page.locator('.tabbar').getByRole('button', { name: 'More' });
+      const box = (await more.boundingBox())!;
+      const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      // Timed in the page, from the sheet's opening, so a busy machine can't
+      // make the second tap a late one.
+      const second = page.evaluate(
+        ([x, y, after]) =>
+          new Promise<void>((done) => {
+            document.addEventListener(
+              'toggle',
+              () =>
+                setTimeout(() => {
+                  document.elementFromPoint(x, y)!.dispatchEvent(
+                    new PointerEvent('click', {
+                      bubbles: true,
+                      cancelable: true,
+                      clientX: x,
+                      clientY: y
+                    })
+                  );
+                  done();
+                }, after),
+              { capture: true, once: true }
+            );
+          }),
+        [...at, wait] as const
+      );
+      await page.mouse.click(...at);
+      await second;
+      await expect(page.locator('#more-sheet')).toBeHidden();
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { followed: Array<string> }).followed
+        )
+      ).toEqual([]);
+
+      // It opens again, and once it is up its links are links.
+      await page.mouse.click(...at);
+      await page.waitForTimeout(700);
+      await page
+        .locator('#more-sheet')
+        .getByRole('link', { name: 'About' })
+        .click();
+      await page.waitForURL('**/about');
+    });
+  }
+
   test('searches from the tab bar and keeps the top bar', async ({ page }) => {
     await page.goto('/');
     // The dev server's toolbar sits over the middle of the tab bar.

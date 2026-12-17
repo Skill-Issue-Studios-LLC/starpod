@@ -669,6 +669,50 @@ const publicationLinkTag =
         }
       });
 
+      // A sheet rises over the button that opened it, so a second tap there,
+      // made while it rises, meets whatever link has arrived under the finger.
+      // It closes the sheet, as a second tap on the button does.
+      let opened = 0;
+      document.addEventListener(
+        'toggle',
+        (event) => {
+          if (
+            (event.target as Element).matches('.sheet') &&
+            (event as ToggleEvent).newState === 'open'
+          ) {
+            opened = event.timeStamp;
+          }
+        },
+        { capture: true }
+      );
+      document.addEventListener(
+        'click',
+        (event) => {
+          const sheet = (event.target as Element).closest<HTMLElement>(
+            '.sheet:popover-open'
+          );
+          if (!sheet || event.timeStamp - opened > 600) {
+            return;
+          }
+          const button = document
+            .querySelector(`[popovertarget="${sheet.id}"]`)
+            ?.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (
+            button &&
+            x >= button.left &&
+            x <= button.right &&
+            y >= button.top &&
+            y <= button.bottom
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            sheet.hidePopover();
+          }
+        },
+        { capture: true }
+      );
+
       // "[" toggles the sidebar (the player owns K, J, L, M, W, F and space);
       // on the divider, the arrow keys (and Home/End) step between the stops
       // and Enter toggles, as a window splitter does.
