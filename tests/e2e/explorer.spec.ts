@@ -718,6 +718,47 @@ test('opens a card in the close-up, its parts in their slots', async ({
   await expect(detail).toBeHidden();
 });
 
+for (const [width, height] of [
+  [1440, 780],
+  [1100, 700]
+] as const) {
+  test(`keeps the close-up's actions in view at ${width}x${height}, however long its words`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width, height });
+    const card = cards(page).nth(2);
+    await card.locator('.xp-desc').evaluate((desc) => {
+      desc.textContent = 'A long story about fixtures and feeds. '.repeat(60);
+    });
+    await card.locator('.xp-art').click();
+    const read = card.locator('.xp-read');
+    for (const action of [
+      card.getByRole('button', { name: /^Play episode/ }),
+      card.getByRole('button', { name: /Up next/ }),
+      card.getByRole('link', { name: /Open episode/ }),
+      card.getByRole('button', { name: /^Close episode/ })
+    ]) {
+      // On top where it is, not only within the window.
+      await expect
+        .poll(() =>
+          action.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.bottom - 4
+            );
+            return el.contains(hit);
+          })
+        )
+        .toBe(true);
+    }
+    // The words scroll, to the last of the people.
+    await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(card.locator('.xp-people > li').last()).toBeInViewport();
+    expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+}
+
 test('steps through the results with the arrow keys', async ({ page }) => {
   await pick(page, 'xp-sort', 'oldest');
   const order = await shown(page);

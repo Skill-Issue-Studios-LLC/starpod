@@ -1833,6 +1833,10 @@ export function startExplorer() {
     }
   }
 
+  /** A detail's words, which scroll over its actions. */
+  const readOf = (detail: HTMLElement) =>
+    detail.querySelector<HTMLElement>('.xp-read')!;
+
   /**
    * Re-home one card's parts: into the close-up's slots, or back to its
    * cell. The slots are CSS anchors; this only flips the attribute.
@@ -1846,7 +1850,10 @@ export function startExplorer() {
       card.li.dataset.propsFor = 'img-color';
       card.title.style.setProperty('--xp-w', width);
       const cast = castOf(card);
-      card.detail.append(...(cast ? [cast] : []), resume, actions);
+      if (cast) {
+        readOf(card.detail).append(cast);
+      }
+      card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
       closeLabel.textContent = `Close episode ${
         card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number
@@ -1896,7 +1903,7 @@ export function startExplorer() {
     copy.style.cssText = `position: fixed; inset: auto; top: ${box.top}px; left: ${box.left}px; width: ${box.width}px; height: ${box.height}px; margin: 0;`;
     shell.append(copy);
     document.body.append(shell);
-    copy.scrollTop = card.detail.scrollTop;
+    readOf(copy).scrollTop = readOf(card.detail).scrollTop;
     copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 220 * s,
       easing: 'ease-out',

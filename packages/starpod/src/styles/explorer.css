@@ -1859,7 +1859,7 @@
   .xp-list[data-view='list']
     .xp-card:not([data-on])
     .xp-detail
-    > :not(.xp-desc, .xp-more) {
+    > :not(.xp-read) {
     display: none;
   }
 }
@@ -2224,16 +2224,30 @@
   position-anchor: --xp-d-col;
   top: calc(anchor(top) + var(--xp-cu-fix, 0px));
   left: anchor(left);
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: anchor-size(width);
   height: anchor-size(height);
+}
+
+/* The description and the cast scroll when there is no room for them; where
+   to resume and the actions always show under them. The space below the
+   words is a fade, so what runs on past it shows that it does. */
+:is(.xp-card[data-on], .xp-fading-detail) .xp-read {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding-bottom: 1.1rem;
   overflow: auto;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(to top, transparent, var(--ink) 1.1rem);
+}
+
+:is(.xp-card[data-on], .xp-fading-detail) .xp-detail > :not(.xp-read) {
+  flex: none;
 }
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
   max-width: var(--container-lead);
-  margin-bottom: 1.1rem;
   -webkit-line-clamp: unset;
 }
 
@@ -2243,6 +2257,7 @@
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-people {
   display: flex;
+  margin: 1.1rem 0 0;
 }
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-resume:not([hidden]) {
@@ -2286,7 +2301,7 @@
 }
 
 /* The detail column rises in, line after line, from the tree. */
-.xp-card[data-on] .xp-detail > * {
+.xp-card[data-on] :is(.xp-detail > :not(.xp-read), .xp-read > *) {
   animation: xp-rise calc(600ms * var(--slomo)) cubic-bezier(0.2, 0.8, 0.2, 1)
     backwards;
   animation-delay: calc(400ms * var(--slomo));
@@ -2564,8 +2579,14 @@
     pointer-events: auto;
   }
 
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
+  :is(.xp-card[data-on], .xp-fading-detail) .xp-read {
     flex: none;
+    padding-bottom: 0;
+    overflow: visible;
+    mask-image: none;
+  }
+
+  :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
     max-width: none;
     min-height: 3lh;
     margin: 0 0 12px;
