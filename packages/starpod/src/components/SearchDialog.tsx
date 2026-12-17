@@ -7,7 +7,7 @@ import {
   useState
 } from 'preact/hooks';
 import { navigate } from 'astro:transitions/client';
-import { flipFrom, layoutRect, nudge, reducedMotion } from '../motion/propflip';
+import { flipFrom, flyTo, layoutRect, reducedMotion } from '../motion/propflip';
 import { isSearchOpen } from './state';
 import { personFact } from '../lib/cast';
 import { loadPaletteEpisodes, type PaletteEpisode } from './palette-episodes';
@@ -310,7 +310,7 @@ export default function SearchDialog({
     }
     const last = layoutRect(box);
     const to = trigger.getBoundingClientRect();
-    nudge(box, {
+    flyTo(box, {
       tx: to.left - last.left,
       ty: to.top - last.top,
       sx: to.width / last.width,
@@ -333,7 +333,8 @@ export default function SearchDialog({
       .forEach((row) => {
         const first = before.get(row.dataset.id!);
         if (first) {
-          flipFrom(row, first);
+          // (A row waits its turn on every re-sort, so it has no speed to keep.)
+          flipFrom(row, first, { carry: false });
         }
       });
   }, [items]);

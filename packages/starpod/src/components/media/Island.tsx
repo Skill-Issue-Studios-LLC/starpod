@@ -112,7 +112,7 @@ function refit(island: HTMLElement, width: number) {
     more?.setAttribute('title', label);
   };
   if (island.dataset.fit && island.dataset.state === 'dock' && !island.hasAttribute('data-moving')) {
-    flip([...island.children] as Array<HTMLElement>, set);
+    flip([...island.children] as Array<HTMLElement>, set, { carry: false });
   } else {
     set();
   }
@@ -301,7 +301,8 @@ export function go(home: IslandHome) {
   }
   // Reads happen where flip() has just measured (style and layout clean) and
   // writes inside its update, so go() forces no layout of its own (bar
-  // WebKit's one read of where the island is going).
+  // WebKit's one read of where the island is going). The parts ride the
+  // island's own tween, which doesn't carry its speed, so neither do they.
   let s = 0;
   const moves = flip([...island.children] as Array<HTMLElement>, () => {
     s = slomo(island);
@@ -323,7 +324,7 @@ export function go(home: IslandHome) {
       island.style.width = `${end.width}px`;
       island.style.height = `${end.height}px`;
     }
-  });
+  }, { carry: false });
   window.clearTimeout(settling);
   settling = window.setTimeout(() => {
     delete island.dataset.moving;

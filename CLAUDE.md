@@ -120,7 +120,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `data-props-for="media-clock"` (`src/components/media/publish.ts`).
 - `src/motion/propflip.ts` and `propflip.css` — the FLIP motion layer, a port
   of PropFLIP: the invert goes to typed custom properties and plays as a CSS
-  transition.
+  transition. An interrupted or thrown flight keeps its speed: `spring.ts`
+  bakes a spring into `linear()` for it, and `trail.ts` reads a hand's speed.
 - `prop-for-that` (a dependency) publishes live values, such as pointer
   position and the media clock, as CSS custom properties.
 - Styling: `src/styles/global.css` imports the shared styles in cascade order:
