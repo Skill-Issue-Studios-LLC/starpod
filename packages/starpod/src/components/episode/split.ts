@@ -4,10 +4,10 @@
   anchor. Both sides are anchored to the divider, so the
   only layout state is one number: where it is (--ep-x). Dragging writes that
   number and nothing animates; letting go projects the throw, picks the snap
-  stop it was heading for and flip()s the DIVIDER there. The sides ride the
-  gliding line because anchor() follows its anchor's transform, and the
-  picture, anchored to its slot on the near side, resizes for real. Grab it
-  mid-glide and the layout freezes on the pixels you caught.
+  stop it was heading for and flip()s the DIVIDER there at the hand's speed.
+  The sides ride the gliding line because anchor() follows its anchor's
+  transform, and the picture, anchored to its slot on the near side, resizes
+  for real. Grab it mid-glide and the layout freezes on the pixels you caught.
 
   A chosen preset is the state, not a fraction of the stage: as the window
   narrows or widens the divider keeps to that preset's stop, and the preset
@@ -18,7 +18,7 @@
   Desktop only, and only where anchored-auto-layout's typed attr() works;
   everywhere else the stage keeps its grid.
 */
-import { flip } from '../../motion/propflip';
+import { fling, flip } from '../../motion/propflip';
 import { coast, trail, type Trail } from '../../motion/trail';
 
 const A = 'data-⚓️-';
@@ -311,9 +311,14 @@ function split(
       return;
     }
     const { x } = drag.trail.velocity(event.timeStamp);
-    const resting = coast(share * width(), x);
+    const at = share * width();
+    const resting = coast(at, x);
     drag = null;
     delete divider.dataset.held;
+    // Held against the end of its range, the divider had stopped.
+    if (!range().some((end) => Math.abs(end - at) < 1)) {
+      fling(divider, { x, y: 0 });
+    }
     glide(() => {
       const all = stops();
       chosen = KEYS[all.indexOf(nearest(resting, all))];
