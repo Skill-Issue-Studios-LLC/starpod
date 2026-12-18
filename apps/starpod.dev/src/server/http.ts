@@ -4,16 +4,19 @@ import * as v from 'valibot';
 
 import { getShow } from './db/store';
 import type { Show, ShowSettings, Target } from './model';
-import { Busy, CannotGoLive, deploy } from './publish';
+import { Busy, CannotGoLive, deploy, NotOwned } from './publish';
 
 export const problem = (error: string, status: number) => Response.json({ error }, { status });
+
+/** What a request about a show the signed-in user does not own gets. */
+export const noSuchShow = () => problem('No such show.', 404);
 
 /** The show, if the signed-in user owns it; otherwise a 404 to return. */
 export async function ownedShow(locals: App.Locals, id: string | undefined): Promise<Show | Response> {
   const show = id ? await getShow(id) : undefined;
   return show && show.ownerId === locals.signedIn.user.id
     ? show
-    : problem('No such show.', 404);
+    : noSuchShow();
 }
 
 /** The JSON body as `schema` reads it; otherwise a 400 to return. */
@@ -45,6 +48,7 @@ export async function build(show: Show, target: Target, settings: ShowSettings) 
     if (error instanceof Busy) return problem(error.message, 409);
     // The plan ended while the request was on its way.
     if (error instanceof CannotGoLive) return problem(error.message, 402);
+    if (error instanceof NotOwned) return noSuchShow();
     if (error instanceof Error && error.message.startsWith('[starpod]')) {
       return problem(error.message.replace(/\n\nSee .*$/s, ''), 422);
     }

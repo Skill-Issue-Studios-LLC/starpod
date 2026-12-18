@@ -52,9 +52,11 @@ export async function getShowBySlug(slug: string): Promise<Show | undefined> {
   return row && toShow(row);
 }
 
-/** The show a claim link names, while the link is out. */
+/** The show a claim link names, while the link is out and the show is still a trial. */
 export async function getShowByClaimToken(token: string): Promise<Show | undefined> {
-  const row = await db.query.show.findFirst({ where: eq(t.show.claimToken, token) });
+  const row = await db.query.show.findFirst({
+    where: and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'))
+  });
   return row && toShow(row);
 }
 
@@ -85,6 +87,8 @@ export async function showsToReconcile(): Promise<Show[]> {
 }
 
 const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });
+/** A plan change: one that leaves trial spends any claim link, so the link ends with the trial. */
+const planChange = (plan: Plan) => ({ ...planColumns(plan), ...(plan.state === 'trial' ? {} : { claimToken: null }) });
 
 /** Writes the whole show: for creating one. Changes go through updateShow. */
 export async function saveShow(show: Show): Promise<void> {
@@ -107,13 +111,36 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
   const { plan, ...fields } = change;
   await db
     .update(t.show)
-    .set({ ...fields, ...(plan && planColumns(plan)) })
+    .set({ ...fields, ...(plan && planChange(plan)) })
     .where(eq(t.show.id, id));
 }
 
-/** Puts out the show's claim link (replacing any earlier one), or withdraws it with null. */
-export async function setClaimToken(id: string, token: string | null): Promise<void> {
-  await db.update(t.show).set({ claimToken: token }).where(eq(t.show.id, id));
+/**
+ * Replaces the draft, if `ownerId` still owns the show, and says whether it
+ * did: an autosave the former owner sent before a claim can't land after it.
+ */
+export async function saveDraft(id: string, ownerId: string, draft: ShowSettings): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ draft })
+    .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId)));
+  return result.rowsAffected > 0;
+}
+
+/**
+ * Puts out the show's claim link (replacing any earlier one), or withdraws
+ * it with null, and says whether it did. It lands only while `ownerId` owns
+ * the show, and a new link only while the show is a trial: a request the
+ * former owner sent before a claim changes nothing after it.
+ */
+export async function setClaimToken(id: string, ownerId: string, token: string | null): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ claimToken: token })
+    .where(
+      and(eq(t.show.id, id), eq(t.show.ownerId, ownerId), token === null ? undefined : eq(t.show.planState, 'trial'))
+    );
+  return result.rowsAffected > 0;
 }
 
 /**
@@ -132,23 +159,26 @@ export async function claimShow(token: string, ownerId: string): Promise<Show | 
 }
 
 /**
- * Applies `change` to the stored plan. The write lands only if the plan is
- * still the one `change` saw, and otherwise starts again from the newer one,
- * so two webhooks at once can't write back a plan the other replaced.
+ * Applies `change` to the stored plan, and says whether the show was there
+ * to change. The write lands only if the plan is still the one `change` saw,
+ * and otherwise starts again from the newer one, so two webhooks at once
+ * can't write back a plan the other replaced. Given `ownerId`, it lands only
+ * while that owner holds the show.
  */
-export async function changePlan(id: string, change: (plan: Plan) => Plan): Promise<void> {
+export async function changePlan(id: string, change: (plan: Plan) => Plan, ownerId?: string): Promise<boolean> {
+  const owned = ownerId === undefined ? undefined : eq(t.show.ownerId, ownerId);
   for (;;) {
     const row = await db.query.show.findFirst({
       columns: { planState: true, plan: true },
-      where: eq(t.show.id, id)
+      where: and(eq(t.show.id, id), owned)
     });
-    if (!row) return;
-    const plan = v.parse(PlanSchema, { ...(row.plan as object), state: row.planState });
+    if (!row) return false;
+    const next = change(v.parse(PlanSchema, { ...(row.plan as object), state: row.planState }));
     const { rowsAffected } = await db
       .update(t.show)
-      .set(planColumns(change(plan)))
-      .where(and(eq(t.show.id, id), eq(t.show.planState, row.planState), eq(t.show.plan, row.plan)));
-    if (rowsAffected) return;
+      .set(planChange(next))
+      .where(and(eq(t.show.id, id), owned, eq(t.show.planState, row.planState), eq(t.show.plan, row.plan)));
+    if (rowsAffected) return true;
   }
 }
 
@@ -162,6 +192,22 @@ export async function saveDeployment(
     .insert(t.deployment)
     .values(row)
     .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload } });
+}
+
+/**
+ * Records a new build of the show's, if `ownerId` still owns it, and says
+ * whether it did: a preview the former owner asked for before a claim
+ * doesn't become the new owner's latest.
+ */
+export async function recordOwnedDeployment(showId: string, ownerId: string, deployment: Deployment): Promise<boolean> {
+  const { state, ...payload } = deployment;
+  const now = Date.now();
+  const result = await db.run(sql`
+    insert into ${t.deployment} (id, show_id, state, payload, created_at, updated_at)
+    select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${now}, ${now}
+    where exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId})
+    on conflict do nothing`);
+  return result.rowsAffected > 0;
 }
 
 const toDeployment = (row: typeof t.deployment.$inferSelect): Deployment =>

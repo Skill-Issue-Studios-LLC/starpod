@@ -9,6 +9,7 @@ import {
   getShow,
   nextBuildSeq,
   publishIfNewer,
+  recordOwnedDeployment,
   recordSubmitted,
   renewLock,
   saveDeployment,
@@ -58,6 +59,9 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
+/** The show changed hands while the request was on its way. */
+export class NotOwned extends Error {}
+
 /** A rebuild of the published settings that a newer publish overtook. */
 export class Superseded extends Error {}
 
@@ -86,7 +90,8 @@ export async function deploy(
   if (target === 'preview') {
     const { id } = await platform.hosting.deploy(projectId, files, target);
     const deployment = startDeployment(id, target, new Date());
-    await saveDeployment(show.id, deployment);
+    // Only while the owner `show` was read for still holds it.
+    if (!(await recordOwnedDeployment(show.id, show.ownerId, deployment))) throw new NotOwned();
     return deployment;
   }
 
