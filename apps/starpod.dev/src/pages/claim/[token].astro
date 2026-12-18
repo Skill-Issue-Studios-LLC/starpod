@@ -1,0 +1,121 @@
+---
+// A claim link's page: the show's preview, for its hosts to see before they
+// take it over. Open to anyone with the link; claiming needs a sign-in.
+import SignOut from '../../components/SignOut.astro';
+import Plain from '../../layouts/Plain.astro';
+import { auth } from '../../server/auth';
+import { deploymentsOf, getShowByClaimToken } from '../../server/db/store';
+
+export const prerender = false;
+
+const token = Astro.params.token ?? '';
+const show = await getShowByClaimToken(token);
+if (!show) Astro.response.status = 404;
+
+const signedIn = await auth.api.getSession({ headers: Astro.request.headers });
+if (signedIn) Astro.locals.signedIn = signedIn;
+
+// The newest preview that finished: what the hosts are being offered.
+const preview = show
+  ? (await deploymentsOf(show.id)).find((d) => d.state === 'ready' && d.target === 'preview' && d.offline === undefined)
+  : undefined;
+const src = preview?.state === 'ready' ? (/^https?:/.test(preview.url) ? preview.url : `https://${preview.url}`) : null;
+const host = src ? new URL(src).host : null;
+const action = `/api/claim/${encodeURIComponent(token)}`;
+const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
+---
+
+<Plain title={show ? `Claim ${show.feed.title}` : 'Link used'}>
+  {signedIn && <SignOut slot="header" />}
+  {
+    show ? (
+      <section class="mx-auto w-full max-w-6xl pt-10 pb-24">
+        <div class="flex flex-wrap items-end justify-between gap-8">
+          <div class="flex items-center gap-5">
+            {show.feed.artwork ? (
+              <img src={show.feed.artwork} alt="" class="size-20 rounded-2xl bg-panel object-contain ring-1 ring-hair" />
+            ) : (
+              <span class="grid size-20 place-items-center rounded-2xl bg-panel font-display text-3xl ring-1 ring-hair">
+                {show.feed.title.slice(0, 1)}
+              </span>
+            )}
+            <div>
+              <p class="text-[15px] text-muted">A Starpod site for {show.feed.title}</p>
+              <h1 class="display mt-1 text-4xl md:text-5xl">{show.feed.title}</h1>
+            </div>
+          </div>
+          <div class="flex flex-col items-start gap-2 sm:items-end">
+            {signedIn ? (
+              <form method="post" action={action}>
+                <button
+                  type="submit"
+                  class="rounded-full bg-aqua px-6 py-3 text-[15px] font-semibold text-deep transition hover:bg-ink"
+                >
+                  Claim this site
+                </button>
+              </form>
+            ) : (
+              <a
+                href={signInFirst}
+                class="rounded-full bg-aqua px-6 py-3 text-[15px] font-semibold text-deep transition hover:bg-ink"
+              >
+                Claim this site
+              </a>
+            )}
+            <p class="text-[14px] text-muted">
+              {signedIn ? `It joins ${signedIn.user.email}’s shows.` : 'Sign in with your email to take it over.'}
+            </p>
+          </div>
+        </div>
+
+        <figure class="mt-10">
+          <div class="frame">
+            <div class="flex h-10 items-center gap-2 border-b border-hair bg-raised px-4">
+              <span class="size-2.5 rounded-full bg-hair-strong" />
+              <span class="size-2.5 rounded-full bg-hair-strong" />
+              <span class="size-2.5 rounded-full bg-hair-strong" />
+              <span class="mx-auto truncate rounded-md bg-night px-4 py-1 font-mono text-[13px] text-muted">
+                {host ?? 'Preview'}
+              </span>
+              <span class="w-12" />
+            </div>
+            {src ? (
+              <div class="demo-viewport" style="background: var(--color-night)" data-demo>
+                <iframe src={src} title={`${show.feed.title}, as previewed`} loading="eager" />
+              </div>
+            ) : (
+              <div class="grid aspect-[1440/900] place-items-center bg-night p-6 text-center">
+                <p class="max-w-sm text-[15px] text-soft" role="status">
+                  The site is still building. Come back to this link in a few minutes to see it.
+                </p>
+              </div>
+            )}
+          </div>
+          <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
+            <span>
+              The preview is free to look at. Standard is $19 a month to go live on your own domain.
+            </span>
+            {src && (
+              <a href={src} target="_blank" rel="noopener" class="text-aqua underline-offset-4 hover:underline">
+                Open the preview in a new tab
+              </a>
+            )}
+          </figcaption>
+        </figure>
+      </section>
+    ) : (
+      <section class="mx-auto max-w-md py-24 text-center">
+        <h1 class="display text-4xl">This link was used or withdrawn</h1>
+        <p class="mt-3 text-soft">Ask whoever sent it for a new one, or sign in to see your shows.</p>
+        <a href="/app" class="mt-6 inline-block text-aqua underline-offset-4 hover:underline">Go to your shows</a>
+      </section>
+    )
+  }
+</Plain>
+
+<script>
+  import { fitDemo } from '../../lib/fit-demo';
+
+  const demo = document.querySelector<HTMLElement>('[data-demo]');
+  if (demo) fitDemo(demo);
+</script>
