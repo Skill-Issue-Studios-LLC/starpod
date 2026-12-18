@@ -201,6 +201,17 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the same transaction, and a claim refused at that point puts the domain
   back on Vercel. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
+- **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
+  every cap, and only it: an account holds at most 2 trial shows (claiming
+  one is exempt), and a show that can't go live gets 20 previews a day, its
+  account 10 an hour across such shows, and all of them together 200 an
+  hour. Every show builds one preview at a time; one building for ten
+  minutes counts as stuck. Shows that `canGoLive` skip the counts, staff
+  (`STAFF_EMAILS`, comma separated) skip everything, and production builds
+  are never limited. A refusal is a 429 with `Retry-After` and a message
+  that says when to try again. Counts are read from the show and
+  deployment rows before building, not in one step with it, so requests at
+  once can overshoot by a few.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
