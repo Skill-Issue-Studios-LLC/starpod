@@ -104,10 +104,10 @@ How the parts fit:
   database already has that per-episode sponsor link; the cast file now
   gets it too.
 - **No source means the feed alone.** The feed and hosts fallback is core
-  behaviour under any source, not a source of its own.
+  behavior under any source, not a source of its own.
 - **Errors are the source's choice.** The cast file fails the build when it's
   malformed. The Turso source warns and returns an empty cast when the
-  database is out of reach, which is today's behaviour.
+  database is out of reach, which is today's behavior.
 
 Sources:
 
