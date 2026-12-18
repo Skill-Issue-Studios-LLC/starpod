@@ -8,7 +8,7 @@ export type Capture = {
 };
 
 // A camera pose. fx/fy is the point of the page (in CSS pixels) held at the
-// stage's centre; s zooms; rx/ry/rz tilt the frame; dx/dy nudge it.
+// stage's center; s zooms; rx/ry/rz tilt the frame; dx/dy nudge it.
 export type Pose = { at: number; s: number; fx: number; fy: number; rx?: number; ry?: number; rz?: number; dx?: number; dy?: number };
 
 // A technical annotation: corner brackets around a region of the page (CSS

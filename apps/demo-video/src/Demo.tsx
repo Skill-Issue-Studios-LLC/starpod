@@ -11,7 +11,7 @@ import { Backdrop, C, clamp, DISPLAY, Eyebrow, inOut, MONO, outExpo, Reveal, Tit
 const FPS = 30;
 const OVERLAP = 18;
 
-// Each scene's length in frames, in order. Neighbours overlap by OVERLAP and
+// Each scene's length in frames, in order. Neighbors overlap by OVERLAP and
 // dissolve through a blur.
 const SCENES = {
   intro: 110,
@@ -166,7 +166,7 @@ const Themes = () => {
         ))}
       </div>
       <TopScrim />
-      <Title n="11" eyebrow="Theming" text="Your brand, your colors." sub="Every colour is a token. Change a few, restyle the whole site." from={12} until={232} />
+      <Title n="11" eyebrow="Theming" text="Your brand, your colors." sub="Every color is a token. Change a few, restyle the whole site." from={12} until={232} />
     </AbsoluteFill>
   );
 };
@@ -177,7 +177,7 @@ const Agents = () => {
   const typed = Math.floor(interpolate(frame, [24, 54], [0, command.length], clamp));
   const lines = agents.llms.filter((line: string) => line.trim()).slice(0, 13);
   const k = interpolate(frame, [6, 30], [0, 1], { ...clamp, easing: outExpo });
-  const colour = (line: string) => (line.startsWith('#') ? C.ink : line.startsWith('>') ? C.aqua : line.startsWith('-') ? C.inkSoft : C.muted);
+  const lineColor = (line: string) => (line.startsWith('#') ? C.ink : line.startsWith('>') ? C.aqua : line.startsWith('-') ? C.inkSoft : C.muted);
   return (
     <AbsoluteFill>
       <div
@@ -214,7 +214,7 @@ const Agents = () => {
               <div
                 key={i}
                 style={{
-                  color: colour(line),
+                  color: lineColor(line),
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
