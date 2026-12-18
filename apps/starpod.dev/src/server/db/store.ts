@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, desc, eq, exists, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -239,6 +239,60 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
     orderBy: desc(t.deployment.createdAt)
   });
   return rows.map(toDeployment);
+}
+
+/** How many of the owner's shows are in one of `planStates`. */
+export async function countShows({ ownerId, planStates }: { ownerId: string; planStates: Plan['state'][] }): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(t.show)
+    .where(and(eq(t.show.ownerId, ownerId), inArray(t.show.planState, planStates)));
+  return row?.n ?? 0;
+}
+
+const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'preview'`;
+
+/**
+ * Preview builds started since `since`: of one show, of one owner's shows,
+ * or of every show, and only of shows in `planStates` when given. `oldest`
+ * is when the earliest of them started, for when the count next drops.
+ */
+export async function countPreviews({
+  showId,
+  ownerId,
+  planStates,
+  since
+}: {
+  showId?: string;
+  ownerId?: string;
+  planStates?: Plan['state'][];
+  since: Date;
+}): Promise<{ count: number; oldest: Date | null }> {
+  const [row] = await db
+    .select({ n: count(), oldest: min(t.deployment.createdAt) })
+    .from(t.deployment)
+    .innerJoin(t.show, eq(t.show.id, t.deployment.showId))
+    .where(
+      and(
+        isPreview,
+        gte(t.deployment.createdAt, since),
+        showId === undefined ? undefined : eq(t.deployment.showId, showId),
+        ownerId === undefined ? undefined : eq(t.show.ownerId, ownerId),
+        planStates === undefined ? undefined : inArray(t.show.planState, planStates)
+      )
+    );
+  return { count: row?.n ?? 0, oldest: row?.oldest ?? null };
+}
+
+/** When the show's newest preview still building since `since` started, if one is. */
+export async function previewBuildingSince(showId: string, since: Date): Promise<Date | undefined> {
+  const [row] = await db
+    .select({ at: t.deployment.createdAt })
+    .from(t.deployment)
+    .where(and(eq(t.deployment.showId, showId), eq(t.deployment.state, 'building'), isPreview, gte(t.deployment.createdAt, since)))
+    .orderBy(desc(t.deployment.createdAt))
+    .limit(1);
+  return row?.at;
 }
 
 const LOCK_MS = 2 * 60_000;
