@@ -1,5 +1,26 @@
 # Changelog
 
+## Release (2026-12-18)
+
+* starpod 3.0.1 (patch)
+
+#### :bug: Bug Fix
+* `starpod`
+  * [#160](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/160) Use American spellings throughout ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :memo: Documentation
+* [#163](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/163) Record the Starpod 3.0 plan and its decisions ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* [#159](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/159) Landing page: self-service sign-up, Skill Issue Studios footer, clearer FAQs ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* [#155](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/155) starpod.dev 4/4: staging suite and CI workflow ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* [#154](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/154) starpod.dev 3/4: onboarding, settings, publish and domains ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* [#153](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/153) starpod.dev 2/4: landing page and sign-in ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* [#152](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/152) starpod.dev 1/4: platform core (shows, services, site generation) ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-12-13)
 
 * starpod 3.0.0 (major)
