@@ -1,3 +1,4 @@
+import { queryTerms, searchWords } from './explorer/query';
 import type { PaletteEpisode } from './palette-episodes';
 
 /** A stretch of a show-notes snippet; `mark` where it matched the search. */
@@ -101,10 +102,45 @@ export async function searchWith(
   const data = await Promise.all(
     (found?.results ?? []).slice(0, TOP_RESULTS).map((result) => result.data())
   );
-  return data.map(({ url, excerpt }) => ({
-    slug: slugOf(url),
-    excerpt: parseExcerpt(excerpt)
-  }));
+  return data
+    .map(({ url, excerpt }) => ({
+      slug: slugOf(url),
+      excerpt: parseExcerpt(excerpt)
+    }))
+    .filter(({ excerpt }) => isClose(query, excerpt));
+}
+
+/**
+ * How much of a typed word, from its start, a marked one must share: enough
+ * of it for "run" to answer "running" (3 letters of 7), since Pagefind
+ * matches stems, and too much for "re" to answer "react".
+ */
+const SHARED = 0.42;
+
+/** A word whose stem is spelled another way, as that stem: "tries" is "try", "dying" "die". */
+const respelled = (term: string) =>
+  term.replace(/ie[sd]$/, 'y').replace(/^(.)ying$/, '$1ie');
+
+/**
+ * Is a typed word really there? Where no indexed word starts with one,
+ * Pagefind falls back to the longest that the typed word starts with, so
+ * "asdfqwer" finds every "as". One close word is enough: a search with a
+ * slip in it still finds what the rest of it names.
+ */
+function isClose(query: string, excerpt: Array<ExcerptPart>): boolean {
+  const found = searchWords(
+    excerpt.flatMap(({ mark, text }) => (mark ? [text] : [])).join(' ')
+  );
+  const terms = queryTerms(query).flatMap((term) => [term, respelled(term)]);
+  return terms.some((term) =>
+    found.some((word) => {
+      let shared = 0;
+      while (shared < term.length && term[shared] === word[shared]) {
+        shared++;
+      }
+      return shared >= term.length * SHARED;
+    })
+  );
 }
 
 /** `/<slug>` (perhaps under a base path, or with a trailing slash) → slug. */

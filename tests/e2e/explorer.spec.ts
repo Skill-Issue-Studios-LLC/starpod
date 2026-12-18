@@ -32,6 +32,25 @@ const shown = (page: Page) =>
       }))
   );
 
+/** Where the page is scrolled to, once it has come to rest and the router has
+    noted it in history (for the way back). */
+async function rested(page: Page) {
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const [now, noted] = await page.evaluate(() => [
+        Math.round(scrollY),
+        Math.round(history.state?.scrollY ?? scrollY)
+      ]);
+      // (Give or take a pixel's rounding.)
+      const still = now === last && Math.abs(now! - noted!) <= 1;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
+}
+
 /** The back catalog's oldest year, a year menu choice. */
 const oldestYear = episodes
   .map(({ published }) => published.slice(0, 4))
@@ -165,6 +184,80 @@ test('a set filter turns solid, and its × clears it', async ({ page }) => {
   await expect(year).not.toHaveAttribute('data-on', '');
   await expect(clear).toBeHidden();
   await expect(year).toBeFocused();
+});
+
+test('a cleared filter lets go of its choice, so it can be chosen again', async ({
+  page
+}) => {
+  const kind = (value: string) =>
+    page.locator(`input[name=kind][value="${value}"]`);
+  const choose = () =>
+    page.locator('label:has(input[name=kind][value=video])').click();
+  await choose();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(kind('')).toBeChecked();
+  await choose();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(kind('')).toBeChecked();
+
+  // Year and With, by their own ×.
+  const person = await page
+    .locator('#xp-people input:not([value=""])')
+    .first()
+    .getAttribute('value');
+  for (const [menu, value, clear] of [
+    ['xp-year', oldestYear!, 'Clear year filter'],
+    ['xp-people', person!, 'Clear person filter']
+  ] as const) {
+    await pick(page, menu, value);
+    await page.getByRole('button', { name: clear }).click();
+    await expect(page.locator(`#${menu} input[value=""]`)).toBeChecked();
+    await pick(page, menu, value);
+    await expect(page).toHaveURL(new RegExp(`=${value}$`));
+    await page.getByRole('button', { name: clear }).click();
+  }
+});
+
+test('arrow keys walk a menu, and Space or Enter settles it', async ({
+  page
+}) => {
+  for (const id of ['xp-year', 'xp-people', 'xp-sort']) {
+    const menu = page.locator(`#${id}`);
+    const chip = page.locator(`[popovertarget="${id}"]`);
+    const choice = (n: number) => menu.locator('input').nth(n);
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice(0)).toBeFocused();
+    for (const n of [1, 2]) {
+      await page.keyboard.press('ArrowDown');
+      await expect(choice(n)).toBeFocused();
+      await expect(choice(n)).toBeChecked();
+      await expect(menu).toBeVisible();
+    }
+    await page.keyboard.press('Space');
+    await expect(menu).toBeHidden();
+    await expect(chip).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(choice(2)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(choice(1)).toBeChecked();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(choice(0)).toBeChecked();
+  }
 });
 
 test('every toolbar control is one height', async ({ page }) => {
@@ -416,6 +509,185 @@ test('says so when nothing matches, and offers a way back', async ({
   await expect(cards(page)).toHaveCount(await page.locator('.xp-card').count());
 });
 
+test('a filter reset with a press leaves the keys to the page', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(box).not.toBeFocused();
+  // From the keyboard it goes on from the field.
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await page.getByRole('button', { name: 'Reset' }).press('Enter');
+  await expect(box).toBeFocused();
+});
+
+test('clearing a filter typed at the top of the page stays by the results', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  // With the first results peeking in under the hero.
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await box.fill(episodes.at(-2)!.title);
+  await expect(page).toHaveURL(/#q=/);
+  await expect(box).toBeFocused();
+  await box.fill('');
+  await expect(page).toHaveURL(/\/#all$/);
+  await expect(cards(page)).toHaveCount(episodes.length);
+  // Never past the first row: the newest episode is in view, or further down.
+  const first = () =>
+    page
+      .locator('.xp-card[data-index="0"]')
+      .evaluate((li) => Math.round(li.getBoundingClientRect().top));
+  for (let i = 0; i < 5; i++) {
+    expect(await first()).toBeGreaterThan(0);
+    await page.waitForTimeout(150);
+  }
+});
+
+/** How far the toolbar is from where it sticks, and the results' top. */
+const toolbar = (page: Page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-xp-bar]')!;
+    return {
+      off: Math.round(
+        bar.getBoundingClientRect().top - parseFloat(getComputedStyle(bar).top)
+      ),
+      results: document.querySelector('.xp-list')!.getBoundingClientRect().top,
+      half: innerHeight / 2
+    };
+  });
+
+/** The results are in view: under the stuck toolbar, or as near as a short
+    page goes. */
+const showsResults = (page: Page) =>
+  expect
+    .poll(async () => {
+      const { results, half } = await toolbar(page);
+      return results < half;
+    })
+    .toBe(true);
+
+test.describe('a filter set above the results', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('shows them as it is typed, with the focus kept', async ({ page }) => {
+    expect((await toolbar(page)).results).toBeGreaterThan(450);
+    const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+    // (Focused where it is, as a press would.)
+    await box.evaluate((el) => el.focus({ preventScroll: true }));
+    await page.keyboard.type('css', { delay: 80 });
+    await showsResults(page);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('css');
+    const at = await rested(page);
+    // In view already, more typing leaves the page where it is.
+    await page.keyboard.type(' c', { delay: 80 });
+    expect(await rested(page)).toBeLessThanOrEqual(at);
+  });
+
+  test('brings the toolbar all the way up on a phone, keys still landing', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await rested(page);
+    await page
+      .getByRole('searchbox', { name: 'Filter episodes' })
+      .evaluate((el) => el.focus({ preventScroll: true }));
+    await page.keyboard.type('css', { delay: 80 });
+    await expect.poll(async () => (await toolbar(page)).off).toBe(0);
+    // Scrolled down to, but in use: the other filters stay within reach.
+    await rested(page);
+    await expect(page.getByRole('button', { name: /^Year/ })).toBeVisible();
+  });
+
+  test('shows them from a face under the hero, and Back goes back up', async ({
+    page
+  }) => {
+    await page.locator('.xp-hero-people a').first().click();
+    await expect(page).toHaveURL(/#guest=/);
+    await showsResults(page);
+    await rested(page);
+    expect((await toolbar(page)).off).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await rested(page)).toBe(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/#guest=/);
+    await showsResults(page);
+  });
+
+  test('shows them on arrival, and leaves a reload at the top there', async ({
+    page
+  }) => {
+    // Three arrivals, each up to 15s in CI's Firefox.
+    test.slow();
+    const person = await page
+      .locator('#xp-people input:not([value=""])')
+      .first()
+      .getAttribute('value');
+    const live = page.locator('[data-explorer][data-live]');
+    // From another page of the site, and from outside it.
+    await page.goto('/about');
+    await page.locator(`a[href="/#guest=${person}"]`).first().click();
+    await expect(page).toHaveURL(/\/#guest=/, { timeout: 15_000 });
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    await showsResults(page);
+    expect((await toolbar(page)).off).toBe(0);
+
+    await page.goto('about:blank');
+    await page.goto(`/#guest=${person}`);
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    await showsResults(page);
+    expect((await toolbar(page)).off).toBe(0);
+
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => history.state.scrollY)).toBe(0);
+    // (Playwright's own reload is a new visit in Firefox.)
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.evaluate(() => location.reload())
+    ]);
+    await expect(live).toBeAttached({ timeout: 15_000 });
+    expect(await rested(page)).toBe(0);
+  });
+});
+
+test('Escape in the field clears it without moving the page', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'Escape leaves the text here');
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await box.fill(episodes.at(-2)!.title);
+  await expect(page).toHaveURL(/#q=/);
+  await box.press('Escape');
+  await expect(box).toHaveValue('');
+  await expect(page).toHaveURL(/\/#all$/);
+  expect(
+    await page
+      .locator('.xp-card[data-index="0"]')
+      .evaluate((li) => li.getBoundingClientRect().top)
+  ).toBeGreaterThan(0);
+});
+
+test('Reset and Show every episode leave the focus in the field', async ({
+  page
+}) => {
+  const box = page.getByRole('searchbox', { name: 'Filter episodes' });
+  for (const name of ['Reset', 'Show every episode']) {
+    await box.fill('zzqx nothing at all');
+    const button = page.getByRole('button', { name });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toBeHidden();
+    await expect(box).toBeFocused();
+  }
+});
+
 /** Where a part is on screen, rounded to the pixel. */
 const rect = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => {
@@ -468,6 +740,48 @@ test('opens a card in the close-up, its parts in their slots', async ({
   await expect(detail).toBeHidden();
 });
 
+for (const [width, height] of [
+  [1440, 780],
+  [1100, 700]
+] as const) {
+  test(`keeps the close-up's actions in view at ${width}x${height}, however long its words`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width, height });
+    const card = cards(page).nth(2);
+    await card.locator('.xp-desc').evaluate((desc) => {
+      desc.textContent = 'A long story about fixtures and feeds. '.repeat(60);
+    });
+    await card.locator('.xp-art').click();
+    const read = card.locator('.xp-read');
+    for (const action of [
+      card.getByRole('button', { name: /^Play episode/ }),
+      card.getByRole('button', { name: /Up next/ }),
+      card.getByRole('link', { name: /Open episode/ }),
+      card.getByRole('button', { name: /^Close episode/ })
+    ]) {
+      // On top where it is, not only within the window.
+      await expect
+        .poll(() =>
+          action.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.bottom - 4
+            );
+            return el.contains(hit);
+          })
+        )
+        .toBe(true);
+    }
+    // The words scroll, to the last of the people.
+    await landed(page);
+    await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(card.locator('.xp-people > li').last()).toBeInViewport();
+    expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+}
+
 test('steps through the results with the arrow keys', async ({ page }) => {
   await pick(page, 'xp-sort', 'oldest');
   const order = await shown(page);
@@ -488,6 +802,182 @@ test('steps through the results with the arrow keys', async ({ page }) => {
   const next = cards(page).filter({ hasText: order[5]!.title });
   await next.locator('.xp-art-box').click();
   await expect(next).toHaveAttribute('data-on', '');
+});
+
+/** The close-up's parts have landed, and stay where they are. */
+const landed = (page: Page) =>
+  expect(page.locator('.xp-card[data-on]:not([data-swap])')).toHaveCount(1);
+
+/** The same place, give or take a pixel's rounding. */
+const near = (at: number, from: number) =>
+  expect(Math.abs(at - from)).toBeLessThanOrEqual(1);
+
+/** Open a card partway down the archive. */
+async function openPartway(page: Page) {
+  await page.evaluate(() =>
+    scrollTo(0, document.documentElement.scrollHeight * 0.35)
+  );
+  await expect.poll(() => parksInView(page)).toBe(false);
+  const from = await rested(page);
+  const index = await page.evaluate(() => {
+    const art = document
+      .elementFromPoint(innerWidth / 2, innerHeight * 0.6)!
+      .closest<HTMLElement>('.xp-card')!;
+    return art.dataset.index!;
+  });
+  await page
+    .locator(`.xp-card[data-index="${index}"] .xp-art`)
+    .evaluate((art: HTMLElement) => {
+      art.focus({ preventScroll: true });
+      art.click();
+    });
+  await expect(page.locator('.xp-card[data-on]')).toHaveAttribute(
+    'data-index',
+    index
+  );
+  return { from, index };
+}
+
+test('Back closes the close-up and returns the page as it was, and Forward opens it again', async ({
+  page
+}) => {
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await expect(page).toHaveURL(/#kind=video$/);
+  const { from } = await openPartway(page);
+  const on = page.locator('.xp-card[data-on]');
+  await expect(page).toHaveURL(/#kind=video&open=/);
+  const entries = await page.evaluate(() => history.length);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('ArrowRight');
+  }
+  const stepped = (await on.getAttribute('data-index'))!;
+  const slug = await on.locator('.xp-title a').getAttribute('href');
+  await expect(page).toHaveURL(new RegExp(`open=${slug!.slice(1)}$`));
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  const strip = await rested(page);
+
+  await page.goBack();
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(page.locator('input[name=kind][value=video]')).toBeChecked();
+  near(await rested(page), from);
+  expect(await parksInView(page)).toBe(false);
+
+  await page.goForward();
+  await expect(on).toHaveAttribute('data-index', stepped);
+  near(await rested(page), strip);
+  await page.goBack();
+  await expect(on).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('input[name=kind][value=""]')).toBeChecked();
+});
+
+test('a press on a control of the close-up counts though the page moves under it', async ({
+  page
+}) => {
+  const on = page.locator('.xp-card[data-on]');
+  const press = async (name: RegExp, slide = 0) => {
+    await landed(page);
+    await rested(page);
+    const box = (await page.getByRole('button', { name }).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await on.locator('.xp-detail').evaluate((el) => {
+      (el as HTMLElement).style.translate = '0 -90px';
+    });
+    await page.mouse.move(x + slide, y);
+    await page.mouse.up();
+  };
+  await openPartway(page);
+  // Slid off it, the press is taken back, as anywhere.
+  await press(/^Close episode/, 60);
+  await expect(on).toHaveCount(1);
+  await on.locator('.xp-detail').evaluate((el) => {
+    (el as HTMLElement).style.translate = '';
+  });
+  await press(/^Close episode/);
+  await expect(on).toHaveCount(0);
+});
+
+test('an episode opened from a filtered link closes to where the page was, its focus ring with it', async ({
+  page
+}) => {
+  await page.goto('about:blank');
+  await page.goto('/#kind=video');
+  await showsResults(page);
+  const from = await rested(page);
+  const art = cards(page).nth(1).locator('.xp-art');
+  await art.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Enter');
+  await landed(page);
+  await page.keyboard.press('Escape');
+  await expect(art).toBeFocused();
+  const ring = () => art.evaluate((el) => getComputedStyle(el).outlineColor);
+  // Out of sight while the card turns over, and there once it has landed.
+  expect(await ring()).toMatch(/, 0\)$|\/ 0\)$|transparent/);
+  await expect.poll(ring).toMatch(/^oklch\([^/]+\)$/);
+  near(await rested(page), from);
+});
+
+test('Escape and × take the close-up back out of history', async ({ page }) => {
+  const on = page.locator('.xp-card[data-on]');
+  const { from, index } = await openPartway(page);
+  const entries = await page.evaluate(() => history.length);
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  near(await rested(page), from);
+  const art = page.locator(`.xp-card[data-index="${index}"] .xp-art`);
+  await expect(art).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(on).toHaveAttribute('data-index', index);
+  await page.getByRole('button', { name: /^Close episode/ }).click();
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+
+  // Filtered while it is open, closing it leaves that cut.
+  await page.keyboard.press('Enter');
+  await expect(on).toHaveCount(1);
+  const person = await page
+    .locator('#xp-people input:not([value=""])')
+    .first()
+    .getAttribute('value');
+  await pick(page, 'xp-people', person!);
+  await expect(page).toHaveURL(/#guest=.+&open=/);
+  await page.locator('.xp-card[data-on] .xp-art').focus();
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#guest=${person}$`));
+});
+
+test('a link or a reload opens the close-up it names', async ({ page }) => {
+  const { slug } = (
+    await page.locator('.xp-card').evaluateAll((items) =>
+      items.map((li) => ({
+        slug: li.querySelector('.xp-title a')!.getAttribute('href')!.slice(1)
+      }))
+    )
+  )[12]!;
+  await page.goto('about:blank');
+  await page.goto(`/#open=${slug}`);
+  const on = page.locator('.xp-card[data-on]');
+  for (const again of [true, false]) {
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+    await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
+    await expect(on.locator('.xp-art')).toBeInViewport({ ratio: 0.9 });
+    if (again) {
+      await rested(page);
+      await page.reload();
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/#all$/);
 });
 
 test('leans the strip cells in view, and the ones it scrolls to', async ({
@@ -776,20 +1266,23 @@ test('comes back to the card it left, closing or returning', async ({
 }) => {
   // Two navigations, each up to 15s in CI's Firefox.
   test.slow();
-  const inView = (index: string) =>
-    page.evaluate((index) => {
-      const box = document
-        .querySelector(`.xp-card[data-index="${index}"] .xp-art-box`)!
-        .getBoundingClientRect();
-      const bar = document
-        .querySelector('[data-xp-bar]')!
-        .getBoundingClientRect();
-      return (
-        box.height > 0 &&
-        box.top >= bar.bottom - 2 &&
-        box.bottom <= innerHeight + 2
-      );
-    }, index);
+  const inView = (index: string, part = '.xp-art-box') =>
+    page.evaluate(
+      ([index, part]) => {
+        const box = document
+          .querySelector(`.xp-card[data-index="${index}"] ${part}`)!
+          .getBoundingClientRect();
+        const bar = document
+          .querySelector('[data-xp-bar]')!
+          .getBoundingClientRect();
+        return (
+          box.height > 0 &&
+          box.top >= bar.bottom - 2 &&
+          box.bottom <= innerHeight + 2
+        );
+      },
+      [index, part] as const
+    );
   await page.evaluate(() =>
     scrollTo(0, document.documentElement.scrollHeight * 0.4)
   );
@@ -827,18 +1320,66 @@ test('comes back to the card it left, closing or returning', async ({
   await expect.poll(() => inView(stepped)).toBe(true);
   // Opening its episode from the close-up and coming back does too.
   await page.locator(`.xp-card[data-index="${stepped}"] .xp-art`).click();
+  await landed(page);
   await page.locator('.xp-card[data-on] .xp-open').click();
-  await expect(page).not.toHaveURL(/\/$/, { timeout: 15_000 });
+  await expect(page.locator('[data-explorer]')).toHaveCount(0, {
+    timeout: 15_000
+  });
   await page.goBack();
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
     timeout: 15_000
   });
-  await expect.poll(() => inView(stepped)).toBe(true);
+  // (Back in the close-up, on the same episode.)
+  await expect(on).toHaveAttribute('data-index', stepped);
+  await expect.poll(() => inView(stepped, '.xp-art')).toBe(true);
 });
+
+for (const view of ['grid', 'list']) {
+  test(`returns to the same place in the ${view} from a card partly out of view`, async ({
+    page
+  }) => {
+    test.slow();
+    if (view === 'list') {
+      await page.locator('label:has(input[name=view][value=list])').click();
+      await expect(page).toHaveURL(/#view=list$/);
+    }
+    await page.evaluate(() =>
+      scrollTo(0, document.documentElement.scrollHeight * 0.6)
+    );
+    await expect.poll(() => parksInView(page)).toBe(false);
+    await rested(page);
+    const index = await page.evaluate(() => {
+      const bar = document.querySelector('[data-xp-bar]')!;
+      const cards = [
+        ...document.querySelectorAll<HTMLElement>('.xp-list > .xp-card')
+      ];
+      const under = bar.getBoundingClientRect().bottom;
+      const card = cards.find(
+        (li) => li.getBoundingClientRect().top > under + 60
+      )!;
+      // Its lower half under the toolbar.
+      const box = card.getBoundingClientRect();
+      scrollBy(0, box.top + box.height / 2 - under);
+      return card.dataset.index!;
+    });
+    const from = await rested(page);
+    await page
+      .locator(`.xp-card[data-index="${index}"] .xp-title a`)
+      .evaluate((link: HTMLElement) => link.click());
+    await expect(page).not.toHaveURL(/\/(#.*)?$/, { timeout: 15_000 });
+    await expect(page.locator('[data-explorer]')).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
+      timeout: 15_000
+    });
+    near(await rested(page), from);
+  });
+}
 
 test('adds the open episode to Up next', async ({ page }) => {
   await cards(page).nth(1).locator('.xp-art').click();
   const queue = page.locator('.xp-card[data-on] .xp-queue');
+  await landed(page);
   await queue.click();
   await expect(queue).toHaveAttribute('aria-pressed', 'true');
   await expect(queue).toContainText('In Up next');

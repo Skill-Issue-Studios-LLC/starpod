@@ -17,9 +17,11 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const name = data.get('name');
-  const email = data.get('email');
-  const message = data.get('message');
+  // A field of only spaces is an empty one.
+  const field = (key: string) => String(data.get(key) ?? '').trim();
+  const name = field('name');
+  const email = field('email');
+  const message = field('message');
 
   // Validate the data - you'll probably want to do more than this
   if (!name || !email || !message) {
@@ -59,17 +61,17 @@ export const POST: APIRoute = async ({ request }) => {
             fields: [
               {
                 name: 'Name',
-                value: String(name),
+                value: name,
                 inline: true
               },
               {
                 name: 'Email',
-                value: String(email),
+                value: email,
                 inline: true
               },
               {
                 name: 'Message',
-                value: String(message),
+                value: message,
                 inline: false
               }
             ],

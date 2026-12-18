@@ -243,6 +243,11 @@ const phoneQuery = globalThis.matchMedia?.(
 export const phoneScreen = signal(phoneQuery?.matches ?? false);
 phoneQuery?.addEventListener?.('change', (event) => (phoneScreen.value = event.matches));
 
+/** A finger is the main pointer: a tablet, as well as a phone. */
+const coarseQuery = globalThis.matchMedia?.('(pointer: coarse)');
+export const coarsePointer = signal(coarseQuery?.matches ?? false);
+coarseQuery?.addEventListener?.('change', (event) => (coarsePointer.value = event.matches));
+
 /**
  * Anchor positioning, which places every home but the dock (Safari before
  * 26 has none). Without it the dock is the player's one home.

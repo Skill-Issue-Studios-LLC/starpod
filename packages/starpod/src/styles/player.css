@@ -778,12 +778,49 @@
   z-index: 61;
 }
 
+/* Touch screens: a grabber strip along the card's top to swipe it down by
+   (the card does not scroll from it), its grabber centered at the top, and a
+   close. Island.tsx renders both only there. On a tablet the strip lies
+   behind the home control's row, and the close sits at the row's end. */
+[data-state='card'] :is(.island-grab, .island-close) {
+  --area: station;
+  display: grid;
+}
+
+[data-state='card'] .island-grab {
+  align-self: stretch;
+  justify-items: center;
+  align-items: start;
+  margin-top: -12px;
+  touch-action: none;
+  cursor: grab;
+}
+
+[data-state='card'] .island-close {
+  z-index: 1;
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+}
+
+.island-close .icon-button {
+  width: 100%;
+  height: 100%;
+}
+
+@media (min-width: 1024px) {
+  /* (Across the card, over the queue's column too.) */
+  [data-state='card'] .island-grab {
+    grid-column: 1 / -1;
+    margin-top: -20px;
+  }
+}
+
 /* ---------- Phones ----------
    A phone's screen, upright or turned: <html data-phone>, which the media
    engine sets from state.ts's one phone query (phoneScreen), so script and
    styles cannot disagree. Only the dock and the card are offered there, so
-   the card's home control gives way to its own way out: a grabber strip to
-   swipe it down by and a close (Island.tsx renders both only on phones).
+   the card's home control gives way to the grabber strip and the close.
    Everything is a 44px target, and the transport is centered. */
 :root[data-phone] .island-station label[data-home='pill'],
 :root[data-phone] [data-state='card'] .island-station {
@@ -883,30 +920,20 @@
 
 :root[data-phone] [data-state='card'] :is(.island-grab, .island-close) {
   --area: top;
-  display: grid;
 }
 
-/* The strip along the card's top takes the swipe (the card does not scroll
-   from it); its grabber sits centered at the top. */
 :root[data-phone] [data-state='card'] .island-grab {
-  align-self: stretch;
-  justify-items: center;
-  align-items: start;
   margin-top: -12px;
-  touch-action: none;
-  cursor: grab;
 }
 
 :root[data-phone] [data-state='card'] .island-close {
-  z-index: 1;
   justify-self: start;
-  width: 44px;
-  height: 44px;
 }
 
-.island-close .icon-button {
-  width: 100%;
-  height: 100%;
+/* The picture crosses the close on its way into the card: a tap there is for
+   the close. */
+:root[data-phone][data-island='card']:has(#player[data-moving]) .player-media {
+  pointer-events: none;
 }
 
 /* The narrow dock. Watching, the picture lives in it (it floats only when
@@ -1509,13 +1536,16 @@
   }
 
   /* The board names the slots and the covers' anchors in style instead
-     (board.ts), so each cover fills its slot as it does everywhere else.
-     Always rendered: Firefox misjudges which anchored covers are on screen
-     and leaves some of those scrolled into view blank. */
+     (board.ts), so each cover fills its slot as it does everywhere else. */
   .tile[data-slot] {
     inset: anchor(inside);
     width: anchor-size(width);
     height: anchor-size(height);
+  }
+
+  /* Always rendered: Firefox misjudges which anchored covers are on screen
+     and leaves some of those scrolled into view blank. */
+  .tile-face {
     content-visibility: visible;
   }
 }

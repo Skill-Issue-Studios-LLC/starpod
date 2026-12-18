@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+import { AlertIcon } from './icons';
 
 type Status =
   | { state: 'idle' }
@@ -10,11 +12,28 @@ const FIELD =
   'block w-full rounded-thumb border border-line bg-surface px-4 py-3 text-ink placeholder:text-muted outline-none! transition-[border-color,box-shadow] duration-200 focus:border-accent focus:ring-4 focus:ring-accent-soft';
 const LABEL = 'text-ink mb-2 block text-md leading-5 font-semibold';
 
+// `required` takes spaces for an answer; this doesn't.
+const refuseBlank = (message: string) => (e: Event) => {
+  const field = e.currentTarget as HTMLInputElement | HTMLTextAreaElement;
+  field.setCustomValidity(field.value && !field.value.trim() ? message : '');
+};
+
 export default function ContactForm() {
   const [status, setStatus] = useState<Status>({ state: 'idle' });
+  const confirmation = useRef<HTMLDivElement>(null);
+
+  // The form, and the focus in it, give way to the confirmation.
+  useEffect(() => {
+    if (status.state === 'sent') {
+      confirmation.current?.focus();
+    }
+  }, [status.state]);
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (status.state === 'sending') {
+      return;
+    }
     setStatus({ state: 'sending' });
 
     const formData = new FormData(e.target as HTMLFormElement);
@@ -46,7 +65,9 @@ export default function ContactForm() {
     return (
       <div
         class="border-line bg-surface max-w-xl rounded-card border p-6"
+        ref={confirmation}
         role="status"
+        tabIndex={-1}
       >
         <p class="text-ink m-0 text-2xl leading-7 font-bold">Message sent</p>
         <p class="text-text mt-1 mb-0">{status.message}</p>
@@ -63,7 +84,15 @@ export default function ContactForm() {
           <label class={LABEL} for="name">
             Name
           </label>
-          <input autocomplete="name" class={FIELD} id="name" name="name" required type="text" />
+          <input
+            autocomplete="name"
+            class={FIELD}
+            id="name"
+            name="name"
+            onInput={refuseBlank('Enter your name.')}
+            required
+            type="text"
+          />
         </div>
         <div class="ep-field" data-props-for="field">
           <label class={LABEL} for="email">
@@ -88,21 +117,30 @@ export default function ContactForm() {
           class={`${FIELD} min-h-40 resize-y`}
           id="message"
           name="message"
+          onInput={refuseBlank('Write a message.')}
           placeholder="A question, a topic for the show, a guest we should invite…"
           required
         />
       </div>
 
       {status.state === 'error' && (
-        <p class="text-ink border-line m-0 rounded-row border px-4 py-3 text-md leading-5" role="alert">
-          {status.message}
-        </p>
+        <div
+          class="text-ink border-accent bg-accent-soft flex gap-3 rounded-row border px-4 py-3 text-md leading-5"
+          role="alert"
+        >
+          <AlertIcon class="text-accent-ink flex-none" />
+          <div>
+            <p class="m-0 font-bold">Message not sent</p>
+            <p class="m-0">{status.message}</p>
+          </div>
+        </div>
       )}
 
       <div>
+        {/* Not `disabled`, which would drop the focus to the page. */}
         <button
-          class="button-secondary ep-send w-full justify-center disabled:cursor-progress disabled:opacity-70 sm:w-auto"
-          disabled={sending}
+          aria-disabled={sending}
+          class="button-secondary ep-send w-full justify-center aria-disabled:cursor-progress aria-disabled:opacity-70 sm:w-auto"
           type="submit"
         >
           {sending ? 'Sending…' : 'Send message'}

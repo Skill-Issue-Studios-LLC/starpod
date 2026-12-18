@@ -21,6 +21,7 @@ import {
 import {
   activeMedium,
   closeMini,
+  coarsePointer,
   currentEpisode,
   currentTime,
   dockPicture,
@@ -49,6 +50,7 @@ import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine }
 import MediumSwitch from './MediumSwitch';
 import PlayToggle from './PlayToggle';
 import Scrubber from './Scrubber';
+import { isTyping } from './shortcuts';
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 const HOME_NAME: Record<IslandHome, string> = { pill: 'Pill', card: 'Card', dock: 'Dock', rail: 'Rail' };
@@ -112,7 +114,7 @@ function refit(island: HTMLElement, width: number) {
     more?.setAttribute('title', label);
   };
   if (island.dataset.fit && island.dataset.state === 'dock' && !island.hasAttribute('data-moving')) {
-    flip([...island.children] as Array<HTMLElement>, set);
+    flip([...island.children] as Array<HTMLElement>, set, { carry: false });
   } else {
     set();
   }
@@ -214,14 +216,16 @@ function keepFocusIn(event: FocusEvent) {
   if (islandAt.value !== 'card' || !island || !(target instanceof Element) || island.contains(target)) {
     return;
   }
-  cardStart(island)?.focus({ preventScroll: true });
+  focusCard();
 }
 
-/** Where focus starts in the card: its close on phones, or else its home control. */
-function cardStart(island: HTMLElement) {
-  return island.querySelector<HTMLElement>(
-    phoneScreen.value ? '.island-close button' : '.island-station input[value="card"]'
-  );
+/**
+ * Where focus starts in the card: its close on phones, or else its home
+ * control; or the title, where the dock had that control parked (hidden until
+ * the journey's next frame, it can't take focus yet).
+ */
+function focusCard() {
+  focusIsland(phoneScreen.value ? '.island-close button' : '.island-station input[value="card"]');
 }
 
 /**
@@ -252,7 +256,7 @@ function holdPage(card: HTMLElement | null) {
 function focusIsland(selector: string) {
   const island = document.getElementById('player');
   const wanted = island?.querySelector<HTMLElement>(selector);
-  const target = wanted?.checkVisibility?.({ visibilityProperty: true })
+  const target = wanted && wanted.checkVisibility?.({ visibilityProperty: true }) !== false
     ? wanted
     : island?.querySelector<HTMLElement>('.island-name');
   target?.focus({ preventScroll: true });
@@ -301,7 +305,8 @@ export function go(home: IslandHome) {
   }
   // Reads happen where flip() has just measured (style and layout clean) and
   // writes inside its update, so go() forces no layout of its own (bar
-  // WebKit's one read of where the island is going).
+  // WebKit's one read of where the island is going). The parts ride the
+  // island's own tween, which doesn't carry its speed, so neither do they.
   let s = 0;
   const moves = flip([...island.children] as Array<HTMLElement>, () => {
     s = slomo(island);
@@ -323,7 +328,7 @@ export function go(home: IslandHome) {
       island.style.width = `${end.width}px`;
       island.style.height = `${end.height}px`;
     }
-  });
+  }, { carry: false });
   window.clearTimeout(settling);
   settling = window.setTimeout(() => {
     delete island.dataset.moving;
@@ -355,7 +360,7 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
     // goes back to what opened it when it closes.
     if (to === 'card') {
       opener = focused instanceof HTMLElement && focused !== document.body ? focused : null;
-      cardStart(island)?.focus({ preventScroll: true });
+      focusCard();
     }
     return;
   }
@@ -366,14 +371,15 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
     return;
   }
   opener = to === 'card' ? opener : null;
+  if (to === 'card' && !focused.closest('.island-queue')) {
+    focusCard();
+    return;
+  }
   const part = focused.closest<HTMLElement>('#player > *');
-  const target =
-    to === 'card' && !focused.closest('.island-queue')
-      ? cardStart(island)
-      : part && getComputedStyle(part).position === 'absolute'
-        ? island.querySelector<HTMLElement>('.island-name')
-        : null;
-  target?.focus({ preventScroll: true });
+  const style = part && getComputedStyle(part);
+  if (style && (style.position === 'absolute' || style.display === 'none')) {
+    island.querySelector<HTMLElement>('.island-name')?.focus({ preventScroll: true });
+  }
 }
 
 /** What had focus outside the player when the card opened, for its close. */
@@ -625,7 +631,7 @@ const ChevronDownIcon = (p: IconProps) => (
 );
 
 /**
- * Phones: the card follows a finger down from its top strip (the grabber's),
+ * Touch screens: the card follows a finger down from its top strip (the grabber's),
  * and goes home when let go a third of the way down or flicked, springing
  * back otherwise; a tap on the strip closes it too. The island rides its own
  * translate, so letting go anywhere continues from the pixels it is on.
@@ -707,11 +713,6 @@ function closeOnBack() {
   return () => watcher.destroy();
 }
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) &&
-  !(target instanceof HTMLInputElement && (target.type === 'radio' || target.type === 'range'));
-
 /**
  * The player: one island with four homes (pill, dock, card, rail), the
  * floating picture's bar, and the scrim behind the card. Lives in the
@@ -788,7 +789,7 @@ export default function Island() {
   // 1 to 4 choose a home, as in the demo; Escape closes the card.
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!currentEpisode.value || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) {
+      if (!currentEpisode.value || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) {
         return;
       }
       const home = ISLAND_HOMES[Number(event.key) - 1];
@@ -814,17 +815,19 @@ export default function Island() {
     };
   }, []);
 
-  // Phones: the card's grabber strip and the back gesture close it.
+  // Touch screens: the card's grabber strip closes it, and on phones the back
+  // gesture does.
   const grab = useRef<HTMLDivElement>(null);
   const phone = phoneScreen.value;
+  const grabs = phone || coarsePointer.value;
   const cardOpen = islandAt.value === 'card';
   useLayoutEffect(() => {
-    if (!cardOpen || !phone || !grab.current) {
+    if (!cardOpen || !grabs || !grab.current) {
       return;
     }
-    const stops = [swipeToClose(grab.current), closeOnBack()];
+    const stops = [swipeToClose(grab.current), phone ? closeOnBack() : () => {}];
     return () => stops.forEach((stop) => stop());
-  }, [cardOpen, phone, hasEpisode]);
+  }, [cardOpen, grabs, phone, hasEpisode]);
 
   if (!episode) {
     return null;
@@ -885,15 +888,16 @@ export default function Island() {
         tabIndex={-1}
         {...{ 'data-⚓️-to': `--home-${at}`, 'data-⚓️-fill': '' }}
       >
-        {/* Phones: the card's way out, a grabber strip to swipe it down by and
-            a close, standing in for the home control (phones offer only the
-            dock and the card). Other screens never render them. */}
-        {phone && (
+        {/* Touch screens: the card's way out, a grabber strip to swipe it down
+            by and a close, beside the home control, or on phones in its place
+            (they offer only the dock and the card). Other screens never
+            render them. */}
+        {grabs && (
           <div aria-hidden="true" class="island-grab hidden" ref={grab}>
             <i class="h-[5px] w-10 rounded-full bg-ink/28" />
           </div>
         )}
-        {phone && (
+        {grabs && (
           <div class="island-close PropFLIP hidden">
             <button
               aria-label="Close the now-playing card"
