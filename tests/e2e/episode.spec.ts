@@ -18,7 +18,7 @@ const {
   ethics,
   feedOnly,
   firstTimer,
-  heroNeighbour,
+  heroNeighbor,
   longTranscript,
   markdownAndFeed,
   sections,
@@ -576,7 +576,7 @@ test.describe('episode page navigation', () => {
       name: 'Previous and next episode'
     });
     await expect(pager.locator('a[rel="prev"]')).toContainText(`Ep ${sectionsNeighbour.number}`);
-    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${heroNeighbour.number}`);
+    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${heroNeighbor.number}`);
 
     const shelf = page.getByRole('list', { name: 'Related episodes' });
     await shelf.scrollIntoViewIfNeeded();

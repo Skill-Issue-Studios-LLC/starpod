@@ -214,7 +214,7 @@ const featuredEpisodes = {
     ]
   },
   /** The hero's older neighbor, with video. */
-  heroNeighbour: {
+  heroNeighbor: {
     guid: 'fixture-hero-neighbor',
     title: 'Color Bars and Other Quiet Pictures',
     number: 69,

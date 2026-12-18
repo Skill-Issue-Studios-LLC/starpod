@@ -439,7 +439,7 @@ test('the clock holds its place while the medium or the episode changes', async 
       localStorage.setItem(`starpod:pos:${hero}`, '100');
       localStorage.setItem(`starpod:pos:${next}`, '200');
     },
-    [hero.guid, featured.heroNeighbour.guid]
+    [hero.guid, featured.heroNeighbor.guid]
   );
   await open(page, VIDEO_EPISODE);
   await page.locator('.stage-play').click();
@@ -482,13 +482,13 @@ test('the clock holds its place while the medium or the episode changes', async 
   }
 
   const skip = page.locator('#player .island-skip button');
-  await expect(skip).toHaveAccessibleName(`Skip to ${featured.heroNeighbour.title}`);
+  await expect(skip).toHaveAccessibleName(`Skip to ${featured.heroNeighbor.title}`);
   await skip.click();
-  await expect(page.locator('#player .island-name b')).toHaveText(featured.heroNeighbour.title);
+  await expect(page.locator('#player .island-name b')).toHaveText(featured.heroNeighbor.title);
   await expectPlaying(page);
   const shown = await seen();
   // (The track's fill is written a frame after the title.)
-  expectAllFrom(shown.filter(([title]) => title === featured.heroNeighbour.title).slice(1), 199, 299);
+  expectAllFrom(shown.filter(([title]) => title === featured.heroNeighbor.title).slice(1), 199, 299);
 });
 
 test("a cover shows its focus ring, and queueing it from the keyboard keeps focus on the shelf", async ({ page, browserName }) => {
