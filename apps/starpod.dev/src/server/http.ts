@@ -6,7 +6,18 @@ import { getShow } from './db/store';
 import type { Show, ShowSettings, Target } from './model';
 import { Busy, CannotGoLive, deploy } from './publish';
 
-export const problem = (error: string, status: number) => Response.json({ error }, { status });
+export const problem = (error: string, status: number, headers?: HeadersInit) =>
+  Response.json({ error }, { status, headers });
+
+/** A limit's refusal: 429, with when to ask again when there is a when. */
+export const tooMany = ({ message, retryAfterSeconds }: { message: string; retryAfterSeconds: number }) =>
+  problem(message, 429, retryAfterSeconds > 0 ? { 'retry-after': String(retryAfterSeconds) } : undefined);
+
+/** The signed-in user, as the limits know them. */
+export const accountOf = (locals: App.Locals) => ({
+  id: locals.signedIn.user.id,
+  email: locals.signedIn.user.email
+});
 
 /** The show, if the signed-in user owns it; otherwise a 404 to return. */
 export async function ownedShow(locals: App.Locals, id: string | undefined): Promise<Show | Response> {

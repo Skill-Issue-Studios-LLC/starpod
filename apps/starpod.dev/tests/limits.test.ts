@@ -1,0 +1,203 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
+
+import { hue, type Plan, type Show } from '../src/server/model';
+
+let limits: typeof import('../src/server/limits');
+let store: typeof import('../src/server/db/store');
+let db: typeof import('../src/server/db').db;
+let t: typeof import('../src/server/db/schema');
+
+const NOW = Date.parse('2026-12-18T12:00:00.000Z');
+const MINUTE = 60_000;
+
+beforeAll(async () => {
+  process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-limits-')), 'test.db')}`;
+  process.env.STAFF_EMAILS = ' Staff@Starpod.dev , other@starpod.dev';
+  ({ db } = await import('../src/server/db'));
+  const { migrate } = await import('drizzle-orm/libsql/migrator');
+  await migrate(db, { migrationsFolder: 'drizzle' });
+  t = await import('../src/server/db/schema');
+  store = await import('../src/server/db/store');
+  limits = await import('../src/server/limits');
+});
+
+beforeEach(async () => {
+  await db.delete(t.deployment);
+  await db.delete(t.show);
+  await db.delete(t.user);
+  await db.insert(t.user).values([
+    { id: 'ada', name: 'Ada', email: 'ada@example.com' },
+    { id: 'bot', name: 'Bot', email: 'bot@example.com' },
+    { id: 'staff', name: 'Staff', email: 'staff@starpod.dev' }
+  ]);
+});
+
+const ada = { id: 'ada', email: 'ada@example.com' };
+const bot = { id: 'bot', email: 'bot@example.com' };
+const staff = { id: 'staff', email: 'STAFF@starpod.dev' };
+
+const paid: Plan = { state: 'active', subscriptionId: 'sub_1' };
+
+async function makeShow(id: string, ownerId: string, plan: Plan = { state: 'trial' }): Promise<Show> {
+  const show: Show = {
+    id,
+    ownerId,
+    slug: id,
+    feed: { url: 'https://example.com/feed.xml', title: 'Fixture', description: 'A show.', people: [], fingerprint: 'f' },
+    draft: {
+      blurb: 'A show.',
+      description: 'A show.',
+      people: [],
+      sponsors: [],
+      platforms: {},
+      rssFeed: 'https://example.com/feed.xml',
+      theme: { accent: hue(292), mode: 'system' },
+      analytics: true
+    },
+    published: null,
+    publication: null,
+    projectId: null,
+    claimToken: null,
+    plan
+  };
+  await store.saveShow(show);
+  return show;
+}
+
+let serial = 0;
+/** `n` finished previews of the show, each started `minutesAgo`. */
+async function previews(showId: string, n: number, minutesAgo = 5, state: 'ready' | 'building' = 'ready', target = 'preview') {
+  const createdAt = new Date(NOW - minutesAgo * MINUTE);
+  for (let i = 0; i < n; i++) {
+    const id = `d${serial++}`;
+    const payload = state === 'ready' ? { id, target, url: `https://${id}.example` } : { id, target, startedAt: createdAt.toISOString() };
+    await db.insert(t.deployment).values({ id, showId, state, payload, createdAt, updatedAt: createdAt });
+  }
+}
+
+describe('trial shows', () => {
+  test('an account may hold two, and a paid one does not count', async () => {
+    await makeShow('one', 'ada');
+    expect(await limits.canCreateShow(ada)).toEqual({ ok: true });
+    await makeShow('paid', 'ada', paid);
+    expect(await limits.canCreateShow(ada)).toEqual({ ok: true });
+    await makeShow('two', 'ada');
+    expect(await limits.canCreateShow(ada)).toEqual({
+      ok: false,
+      message: 'You can have 2 trial shows. Subscribe one to add another.',
+      retryAfterSeconds: 0
+    });
+    // Another account's shows are its own.
+    expect(await limits.canCreateShow(bot)).toEqual({ ok: true });
+  });
+
+  test('staff may hold any number', async () => {
+    await makeShow('one', 'staff');
+    await makeShow('two', 'staff');
+    expect(await limits.canCreateShow(staff)).toEqual({ ok: true });
+  });
+});
+
+describe('previews', () => {
+  test('a show builds one at a time, paid or not', async () => {
+    const trial = await makeShow('trial', 'ada');
+    const live = await makeShow('live', 'ada', paid);
+    await previews('trial', 1, 1, 'building');
+    await previews('live', 1, 1, 'building');
+    for (const show of [trial, live]) {
+      const verdict = await limits.canPreview(ada, show, NOW);
+      expect(verdict).toMatchObject({ ok: false, message: expect.stringContaining('still building') });
+    }
+    // A production build doesn't hold the next preview.
+    const other = await makeShow('other', 'ada', paid);
+    await previews('other', 1, 1, 'building', 'production');
+    expect(await limits.canPreview(ada, other, NOW)).toEqual({ ok: true });
+  });
+
+  test('a preview stuck building for ten minutes no longer blocks', async () => {
+    const show = await makeShow('stuck', 'ada');
+    await previews('stuck', 1, 11, 'building');
+    expect(await limits.canPreview(ada, show, NOW)).toEqual({ ok: true });
+  });
+
+  test('a trial show gets twenty previews a day', async () => {
+    const show = await makeShow('daily', 'ada');
+    // Spread over the day, so the hourly account limit stays clear.
+    await previews('daily', 9, 23 * 60);
+    await previews('daily', 10, 3 * 60);
+    expect(await limits.canPreview(ada, show, NOW)).toEqual({ ok: true });
+    await previews('daily', 1, 2 * 60);
+    expect(await limits.canPreview(ada, show, NOW)).toEqual({
+      ok: false,
+      message: 'This show has had 20 previews today. Try again in about 60 minutes, or subscribe for unlimited previews.',
+      retryAfterSeconds: 60 * 60
+    });
+    // A day on, the oldest drop out.
+    expect(await limits.canPreview(ada, show, NOW + 61 * MINUTE)).toEqual({ ok: true });
+  });
+
+  test('an account gets ten trial previews an hour across its shows', async () => {
+    const a = await makeShow('a', 'ada');
+    await makeShow('b', 'ada');
+    await previews('a', 4, 50);
+    await previews('b', 5, 10);
+    // Previews more than an hour ago, and of a paid show, don't count.
+    await previews('a', 5, 61);
+    await makeShow('paid', 'ada', paid);
+    await previews('paid', 5, 10);
+    expect(await limits.canPreview(ada, a, NOW)).toEqual({ ok: true });
+    await previews('b', 1, 20);
+    expect(await limits.canPreview(ada, a, NOW)).toEqual({
+      ok: false,
+      message: 'You’ve built 10 previews in the last hour. Try again in about 10 minutes.',
+      retryAfterSeconds: 10 * 60
+    });
+  });
+
+  test('a paid show skips the counts', async () => {
+    const show = await makeShow('paid', 'ada', paid);
+    await previews('paid', 30, 5);
+    expect(await limits.canPreview(ada, show, NOW)).toEqual({ ok: true });
+  });
+
+  test('staff skip everything, one at a time included', async () => {
+    const show = await makeShow('staff-show', 'staff');
+    await previews('staff-show', 30, 5);
+    await previews('staff-show', 1, 1, 'building');
+    expect(await limits.canPreview(staff, show, NOW)).toEqual({ ok: true });
+  });
+
+  describe('site-wide', () => {
+    beforeEach(async () => {
+      // 200 trial previews in the last hour, ten from each of twenty accounts.
+      const owners = Array.from({ length: 20 }, (_, i) => ({ id: `u${i}`, name: `U${i}`, email: `u${i}@example.com` }));
+      await db.insert(t.user).values(owners);
+      for (const { id } of owners) {
+        await makeShow(`show-${id}`, id);
+        await previews(`show-${id}`, 10, 30);
+      }
+    });
+
+    test('the circuit breaker stops a new trial preview', async () => {
+      const show = await makeShow('fresh', 'ada');
+      expect(await limits.canPreview(ada, show, NOW)).toEqual({
+        ok: false,
+        message: 'Lots of sites are building right now. Try again in a few minutes.',
+        retryAfterSeconds: 300
+      });
+      // Paid shows and staff build on.
+      expect(await limits.canPreview(ada, await makeShow('paid', 'ada', paid), NOW)).toEqual({ ok: true });
+      expect(await limits.canPreview(staff, await makeShow('staff-show', 'staff'), NOW)).toEqual({ ok: true });
+    });
+
+    test('an account over its own limit hears that first', async () => {
+      const show = await makeShow('show-u0b', 'u0');
+      const verdict = await limits.canPreview({ id: 'u0', email: 'u0@example.com' }, show, NOW);
+      expect(verdict).toMatchObject({ ok: false, message: expect.stringContaining('10 previews in the last hour') });
+    });
+  });
+});
