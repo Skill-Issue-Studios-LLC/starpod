@@ -24,6 +24,8 @@ async function errorOf(response: Response | null) {
 
 export function useBuilds(
   showId: string,
+  /** The signed-in owner, whose Publish a checkout return carries out. */
+  ownerId: string,
   initial: Deployment | null,
   events: {
     /**
@@ -126,7 +128,7 @@ export function useBuilds(
     }
     if ('checkout' in body) {
       // What was on screen at the click, not a later edit the save picked up.
-      rememberCheckoutIntent(showId, clicked);
+      rememberCheckoutIntent(showId, ownerId, clicked);
       setBuild({ state: 'checkout' });
       location.assign(body.checkout);
       return false;
@@ -139,24 +141,29 @@ export function useBuilds(
   return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
 }
 
-// What Publish was pressed on before checkout, kept for the return: only
-// that draft is published on the way back.
+// What Publish was pressed on before checkout, and by whom, kept for the
+// return: only that draft is published on the way back, and only for the
+// owner who pressed it. Another account in the same tab (one that claimed
+// the show meanwhile) gets no Publish it didn't press.
 const intentKey = (showId: string) => `starpod:checkout:${showId}`;
+type Intent = { ownerId: string; saved: ShowSettings };
 
-function rememberCheckoutIntent(showId: string, saved: ShowSettings) {
+export function rememberCheckoutIntent(showId: string, ownerId: string, saved: ShowSettings) {
   try {
-    sessionStorage.setItem(intentKey(showId), JSON.stringify(saved));
+    sessionStorage.setItem(intentKey(showId), JSON.stringify({ ownerId, saved } satisfies Intent));
   } catch {
     // Storage off: the return leaves Publish to the owner.
   }
 }
 
-/** The draft Publish was pressed on before checkout, once. */
-export function takeCheckoutIntent(showId: string): ShowSettings | null {
+/** The draft `ownerId` pressed Publish on before checkout, once. */
+export function takeCheckoutIntent(showId: string, ownerId: string): ShowSettings | null {
   try {
-    const saved = sessionStorage.getItem(intentKey(showId));
+    const stored = sessionStorage.getItem(intentKey(showId));
+    const intent = stored ? (JSON.parse(stored) as Partial<Intent>) : null;
+    if (intent?.ownerId !== ownerId || !intent.saved) return null;
     sessionStorage.removeItem(intentKey(showId));
-    return saved ? (JSON.parse(saved) as ShowSettings) : null;
+    return intent.saved;
   } catch {
     return null;
   }

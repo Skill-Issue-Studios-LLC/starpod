@@ -32,7 +32,7 @@ const view = Astro.params.view ?? '';
     owned ? (
       <Settings
         client:load
-        show={{ id: owned.id, slug: owned.slug, title: owned.feed.title, artwork: owned.feed.artwork }}
+        show={{ id: owned.id, ownerId: owned.ownerId, slug: owned.slug, title: owned.feed.title, artwork: owned.feed.artwork }}
         draft={owned.draft}
         published={owned.published}
         fromFeed={draftFromFeed(owned.feed)}
