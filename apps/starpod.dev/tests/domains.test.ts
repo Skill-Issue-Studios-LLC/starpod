@@ -59,6 +59,7 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   published: plan.state === 'trial' ? null : settings,
   publication: null,
   projectId: null,
+  claimToken: null,
   plan
 });
 

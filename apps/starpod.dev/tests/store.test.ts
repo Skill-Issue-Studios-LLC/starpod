@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
@@ -14,7 +14,11 @@ beforeAll(async () => {
   const { migrate } = await import('drizzle-orm/libsql/migrator');
   await migrate(db, { migrationsFolder: 'drizzle' });
   const { user } = await import('../src/server/db/schema');
-  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  await db.insert(user).values([
+    { id: 'u1', name: 'Ada', email: 'ada@example.com' },
+    { id: 'u2', name: 'Grace', email: 'grace@example.com' },
+    { id: 'u3', name: 'Alan', email: 'alan@example.com' }
+  ]);
   store = await import('../src/server/db/store');
 });
 
@@ -42,6 +46,7 @@ const show: Show = {
   published: null,
   publication: null,
   projectId: null,
+  claimToken: null,
   plan: { state: 'active', subscriptionId: 'sub_1' }
 };
 
@@ -121,6 +126,47 @@ test('deployments and domains come back as their unions', async () => {
     showId: 's1',
     since: expect.any(Date),
     domain: { state: 'awaiting_dns', records }
+  });
+});
+
+describe('claim links', () => {
+  const trial: Show = { ...show, id: 'claimed', slug: 'claimed', plan: { state: 'trial' } };
+
+  test('a claim hands the show over once, and spends the link', async () => {
+    await store.saveShow(trial);
+    await store.setClaimToken('claimed', 'tok-once');
+    expect((await store.getShowByClaimToken('tok-once'))?.id).toBe('claimed');
+
+    const [first, second] = await Promise.all([store.claimShow('tok-once', 'u2'), store.claimShow('tok-once', 'u3')]);
+    // Exactly one of two claims at once gets the show.
+    expect([first, second].filter(Boolean)).toHaveLength(1);
+    const winner = first ? 'u2' : 'u3';
+    expect(first ?? second).toMatchObject({ id: 'claimed', ownerId: winner, claimToken: null });
+    expect(await store.getShow('claimed')).toMatchObject({ ownerId: winner, claimToken: null });
+
+    // The same link again gets nothing.
+    expect(await store.claimShow('tok-once', 'u1')).toBeUndefined();
+    expect(await store.getShowByClaimToken('tok-once')).toBeUndefined();
+    expect((await store.getShow('claimed'))?.ownerId).toBe(winner);
+  });
+
+  test('a show that subscribed meanwhile cannot be claimed', async () => {
+    await store.saveShow({ ...trial, claimToken: 'tok-paid' });
+    await store.updateShow('claimed', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+    expect(await store.claimShow('tok-paid', 'u2')).toBeUndefined();
+    expect((await store.getShow('claimed'))?.ownerId).toBe('u1');
+  });
+
+  test('a withdrawn or replaced link cannot be claimed', async () => {
+    await store.saveShow(trial);
+    await store.setClaimToken('claimed', 'tok-withdrawn');
+    await store.setClaimToken('claimed', null);
+    expect(await store.claimShow('tok-withdrawn', 'u2')).toBeUndefined();
+
+    await store.setClaimToken('claimed', 'tok-old');
+    await store.setClaimToken('claimed', 'tok-new');
+    expect(await store.claimShow('tok-old', 'u2')).toBeUndefined();
+    expect((await store.getShow('claimed'))).toMatchObject({ ownerId: 'u1', claimToken: 'tok-new' });
   });
 });
 

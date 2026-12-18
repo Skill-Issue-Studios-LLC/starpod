@@ -31,6 +31,7 @@ const show: Show = {
   published: null,
   publication: null,
   projectId: null,
+  claimToken: null,
   plan: { state: 'trial' }
 };
 
