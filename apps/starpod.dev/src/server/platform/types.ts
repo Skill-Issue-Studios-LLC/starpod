@@ -58,13 +58,25 @@ export interface Hosting {
 
 export type Checkout = { id: string; url: string };
 
-/** What a billing webhook means to a show's plan; everything else is dropped. */
 /** What a payment event does to a show's plan: its changes, in order. */
-export type BillingEvent = { showId: string; changes: PlanEvent[] };
+export type BillingEvent = {
+  showId: string;
+  /**
+   * Who started the checkout, from its metadata. Subscriptions from before
+   * it was recorded have none, and count as the current owner's: only a
+   * trial show, which has no subscription, can change hands.
+   */
+  ownerId?: string;
+  /** The subscription the event is about. */
+  subscriptionId: string;
+  changes: PlanEvent[];
+};
 
 export interface Billing {
   checkoutSubscription(input: {
     showId: string;
+    /** The owner buying it, recorded on the subscription. */
+    ownerId: string;
     email: string;
     successUrl: string;
     cancelUrl: string;
@@ -74,8 +86,13 @@ export interface Billing {
    * when the request is not signed by the billing provider.
    */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
-  /** Where the customer manages their card, receipts and cancellation. */
-  portalUrl(subscriptionId: string, returnUrl: string): Promise<string>;
+  /**
+   * Where the customer manages their card, receipts and cancellation; null
+   * when the subscription's customer is not the one with `email`.
+   */
+  portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  /** Ends the subscription now, without charging again. */
+  revokeSubscription(subscriptionId: string): Promise<void>;
 }
 
 /** Public DNS as any resolver sees it, to tell people what is in the way. */

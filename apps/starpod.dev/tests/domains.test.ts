@@ -702,7 +702,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
-  const ended = { showId: 'lapsing', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
+  const ended = { showId: 'lapsing', subscriptionId: 'sub_1', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
   await handleBillingEvent(ended);
   // Sent once: not again while it builds, nor once production serves it.
   await handleBillingEvent(ended);
@@ -712,7 +712,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   expect(offline).toHaveBeenCalledTimes(1);
   expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
-  await handleBillingEvent({ showId: 'lapsing', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
+  await handleBillingEvent({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);

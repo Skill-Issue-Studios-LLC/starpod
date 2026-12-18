@@ -20,6 +20,7 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
     const page = `${url.origin}/app/${show.slug}`;
     const checkout = await platform.billing.checkoutSubscription({
       showId: show.id,
+      ownerId: show.ownerId,
       email: locals.signedIn.user.email,
       successUrl: `${page}?subscribed=1`,
       cancelUrl: page
