@@ -2,7 +2,8 @@ import type { APIRoute } from 'astro';
 import * as v from 'valibot';
 
 import { FeedError } from '../../../server/feed';
-import { parseBody, problem } from '../../../server/http';
+import { accountOf, parseBody, problem, tooMany } from '../../../server/http';
+import { canCreateShow } from '../../../server/limits';
 import { createShow, firstPreview, readNewFeed, slugAvailable } from '../../../server/onboarding';
 
 export const prerender = false;
@@ -13,6 +14,9 @@ const Body = v.object({ url: v.pipe(v.string(), v.url()), slug: v.string() });
 export const POST: APIRoute = async ({ request, locals }) => {
   const body = await parseBody(request, Body);
   if (body instanceof Response) return body;
+  const account = accountOf(locals);
+  const verdict = await canCreateShow(account);
+  if (!verdict.ok) return tooMany(verdict);
   if (!(await slugAvailable(body.slug))) {
     return problem('That address is taken or not allowed. Pick another.', 409);
   }
@@ -23,7 +27,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (error instanceof FeedError) return problem(error.message, 422);
     throw error;
   }
-  const show = await createShow(locals.signedIn.user.id, body.slug, feed);
-  await firstPreview(show);
+  const show = await createShow(account.id, body.slug, feed);
+  await firstPreview(account, show);
   return Response.json({ id: show.id, slug: show.slug }, { status: 201 });
 };

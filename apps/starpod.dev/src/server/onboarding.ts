@@ -2,6 +2,7 @@
 // first preview.
 import { getShowBySlug, saveShow } from './db/store';
 import { draftFromFeed, forgetStale, readFeed } from './feed';
+import { canPreview, type Account } from './limits';
 import type { FeedSnapshot, Show } from './model';
 import { deploy } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
@@ -64,9 +65,17 @@ export async function createShow(ownerId: string, slug: string, feed: FeedSnapsh
   return show;
 }
 
-/** The first preview build. Its failure is not the onboarding's: the settings page offers to retry. */
-export async function firstPreview(show: Show): Promise<void> {
+/**
+ * The first preview build. Its failure, or a limit's refusal, is not the
+ * onboarding's: the show is made, and the settings page offers to retry.
+ */
+export async function firstPreview(account: Account, show: Show): Promise<void> {
   try {
+    const verdict = await canPreview(account, show);
+    if (!verdict.ok) {
+      console.warn(`First preview of ${show.slug} refused: ${verdict.message}`);
+      return;
+    }
     await deploy(show, 'preview');
   } catch (error) {
     console.error(`First preview of ${show.slug} failed`, error);
