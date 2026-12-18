@@ -37,7 +37,8 @@ function toShow(row: typeof t.show.$inferSelect): Show {
     plan: v.parse(PlanSchema, {
       ...(row.plan as object),
       state: row.planState
-    })
+    }),
+    claimToken: row.claimToken
   };
 }
 
@@ -48,6 +49,12 @@ export async function getShow(id: string): Promise<Show | undefined> {
 
 export async function getShowBySlug(slug: string): Promise<Show | undefined> {
   const row = await db.query.show.findFirst({ where: eq(t.show.slug, slug) });
+  return row && toShow(row);
+}
+
+/** The show a claim link names, while the link is out. */
+export async function getShowByClaimToken(token: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.claimToken, token) });
   return row && toShow(row);
 }
 
@@ -102,6 +109,26 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
     .update(t.show)
     .set({ ...fields, ...(plan && planColumns(plan)) })
     .where(eq(t.show.id, id));
+}
+
+/** Puts out the show's claim link (replacing any earlier one), or withdraws it with null. */
+export async function setClaimToken(id: string, token: string | null): Promise<void> {
+  await db.update(t.show).set({ claimToken: token }).where(eq(t.show.id, id));
+}
+
+/**
+ * Hands the show a claim link names to `ownerId`, in one write that lands
+ * only while the link is out and the show is still a trial, and spends the
+ * link. Of two claims at once exactly one gets the show; a show that
+ * subscribed meanwhile stays its owner's.
+ */
+export async function claimShow(token: string, ownerId: string): Promise<Show | undefined> {
+  const [row] = await db
+    .update(t.show)
+    .set({ ownerId, claimToken: null })
+    .where(and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial')))
+    .returning();
+  return row && toShow(row);
 }
 
 /**

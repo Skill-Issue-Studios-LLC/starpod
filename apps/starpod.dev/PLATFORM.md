@@ -17,6 +17,7 @@ upload itself, so there is no build worker of ours.
 starpod.dev (this app, Astro on Vercel)
   landing page            static
   /sign-in, /app/**       on demand; Better Auth sessions
+  /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
   /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
@@ -65,6 +66,7 @@ type Show = {
   publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
   projectId: string | null                       // Vercel project
   plan: Plan
+  claimToken: string | null                      // the claim link's secret, while one is out
 }
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
@@ -153,6 +155,19 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
   a build that fails is retried on the next pass.
+- **Claim links.** The owner of a trial show can hand it to someone else,
+  such as Studio building a site for a show's hosts: from the Plan section
+  they create a link, `/claim/<token>`, which shows the latest ready preview
+  to anyone who has it. Whoever opens it and signs in becomes the owner,
+  through `claimShow`, one conditional write (owner and token change only
+  where the token still matches and the plan is still `trial`), so of two
+  claims at once one wins, and a show that subscribed meanwhile can't be
+  taken. Only a trial show gets a link, since a paid one carries someone's
+  subscription. The token is 32 random bytes, stored plain so the owner can
+  copy the link again; it has no expiry. A new link replaces the old one,
+  withdrawing it clears it, and a claim spends it. The claim page sends a
+  signed-out visitor to `/sign-in?next=/claim/<token>`; the emailed link
+  returns to `next` only if it is a path on this site (`returnPath`).
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve

@@ -76,34 +76,43 @@ export const rateLimit = sqliteTable('rate_limit', {
 // its discriminant in a column plus the rest as JSON; src/server/db/store.ts
 // joins them back and parses them, so nothing else reads these columns.
 
-export const show = sqliteTable('show', {
-  id: text('id').primaryKey(),
-  ownerId: text('owner_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  slug: text('slug').notNull().unique(),
-  feed: text('feed', { mode: 'json' }).notNull(),
-  draft: text('draft', { mode: 'json' }).notNull(),
-  published: text('published', { mode: 'json' }),
-  /** Which build `published` came from, and the address it was built for. */
-  publication: text('publication', { mode: 'json' }),
-  /** Counts production builds: each takes the next number, in order. */
-  buildSeq: integer('build_seq').notNull().default(0),
-  /**
-   * Held while a production build is submitted and recorded, so a rebuild's
-   * check and a Publish's submission can't interleave. Lapses after two
-   * minutes, for a holder that never let go.
-   */
-  submitLock: text('submit_lock'),
-  submitLockAt: integer('submit_lock_at'),
-  /** Held while one request changes the show's domain, at Vercel and here. */
-  domainLock: text('domain_lock'),
-  domainLockAt: integer('domain_lock_at'),
-  projectId: text('project_id'),
-  planState: text('plan_state').notNull(),
-  plan: text('plan', { mode: 'json' }).notNull(),
-  ...timestamps
-});
+export const show = sqliteTable(
+  'show',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull().unique(),
+    feed: text('feed', { mode: 'json' }).notNull(),
+    draft: text('draft', { mode: 'json' }).notNull(),
+    published: text('published', { mode: 'json' }),
+    /** Which build `published` came from, and the address it was built for. */
+    publication: text('publication', { mode: 'json' }),
+    /** Counts production builds: each takes the next number, in order. */
+    buildSeq: integer('build_seq').notNull().default(0),
+    /**
+     * Held while a production build is submitted and recorded, so a rebuild's
+     * check and a Publish's submission can't interleave. Lapses after two
+     * minutes, for a holder that never let go.
+     */
+    submitLock: text('submit_lock'),
+    submitLockAt: integer('submit_lock_at'),
+    /** Held while one request changes the show's domain, at Vercel and here. */
+    domainLock: text('domain_lock'),
+    domainLockAt: integer('domain_lock_at'),
+    projectId: text('project_id'),
+    planState: text('plan_state').notNull(),
+    plan: text('plan', { mode: 'json' }).notNull(),
+    /**
+     * The secret in the show's claim link, while one is out: whoever opens it
+     * and signs in takes the show over. Only a trial show has one.
+     */
+    claimToken: text('claim_token'),
+    ...timestamps
+  },
+  (table) => [uniqueIndex('show_claim_token_unique').on(table.claimToken)]
+);
 
 export const deployment = sqliteTable('deployment', {
   id: text('id').primaryKey(),

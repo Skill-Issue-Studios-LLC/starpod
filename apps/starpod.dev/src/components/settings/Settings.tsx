@@ -47,6 +47,8 @@ export type SettingsProps = {
   episodes: EpisodeOption[];
   /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
   view: string;
+  /** The show's claim link, while one is out. */
+  claimUrl: string | null;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -326,6 +328,7 @@ export default function Settings(props: SettingsProps) {
           plan={props.plan}
           busy={building || builds.build.state === 'checkout'}
           onSubscribe={() => builds.start('production')}
+          claimUrl={props.claimUrl}
         />
         </div>
 
