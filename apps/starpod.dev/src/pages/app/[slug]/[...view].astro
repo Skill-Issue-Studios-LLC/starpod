@@ -3,6 +3,7 @@ import DomainSettings from '../../../components/domain/DomainSettings';
 import Settings from '../../../components/settings/Settings';
 import SignOut from '../../../components/SignOut.astro';
 import Plain from '../../../layouts/Plain.astro';
+import { claimUrl } from '../../../server/claim';
 import { deploymentsOf, getShowBySlug } from '../../../server/db/store';
 import { draftFromFeed, fetchEpisodes } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
@@ -43,6 +44,7 @@ const view = Astro.params.view ?? '';
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
         episodes={episodes}
         view={view}
+        claimUrl={owned.claimToken ? claimUrl(Astro.url.origin, owned.claimToken) : null}
       >
         <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} />
       </Settings>
