@@ -941,12 +941,43 @@ test('an episode opened from a filtered link closes to where the page was, its f
   await art.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
   await page.keyboard.press('Enter');
   await landed(page);
+  // The ring as the card sets off home, its wait stepped through there and then.
+  await art.evaluate((el) =>
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      const ring = () => getComputedStyle(el).outlineColor;
+      const wait = el
+        .getAnimations()
+        .find(
+          (animation) =>
+            (animation as CSSAnimation).animationName === 'xp-ring-waits'
+        );
+      const seen: Array<string> = [];
+      if (wait) {
+        wait.pause();
+        const { endTime } = wait.effect!.getComputedTiming();
+        for (const share of [0, 0.5, 0.99]) {
+          wait.currentTime = Number(endTime) * share;
+          seen.push(ring());
+        }
+        wait.finish();
+        seen.push(ring());
+      }
+      Object.assign(window, { seen });
+    }).observe(el.closest('.xp-card')!, { attributeFilter: ['data-on'] })
+  );
   await page.keyboard.press('Escape');
   await expect(art).toBeFocused();
-  const ring = () => art.evaluate((el) => getComputedStyle(el).outlineColor);
   // Out of sight while the card turns over, and there once it has landed.
-  expect(await ring()).toMatch(/, 0\)$|\/ 0\)$|transparent/);
-  await expect.poll(ring).toMatch(/^oklch\([^/]+\)$/);
+  const hidden = expect.stringMatching(/, 0\)$|\/ 0\)$|transparent/);
+  expect(
+    await page.evaluate(() => (window as unknown as { seen: unknown }).seen)
+  ).toEqual([
+    hidden,
+    hidden,
+    hidden,
+    expect.stringMatching(/^oklch\([^/]+\)$/)
+  ]);
   near(await rested(page), from);
 });
 
