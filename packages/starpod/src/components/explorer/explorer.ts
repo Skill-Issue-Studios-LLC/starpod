@@ -1170,14 +1170,17 @@ export function startExplorer() {
   /** The results start too far down the window to be seen for what they are. */
   const beneath = () => stage.getBoundingClientRect().top > innerHeight / 2;
 
-  /** Bring the toolbar to where it sticks, the results under it. (The next
-   * key typed stops a smooth scroll: the change it makes sets off again.) */
+  /** Bring the toolbar to where it sticks, the results under it. The next key
+   * typed finds a smooth scroll on its way, and goes straight there: WebKit
+   * would add another to it, and end past the results. */
   let revealed = -Infinity;
   function reveal(smooth: boolean) {
-    revealed = performance.now();
-    window.scrollBy({
-      top: stage.getBoundingClientRect().top - ceiling() - 8,
-      behavior: smooth ? 'smooth' : 'instant'
+    const now = performance.now();
+    const going = now - revealed < 1000;
+    revealed = now;
+    window.scrollTo({
+      top: scrollY + stage.getBoundingClientRect().top - ceiling() - 8,
+      behavior: smooth && !going ? 'smooth' : 'instant'
     });
   }
 
@@ -2820,6 +2823,20 @@ export function startExplorer() {
       }
       if (closing && scroll !== undefined) {
         history.replaceState({ ...history.state, scrollX, scrollY }, '');
+      }
+      if (scroll !== undefined) {
+        // Chromium plays one more step of a glide this cut short.
+        const here = at;
+        const top: number = history.state?.scrollY ?? scroll;
+        const again = () => {
+          if (at === here) {
+            window.scrollTo({ top, behavior: 'instant' });
+          }
+        };
+        nextFrame(() => {
+          again();
+          nextFrame(again);
+        });
       }
     }
     catchUp();

@@ -587,6 +587,30 @@ test.describe('a filter set above the results', () => {
     expect(await rested(page)).toBeLessThanOrEqual(at);
   });
 
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844]
+  ] as const) {
+    test(`typed quickly, leaves the first result in view at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const field = page.getByRole('searchbox', { name: 'Filter episodes' });
+      await field.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+      await page.keyboard.type('css', { delay: 100 });
+      await expect(page).toHaveURL(/css/);
+      await rested(page);
+      const [bar, first] = await page.evaluate(() => [
+        document.querySelector('[data-xp-bar]')!.getBoundingClientRect().bottom,
+        Math.min(
+          ...[...document.querySelectorAll('.xp-list .xp-card:not([hidden], [inert])')].map(
+            (li) => li.getBoundingClientRect().top
+          )
+        )
+      ]);
+      expect(first).toBeGreaterThanOrEqual(bar! - 4);
+      expect(first).toBeLessThan(height / 2);
+    });
+  }
+
   test('brings the toolbar all the way up on a phone, keys still landing', async ({
     page
   }) => {
@@ -887,6 +911,20 @@ const stepAndBack = (page: Page) =>
     history.back();
     return { slug, from };
   });
+
+test.describe('Back while the page still glides down to the close-up', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  for (const gap of [80, 200]) {
+    test(`returns to the top, ${gap}ms in`, async ({ page }) => {
+      const box = (await cards(page).first().locator('.xp-art').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, Math.min(box.y + 20, 880));
+      await page.waitForTimeout(gap);
+      await page.goBack();
+      await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+      expect(await rested(page)).toBeLessThanOrEqual(1);
+    });
+  }
+});
 
 test('an episode stepped to just before Back is the one Forward opens', async ({
   page

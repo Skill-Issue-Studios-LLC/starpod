@@ -68,6 +68,50 @@ test('a ⌘-click made while a page arrives still opens its own tab', async ({
   expect(new URL(page.url()).pathname).toBe('/contact');
 });
 
+for (const from of ['the page', 'another link']) {
+  test(`a drag from ${from} onto a link while a page arrives follows nothing`, async ({
+    page,
+    browserName
+  }) => {
+    test.skip(browserName === 'firefox', 'The page has arrived by the drag here');
+    const { about, contact } = await midway(page);
+    await page.mouse.move(...(from === 'the page' ? ([700, 400] as const) : contact));
+    await page.mouse.down();
+    await page.mouse.move(...about, { steps: 6 });
+    await page.mouse.up();
+    await played(page);
+    await page.waitForTimeout(300);
+    expect(await swaps(page)).toEqual(['/contact']);
+  });
+}
+
+test('a card clicked as the home page first arrives opens', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/about');
+  await page.evaluate(() => document.fonts.ready);
+  // The explorer's own script comes late, as on a slow connection.
+  await page.route('**/_astro/*.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fallback();
+  });
+  await page.evaluate(() =>
+    document.addEventListener('astro:before-swap', ({ viewTransition }) => {
+      void viewTransition.ready.then(() => (document.body.dataset.arriving = ''));
+    })
+  );
+  await page.locator('.rail-nav').getByRole('link', { name: 'Episodes' }).click();
+  await page.waitForSelector('body[data-arriving]', { state: 'attached' });
+  const [x, y] = await page
+    .locator('.xp-list .xp-card:not([hidden]) .xp-art')
+    .nth(1)
+    .evaluate((art) => {
+      const box = art.getBoundingClientRect();
+      return [box.left + box.width / 2, Math.min(box.top + 30, 890)] as const;
+    });
+  await page.mouse.click(x, y);
+  await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+});
+
 test('the second half of a double click opens nothing on the page it lands on', async ({
   page
 }) => {
