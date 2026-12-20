@@ -182,7 +182,7 @@ describe('claim links', () => {
     expect(await store.saveDraft('claimed', 'u1', { ...trial.draft, blurb: 'Stale.' })).toBe(false);
     expect(await store.changePlan('claimed', () => ({ state: 'active', subscriptionId: 'sub_u1' }), 'u1')).toBe(false);
     expect(
-      await store.recordOwnedDeployment('claimed', 'u1', { state: 'building', id: 'dep_u1', target: 'preview', startedAt: new Date().toISOString() })
+      await store.reservePreview({ id: 'dep_u1', showId: 'claimed', ownerId: 'u1', countedFor: 'u1', at: new Date() }, { caps: [] })
     ).toBe(false);
 
     expect(await store.getShow('claimed')).toMatchObject({

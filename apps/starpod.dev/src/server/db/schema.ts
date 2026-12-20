@@ -83,7 +83,9 @@ export const show = sqliteTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    slug: text('slug').notNull().unique(),
+    /** Whose trial allowance it uses, whoever owns it since; see limits.ts. */
+  createdBy: text('created_by'),
+  slug: text('slug').notNull().unique(),
     feed: text('feed', { mode: 'json' }).notNull(),
     draft: text('draft', { mode: 'json' }).notNull(),
     published: text('published', { mode: 'json' }),
@@ -121,6 +123,8 @@ export const deployment = sqliteTable('deployment', {
     .references(() => show.id, { onDelete: 'cascade' }),
   state: text('state').notNull(),
   payload: text('payload', { mode: 'json' }).notNull(),
+  /** The account whose preview limits it uses; null for one no limit counts. */
+  countedFor: text('counted_for'),
   ...timestamps
 });
 

@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Plan, type Show } from '../src/server/model';
 
@@ -10,11 +11,13 @@ let limits: typeof import('../src/server/limits');
 let store: typeof import('../src/server/db/store');
 let db: typeof import('../src/server/db').db;
 let t: typeof import('../src/server/db/schema');
+let platform: typeof import('../src/server/platform').platform;
 
 const NOW = Date.parse('2026-12-18T12:00:00.000Z');
 const MINUTE = 60_000;
 
 beforeAll(async () => {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
   process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-limits-')), 'test.db')}`;
   process.env.STAFF_EMAILS = ' Staff@Starpod.dev , other@starpod.dev';
   ({ db } = await import('../src/server/db'));
@@ -23,6 +26,7 @@ beforeAll(async () => {
   t = await import('../src/server/db/schema');
   store = await import('../src/server/db/store');
   limits = await import('../src/server/limits');
+  ({ platform } = await import('../src/server/platform'));
 });
 
 beforeEach(async () => {
@@ -65,17 +69,20 @@ async function makeShow(id: string, ownerId: string, plan: Plan = { state: 'tria
     plan
   };
   await store.saveShow(show);
+  await db.update(t.show).set({ createdBy: ownerId }).where(eq(t.show.id, id));
   return show;
 }
 
 let serial = 0;
-/** `n` finished previews of the show, each started `minutesAgo`. */
+/** `n` finished previews of the show, each started `minutesAgo`, counted for its owner unless paid or staff's. */
 async function previews(showId: string, n: number, minutesAgo = 5, state: 'ready' | 'building' = 'ready', target = 'preview') {
+  const show = (await store.getShow(showId))!;
+  const countedFor = show.plan.state === 'active' || show.ownerId === 'staff' ? null : show.ownerId;
   const createdAt = new Date(NOW - minutesAgo * MINUTE);
   for (let i = 0; i < n; i++) {
     const id = `d${serial++}`;
     const payload = state === 'ready' ? { id, target, url: `https://${id}.example` } : { id, target, startedAt: createdAt.toISOString() };
-    await db.insert(t.deployment).values({ id, showId, state, payload, createdAt, updatedAt: createdAt });
+    await db.insert(t.deployment).values({ id, showId, state, payload, countedFor, createdAt, updatedAt: createdAt });
   }
 }
 
@@ -104,6 +111,7 @@ describe('trial shows', () => {
 
 describe('previews', () => {
   test('a show builds one at a time, paid or not', async () => {
+    const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
     const trial = await makeShow('trial', 'ada');
     const live = await makeShow('live', 'ada', paid);
     await previews('trial', 1, 1, 'building');
@@ -116,6 +124,10 @@ describe('previews', () => {
     const other = await makeShow('other', 'ada', paid);
     await previews('other', 1, 1, 'building', 'production');
     expect(await limits.canPreview(ada, other, NOW)).toEqual({ ok: true });
+    // Nor does a preview that has finished with nobody watching.
+    status.mockResolvedValue({ state: 'ready', url: 'https://done.example' });
+    expect(await limits.canPreview(ada, live, NOW)).toEqual({ ok: true });
+    status.mockRestore();
   });
 
   test('a preview stuck building for ten minutes no longer blocks', async () => {
@@ -169,6 +181,50 @@ describe('previews', () => {
     await previews('staff-show', 30, 5);
     await previews('staff-show', 1, 1, 'building');
     expect(await limits.canPreview(staff, show, NOW)).toEqual({ ok: true });
+  });
+
+  test('of requests all at once, only as many as the limit get through', async () => {
+    const show = await makeShow('burst', 'ada');
+    const started = await Promise.all(Array.from({ length: 25 }, () => limits.startPreview(ada, show, NOW)));
+    expect(started.filter((s) => s.ok)).toHaveLength(1);
+
+    const added = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => limits.addShow(bot, { ...show, id: `bot-${i}`, slug: `bot-${i}`, ownerId: 'bot' }))
+    );
+    expect(added.filter((a) => a.ok)).toHaveLength(2);
+  });
+
+  test('handing shows over gives an account nothing back', async () => {
+    await makeShow('given-a', 'bot');
+    await makeShow('given-b', 'bot');
+    await previews('given-a', 10, 5);
+    for (const id of ['given-a', 'given-b']) {
+      await store.setClaimToken(id, 'bot', `tok-${id}`);
+      expect(await store.claimShow(`tok-${id}`, 'ada')).toBeDefined();
+    }
+    expect(await limits.canCreateShow(bot)).toMatchObject({ ok: false });
+    expect(await limits.canPreview(bot, await makeShow('next', 'bot'), NOW)).toMatchObject({ ok: false });
+    // Whoever claimed them starts with nothing counted.
+    expect(await limits.canCreateShow(ada)).toEqual({ ok: true });
+    expect(await limits.canPreview(ada, (await store.getShow('given-a'))!, NOW)).toEqual({ ok: true });
+  });
+
+  test('a site staff built leaves its host every preview', async () => {
+    const show = await makeShow('demo', 'staff');
+    for (let i = 0; i < 25; i++) expect(await limits.startPreview(staff, show, NOW)).toMatchObject({ ok: true });
+    await db.update(t.deployment).set({ state: 'error', payload: { id: 'x', target: 'preview', message: 'm' } });
+    await store.setClaimToken('demo', 'staff', 'tok-demo');
+    const claimed = (await store.claimShow('tok-demo', 'ada'))!;
+    expect(await limits.startPreview(ada, claimed, NOW)).toMatchObject({ ok: true });
+  });
+
+  test('a preview counts from its start, under the host’s ID too', async () => {
+    const show = await makeShow('swap', 'ada');
+    const started = await limits.startPreview(ada, show, NOW);
+    if (!started.ok) throw new Error(started.message);
+    await store.recordSubmitted('swap', started.reserved, { state: 'building', id: 'dpl_1', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    expect(await store.getDeployment(started.reserved)).toBeUndefined();
+    expect(await store.countPreviews({ countedFor: 'ada', since: new Date(NOW - 1) })).toEqual({ count: 1, oldest: new Date(NOW) });
   });
 
   describe('site-wide', () => {

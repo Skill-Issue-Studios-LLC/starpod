@@ -27,7 +27,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (error instanceof FeedError) return problem(error.message, 422);
     throw error;
   }
-  const show = await createShow(account.id, body.slug, feed);
+  const show = await createShow(account, body.slug, feed);
+  if ('ok' in show) return tooMany(show);
   await firstPreview(account, show);
   return Response.json({ id: show.id, slug: show.slug }, { status: 201 });
 };

@@ -1,17 +1,20 @@
 // Every cap on what trial accounts may build, so bots can't run up the
 // hosting bill. Routes ask here before a preview build or a new show; the
-// numbers live nowhere else. Counts read the show and deployment rows, and a
-// count and the build after it are not one step, so requests at once can
-// overshoot a limit by a few.
-import { countPreviews, countShows, previewBuildingSince } from './db/store';
-import type { Plan, Show } from './model';
+// numbers live nowhere else. A show and a preview are each recorded by a
+// write that checks the counts itself, before anything is built, so requests
+// at once can't all pass. What an account made and built stays its own when
+// a claim moves the show, so two accounts can't pass shows back and forth to
+// start over, and whoever claims one starts with nothing counted.
+import { countPreviews, countTrialShows, createShowWithin, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import type { Show } from './model';
 import { canGoLive } from './plan';
+import { pendingId, refreshDeployment, unrecorded } from './publish';
 
-/** Shows on a trial one account may hold. */
+/** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;
-/** Preview builds of one unpaid show a day. */
+/** Preview builds of one unpaid show a day, by one account. */
 export const PREVIEWS_PER_SHOW_PER_DAY = 20;
-/** Preview builds an hour across one account's unpaid shows: what stops a bad actor first. */
+/** Preview builds of unpaid shows one account may start an hour: what stops a bad actor first. */
 export const TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR = 10;
 /** Preview builds an hour across every unpaid show: the circuit breaker. */
 export const TRIAL_PREVIEWS_PER_HOUR = 200;
@@ -21,10 +24,8 @@ export const PREVIEW_STALE_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** The plan states whose shows can't go live (see canGoLive), so their previews are counted. */
-const UNPAID: Plan['state'][] = ['trial', 'canceled'];
-
-export type Verdict = { ok: true } | { ok: false; message: string; retryAfterSeconds: number };
+export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
+export type Verdict = { ok: true } | Refusal;
 
 /** Who is asking: the signed-in user. */
 export type Account = { id: string; email: string };
@@ -53,29 +54,40 @@ function inAbout(seconds: number): string {
   return `in about ${Math.round(minutes / 60)} hours`;
 }
 
-/** Whether `account` may start another show on a trial. */
+const TOO_MANY_SHOWS: Refusal = {
+  ok: false,
+  message: `You can have ${TRIAL_SHOWS_PER_ACCOUNT} trial shows. Subscribe one to add another.`,
+  // Nothing frees up with time: a show subscribes or stays.
+  retryAfterSeconds: 0
+};
+
+/** Whether `account` may create another show: asked before its feed is read. */
 export async function canCreateShow(account: Account): Promise<Verdict> {
   if (isStaff(account)) return OK;
-  const trials = await countShows({ ownerId: account.id, planStates: ['trial'] });
-  if (trials < TRIAL_SHOWS_PER_ACCOUNT) return OK;
-  // Nothing frees up with time: a show subscribes or stays.
-  return {
-    ok: false,
-    message: `You can have ${TRIAL_SHOWS_PER_ACCOUNT} trial shows. Subscribe one to add another.`,
-    retryAfterSeconds: 0
-  };
+  return (await countTrialShows(account.id)) < TRIAL_SHOWS_PER_ACCOUNT ? OK : TOO_MANY_SHOWS;
 }
 
+/** Records the account's new show, unless it has its limit by now. */
+export async function addShow(account: Account, show: Show): Promise<Verdict> {
+  if (isStaff(account)) {
+    await saveShow(show);
+    return OK;
+  }
+  return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
+}
+
+const since = (now: number) => ({ day: new Date(now - DAY_MS), hour: new Date(now - HOUR_MS) });
+
 /**
- * Whether `account` may build a preview of `show`. One at a time for every
- * show; the counts only for shows that can't go live, narrowest first, so
- * one account's flood meets its own limit before the site-wide one.
+ * Whether `account` may build a preview of `show`, and why not. One at a
+ * time for every show; the counts only for shows that can't go live,
+ * narrowest first, so one account's flood meets its own limit before the
+ * site-wide one. startPreview has the last word.
  */
 export async function canPreview(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
 
-  const building = await previewBuildingSince(show.id, new Date(now - PREVIEW_STALE_MS));
-  if (building) {
+  if (await stillBuilding(show.id, now)) {
     return {
       ok: false,
       message: 'Your last preview is still building. Try again once it’s done, in a minute or so.',
@@ -84,9 +96,10 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
   }
   if (canGoLive(show.plan)) return OK;
 
-  const day = await countPreviews({ showId: show.id, since: new Date(now - DAY_MS) });
-  if (day.count >= PREVIEWS_PER_SHOW_PER_DAY) {
-    const wait = secondsUntil(day.oldest, DAY_MS, now);
+  const { day, hour } = since(now);
+  const today = await countPreviews({ countedFor: account.id, showId: show.id, since: day });
+  if (today.count >= PREVIEWS_PER_SHOW_PER_DAY) {
+    const wait = secondsUntil(today.oldest, DAY_MS, now);
     return {
       ok: false,
       message: `This show has had ${PREVIEWS_PER_SHOW_PER_DAY} previews today. Try again ${inAbout(wait)}, or subscribe for unlimited previews.`,
@@ -94,8 +107,7 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
 
-  const hour = new Date(now - HOUR_MS);
-  const mine = await countPreviews({ ownerId: show.ownerId, planStates: UNPAID, since: hour });
+  const mine = await countPreviews({ countedFor: account.id, since: hour });
   if (mine.count >= TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR) {
     const wait = secondsUntil(mine.oldest, HOUR_MS, now);
     return {
@@ -105,13 +117,59 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
 
-  const site = await countPreviews({ planStates: UNPAID, since: hour });
-  if (site.count >= TRIAL_PREVIEWS_PER_HOUR) {
-    return {
-      ok: false,
-      message: 'Lots of sites are building right now. Try again in a few minutes.',
-      retryAfterSeconds: 5 * 60
-    };
+  const site = await countPreviews({ since: hour });
+  return site.count >= TRIAL_PREVIEWS_PER_HOUR ? BUSY : OK;
+}
+
+const BUSY: Refusal = {
+  ok: false,
+  message: 'Lots of sites are building right now. Try again in a few minutes.',
+  retryAfterSeconds: 5 * 60
+};
+
+/** Whether the show's last preview is under way: the host is asked, since nobody may have watched it finish. */
+async function stillBuilding(showId: string, now: number): Promise<boolean> {
+  const id = await previewBuildingSince(showId, new Date(now - PREVIEW_STALE_MS));
+  if (!id) return false;
+  if (unrecorded(id)) return true;
+  try {
+    return (await refreshDeployment(id))?.state === 'building';
+  } catch (error) {
+    console.error(`[limits] could not check on preview ${id}`, error);
+    return true;
   }
-  return OK;
+}
+
+/**
+ * Reserves a preview build of `show` for `account`: the row deployPreview
+ * builds under, or why not.
+ */
+export async function startPreview(
+  account: Account,
+  show: Show,
+  now = Date.now()
+): Promise<{ ok: true; reserved: string } | Refusal> {
+  const verdict = await canPreview(account, show, now);
+  if (!verdict.ok) return verdict;
+  const reserved = pendingId(crypto.randomUUID());
+  const staff = isStaff(account);
+  const limited = !staff && !canGoLive(show.plan);
+  const { day, hour } = since(now);
+  const made = await reservePreview(
+    { id: reserved, showId: show.id, ownerId: show.ownerId, countedFor: limited ? account.id : null, at: new Date(now) },
+    {
+      alone: staff ? undefined : new Date(now - PREVIEW_STALE_MS),
+      caps: limited
+        ? [
+            { countedFor: account.id, showId: show.id, since: day, max: PREVIEWS_PER_SHOW_PER_DAY },
+            { countedFor: account.id, since: hour, max: TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR },
+            { since: hour, max: TRIAL_PREVIEWS_PER_HOUR }
+          ]
+        : []
+    }
+  );
+  if (made) return { ok: true, reserved };
+  // Another request got there first, or the show was claimed.
+  const after = await canPreview(account, show, now);
+  return after.ok ? { ok: false, message: 'Your show just changed. Reload and try again.', retryAfterSeconds: 0 } : after;
 }
