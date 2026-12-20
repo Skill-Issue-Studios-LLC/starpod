@@ -93,16 +93,18 @@ test('a subscription from before owners were recorded still activates', async ()
 });
 
 test('Manage billing opens the portal only for the subscription’s own customer', async () => {
+  await store.saveShow({ ...show, id: 's4', slug: 'portal' });
+  await payFor(await platform.platform.billing.checkoutSubscription({ showId: 's4', ownerId: 'u1', ...urls }));
   const { GET } = await import('../src/pages/api/shows/[id]/billing');
   const as = (id: string, email: string) =>
     GET({
-      params: { id: 's1' },
+      params: { id: 's4' },
       locals: { signedIn: { user: { id, email } } },
-      url: new URL('http://localhost/api/shows/s1/billing'),
+      url: new URL('http://localhost/api/shows/s4/billing'),
       redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
     } as unknown as APIContext);
   expect((await as('u1', 'ada@example.com')).status).toBe(303);
   // The show held by someone who is not the subscription's customer.
-  await store.saveShow({ ...(await store.getShow('s1'))!, ownerId: 'u2' });
+  await store.saveShow({ ...(await store.getShow('s4'))!, ownerId: 'u2' });
   expect((await as('u2', 'grace@example.com')).status).toBe(403);
 });

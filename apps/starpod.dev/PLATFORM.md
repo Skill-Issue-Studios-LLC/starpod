@@ -187,7 +187,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   holds the show (an owner predicate in the write, read back by affected
   rows): the claim link (issuing it also needs a trial), the draft
   autosave and a preview's record, so a request the former owner sent
-  before a claim changes nothing after it. The checkout return's Publish
+  before a claim changes nothing after it. A claim takes the show's domain
+  lock (`handOver`), and connecting or removing a domain checks the owner
+  once it holds that lock. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs

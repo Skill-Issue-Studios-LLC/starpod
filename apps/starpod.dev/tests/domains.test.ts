@@ -81,7 +81,10 @@ beforeAll(async () => {
   const { user } = await import('../src/server/db/schema');
   await db
     .insert(user)
-    .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+    .values([
+      { id: 'u1', name: 'Ada', email: 'ada@example.com' },
+      { id: 'u2', name: 'Grace', email: 'grace@example.com' }
+    ]);
   store = await import('../src/server/db/store');
   domains = await import('../src/server/domains');
   platform = await import('../src/server/platform');
@@ -231,6 +234,31 @@ test('connect, refresh and remove take turns on a show’s domain', async () => 
   expect(await store.getDomain('turnsshow.com')).toBeUndefined();
   // A second removal finds nothing to remove, and touches no one else's row.
   expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('a claim waits for a domain change, and the former owner can change none after it', async () => {
+  const before = showFor('claimed', { state: 'trial' });
+  await store.saveShow(before);
+  expect(await domains.connectDomain(before, 'claimedshow.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('claimed', 'u1', 'tok-claimed');
+
+  const { handOver } = await import('../src/server/claim');
+  expect(await store.takeLock('domain', 'claimed', 'connecting')).toBe(true);
+  const claim = handOver('claimed', 'tok-claimed', 'u2');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect((await store.getShow('claimed'))!.ownerId).toBe('u1');
+  await store.releaseLock('domain', 'claimed', 'connecting');
+  expect(await claim).toMatchObject({ ownerId: 'u2' });
+
+  // `before` is the show as the former owner's late requests read it.
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await domains.removeDomain(before, 'claimedshow.com')).toMatchObject({ ok: false, status: 404 });
+  expect(detach).not.toHaveBeenCalled();
+  detach.mockRestore();
+  const now = (await store.getShow('claimed'))!;
+  expect(await domains.removeDomain(now, 'claimedshow.com')).toEqual({ ok: true, value: null });
+  expect(await domains.connectDomain(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
+  expect(await store.getDomain('lateclaim.com')).toBeUndefined();
 });
 
 test('remove detaches from a project set up after the caller read the show', async () => {

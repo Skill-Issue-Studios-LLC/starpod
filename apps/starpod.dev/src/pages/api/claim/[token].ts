@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
-import { claimShow, getShowByClaimToken } from '../../../server/db/store';
+import { getShowByClaimToken } from '../../../server/db/store';
+import { handOver } from '../../../server/claim';
 
 export const prerender = false;
 
@@ -14,6 +15,6 @@ export const POST: APIRoute = async ({ params, locals, redirect }) => {
   const userId = locals.signedIn.user.id;
   const show = await getShowByClaimToken(token);
   if (show?.ownerId === userId) return redirect(`/app/${show.slug}`, 303);
-  const claimed = show && (await claimShow(token, userId));
+  const claimed = show && (await handOver(show.id, token, userId));
   return claimed ? redirect(`/app/${claimed.slug}`, 303) : redirect(`/claim/${encodeURIComponent(token)}`, 303);
 };

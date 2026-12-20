@@ -317,6 +317,9 @@ export async function connectDomain(
   if (!parsed.ok) return fail(400, parsed.problem);
   const { name } = parsed.domain;
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    // A claim takes this lock too, so the owner can't change while it's held.
+    const fresh = await getShow(show.id);
+    if (fresh?.ownerId !== show.ownerId) return fail(404, 'No such show.');
     const existing = await getDomain(name);
     if (existing && existing.showId !== show.id) {
       return fail(409, `${name} is already connected to another Starpod show.`);
@@ -324,8 +327,6 @@ export async function connectDomain(
     // Connected already, unless connecting stopped before the host had it.
     const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
     if (existing && !unfinished) return null;
-    const fresh = await getShow(show.id);
-    if (!fresh) return fail(404, 'Not found');
     if (await barredFromNewDomains(fresh)) {
       return fail(402, 'Renew Standard to connect a domain to your site.');
     }
@@ -387,14 +388,16 @@ export async function removeDomain(
   since?: string
 ): Promise<Outcome<null>> {
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    // The show as it is now: a project set up since `show` was read has the
+    // domain too, and a plan that ended since may not put a pending one back.
+    // A claim takes this lock too, so the owner can't change while it's held.
+    const current = await getShow(show.id);
+    if (current?.ownerId !== show.ownerId) return fail(404, 'No such show.');
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
     if (since !== undefined && entry.since.toISOString() !== since) {
       return fail(409, `${name} was connected again in another tab. Reload to see it.`);
     }
-    // The show as it is now: a project set up since `show` was read has the
-    // domain too, and a plan that ended since may not put a pending one back.
-    const current = (await getShow(show.id)) ?? show;
     const { projectId } = current;
     if (projectId) {
       try {
