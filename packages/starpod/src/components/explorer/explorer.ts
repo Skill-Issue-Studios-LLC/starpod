@@ -137,6 +137,14 @@ const ANCHORED =
 const GLIDE_CLIP =
   typeof CSS !== 'undefined' && CSS.supports('overflow-clip-margin', '1px');
 
+/**
+ * The episodes stepped to whose history entry has yet to name them, by the
+ * mark (`steps`) in the entry's state. A Back made before the address is
+ * written leaves the entry for good; returning to it finds its episode here,
+ * on this page or come back to it from another.
+ */
+const unwritten = new Map<number, string>();
+
 /** The archive's sizes when it was last live, and what they depend on. */
 let lastSize: { key: string; width: string; bar: string } | undefined;
 const sizeKey = () =>
@@ -1563,6 +1571,7 @@ export function startExplorer() {
     }, 500);
   }
 
+  const path = location.pathname;
   // The hash the page last followed or wrote.
   let at = location.hash;
   let lastParam = '';
@@ -1609,10 +1618,23 @@ export function startExplorer() {
   function amend() {
     clearTimeout(stepping);
     stepping = 0;
+    // (Back may have left for another page meanwhile, whose address it is.)
+    if (location.pathname !== path) {
+      return;
+    }
+    unwritten.delete(history.state?.steps);
     const hash = address();
     if (hash) {
       at = hash;
       history.replaceState(history.state, '', hash);
+    }
+  }
+
+  /** Come back to an entry whose address was never written: write it now. */
+  function catchUp() {
+    if (unwritten.has(history.state?.steps)) {
+      clearTimeout(stepping);
+      stepping = window.setTimeout(amend, 200);
     }
   }
 
@@ -2099,6 +2121,13 @@ export function startExplorer() {
   function visit(card: Card, still = false) {
     if (open) {
       show(card, { still });
+      if (history.state) {
+        if (!history.state.steps) {
+          const steps = Math.random();
+          history.replaceState({ ...history.state, steps }, '');
+        }
+        unwritten.set(history.state.steps, slugOf(card));
+      }
       // (Once the keys rest: Safari allows only so many changes a second.)
       clearTimeout(stepping);
       stepping = window.setTimeout(amend, 200);
@@ -2704,10 +2733,12 @@ export function startExplorer() {
   // keeps on the page, as a change of hash), or a link to another cut, like
   // a face in the close-up. The router announces neither; the browser does,
   // with the Navigation API, and with hashchange for a step through history.
-  const path = location.pathname;
-  /** The card a hash opens, if its cut holds it. */
+  /** The card the address opens, if it is the explorer's and its cut holds
+   * the card: the one last stepped to, where the address has yet to say so. */
   function openIn(hash: string, next: ExplorerState) {
-    const slug = parseOpen(hash);
+    const slug =
+      isStateHash(hash) &&
+      (unwritten.get(history.state?.steps) ?? parseOpen(hash));
     const card = slug && cards.find((other) => slugOf(other) === slug);
     return card && matches(card.entry, next) ? card : null;
   }
@@ -2734,6 +2765,10 @@ export function startExplorer() {
     at = location.hash;
     clearTimeout(stepping);
     const next = ours ? known(parseState(at)) : state;
+    if (next.progress) {
+      // An episode may have been finished since, in another tab.
+      readProgress(next);
+    }
     const card = openIn(at, next);
     const prev = open;
     if (toHash(next) !== toHash(state) || card !== prev) {
@@ -2753,6 +2788,7 @@ export function startExplorer() {
         history.replaceState({ ...history.state, scrollX, scrollY }, '');
       }
     }
+    catchUp();
     closing = false;
   }
   // (The router hears popstate too, and scrolls: this goes first.)
@@ -2796,6 +2832,7 @@ export function startExplorer() {
       window.scrollTo({ top: restored, behavior: 'instant' });
     }
     deepen(true);
+    catchUp();
   }
   delete document.documentElement.dataset.xpPending;
 
@@ -2835,6 +2872,7 @@ export function startExplorer() {
       stopLive();
       stopProgress();
       clearTimeout(saved);
+      clearTimeout(stepping);
       if (live) {
         mount(null, live.play);
       }

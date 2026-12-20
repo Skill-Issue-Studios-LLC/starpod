@@ -873,6 +873,117 @@ test('Back closes the close-up and returns the page as it was, and Forward opens
   await expect(page.locator('input[name=kind][value=""]')).toBeChecked();
 });
 
+/** Step to the next episode and go Back before the address says so. */
+const stepAndBack = (page: Page) =>
+  page.evaluate(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+    );
+    const slug = document
+      .querySelector('.xp-card[data-on] .xp-title a')!
+      .getAttribute('href')!
+      .slice(1);
+    const from = location.hash;
+    history.back();
+    return { slug, from };
+  });
+
+test('an episode stepped to just before Back is the one Forward opens', async ({
+  page
+}) => {
+  const on = page.locator('.xp-card[data-on]');
+  await cards(page).nth(1).locator('.xp-art').click();
+  await expect(page).toHaveURL(/#open=/);
+  await landed(page);
+  const { slug, from } = await stepAndBack(page);
+  expect(from).not.toContain(slug);
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goForward();
+  await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
+  await expect(page).toHaveURL(new RegExp(`#open=${slug}$`));
+  await page.goBack();
+  await expect(on).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('an episode stepped to just before Back to another page is not in its address', async ({
+  page
+}) => {
+  const path = await cards(page)
+    .nth(3)
+    .locator('.xp-title a')
+    .getAttribute('href');
+  const on = page.locator('.xp-card[data-on]');
+  await page.goto(path!);
+  await page.evaluate((to) => {
+    const link = document.createElement('a');
+    link.href = to;
+    document.body.append(link);
+    link.click();
+  }, `/#open=${path!.slice(1)}`);
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await landed(page);
+  const { slug } = await stepAndBack(page);
+  await expect(page.locator('[data-explorer]')).toHaveCount(0);
+  // (Longer than the address waits to be written.)
+  await page.waitForTimeout(400);
+  expect(new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).pathname).toBe(path);
+
+  await page.goForward();
+  await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
+  await expect(page).toHaveURL(new RegExp(`#open=${slug}$`));
+});
+
+test('Back to an In progress cut leaves an episode finished since closed', async ({
+  page
+}) => {
+  const [first, second] = await page
+    .locator('.xp-card')
+    .evaluateAll((items) =>
+      items.slice(2, 4).map((li) => (li as HTMLElement).dataset.id!)
+    );
+  await page.evaluate(
+    (ids) =>
+      ids.forEach((id) => localStorage.setItem(`starpod:pos:${id}`, '900')),
+    [first!, second!]
+  );
+  await page.reload();
+  const chip = page.getByRole('button', { name: /In progress/ });
+  await chip.click();
+  await expect(cards(page)).toHaveCount(2);
+  await page.locator(`.xp-card[data-id="${first}"] .xp-art`).click();
+  await expect(page).toHaveURL(/#progress=1&open=/);
+  await chip.click();
+  await expect(page).toHaveURL(/#open=/);
+  await page.evaluate(
+    (id) => localStorage.setItem(`starpod:pos:${id}`, '0'),
+    first!
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(/#progress=1&open=/);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toHaveAttribute('data-id', second!);
+  await expect(page.locator('[data-explorer][data-open]')).toHaveCount(0);
+  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+});
+
+test("an address that isn't the explorer's opens no episode", async ({
+  page
+}) => {
+  const href = await cards(page)
+    .nth(3)
+    .locator('.xp-title a')
+    .getAttribute('href');
+  await page.goto('about:blank');
+  await page.goto(`/#open=${href!.slice(1)}&unknown=1`);
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await expect(cards(page)).toHaveCount(episodes.length);
+  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+});
+
 test('a press on a control of the close-up counts though the page moves under it', async ({
   page
 }) => {
