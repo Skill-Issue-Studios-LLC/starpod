@@ -117,9 +117,20 @@ export async function searchWith(
  */
 const SHARED = 0.42;
 
-/** A word whose stem is spelled another way, as that stem: "tries" is "try", "dying" "die". */
-const respelled = (term: string) =>
-  term.replace(/ie[sd]$/, 'y').replace(/^(.)ying$/, '$1ie');
+/**
+ * A word without its common endings, for the stems too short for `SHARED`:
+ * "using", "used" and "use" are all "us", "tries" is "try", "dying" and "die"
+ * are "di". Only ever compared with another word's.
+ */
+const stem = (word: string) =>
+  word
+    .replace(/^(.)(?:ies|ied|ying)$/, '$1ie')
+    .replace(/ie[sd]$/, 'y')
+    .replace(/^(..+?)(?:ful)?(?:ness|ly)?$/, '$1')
+    // (What is left keeps two letters, one of them a vowel: "sing", "bed".)
+    .replace(/^((?:[^aeiouy]+[aeiouy]|[aeiouy].).*?)(?:ings?|(?<!e)ed|(?<!s)s)$/, '$1')
+    .replace(/([bdfgmnprt])\1$/, '$1')
+    .replace(/^(..+)e$/, '$1');
 
 /**
  * Is a typed word really there? Where no indexed word starts with one,
@@ -131,14 +142,13 @@ function isClose(query: string, excerpt: Array<ExcerptPart>): boolean {
   const found = searchWords(
     excerpt.flatMap(({ mark, text }) => (mark ? [text] : [])).join(' ')
   );
-  const terms = queryTerms(query).flatMap((term) => [term, respelled(term)]);
-  return terms.some((term) =>
+  return queryTerms(query).some((term) =>
     found.some((word) => {
       let shared = 0;
       while (shared < term.length && term[shared] === word[shared]) {
         shared++;
       }
-      return shared >= term.length * SHARED;
+      return shared >= term.length * SHARED || stem(term) === stem(word);
     })
   );
 }

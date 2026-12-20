@@ -163,6 +163,26 @@ describe('searchWith', () => {
     expect(await found('running', 'on the <mark>run</mark>')).toBe(1);
     expect(await found('tries', 'a second <mark>try</mark>')).toBe(1);
     expect(await found('dying', 'old sites <mark>die</mark>')).toBe(1);
+    for (const [typed, marked] of [
+      ['using', 'use.'],
+      ['using', 'used'],
+      ['usefulness', 'use'],
+      ['doing', 'do'],
+      ['being', 'be'],
+      ['aging', 'age'],
+      ['upping', 'up'],
+      ['trying', 'tried']
+    ] as const) {
+      expect(await found(typed, `<mark>${marked}</mark>`), typed).toBe(1);
+    }
+    for (const [typed, marked] of [
+      ['needed', 'ne'],
+      ['passing', 'pa'],
+      ['speeding', 'sp'],
+      ['swing', 'sw']
+    ] as const) {
+      expect(await found(typed, `<mark>${marked}</mark>`), typed).toBe(0);
+    }
     expect(await found('hook', '<mark>hooks,</mark>')).toBe(1);
     expect(await found('next.js', '<mark>Next.js</mark>')).toBe(1);
     expect(await found('c++', '<mark>C++</mark>')).toBe(1);
