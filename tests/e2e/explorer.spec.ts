@@ -923,7 +923,10 @@ test('an episode stepped to just before Back to another page is not in its addre
     document.body.append(link);
     link.click();
   }, `/#open=${path!.slice(1)}`);
-  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  // (A page's arrival, like goto's: as long as the test has.)
+  const arrived = () =>
+    page.locator('[data-explorer][data-live]').waitFor({ state: 'attached' });
+  await arrived();
   await landed(page);
   const { slug } = await stepAndBack(page);
   await expect(page.locator('[data-explorer]')).toHaveCount(0);
@@ -933,6 +936,7 @@ test('an episode stepped to just before Back to another page is not in its addre
   expect(new URL(page.url()).pathname).toBe(path);
 
   await page.goForward();
+  await arrived();
   await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
   await expect(page).toHaveURL(new RegExp(`#open=${slug}$`));
 });
