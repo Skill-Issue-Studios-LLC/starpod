@@ -55,6 +55,11 @@ export interface FlipOptions {
    * boxes keep time with something that doesn't, and would come apart.
    */
   carry?: boolean;
+  /**
+   * How far (px) a flight that keeps its speed may pass its target, where
+   * there is something to run into. Asked once the update has run.
+   */
+  room?: () => number;
 }
 
 function setProps(el: HTMLElement, { tx, ty, sx, sy }: FlipProps) {
@@ -226,13 +231,14 @@ const resizes = (a: FlipRect, b: FlipRect) =>
 
 /**
  * Put `el` on springs from `from` to `to` at `speed`; `firm` when anything in
- * its flip changes size. Returns where they start.
+ * its flip changes size, `room` as in FlipOptions. Returns where they start.
  */
 function spring(
   el: HTMLElement,
   { from, to, size, speed }: { from: FlipProps; to: FlipProps; size: FlipRect; speed: FlipProps },
   scale: number,
-  firm: boolean
+  firm: boolean,
+  room?: number
 ): FlipProps {
   const start = { ...from };
   for (const axis of AXES) {
@@ -246,7 +252,7 @@ function spring(
     }
     const baked = sized
       ? resize(offset, velocity, from[axis] * px)
-      : glide(offset, velocity, firm);
+      : glide(offset, velocity, firm, room);
     start[axis] = to[axis] + baked.from / px;
     el.style.setProperty(`--carry-${axis}-d`, `${baked.ms}ms`);
     el.style.setProperty(`--carry-${axis}-e`, baked.easing);
@@ -263,7 +269,7 @@ export function onFlip(fn: FlipListener) {
   return () => listeners.delete(fn);
 }
 
-function commit(moves: FlipMove[]) {
+function commit(moves: FlipMove[], room?: number) {
   if (!moves.length) {
     return;
   }
@@ -285,7 +291,7 @@ function commit(moves: FlipMove[]) {
     };
     setProps(
       el,
-      carried && speed ? spring(el, { from, to: IDENTITY, size: last, speed }, scale, firm) : from
+      carried && speed ? spring(el, { from, to: IDENTITY, size: last, speed }, scale, firm, room) : from
     );
   }
   void document.body.offsetHeight; // commit the lie
@@ -364,7 +370,7 @@ export function flip(
   // Stagger only things at rest: re-delaying a box that's mid-flight would
   // freeze it in place on every interrupt.
   moves.forEach((m, i) => (m.delay = m.moving ? 0 : (opts.stagger || 0) * i));
-  commit(moves);
+  commit(moves, opts.room?.());
   return moves;
 }
 

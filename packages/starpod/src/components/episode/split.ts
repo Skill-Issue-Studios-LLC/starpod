@@ -242,13 +242,18 @@ function split(
   // the transition is in place when the anchor changes).
   const glide = (update = () => {}) => {
     const before = chosen;
-    flip([divider], () => {
-      update();
-      if (before && chosen && before !== chosen) {
-        slide();
-      }
-      apply();
-    });
+    flip(
+      [divider],
+      () => {
+        update();
+        if (before && chosen && before !== chosen) {
+          slide();
+        }
+        apply();
+      },
+      // On a narrow stage a stop can be at the very end of the range.
+      { room: () => Math.min(...range().map((end) => Math.abs(end - position()))) }
+    );
     saveChoice(chosen, share);
   };
 

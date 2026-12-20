@@ -73,6 +73,27 @@ describe('glide', () => {
     }
   );
 
+  it.each([
+    [300, -5000, 0],
+    [-176, 5000, 4.8],
+    [0, 2000, 4.8],
+    [1400, 0, 0]
+  ])(
+    'from %d px at %d px/s passes its target by no more than the %d px it has',
+    (offset, speed, room) => {
+      const baked = glide(offset, speed, false, room);
+      for (const left of offsets(baked)) {
+        expect(-Math.sign(baked.from) * left).toBeLessThanOrEqual(room + 0.01);
+      }
+    }
+  );
+
+  it('still sets off faster than from a standstill with no room past its target', () => {
+    expect(launch(glide(-176, 2000, false, 0))).toBeGreaterThan(
+      2 * launch(glide(-176, 0, false, 0))
+    );
+  });
+
   it.each([2000, -2000])(
     'carries a throw at %d px/s let go right over its target a little past it',
     (speed) => {

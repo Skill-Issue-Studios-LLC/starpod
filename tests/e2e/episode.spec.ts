@@ -997,6 +997,70 @@ test.describe('the stage, split', () => {
     expect(least).toBeGreaterThan(released - 2);
   });
 
+  test('a divider thrown at a stop by the end of its range never passes that end', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
+    );
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto(byNumber(split));
+    const divider = page.getByRole('separator', {
+      name: 'Resize the picture and the transcript'
+    });
+    await expect(divider).toBeVisible();
+    // Home: the stop nearest the other side, for a run at the last one.
+    await divider.focus();
+    await page.keyboard.press('Home');
+    await expect
+      .poll(() => divider.evaluate((el) => el.getAnimations().length))
+      .toBe(0);
+    const stage = (await page.locator('[data-stage]').boundingBox())!;
+    // This wide, Watch's stop is the end of the range or a few pixels short.
+    const room = Math.max(0, stage.width * 0.34 - 240);
+    expect(room).toBeLessThan(10);
+    const box = (await divider.boundingBox())!;
+    const y = box.y + 100;
+    await page.evaluate(() => {
+      // The throw's whole flight, stepped through as the hand lets go.
+      addEventListener('pointerup', () => {
+        const script = document.querySelector('.stage-script')!;
+        const line = document.querySelector('.ep-split')!;
+        let least = Infinity;
+        const flights = line.getAnimations();
+        for (let ms = 0; ms <= 1200; ms += 10) {
+          for (const flight of flights) {
+            flight.pause();
+            flight.currentTime = ms;
+          }
+          least = Math.min(least, script.getBoundingClientRect().width);
+        }
+        flights.forEach((flight) => flight.finish());
+        Object.assign(window, { seen: { flights: flights.length, least } });
+      });
+    });
+    await page.mouse.move(box.x + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, y, { steps: 4 });
+    await page.mouse.up();
+    const { flights, least } = await page.evaluate(
+      () =>
+        (window as unknown as { seen: { flights: number; least: number } }).seen
+    );
+    expect(flights).toBeGreaterThan(0);
+    await expect(page.locator('[data-preset="watch"]')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    // Landed, the transcript is as narrow as it gets, but for that room.
+    const landed = await page
+      .locator('.stage-script')
+      .evaluate((el) => el.getBoundingClientRect().width);
+    expect(least).toBeGreaterThan(landed - room - 1);
+  });
+
   test('a chosen preset stays pressed, its indicator on it, as the window changes width', async ({
     page,
     browserName

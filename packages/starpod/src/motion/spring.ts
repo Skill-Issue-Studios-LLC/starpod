@@ -79,16 +79,23 @@ function bake(
  * From `offset` px off the target, moving at `velocity` px/s, to the target,
  * settling lightly. `firm` takes the damping resize() has, for a box that
  * changes size on the way: what sits on its far edge moves by position alone,
- * and only one damping keeps the two together.
+ * and only one damping keeps the two together. `room` is how far (px) it may
+ * pass its target, if that is less than it would.
  */
-export function glide(offset: number, velocity: number, firm = false): Spring {
+export function glide(
+  offset: number,
+  velocity: number,
+  firm = false,
+  room = Infinity
+): Spring {
   // A long flight settles past its target by half a percent of its length on
   // its own; leave room for that.
+  const past = Math.max(PAST, Math.abs(offset) / 100);
   return bake(
-    firm ? CRITICAL : LIGHT,
+    firm || room < past ? CRITICAL : LIGHT,
     offset,
     velocity,
-    Math.max(PAST, Math.abs(offset) / 100)
+    Math.min(past, room)
   );
 }
 
