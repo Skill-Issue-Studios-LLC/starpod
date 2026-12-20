@@ -93,4 +93,35 @@ describe('Scrubber', () => {
     finger('pointerCancel', 80);
     expect(seek).toHaveBeenLastCalledWith(10);
   });
+
+  it.each([
+    ['lifted', 'pointerUp', false],
+    ['taken away', 'pointerCancel', true],
+    ['lifted after a drag', 'pointerUp', true]
+  ] as const)('leaves the next episode where it is when a finger on the last one is %s', (_, end, drags) => {
+    const { container, rerender } = render(<Scrubber duration={200} episode={episode('g')} time={190} />);
+    const input = container.querySelector('input')!;
+    input.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 10 }) as DOMRect;
+    const finger = (type: 'pointerDown' | 'pointerMove' | typeof end, x: number) =>
+      fireEvent[type](input, { pointerType: 'touch', clientX: x, clientY: 5 });
+    finger('pointerDown', 60);
+    if (drags) {
+      finger('pointerMove', 80);
+    }
+    fireEvent.input(input, { target: { value: '120' } });
+    vi.mocked(seek).mockClear();
+
+    rerender(<Scrubber duration={200} episode={episode('h')} time={3} />);
+    finger('pointerMove', 90);
+    fireEvent.input(input, { target: { value: '180' } });
+    expect(input.value).toBe('3');
+    finger(end, 90);
+    expect(seek).not.toHaveBeenCalled();
+
+    // The next touch is the new episode's own.
+    finger('pointerDown', 20);
+    fireEvent.input(input, { target: { value: '40' } });
+    fireEvent.pointerUp(input, { pointerType: 'touch', clientX: 20, clientY: 5 });
+    expect(vi.mocked(seek).mock.calls).toEqual([[40]]);
+  });
 });

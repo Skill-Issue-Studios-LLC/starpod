@@ -30,17 +30,29 @@ export default function Scrubber({ duration, episode, time }: Props) {
   const [cues, setCues] = useState<Array<TranscriptCue> | null>(null);
   const [preview, setPreview] = useState<{ at: number; x: number; top: number } | null>(null);
   /**
-   * A finger on the track: where it came down, the playhead then, and the
-   * moment under it. Nothing seeks until it lifts or moves along the track,
-   * since a finger going up or down it is scrolling the card.
+   * A finger on the track: where it came down, the episode and the playhead
+   * then, and the moment under it. Nothing seeks until it lifts or moves
+   * along the track, since a finger going up or down it is scrolling the
+   * card; nor once another episode has taken over under it.
    */
-  const touch = useRef<{ x: number; y: number; from: number; held: number | null; seeks: boolean } | null>(null);
+  const touch = useRef<{
+    x: number;
+    y: number;
+    id: string;
+    from: number;
+    held: number | null;
+    seeks: boolean;
+  } | null>(null);
+  const outlived = () => touch.current !== null && touch.current.id !== episode.id;
   const [dock] = useState(() => document.querySelector('.dock') ?? document.body);
 
   const slug = useRef(episode.slug);
   slug.current = episode.slug;
   useEffect(() => {
     setCues(null);
+    if (outlived()) {
+      setPreview(null);
+    }
   }, [episode.slug]);
 
   const warm = () => {
@@ -78,6 +90,10 @@ export default function Scrubber({ duration, episode, time }: Props) {
         min={0}
         onInput={(event) => {
           const value = Number((event.target as HTMLInputElement).value);
+          if (outlived()) {
+            (event.target as HTMLInputElement).value = String(time);
+            return;
+          }
           if (touch.current && !touch.current.seeks) {
             touch.current.held = value;
             (event.target as HTMLInputElement).value = String(time);
@@ -99,7 +115,7 @@ export default function Scrubber({ duration, episode, time }: Props) {
         onPointerDown={(event) => {
           warm();
           if (event.pointerType !== 'mouse') {
-            touch.current = { x: event.clientX, y: event.clientY, from: time, held: null, seeks: false };
+            touch.current = { x: event.clientX, y: event.clientY, id: episode.id, from: time, held: null, seeks: false };
             show(event.clientX);
           }
         }}
@@ -110,6 +126,9 @@ export default function Scrubber({ duration, episode, time }: Props) {
           }
         }}
         onPointerMove={(event) => {
+          if (outlived()) {
+            return;
+          }
           if (touch.current && !touch.current.seeks) {
             const across = Math.abs(event.clientX - touch.current.x);
             touch.current.seeks = across > SLOP && across > Math.abs(event.clientY - touch.current.y);
@@ -120,7 +139,7 @@ export default function Scrubber({ duration, episode, time }: Props) {
         }}
         onPointerUp={(event) => {
           if (event.pointerType !== 'mouse') {
-            const tap = touch.current;
+            const tap = outlived() ? null : touch.current;
             touch.current = null;
             if (tap && !tap.seeks && tap.held !== null) {
               seek(tap.held);
@@ -129,7 +148,7 @@ export default function Scrubber({ duration, episode, time }: Props) {
           }
         }}
         onPointerCancel={() => {
-          if (touch.current?.seeks) {
+          if (touch.current?.seeks && !outlived()) {
             seek(touch.current.from);
           }
           touch.current = null;
