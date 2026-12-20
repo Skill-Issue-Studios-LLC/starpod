@@ -419,7 +419,10 @@ export function skip(seconds: number) {
   if (!element) {
     return;
   }
-  const max = Number.isFinite(element.duration) ? element.duration : Infinity;
+  // Until the source says how long it is, the length the player shows.
+  const max = Number.isFinite(element.duration)
+    ? element.duration
+    : mediaDuration.peek() || currentEpisode.peek()?.duration || Infinity;
   seek(Math.max(0, Math.min(max, (loading() ? startAt : element.currentTime) + seconds)));
 }
 

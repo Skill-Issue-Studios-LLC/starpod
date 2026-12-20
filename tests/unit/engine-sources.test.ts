@@ -316,6 +316,16 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(false);
   });
 
+  it('skips no further than the end the player shows while an episode loads', () => {
+    localStorage.setItem(POSITION_PREFIX + 'end-b', '298');
+    currentEpisode.value = { ...episode('end-b'), duration: 300 };
+    expect(currentTime.value).toBe(298);
+    skip(5);
+    expect(currentTime.value).toBe(300);
+    skip(-5);
+    expect(currentTime.value).toBe(295);
+  });
+
   it('keeps a scrub made while the next episode loads', () => {
     localStorage.setItem(POSITION_PREFIX + 'scrub-b', '200');
     currentEpisode.value = episode('scrub-a');
