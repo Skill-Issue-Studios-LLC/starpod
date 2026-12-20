@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { getShowByClaimToken } from '../../../server/db/store';
-import { handOver } from '../../../server/claim';
+import { handOver } from '../../../server/domains';
 
 export const prerender = false;
 

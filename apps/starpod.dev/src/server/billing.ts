@@ -1,4 +1,4 @@
-import { changePlan } from './db/store';
+import { changePlan, getShow } from './db/store';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
 import { platform } from './platform';
@@ -20,7 +20,9 @@ import { syncWithPlan } from './publish';
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, ownerId, subscriptionId } = event;
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
-  if (!owned && ownerId !== undefined) {
+  // A show that isn't here at all (another environment's, on the same Polar
+  // organization) is not ours to revoke.
+  if (!owned && ownerId !== undefined && (await getShow(showId))) {
     await changePlan(showId, (plan) => endsOnly(plan, event));
     const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
     if (live) {

@@ -147,12 +147,16 @@ export function polarBilling(options: {
       return parsed && currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed);
     },
 
-    async portalUrl(subscriptionId, email, returnUrl) {
-      // Customers are keyed by the email checkout was started with. A show
-      // owner who is not the subscription's customer gets no session: the
-      // portal shows all of that customer's billing, not just this show's.
-      const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
-      if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
+    async portalUrl(subscriptionId, owner, returnUrl) {
+      // Only whoever bought it gets a session: the portal shows all of that
+      // customer's billing, not just this show's. The email is compared only
+      // for want of an owner, as a customer can change theirs at Polar.
+      const { customer_id, customer, metadata } = await polar.subscriptions.get(subscriptionId);
+      const theirs =
+        typeof metadata.ownerId === 'string'
+          ? metadata.ownerId === owner.id
+          : customer.email?.toLowerCase() === owner.email.toLowerCase();
+      if (!theirs) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
     },
 

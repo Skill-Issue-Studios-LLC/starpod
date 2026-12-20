@@ -5,6 +5,7 @@ import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { auth } from '../../server/auth';
 import { deploymentsOf, getShowByClaimToken } from '../../server/db/store';
+import { refreshDeployment } from '../../server/publish';
 
 export const prerender = false;
 
@@ -15,7 +16,10 @@ if (!show) Astro.response.status = 404;
 const signedIn = await auth.api.getSession({ headers: Astro.request.headers });
 if (signedIn) Astro.locals.signedIn = signedIn;
 
-// The newest preview that finished: what the hosts are being offered.
+// The newest preview that finished: what the hosts are being offered. Its
+// builder's tab may have closed before it did, so ask about one under way.
+const building = show && (await deploymentsOf(show.id)).find((d) => d.target === 'preview' && d.state === 'building');
+if (building) await refreshDeployment(building.id).catch((error) => console.error('Deployment refresh failed', error));
 const preview = show
   ? (await deploymentsOf(show.id)).find((d) => d.state === 'ready' && d.target === 'preview' && d.offline === undefined)
   : undefined;
@@ -46,7 +50,7 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
           </div>
           <div class="flex flex-col items-start gap-2 sm:items-end">
             {signedIn ? (
-              <form method="post" action={action}>
+              <form method="post" action={action} data-claim>
                 <button
                   type="submit"
                   class="rounded-full bg-aqua px-6 py-3 text-[15px] font-semibold text-deep transition hover:bg-ink"
@@ -118,4 +122,11 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
 
   const demo = document.querySelector<HTMLElement>('[data-demo]');
   if (demo) fitDemo(demo);
+
+  // Once: a second press would find the link spent and say so.
+  const form = document.querySelector<HTMLFormElement>('[data-claim]');
+  const button = form?.querySelector('button');
+  form?.addEventListener('submit', () => button && (button.disabled = true));
+  // Back from the app restores the page as it was left.
+  addEventListener('pageshow', () => button && (button.disabled = false));
 </script>

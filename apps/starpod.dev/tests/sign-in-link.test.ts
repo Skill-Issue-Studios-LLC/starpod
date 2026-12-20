@@ -73,6 +73,8 @@ describe('returnPath', () => {
       '/\t/evil.example',
       '/\n/evil.example',
       ' /app',
+      '/%2Fevil.example',
+      '/%5cevil.example',
       'javascript:alert(1)'
     ]) {
       expect(returnPath(next), String(next)).toBe('/app');

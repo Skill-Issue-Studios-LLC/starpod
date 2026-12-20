@@ -81,6 +81,16 @@ test('a checkout the former owner finishes after a claim grants nothing, and is 
   expect(platform.fakeControls.revokedSubscriptions!()).toContain(subscriptionId);
 });
 
+test('an event for a show that isn’t here revokes nothing', async () => {
+  await billing.handleBillingEvent({
+    showId: 'elsewhere',
+    ownerId: 'someone',
+    subscriptionId: 'sub_elsewhere',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_elsewhere' }]
+  });
+  expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_elsewhere');
+});
+
 test('a subscription from before owners were recorded still activates', async () => {
   await store.saveShow({ ...show, id: 's3', slug: 'legacy' });
   await billing.handleBillingEvent({

@@ -240,9 +240,11 @@ test('a claim waits for a domain change, and the former owner can change none af
   const before = showFor('claimed', { state: 'trial' });
   await store.saveShow(before);
   expect(await domains.connectDomain(before, 'claimedshow.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('claimedshow.com');
+  expect(await domains.refreshDomain(before, 'claimedshow.com')).toMatchObject({ state: 'live' });
   await store.setClaimToken('claimed', 'u1', 'tok-claimed');
 
-  const { handOver } = await import('../src/server/claim');
+  const { handOver } = domains;
   expect(await store.takeLock('domain', 'claimed', 'connecting')).toBe(true);
   const claim = handOver('claimed', 'tok-claimed', 'u2');
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -259,6 +261,24 @@ test('a claim waits for a domain change, and the former owner can change none af
   expect(await domains.removeDomain(now, 'claimedshow.com')).toEqual({ ok: true, value: null });
   expect(await domains.connectDomain(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
   expect(await store.getDomain('lateclaim.com')).toBeUndefined();
+});
+
+test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
+  const show = showFor('unfinished', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unfinished.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('unfinished', 'u1', 'tok-unfinished');
+
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.handOver('unfinished', 'tok-unfinished', 'u2')).rejects.toThrow('Vercel hiccup');
+  expect((await store.getShow('unfinished'))!.ownerId).toBe('u1');
+
+  expect(await domains.handOver('unfinished', 'tok-unfinished', 'u2')).toMatchObject({ ownerId: 'u2' });
+  expect(detach).toHaveBeenLastCalledWith(expect.any(String), 'unfinished.com');
+  detach.mockRestore();
+  expect(await store.getDomain('unfinished.com')).toBeUndefined();
+  // A spent link touches nothing.
+  expect(await domains.handOver('unfinished', 'tok-unfinished', 'u1')).toBeUndefined();
 });
 
 test('remove detaches from a project set up after the caller read the show', async () => {

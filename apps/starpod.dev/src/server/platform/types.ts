@@ -88,9 +88,10 @@ export interface Billing {
   parseWebhook(request: Request): Promise<BillingEvent | null>;
   /**
    * Where the customer manages their card, receipts and cancellation; null
-   * when the subscription's customer is not the one with `email`.
+   * when the subscription is someone else's: bought by another owner, or,
+   * from before owners were recorded, by a customer with another email.
    */
-  portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  portalUrl(subscriptionId: string, owner: { id: string; email: string }, returnUrl: string): Promise<string | null>;
   /** Ends the subscription now, without charging again. */
   revokeSubscription(subscriptionId: string): Promise<void>;
 }

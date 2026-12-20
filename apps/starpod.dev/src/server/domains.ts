@@ -16,6 +16,8 @@ import {
 } from '../lib/dns-check';
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
+  claimShow,
+  getShowByClaimToken,
   reserveDomain,
   deleteDomain,
   deploymentsOf,
@@ -555,4 +557,27 @@ export async function reconcileDomains(
       );
     }
   }
+}
+
+/**
+ * Claims the show a link names for `ownerId` (see claimShow) under its domain
+ * lock, so no domain change the former owner started is half done when it
+ * changes hands, and none starts after. A domain that isn't live goes first:
+ * its DNS is the former owner's to finish, which would move the new owner's
+ * site. If Vercel won't let go of it, this throws and nothing is claimed.
+ * Undefined when the link is spent, or the lock stays busy: the link still
+ * works then, so the claim can be pressed again.
+ */
+export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | undefined> {
+  const claimed = await withDomainLock(showId, 15_000, async (fence, token) => {
+    const show = await getShowByClaimToken(claimToken);
+    if (show?.id !== showId) return undefined;
+    for (const { name, domain } of await domainsOf(showId)) {
+      if (domain.state === 'live') continue;
+      if (show.projectId) await detach(show.projectId, name, fence);
+      await deleteDomain(showId, name, token);
+    }
+    return claimShow(claimToken, ownerId);
+  });
+  return claimed === BUSY ? undefined : claimed;
 }

@@ -41,9 +41,9 @@ export const fakeBilling: Billing = {
     return (checkout && fakeCheckoutSession(checkout)?.event) || null;
   },
   /** The portal returns straight to the page, for the subscription's own customer. */
-  async portalUrl(subscriptionId, email, returnUrl) {
+  async portalUrl(subscriptionId, owner, returnUrl) {
     const session = Object.values(readJson(FILE, empty).sessions).find((s) => s.event.subscriptionId === subscriptionId);
-    return session?.email.toLowerCase() === email.toLowerCase() ? returnUrl : null;
+    return session?.event.ownerId === owner.id ? returnUrl : null;
   },
   async revokeSubscription(subscriptionId) {
     updateJson(FILE, empty, (state) => ({ ...state, revoked: [...(state.revoked ?? []), subscriptionId] }));
