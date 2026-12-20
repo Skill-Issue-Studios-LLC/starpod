@@ -637,15 +637,18 @@ const ChevronDownIcon = (p: IconProps) => (
  * translate, so letting go anywhere continues from the pixels it is on.
  */
 function swipeToClose(strip: HTMLElement) {
-  let from: { y: number; t: number; id: number } | null = null;
+  let from: { x: number; y: number; t: number; id: number } | null = null;
   let dy = 0;
+  // Until it strays from where it came down, any way, it is a tap.
+  let tap = true;
   const island = () => document.getElementById('player');
   const down = (event: PointerEvent) => {
     if (event.button || islandAt.value !== 'card') {
       return;
     }
-    from = { y: event.clientY, t: event.timeStamp, id: event.pointerId };
+    from = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
     dy = 0;
+    tap = true;
     strip.setPointerCapture(event.pointerId);
   };
   const move = (event: PointerEvent) => {
@@ -654,6 +657,7 @@ function swipeToClose(strip: HTMLElement) {
       return;
     }
     dy = Math.max(0, event.clientY - from.y);
+    tap &&= Math.hypot(event.clientX - from.x, event.clientY - from.y) < 6;
     el.style.transition = 'none';
     el.style.translate = `0 ${dy}px`;
   };
@@ -665,7 +669,7 @@ function swipeToClose(strip: HTMLElement) {
     const speed = dy / Math.max(1, event.timeStamp - from.t);
     from = null;
     el.style.removeProperty('transition');
-    if (event.type === 'pointerup' && (dy < 6 || dy > innerHeight / 3 || speed > 0.6)) {
+    if (event.type === 'pointerup' && (tap || dy > innerHeight / 3 || speed > 0.6)) {
       go(islandBack.value);
     }
     el.style.removeProperty('translate');

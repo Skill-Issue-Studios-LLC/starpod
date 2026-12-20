@@ -717,10 +717,14 @@ export function mountBoard(host: HTMLElement): Board {
       if (after) {
         hit(after).focus();
       }
-    } else if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      // Held down, it repeats, by then on the cover that has the focus next:
+      // only the first press counts, and the browser's click goes with it.
       const { slot = '' } = tile.dataset;
-      tap(tile);
-      if (kindOf(slot) === 'shelf') {
+      if (!event.repeat) {
+        tap(tile);
+      }
+      if (!event.repeat && kindOf(slot) === 'shelf') {
         // Focus stays on the shelf, on the cover that took this one's slot:
         // following it into Up next, a second press would play it.
         const covers = ordered().filter((item) => kindOf(item.dataset.slot ?? '') === 'shelf');

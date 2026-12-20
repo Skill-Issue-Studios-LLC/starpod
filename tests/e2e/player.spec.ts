@@ -530,6 +530,24 @@ test("a cover shows its focus ring, and queueing it from the keyboard keeps focu
   await expect(page.locator('#player .island-name b')).toHaveText(now!);
 });
 
+for (const key of ['Enter', 'Space']) {
+  test(`${key} held down on a shelf cover queues that cover alone`, async ({ page }) => {
+    const island = await openCard(page);
+    const now = await page.locator('#player .island-name b').textContent();
+    const cover = island.locator('.tile[data-slot="--slot-s0"]');
+    const id = await cover.getAttribute('data-id');
+    await cover.locator('.tile-hit').focus();
+    // Down again without an up is how Playwright repeats a key.
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.down(key);
+    }
+    await page.keyboard.up(key);
+    await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+    await expect(island.locator('.tile[data-slot^="--slot-q"]')).toHaveCount(1);
+    await expect(page.locator('#player .island-name b')).toHaveText(now!);
+  });
+}
+
 test("the card opened from the floating picture's bar takes focus, and keeps it in the player on Escape", async ({
   page
 }) => {
@@ -633,6 +651,16 @@ test.describe('on a tablet', () => {
       await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
       const grabber = (await island.locator('.island-grab i').boundingBox())!;
       const x = grabber.x + grabber.width / 2;
+      // Up, sideways, or down and back: none of them is a tap on it.
+      for (const path of [[[0, -30]], [[120, 0]], [[0, 40], [0, 0]]]) {
+        await page.mouse.move(x, grabber.y + 2);
+        await page.mouse.down();
+        for (const [dx, dy] of path) {
+          await page.mouse.move(x + dx, grabber.y + 2 + dy, { steps: 5 });
+        }
+        await page.mouse.up();
+        await expect(island).toHaveAttribute('data-state', 'card');
+      }
       await page.mouse.move(x, grabber.y + 2);
       await page.mouse.down();
       await page.mouse.move(x, grabber.y + viewport.height / 2, { steps: 10 });
