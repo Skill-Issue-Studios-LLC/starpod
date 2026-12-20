@@ -2590,15 +2590,21 @@ export function startExplorer() {
 
   // Opening, the close-up's controls travel with the page, and can be gone
   // from under a pointer that only pressed and let go: the click then lands
-  // beside them. It counts for the control it was pressed on.
-  let press: { on: HTMLElement; x: number; y: number } | null = null;
+  // beside them. It counts for the control it was pressed on; or for nothing,
+  // if an arrow key has taken that control to another episode meanwhile.
+  let press: {
+    on: HTMLElement;
+    card: Element;
+    x: number;
+    y: number;
+  } | null = null;
   root.addEventListener(
     'pointerdown',
     ({ target, clientX: x, clientY: y }) => {
       const on = (target as Element).closest<HTMLElement>(
         '.xp-card[data-on] .xp-detail :is(a, button)'
       );
-      press = on && { on, x, y };
+      press = on && { on, card: on.closest('.xp-card')!, x, y };
     },
     { capture: true, signal }
   );
@@ -2607,9 +2613,15 @@ export function startExplorer() {
     (event) => {
       const pressed = press;
       press = null;
+      if (!pressed || !event.detail) {
+        return;
+      }
+      if (!pressed.card.contains(pressed.on)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (
-        !pressed ||
-        !event.detail ||
         pressed.on.contains(event.target as Element) ||
         Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5
       ) {

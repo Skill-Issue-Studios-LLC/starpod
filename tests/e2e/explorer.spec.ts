@@ -902,6 +902,34 @@ test('a press on a control of the close-up counts though the page moves under it
   await expect(on).toHaveCount(0);
 });
 
+for (const [where, slide] of [
+  ['on it', 0],
+  ['beside it', 90]
+] as const) {
+  test(`a press on Up next let go ${where} queues nothing once an arrow key has stepped on`, async ({
+    page
+  }) => {
+    const on = page.locator('.xp-card[data-on]');
+    const queue = on.locator('.xp-queue');
+    await cards(page).nth(1).locator('.xp-art').click();
+    await landed(page);
+    const first = await on.getAttribute('data-id');
+    await queue.hover();
+    await page.mouse.down();
+    await page.keyboard.press('ArrowRight');
+    await expect(on).not.toHaveAttribute('data-id', first!);
+    await landed(page);
+    await on.locator('.xp-detail').evaluate((el, by) => {
+      (el as HTMLElement).style.translate = `0 -${by}px`;
+    }, slide);
+    await page.mouse.up();
+    await expect(queue).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      await page.evaluate(() => localStorage.getItem('starpod:queue') ?? '')
+    ).not.toContain('"id"');
+  });
+}
+
 test('an episode opened from a filtered link closes to where the page was, its focus ring with it', async ({
   page
 }) => {
