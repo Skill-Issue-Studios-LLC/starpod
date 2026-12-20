@@ -1880,11 +1880,40 @@ export function startExplorer() {
   const readOf = (detail: HTMLElement) =>
     detail.querySelector<HTMLElement>('.xp-read')!;
 
+  // The open card's words, where there is no room for all of them, are a stop
+  // for the keyboard, whose Up and Down then scroll them.
+  const words = new ResizeObserver(() => {
+    if (open) {
+      const read = readOf(open.detail);
+      reach(
+        read,
+        read.scrollHeight > read.clientHeight + 1 &&
+          getComputedStyle(read).overflowY === 'auto'
+      );
+    }
+  });
+  function reach(read: HTMLElement, on: boolean) {
+    for (const [name, value] of [
+      ['tabindex', '0'],
+      ['role', 'group'],
+      ['aria-label', 'About this episode']
+    ] as const) {
+      if (on) {
+        read.setAttribute(name, value);
+      } else {
+        read.removeAttribute(name);
+      }
+    }
+  }
+
   /**
    * Re-home one card's parts: into the close-up's slots, or back to its
    * cell. The slots are CSS anchors; this only flips the attribute.
    */
   function home(card: Card, on: boolean) {
+    const read = readOf(card.detail);
+    words.disconnect();
+    reach(read, false);
     card.li.toggleAttribute('data-on', on);
     card.art.setAttribute('aria-expanded', String(on));
     if (on) {
@@ -1894,8 +1923,9 @@ export function startExplorer() {
       card.title.style.setProperty('--xp-w', width);
       const cast = castOf(card);
       if (cast) {
-        readOf(card.detail).append(cast);
+        read.append(cast);
       }
+      [read, ...read.children].forEach((el) => words.observe(el));
       card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
       closeLabel.textContent = `Close episode ${
@@ -2703,7 +2733,11 @@ export function startExplorer() {
           ArrowUp: -1
         } as Record<string, number>
       )[event.key];
-      if (!step || target.closest?.('[data-xp-bar]')) {
+      if (
+        !step ||
+        target.closest?.('[data-xp-bar]') ||
+        (/Up|Down/.test(event.key) && target.closest?.('.xp-read[tabindex]'))
+      ) {
         return;
       }
       event.preventDefault();
@@ -2873,6 +2907,7 @@ export function startExplorer() {
       stopProgress();
       clearTimeout(saved);
       clearTimeout(stepping);
+      words.disconnect();
       if (live) {
         mount(null, live.play);
       }

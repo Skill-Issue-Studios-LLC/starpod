@@ -984,6 +984,50 @@ test("an address that isn't the explorer's opens no episode", async ({
   await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
 });
 
+test('Up and Down scroll words too long for the close-up, from in them', async ({
+  page,
+  browserName
+}) => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  const card = cards(page).nth(2);
+  await card.locator('.xp-desc').evaluate((desc) => {
+    desc.textContent = 'A long story about fixtures and feeds. '.repeat(60);
+  });
+  await card.locator('.xp-art').click();
+  await landed(page);
+  const words = card.getByRole('group', { name: 'About this episode' });
+  await expect(words).toHaveAttribute('tabindex', '0');
+  const scrolls = async () => {
+    await page.keyboard.press('ArrowDown');
+    // (Playwright's WebKit scrolls nothing with an arrow key, on any page.)
+    if (browserName !== 'webkit') {
+      await expect
+        .poll(() => words.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0);
+    }
+    await expect(card).toHaveAttribute('data-on', '');
+  };
+  await words.focus();
+  await scrolls();
+  // From a face among them too.
+  await words.evaluate((el) => el.scrollTo(0, 0));
+  await words
+    .getByRole('link')
+    .first()
+    .evaluate((el) => el.focus({ preventScroll: true }));
+  await scrolls();
+  // The others still step, and words with room for them are no stop.
+  await page.keyboard.press('ArrowRight');
+  const next = page.locator('.xp-card[data-on]');
+  await expect(next).toHaveAttribute('data-index', '3');
+  await landed(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(next.locator('.xp-read')).not.toHaveAttribute('tabindex');
+  await expect(card.locator('.xp-read')).not.toHaveAttribute('tabindex');
+  await page.keyboard.press('ArrowDown');
+  await expect(next).toHaveAttribute('data-index', '4');
+});
+
 test('a press on a control of the close-up counts though the page moves under it', async ({
   page
 }) => {
