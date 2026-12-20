@@ -9,6 +9,10 @@ import { Screen } from './Screen';
 import { Backdrop, C, clamp, DISPLAY, Eyebrow, inOut, MONO, outExpo, Reveal, Title, TopScrim, UI, useFonts } from './ui';
 
 const FPS = 30;
+
+// Where a capture's nth click landed, for callouts around what was clicked.
+const clicked = (capture: { events: { type: string; x: number; y: number }[] }, n: number) =>
+  capture.events.filter((e) => e.type === 'click')[n];
 const OVERLAP = 18;
 
 // Each scene's length in frames, in order. Neighbors overlap by OVERLAP and
@@ -305,7 +309,7 @@ export const Demo = () => {
             { at: 12.8, s: 1.5, fx: 740, fy: 560 },
             { at: 15.6, s: 1.5, fx: 740, fy: 560 }
           ]}
-          callouts={[{ from: 12.4, until: 15.2, x: 318, y: 493, w: 858, h: 40, label: 'Client-side filter · 263 episodes' }]}
+          callouts={[{ from: 12.4, until: 15.2, x: 318, y: clicked(home, 0).y - 20, w: 858, h: 40, label: 'Client-side filter' }]}
         />
         <BottomFade />
         <TopScrim />
@@ -326,7 +330,7 @@ export const Demo = () => {
             { at: 8.6, s: 1.6, fx: 560, fy: 620 },
             { at: 9.8, s: 1.0, fx: 720, fy: 450 }
           ]}
-          callouts={[{ from: 7.2, until: 8.9, x: 318, y: 701, w: 64, h: 22, label: 'Seek · 00:00:46', side: 'top' }]}
+          callouts={[{ from: 7.2, until: 8.9, x: clicked(episode, 1).x - 32, y: clicked(episode, 1).y - 11, w: 64, h: 22, label: 'Seek', side: 'top' }]}
         />
         <BottomFade />
         <TopScrim />

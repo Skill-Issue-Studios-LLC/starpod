@@ -5,6 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const FPS = 30;
+// A move takes one 30 fps frame for every 16 ms asked for. The poses in
+// src/Demo.tsx are tuned to that pace.
+const MOVE_PACE = 1000 / FPS / 16;
 
 export class Recorder {
   constructor(page, name, outDir) {
@@ -48,16 +51,18 @@ export class Recorder {
     this.events.push({ t: this.now(), type, x: this.pointer.x, y: this.pointer.y, ...extra });
   }
 
+  // Goes by the clock, so a busy machine sends fewer steps, not a longer move.
   async move(x, y, ms = 600) {
-    const steps = Math.max(2, Math.round(ms / 16));
+    const length = ms * MOVE_PACE;
     const from = { ...this.pointer };
-    for (let i = 1; i <= steps; i++) {
-      const k = i / steps;
+    const t0 = performance.now();
+    for (let k = 0; k < 1; ) {
+      await this.page.waitForTimeout(16);
+      k = Math.min(1, (performance.now() - t0) / length);
       const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
       this.pointer = { x: from.x + (x - from.x) * e, y: from.y + (y - from.y) * e };
       await this.page.mouse.move(this.pointer.x, this.pointer.y);
       this.mark('move');
-      await this.page.waitForTimeout(16);
     }
   }
 
