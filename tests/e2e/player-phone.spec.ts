@@ -59,32 +59,39 @@ test("the picture plays in the dock, clear of the transcript's seek chips", asyn
   expect(covered).toBe(0);
 });
 
-test('the picture flying into the card never takes a tap on its close', async ({ page }) => {
+test('the picture flying into the card never takes a tap on its close', async ({ page, browserName }) => {
   await open(page, VIDEO_EPISODE);
   await start(page);
-  const hits = await page.locator('#player .island-name').evaluate(
-    (name: HTMLElement) =>
-      new Promise<Array<boolean>>((resolve) => {
-        const seen: Array<boolean> = [];
-        name.click();
-        const opened = performance.now();
-        const look = () => {
-          const box = document.querySelector('.island-close button')?.getBoundingClientRect();
-          if (box?.width) {
-            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-            seen.push(!hit?.closest('.player-media'));
-          }
-          if (performance.now() - opened < 1200) {
-            requestAnimationFrame(look);
-          } else {
-            resolve(seen);
-          }
-        };
-        requestAnimationFrame(look);
-      })
-  );
-  expect(hits.length).toBeGreaterThan(5);
-  expect(hits).not.toContain(false);
+  // The whole flight is stepped through by hand, in one go: a slow machine
+  // draws only a frame or two of it, and may draw none of the crossing.
+  const seen = await page.locator('#player .island-name').evaluate((name: HTMLElement) => {
+    name.click();
+    const close = document.querySelector('.island-close button')!;
+    const picture = document.querySelector('.player-media')!;
+    const steps: Array<{ crossed: boolean; taken: boolean }> = [];
+    for (let ms = 0; ms <= 900; ms += 10) {
+      for (const animation of document.getAnimations()) {
+        if (animation instanceof CSSTransition) {
+          animation.pause();
+          animation.currentTime = ms;
+        }
+      }
+      const box = close.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const over = picture.getBoundingClientRect();
+      steps.push({
+        crossed: x > over.left && x < over.right && y > over.top && y < over.bottom,
+        taken: Boolean(document.elementFromPoint(x, y)?.closest('.player-media'))
+      });
+    }
+    return steps;
+  });
+  // (Firefox puts the picture in its place at once.)
+  if (browserName !== 'firefox') {
+    expect(seen.filter(({ crossed }) => crossed).length).toBeGreaterThan(0);
+  }
+  expect(seen.filter(({ taken }) => taken)).toEqual([]);
 });
 
 test('the card closes from its visible close, and from a swipe down its top', async ({ page }) => {
