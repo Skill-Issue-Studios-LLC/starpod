@@ -120,8 +120,20 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   transition, and its deploy, once.
 - **Billing.** Skill Issue Studios LLC sells Standard through Polar, the
   merchant of record, so Polar collects and files sales tax and VAT.
-  Checkout carries `showId` in its metadata, which Polar copies onto the
-  subscription. `subscription.active` (start, or a late payment recovered)
+  Checkout carries `showId` and the buying owner's `ownerId` in its
+  metadata, which Polar copies onto the subscription. An event changes the
+  plan only while that owner holds the show: `changePlan` takes the owner
+  in its write, and an event reads only that owner's subscriptions from
+  Polar. A former owner's checkout that completes after a claim grants
+  nothing; `handleBillingEvent` logs it and revokes that subscription at
+  Polar at once, so it never renews (the first payment has been taken by
+  then, and is refunded by hand in Polar: the log names it), and
+  their events may only end what the plan already has. A subscription with
+  no `ownerId` (from before it was recorded) counts as the current
+  owner's, since only a trial show, which has none, can change hands.
+  Manage billing opens Polar's portal only for the subscription's own
+  customer, matched by the email checkout was started with, since the
+  portal shows all of that customer's billing. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Once the plan
@@ -163,11 +175,20 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   where the token still matches and the plan is still `trial`), so of two
   claims at once one wins, and a show that subscribed meanwhile can't be
   taken. Only a trial show gets a link, since a paid one carries someone's
-  subscription. The token is 32 random bytes, stored plain so the owner can
+  subscription: a plan that leaves trial spends the link, and the link's
+  page finds only trial shows. The token is 32 random bytes, stored plain so the owner can
   copy the link again; it has no expiry. A new link replaces the old one,
   withdrawing it clears it, and a claim spends it. The claim page sends a
   signed-out visitor to `/sign-in?next=/claim/<token>`; the emailed link
   returns to `next` only if it is a path on this site (`returnPath`).
+  Signing in only brings the host back to the claim page: the show changes
+  hands when they press Claim this site. Writes on the owner's behalf
+  carry the owner they were authorized for and land only while that owner
+  holds the show (an owner predicate in the write, read back by affected
+  rows): the claim link (issuing it also needs a trial), the draft
+  autosave and a preview's record, so a request the former owner sent
+  before a claim changes nothing after it. The checkout return's Publish
+  is kept with the owner who pressed it, and is ignored for anyone else.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve

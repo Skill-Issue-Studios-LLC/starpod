@@ -72,8 +72,15 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(builder);
   await page.getByRole('button', { name: 'Email me a link' }).click();
-  await expect.poll(() => latestLink(builder)).not.toBe(before);
-  await page.goto(latestLink(builder)!);
+  let fresh: string | undefined;
+  await expect
+    .poll(() => {
+      const link = latestLink(builder);
+      fresh = link && link !== before ? link : undefined;
+      return fresh;
+    })
+    .toBeTruthy();
+  await page.goto(fresh!);
   const gone = await page.goto(`/app/${slug}`);
   expect(gone?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'No show here' })).toBeVisible();

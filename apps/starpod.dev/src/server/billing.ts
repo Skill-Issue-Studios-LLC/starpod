@@ -13,9 +13,9 @@ import { syncWithPlan } from './publish';
  *
  * The plan changes only while the owner who bought the subscription still
  * holds the show. A former owner's checkout that completes after a claim
- * grants nothing: their subscription is revoked at once, so they aren't
- * charged for a show they no longer hold, and its events may only end
- * what the plan already has.
+ * grants nothing: their subscription is revoked at once, so it never
+ * renews, and its events may only end what the plan already has. The first
+ * payment was taken by then: the log names it, to refund by hand in Polar.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, ownerId, subscriptionId } = event;
