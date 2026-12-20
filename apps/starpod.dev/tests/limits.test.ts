@@ -227,6 +227,41 @@ describe('previews', () => {
     expect(await store.countPreviews({ countedFor: 'ada', since: new Date(NOW - 1) })).toEqual({ count: 1, oldest: new Date(NOW) });
   });
 
+  test('a preview the former owner sent before a claim never becomes the new owner’s, and still counts', async () => {
+    const show = await makeShow('midway', 'bot');
+    const started = await limits.startPreview(bot, show, NOW);
+    if (!started.ok) throw new Error(started.message);
+    await store.setClaimToken('midway', 'bot', 'tok-midway');
+    expect(await store.claimShow('tok-midway', 'ada')).toBeDefined();
+    await store.recordSubmitted('midway', started.reserved, { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    expect(await store.getDeployment('dpl_late')).toBeUndefined();
+    expect(await store.getDeployment(started.reserved)).toMatchObject({ state: 'error' });
+    expect((await store.countPreviews({ countedFor: 'bot', since: new Date(NOW - 1) })).count).toBe(1);
+    expect(await limits.canPreview(ada, (await store.getShow('midway'))!, NOW)).toEqual({ ok: true });
+  });
+
+  test('a subscription that starts during the request lifts the limits for it', async () => {
+    const stale = await makeShow('upgraded', 'ada');
+    await previews('upgraded', limits.PREVIEWS_PER_SHOW_PER_DAY, 120);
+    expect(await limits.startPreview(ada, stale, NOW)).toMatchObject({ ok: false });
+    await store.changePlan('upgraded', () => ({ state: 'active', subscriptionId: 'sub_up' }));
+    expect(await limits.startPreview(ada, stale, NOW)).toMatchObject({ ok: true });
+  });
+
+  test('a build followed under its first ID is found under the host’s', async () => {
+    const show = await makeShow('followed', 'ada');
+    const started = await limits.startPreview(ada, show, NOW);
+    if (!started.ok) throw new Error(started.message);
+    await store.recordSubmitted('followed', started.reserved, { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    const { GET } = await import('../src/pages/api/shows/[id]/deployments/[deploymentId]');
+    const ask = (deploymentId: string) =>
+      GET({ params: { id: 'followed', deploymentId }, locals: { signedIn: { user: ada } } } as never) as Promise<Response>;
+    const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
+    expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new', state: 'building' });
+    expect((await ask('dpl_other')).status).toBe(404);
+    status.mockRestore();
+  });
+
   describe('site-wide', () => {
     beforeEach(async () => {
       // 200 trial previews in the last hour, ten from each of twenty accounts.

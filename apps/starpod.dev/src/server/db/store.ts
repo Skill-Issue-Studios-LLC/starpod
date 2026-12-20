@@ -293,7 +293,8 @@ export async function reservePreview(
   { id, showId, ownerId, countedFor, at }: { id: string; showId: string; ownerId: string; countedFor: string | null; at: Date },
   { alone, caps }: { alone?: Date; caps: (Counted & { max: number })[] }
 ): Promise<boolean> {
-  const payload = JSON.stringify({ id, target: 'preview', startedAt: at.toISOString() });
+  // `by` is for recordSubmitted: whose it is, should the show be claimed.
+  const payload = JSON.stringify({ id, target: 'preview', startedAt: at.toISOString(), by: ownerId });
   const allowed = and(
     sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId})`,
     alone && sql`not exists (select 1 from ${t.deployment} where ${buildingPreview(showId, alone)})`,
@@ -394,24 +395,32 @@ export async function deleteDeployment(id: string): Promise<void> {
   await db.delete(t.deployment).where(eq(t.deployment.id, id));
 }
 
-/** Replaces a pending build's row with the host's, in one batch; it still counts, from when it started. */
+/**
+ * Replaces a pending build's row with the host's, in one batch; it still
+ * counts, from when it started. A preview whose show was claimed since it
+ * was reserved fails instead: it is the former owner's, so the new one never
+ * sees it, but it was built and counts.
+ */
 export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<void> {
   const { state, ...payload } = deployment;
+  const now = Date.now();
+  const claimed = sql`exists (
+    select 1 from deployment d join show s on s.id = d.show_id
+    where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id)`;
   const kept = (column: string) => sql`(select ${sql.identifier(column)} from deployment where id = ${pendingId})`;
+  const message = 'This show changed hands before the build was recorded.';
   await db.batch([
-    db
-      .insert(t.deployment)
-      .values({
-        id: deployment.id,
-        showId,
-        state,
-        payload,
-        countedFor: kept('counted_for'),
-        createdAt: sql`coalesce(${kept('created_at')}, ${Date.now()})`
-      })
-      // The lookup of a lost answer may have recorded it first.
-      .onConflictDoNothing(),
-    db.delete(t.deployment).where(eq(t.deployment.id, pendingId))
+    // The lookup of a lost answer may have recorded it first.
+    db.run(sql`
+      insert into deployment (id, show_id, state, payload, counted_for, created_at, updated_at)
+      select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${kept('counted_for')},
+        coalesce(${kept('created_at')}, ${now}), ${now}
+      where not ${claimed}
+      on conflict do nothing`),
+    db.run(sql`delete from deployment where id = ${pendingId} and not ${claimed}`),
+    db.run(sql`
+      update deployment set state = 'error', payload = ${JSON.stringify({ id: pendingId, target: deployment.target, message })}
+      where id = ${pendingId}`)
   ]);
 }
 

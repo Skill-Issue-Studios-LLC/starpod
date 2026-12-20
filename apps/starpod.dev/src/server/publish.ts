@@ -64,8 +64,8 @@ export class Superseded extends Error {}
 
 /**
  * Builds the settings as a preview, under the row limits.ts reserved for it
- * (`reserved`). The row was written while its owner held the show, and goes
- * with the show if it's claimed meanwhile.
+ * (`reserved`). If the show is claimed meanwhile, the build is not recorded
+ * for its new owner (recordSubmitted).
  */
 export async function deployPreview(show: Show, settings: ShowSettings, reserved: string): Promise<Deployment> {
   let projectId: string;

@@ -5,7 +5,7 @@
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countTrialShows, createShowWithin, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment, unrecorded } from './publish';
@@ -76,6 +76,9 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
   return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
 }
 
+/** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */
+const paid = async (show: Show) => canGoLive(((await getShow(show.id)) ?? show).plan);
+
 const since = (now: number) => ({ day: new Date(now - DAY_MS), hour: new Date(now - HOUR_MS) });
 
 /**
@@ -94,7 +97,7 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
       retryAfterSeconds: 30
     };
   }
-  if (canGoLive(show.plan)) return OK;
+  if (await paid(show)) return OK;
 
   const { day, hour } = since(now);
   const today = await countPreviews({ countedFor: account.id, showId: show.id, since: day });
@@ -153,7 +156,7 @@ export async function startPreview(
   if (!verdict.ok) return verdict;
   const reserved = pendingId(crypto.randomUUID());
   const staff = isStaff(account);
-  const limited = !staff && !canGoLive(show.plan);
+  const limited = !staff && !(await paid(show));
   const { day, hour } = since(now);
   const made = await reservePreview(
     { id: reserved, showId: show.id, ownerId: show.ownerId, countedFor: limited ? account.id : null, at: new Date(now) },
