@@ -1012,6 +1012,65 @@ test('Back to an In progress cut leaves an episode finished since closed', async
   await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
 });
 
+test('Back to an In progress cut drops an episode finished while it was open', async ({ page }) => {
+  const ids = await page
+    .locator('.xp-card')
+    .evaluateAll((items) => items.slice(2, 4).map((li) => (li as HTMLElement).dataset.id!));
+  await page.evaluate(
+    (ids) => ids.forEach((id) => localStorage.setItem(`starpod:pos:${id}`, '900')),
+    ids
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /In progress/ }).click();
+  await expect(cards(page)).toHaveCount(2);
+  await page.locator(`.xp-card[data-id="${ids[0]}"] .xp-art`).click();
+  await landed(page);
+  // In another tab, say.
+  await page.evaluate((id) => localStorage.setItem(`starpod:pos:${id}`, '0'), ids[0]!);
+  await page.goBack();
+  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toHaveAttribute('data-id', ids[1]!);
+});
+
+test('Back between two entries with one address keeps the episode of each', async ({ page }) => {
+  const art = page.locator('.xp-card[data-video]:not([hidden]) .xp-art').first();
+  await art.click();
+  await landed(page);
+  const opened = page.locator('.xp-card[data-on]');
+  const id = await opened.getAttribute('data-id');
+  const address = page.url();
+  // Video and back to All: a second entry with the first one's address.
+  const kind = (value: string) => page.locator(`label:has(input[name=kind][value="${value}"])`);
+  await kind('video').click();
+  await expect(page).toHaveURL(/kind=video/);
+  await kind('').click();
+  await expect(page).toHaveURL(address);
+  await landed(page);
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement).blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    history.back();
+  });
+  await page.waitForTimeout(500);
+  await expect(opened).toHaveAttribute('data-id', id!);
+  expect(page.url()).toBe(address);
+  await page.goForward();
+  await expect(opened).not.toHaveAttribute('data-id', id!);
+});
+
+test('a reload at the top of the page, an episode open, stays there', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Playwright reloads Firefox as a new visit, without its history');
+  await cards(page).first().locator('.xp-art').click();
+  await landed(page);
+  await rested(page);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  expect(await rested(page)).toBe(0);
+  await page.reload();
+  await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+  expect(await rested(page)).toBe(0);
+});
+
 test("an address that isn't the explorer's opens no episode", async ({
   page
 }) => {

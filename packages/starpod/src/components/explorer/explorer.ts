@@ -1618,6 +1618,14 @@ export function startExplorer() {
 
   /** Correct the address in place: the same step in history. */
   let stepping = 0;
+  /** The mark of the entry that is for: another can have the same hash. */
+  let steppingOn: number | undefined;
+  function amendSoon() {
+    clearTimeout(stepping);
+    steppingOn = history.state?.steps;
+    // (Once the keys rest: Safari allows only so many changes a second.)
+    stepping = window.setTimeout(amend, 200);
+  }
   function amend() {
     clearTimeout(stepping);
     stepping = 0;
@@ -1636,8 +1644,7 @@ export function startExplorer() {
   /** Come back to an entry whose address was never written: write it now. */
   function catchUp() {
     if (unwritten.has(history.state?.steps)) {
-      clearTimeout(stepping);
-      stepping = window.setTimeout(amend, 200);
+      amendSoon();
     }
   }
 
@@ -2161,9 +2168,7 @@ export function startExplorer() {
         }
         unwritten.set(history.state.steps, slugOf(card));
       }
-      // (Once the keys rest: Safari allows only so many changes a second.)
-      clearTimeout(stepping);
-      stepping = window.setTimeout(amend, 200);
+      amendSoon();
       return;
     }
     // Before the page moves: the router notes where it was on the step it
@@ -2780,15 +2785,27 @@ export function startExplorer() {
     return card && matches(card.entry, next) ? card : null;
   }
   function fromAddress(event?: Event) {
-    if (writing || location.pathname !== path || location.hash === at) {
-      return;
-    }
     // On a step through history the router puts the page back where it was,
     // but only after this: the change goes there itself.
     const { navigationType, state: entry } = (event ?? {}) as {
       navigationType?: string;
       state?: unknown;
     };
+    // Two entries can have one address, where a step was not yet in it.
+    const { steps } = history.state ?? {};
+    const left = stepping !== 0 && steps !== steppingOn;
+    const stepped = unwritten.get(steps);
+    const to =
+      (navigationType === 'traverse' || entry) &&
+      stepped !== undefined &&
+      stepped !== (open && slugOf(open));
+    if (
+      writing ||
+      location.pathname !== path ||
+      (location.hash === at && !left && !to)
+    ) {
+      return;
+    }
     const scroll: number | undefined =
       navigationType === 'traverse' || entry
         ? history.state?.scrollY
@@ -2801,10 +2818,14 @@ export function startExplorer() {
     }
     at = location.hash;
     clearTimeout(stepping);
+    stepping = 0;
     const next = ours ? known(parseState(at)) : state;
+    // An episode may have been finished since, in another tab.
+    let finished = false;
     if (next.progress) {
-      // An episode may have been finished since, in another tab.
+      const were = cards.map((other) => inProgress(other.entry));
       readProgress(next);
+      finished = cards.some((other, i) => inProgress(other.entry) !== were[i]);
     }
     const card = openIn(at, next);
     const prev = open;
@@ -2817,9 +2838,14 @@ export function startExplorer() {
           prev.art.focus({ preventScroll: true });
         }
       }
+      const same = toHash(next) === toHash(state);
       commit(next, null, { scroll });
       if (card) {
         show(card, { scroll });
+      }
+      // (The same cut is not committed again, but its episodes have changed.)
+      if (finished && same) {
+        change(() => render(next), { scroll });
       }
       if (closing && scroll !== undefined) {
         history.replaceState({ ...history.state, scrollX, scrollY }, '');
@@ -2879,7 +2905,7 @@ export function startExplorer() {
     mendAnchors();
     placeStrip(arriving, true);
     // (Back to it, or reloaded: where its strip was.)
-    if (returning && restored) {
+    if (returning && restored !== undefined) {
       window.scrollTo({ top: restored, behavior: 'instant' });
     }
     deepen(true);

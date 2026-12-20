@@ -67,7 +67,7 @@ test('the picture flying into the card never takes a tap on its close', async ({
   const seen = await page.locator('#player .island-name').evaluate((name: HTMLElement) => {
     name.click();
     const close = document.querySelector('.island-close button')!;
-    const picture = document.querySelector('.player-media')!;
+    const picture = document.querySelector('.player-media-box')!;
     const steps: Array<{ crossed: boolean; taken: boolean }> = [];
     for (let ms = 0; ms <= 900; ms += 10) {
       for (const animation of document.getAnimations()) {
