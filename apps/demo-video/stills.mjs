@@ -1,6 +1,7 @@
 // Renders every still in src/Root.tsx to out/<id>.png from one bundle, three
 // at a time. Name some to render only those: node stills.mjs og square
 import { execFile } from 'node:child_process';
+import process from 'node:process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
