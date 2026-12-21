@@ -276,3 +276,37 @@ test('a swipe from a cover scrolls the card; held first, the cover drags; a tap 
   await finger(page, [await center('.slot[data-slot="--slot-s0"]')]);
   await expect.poll(queued).toEqual([next, id]);
 });
+
+test('the closing card keeps its picture whole, its words their size, and stays over the page', async ({
+  page
+}) => {
+  await open(page, VIDEO_EPISODE);
+  await start(page);
+  const island = page.locator('#player');
+  await island.locator('.island-name').click();
+  await expect(island).toHaveAttribute('data-state', 'card');
+  await expect(island).not.toHaveAttribute('data-moving');
+  // Its first frames on the way down, while its parts are still the card's size.
+  const frames = await page.evaluate(async () => {
+    const player = document.querySelector<HTMLElement>('#player')!;
+    const box = (selector: string) => player.querySelector(selector)!.getBoundingClientRect();
+    const seen = [];
+    player.querySelector<HTMLElement>('.island-close button')!.click();
+    for (let i = 0; i < 4; i++) {
+      await new Promise(requestAnimationFrame);
+      const [art, picture] = [box('.island-art'), box('.island-art > div')];
+      const name = player.querySelector<HTMLElement>('.island-name')!;
+      seen.push({
+        gap: Math.max(art.width - picture.width, art.height - picture.height),
+        type: name.getBoundingClientRect().height / name.offsetHeight,
+        layer: Number(getComputedStyle(player).zIndex)
+      });
+    }
+    return seen;
+  });
+  for (const { gap, type, layer } of frames) {
+    expect(gap).toBeLessThan(1);
+    expect(type).toBeCloseTo(1, 1);
+    expect(layer).toBe(60);
+  }
+});

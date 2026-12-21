@@ -19,6 +19,14 @@ export interface NotesMatch {
   excerpt: Array<ExcerptPart>;
 }
 
+/** A result's data: `locations` count the matched words in `content`. */
+interface NotesData {
+  url: string;
+  excerpt: string;
+  content: string;
+  locations: Array<number>;
+}
+
 /** The part of Pagefind's browser module the palette uses. */
 interface PagefindModule {
   options(options: { excerptLength?: number }): Promise<void>;
@@ -27,7 +35,7 @@ interface PagefindModule {
     query: string,
     options?: { filters?: { slug: { none: Array<string> } } }
   ): Promise<{
-    results: Array<{ data(): Promise<{ url: string; excerpt: string }> }>;
+    results: Array<{ data(): Promise<NotesData> }>;
   } | null>;
 }
 
@@ -35,9 +43,12 @@ export interface NotesSearch {
   search(query: string, exclude: Array<string>): Promise<Array<NotesHit>>;
 }
 
-/** Results whose data (url and snippet) is loaded, per search: as many as
- * the palette shows. */
+/** Hits per search: as many as the palette shows. Results' data (url and
+ * snippet) is loaded this many at a time, until there are enough. */
 const TOP_RESULTS = 5;
+/** Results whose data is loaded, at most: each is a request, and a word that
+ * isn't there can fall back to one that is in every episode. */
+const MOST_LOADED = 25;
 
 let loading: Promise<NotesSearch | null> | undefined;
 
@@ -99,15 +110,19 @@ export async function searchWith(
     query,
     exclude.length ? { filters: { slug: { none: exclude } } } : undefined
   );
-  const data = await Promise.all(
-    (found?.results ?? []).slice(0, TOP_RESULTS).map((result) => result.data())
-  );
-  return data
-    .map(({ url, excerpt }) => ({
-      slug: slugOf(url),
-      excerpt: parseExcerpt(excerpt)
-    }))
-    .filter(({ excerpt }) => isClose(query, excerpt));
+  const results = (found?.results ?? []).slice(0, MOST_LOADED);
+  const hits: Array<NotesHit> = [];
+  for (let i = 0; i < results.length && hits.length < TOP_RESULTS; i += TOP_RESULTS) {
+    const data = await Promise.all(
+      results.slice(i, i + TOP_RESULTS).map((result) => result.data())
+    );
+    for (const { url, excerpt, content, locations } of data) {
+      if (isClose(query, content, locations)) {
+        hits.push({ slug: slugOf(url), excerpt: parseExcerpt(excerpt) });
+      }
+    }
+  }
+  return hits.slice(0, TOP_RESULTS);
 }
 
 /**
@@ -136,12 +151,14 @@ const stem = (word: string) =>
  * Is a typed word really there? Where no indexed word starts with one,
  * Pagefind falls back to the longest that the typed word starts with, so
  * "asdfqwer" finds every "as". One close word is enough: a search with a
- * slip in it still finds what the rest of it names.
+ * slip in it still finds what the rest of it names. (Every match is asked, as
+ * the snippet has room for only some.)
  */
-function isClose(query: string, excerpt: Array<ExcerptPart>): boolean {
-  const found = searchWords(
-    excerpt.flatMap(({ mark, text }) => (mark ? [text] : [])).join(' ')
-  );
+function isClose(query: string, content: string, locations: Array<number>): boolean {
+  // (Counted as Pagefind counts them, which marks where words end itself in
+  // languages that don't space them.)
+  const words = content.split(content.includes('\u200B') ? '\u200B' : /\s+/);
+  const found = searchWords(locations.map((at) => words[at]).join(' '));
   return queryTerms(query).some((term) =>
     found.some((word) => {
       let shared = 0;

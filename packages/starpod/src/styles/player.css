@@ -322,6 +322,39 @@
   }
 }
 
+/* The picture covers its part at every size on the way, about its middle: held
+   at its final size (.fix-kids), it would be a thumbnail in the corner of a
+   black box while the part is still the card's. */
+.island-art > * {
+  --cover: max(var(--kid-sx), var(--kid-sy));
+  transform:
+    translate(
+      calc(50% * (1 - var(--cover) / var(--kid-sx))),
+      calc(50% * (1 - var(--cover) / var(--kid-sy)))
+    )
+    scale(calc(var(--cover) / var(--kid-sx)), calc(var(--cover) / var(--kid-sy)));
+}
+
+/* Leaving the card, words keep the size they land at: their boxes start out
+   far bigger than where they are going, and would blow the type up. */
+.island[data-going='in'] :is(.island-title, .island-scrub) {
+  --kid-sx: var(--sx);
+  --kid-sy: var(--sy);
+}
+
+.island[data-going='in'] :is(.island-name, .dock-time) {
+  transform: scale(calc(1 / var(--kid-sx)), calc(1 / var(--kid-sy)));
+}
+
+.island-name {
+  transform-origin: top left;
+}
+
+:where(.island-title, .island-scrub) > * > * {
+  --kid-sx: 1;
+  --kid-sy: 1;
+}
+
 /* A hairline over the picture, so light and dark art meet the glass alike. */
 .island-art::after {
   content: '';
@@ -769,12 +802,15 @@
 }
 
 /* The card goes over the page's own sticky chrome (the episode bar is 47),
-   and the picture flying into it goes over the card. */
-.island[data-state='card'] {
+   until it has landed back in its smaller home, and the picture flying into
+   it goes over the card. */
+.island[data-state='card'],
+.island[data-moving][data-going='in'] {
   z-index: 60;
 }
 
-:root[data-island='card'] .player-media {
+:root[data-island='card'] .player-media,
+:root[data-island-going='in'] .player-media {
   z-index: 61;
 }
 
@@ -932,7 +968,7 @@
 
 /* The picture crosses the close on its way into the card: a tap there is for
    the close. */
-:root[data-phone][data-island='card']:has(#player[data-moving]) .player-media {
+:root[data-phone][data-island='card'][data-island-going] .player-media {
   pointer-events: none;
 }
 

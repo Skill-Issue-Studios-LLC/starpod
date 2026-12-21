@@ -96,12 +96,19 @@ describe('loadNotesSearch', () => {
 });
 
 describe('searchWith', () => {
+  /** A result's data as Pagefind gives it, all of its text in the snippet. */
+  const dataOf = (url: string, excerpt: string) => {
+    const words = excerpt.split(/\s+/);
+    return {
+      url,
+      excerpt,
+      content: excerpt.replace(/<\/?mark>/g, ''),
+      locations: words.flatMap((word, i) => (word.includes('<mark>') ? [i] : []))
+    };
+  };
   const pagefindWith = (count: number) => {
     const data = vi.fn((n: number) =>
-      Promise.resolve({
-        url: `/slug-${n}/`,
-        excerpt: `<mark>Ember</mark> ${n}`
-      })
+      Promise.resolve(dataOf(`/slug-${n}/`, `<mark>Ember</mark> ${n}`))
     );
     const search = vi.fn(() =>
       Promise.resolve({
@@ -143,7 +150,7 @@ describe('searchWith', () => {
             options: vi.fn(),
             init: vi.fn(),
             search: async () => ({
-              results: [{ data: async () => ({ url: '/slug-1', excerpt }) }]
+              results: [{ data: async () => dataOf('/slug-1', excerpt) }]
             })
           },
           query,
@@ -192,6 +199,44 @@ describe('searchWith', () => {
     const { pagefind, search } = pagefindWith(1);
     await searchWith(pagefind, 'ember', []);
     expect(search).toHaveBeenCalledWith('ember', undefined);
+  });
+
+  it('keeps a hit whose snippet shows only the word that is not there', async () => {
+    const search = async () => ({
+      results: [
+        {
+          data: async () => ({
+            url: '/slug-1/',
+            excerpt: 'known <mark>as</mark> a developer',
+            content: 'React is a library. Later, she was known as a developer',
+            locations: [0, 8]
+          })
+        }
+      ]
+    });
+    const hits = await searchWith(
+      { options: vi.fn(), init: vi.fn(), search },
+      'react asdfqwer',
+      []
+    );
+    expect(hits.map((hit) => hit.slug)).toEqual(['slug-1']);
+  });
+
+  it('fills the places of hits it drops, a few at a time', async () => {
+    const { pagefind, data } = pagefindWith(40);
+    data.mockImplementation(async (n) =>
+      dataOf(`/slug-${n}/`, n % 2 ? '<mark>em</mark>' : '<mark>Ember</mark>')
+    );
+    const hits = await searchWith(pagefind, 'ember', []);
+    expect(hits.map((hit) => hit.slug)).toEqual([2, 4, 6, 8, 10].map((n) => `slug-${n}`));
+    expect(data).toHaveBeenCalledTimes(10);
+  });
+
+  it('gives up on a word that is not there without loading every result', async () => {
+    const { pagefind, data } = pagefindWith(200);
+    data.mockImplementation(async (n) => dataOf(`/slug-${n}/`, '<mark>as</mark>'));
+    expect(await searchWith(pagefind, 'asdfqwer', [])).toEqual([]);
+    expect(data).toHaveBeenCalledTimes(25);
   });
 
   it('loads data for the first five results only', async () => {

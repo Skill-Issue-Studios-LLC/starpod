@@ -49,6 +49,8 @@ import FullPlayButton from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
 import { effect, untracked } from '@preact/signals';
 import { h, render as mount } from 'preact';
+import { propsFor, register } from 'prop-for-that';
+import { imgColor } from 'prop-for-that/plugins';
 import {
   compare,
   DEFAULT_STATE,
@@ -92,6 +94,17 @@ function playableOf(li: HTMLElement): PlayableEpisode {
       ? { src: data.video, type: data.videoType ?? 'application/x-mpegURL' }
       : undefined
   } as PlayableEpisode;
+}
+
+register(imgColor);
+
+/** The grid's sizes in one layout: a row's (or, across, a column's). */
+interface Grid {
+  across: boolean;
+  row: number;
+  span: number;
+  gap: number;
+  inset: number;
 }
 
 /** Milliseconds between one card and the next in a cascade, and its cap. */
@@ -453,15 +466,60 @@ export function startExplorer() {
     }
   };
 
+  // Right after a change, reading them lays the page out (the grid answers to
+  // a container's width) with the cards of the window it had, only for the
+  // new window to lay it out again. So they are kept, for each layout at each
+  // size, and read ahead of time for the ones a click away.
+  const grids = new Map<string, Grid>();
+  const layoutKey = (view = list.dataset.view, opened = root.hasAttribute('data-open')) =>
+    [view, opened, width, innerWidth, innerHeight].join();
+
+  function gridOf(el: HTMLElement): Grid {
+    const style = getComputedStyle(el);
+    const across = style.gridAutoFlow.startsWith('column');
+    return {
+      across,
+      row: parseFloat(across ? style.gridAutoColumns : style.gridAutoRows),
+      span: parseInt(style.getPropertyValue('--xp-span'), 10) || 1,
+      gap: parseFloat(across ? style.columnGap : style.rowGap) || 0,
+      inset: parseFloat(across ? style.paddingLeft : style.paddingTop) || 0
+    };
+  }
+
   function metrics() {
-    const style = getComputedStyle(list);
-    across = style.gridAutoFlow.startsWith('column');
-    const row = parseFloat(across ? style.gridAutoColumns : style.gridAutoRows);
-    span = parseInt(style.getPropertyValue('--xp-span'), 10) || 1;
-    gap = parseFloat(across ? style.columnGap : style.rowGap) || 0;
-    pitch = row + gap;
-    inset = parseFloat(across ? style.paddingLeft : style.paddingTop) || 0;
-    return row > 0 && pitch > 0;
+    const key = layoutKey();
+    const grid = grids.get(key) ?? gridOf(list);
+    grids.set(key, grid);
+    ({ across, span, gap, inset } = grid);
+    pitch = grid.row + gap;
+    return grid.row > 0 && pitch > 0;
+  }
+
+  /** Read the grid's sizes in every layout it can change to, off an empty one
+   * that is gone again before anything paints. */
+  function foresee() {
+    const trial = root.cloneNode() as HTMLElement;
+    const ground = stage.cloneNode() as HTMLElement;
+    const grid = list.cloneNode() as HTMLElement;
+    trial.style.cssText += `position: absolute; visibility: hidden; width: ${root.clientWidth}px;`;
+    ground.append(grid);
+    trial.append(ground);
+    root.after(trial);
+    for (const opened of ANCHORED ? [false, true] : [false]) {
+      trial.toggleAttribute('data-open', opened);
+      for (const view of ['grid', 'list']) {
+        grid.dataset.view = view;
+        grids.set(layoutKey(view, opened), gridOf(grid));
+      }
+    }
+    trial.remove();
+  }
+  let foreseeing = 0;
+  function foreseeSoon() {
+    grids.clear();
+    clearTimeout(foreseeing);
+    // (Once a resize or a glide is over.)
+    foreseeing = window.setTimeout(foresee, 700);
   }
 
   /** How far the window looks: the viewport's height, or a strip's width. */
@@ -475,7 +533,7 @@ export function startExplorer() {
   // The first row whose top is in the viewport, and where: noted with every
   // read of the rows in view (no read of its own), so a resize can hold it.
   let seenRow: { row: number; y: number; span: number } | null = null;
-  function viewRows(shift = 0) {
+  function viewRows(shift = 0, at?: number) {
     if (across) {
       // The first cell's left edge, wherever the strip is scrolled.
       const left = list.getBoundingClientRect().left + inset - list.scrollLeft;
@@ -484,7 +542,7 @@ export function startExplorer() {
         Math.max(0, Math.floor((innerWidth - left) / pitch))
       ] as const;
     }
-    const top = list.getBoundingClientRect().top + inset + shift;
+    const top = (at ?? list.getBoundingClientRect().top) + inset + shift;
     const row = Math.max(0, Math.ceil(-top / pitch));
     seenRow = { row, y: top + row * pitch, span };
     return [
@@ -742,14 +800,15 @@ export function startExplorer() {
    * place, or the close-up's), around the top of the results (`null`), or
    * around the viewport (left out). `y` is where that card's top will be in
    * the viewport, if not centered; `shift` is how much further down the list
-   * will be, around the viewport. `linger` were on screen: those whose
+   * will be than `listTop`, around the viewport. `linger` were on screen: those whose
    * place is now out of the window fade out where they stood.
    */
   function reWindow(
     card?: Card | null,
     linger?: Set<Card>,
     y?: number,
-    shift = 0
+    shift = 0,
+    listTop?: number
   ) {
     if (!windowed || !metrics()) {
       return;
@@ -771,7 +830,7 @@ export function startExplorer() {
       keep.add(anchor);
       partition(first, last, keep, linger);
     } else {
-      const [top, bottom] = viewRows(shift);
+      const [top, bottom] = viewRows(shift, listTop);
       partition(top - margin(), bottom + margin(), keep, linger);
     }
   }
@@ -792,6 +851,12 @@ export function startExplorer() {
     clearTimeout(settling);
     settling = window.setTimeout(() => {
       for (const card of cards) {
+        // (Out of sight, its flight is over too. Kept in the window as one in
+        // flight, it would stretch the window to its new place, however far,
+        // and lay out again every card between, whose entrance starts over.)
+        if (card.li.dataset.away !== undefined) {
+          land(card);
+        }
         fade(card, false);
       }
       follow(true);
@@ -829,12 +894,11 @@ export function startExplorer() {
     texts: Array<[HTMLElement, number, FlipRect]>,
     view: string,
     s: number,
-    at?: DOMRect | null
+    frame: DOMRect
   ) {
     if (!texts.length || reducedMotion()) {
       return;
     }
-    const frame = at ?? stage.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.className = 'xp-fading-text pointer-events-none absolute inset-0';
     layer.dataset.view = view;
@@ -906,21 +970,25 @@ export function startExplorer() {
       card.li,
       window.setTimeout(
         () => {
-          delete card.li.dataset.flying;
-          card.li.style.removeProperty('overflow-clip-margin');
-          flying.delete(card.li);
+          land(card);
           followSoon();
         },
         (900 + MAX_DELAY) * s
       )
     );
   }
+  function land(card: Card) {
+    clearTimeout(flying.get(card.li));
+    delete card.li.dataset.flying;
+    card.li.style.removeProperty('overflow-clip-margin');
+    flying.delete(card.li);
+  }
 
   // Hears every flip, including the shell's sidebar. Nothing in here may
   // read style or layout before every delay is written: a flush would start
   // the transitions without their place in the cascade.
   const stopHearing = onFlip((moves) => {
-    const s = mine ? scale : slomo();
+    const s = scale;
     const ranks = new Map<HTMLElement, number>();
     const refits: Array<[HTMLElement, number, FlipRect]> = [];
     // How far outside its box each card the shell glides must paint: as far
@@ -978,7 +1046,7 @@ export function startExplorer() {
       refits,
       mine ? fromView : (list.dataset.view ?? 'grid'),
       s,
-      mine ? stageAt : null
+      stageAt!
     );
     for (const [el, delay] of open ? [] : refits) {
       const detail = cardOf.get(el.closest<HTMLElement>('.xp-card')!)?.detail;
@@ -1006,6 +1074,7 @@ export function startExplorer() {
   let held: { card: Card; y: number } | null = null;
   const unregister = registerFlipTargets(
     () => {
+      scale = slomo();
       const top = fold();
       held = null;
       carried = [...near].filter((card) => {
@@ -1040,17 +1109,18 @@ export function startExplorer() {
         size();
         const place = held;
         held = null;
-        if (!place || place.card.li.hidden) {
-          return;
+        if (place && !place.card.li.hidden) {
+          if (windowed && metrics() && span !== columns) {
+            const [first, last] = rowsAround(place.card, place.y);
+            partition(first, last, new Set([...carried, place.card]));
+          }
+          const shift = place.card.li.getBoundingClientRect().top - place.y;
+          if (Math.abs(shift) > 0.5) {
+            window.scrollBy({ top: shift, behavior: 'instant' });
+          }
         }
-        if (windowed && metrics() && span !== columns) {
-          const [first, last] = rowsAround(place.card, place.y);
-          partition(first, last, new Set([...carried, place.card]));
-        }
-        const shift = place.card.li.getBoundingClientRect().top - place.y;
-        if (Math.abs(shift) > 0.5) {
-          window.scrollBy({ top: shift, behavior: 'instant' });
-        }
+        // (For the flip's listener, which reads nothing of its own.)
+        stageAt = stage.getBoundingClientRect();
       }
     }
   );
@@ -1077,6 +1147,13 @@ export function startExplorer() {
     );
   }
 
+  /** Where the page was last sent for the close-up: a glide takes a while. */
+  let bound = 0;
+  function bringUp(shift: number, smooth: boolean) {
+    bound = scrollY + shift;
+    window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+  }
+
   /**
    * On a phone (the strip one row under the close-up, which scrolls with
    * the page: explorer.css): the page brings the close-up under the
@@ -1100,7 +1177,7 @@ export function startExplorer() {
       if (need !== room) {
         stage.style.setProperty('--xp-room', `${need}px`);
       }
-      window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+      bringUp(shift, smooth);
     }
     const shown = order.filter((other) => !other.li.hidden);
     const at = shown.indexOf(card);
@@ -1163,7 +1240,7 @@ export function startExplorer() {
     const most = Math.max(least, box.bottom - top - view.height);
     shift = Math.min(Math.max(shift, least), most);
     if (Math.abs(shift) > 0.5) {
-      window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+      bringUp(shift, smooth);
     }
   }
 
@@ -1314,10 +1391,10 @@ export function startExplorer() {
         // reads style, which would take them out at once (display: none,
         // no fade). A card whose new place is out of the window is pinned
         // once the window has moved (below).
-        const pin = (card: Card, i: number) => {
+        const pin = (card: Card, i: number, at = frame) => {
           const box = boxes[i]!;
-          card.li.style.setProperty('--xp-x', `${box.left - frame.left}px`);
-          card.li.style.setProperty('--xp-y', `${box.top - frame.top}px`);
+          card.li.style.setProperty('--xp-x', `${box.left - at.left}px`);
+          card.li.style.setProperty('--xp-y', `${box.top - at.top}px`);
           card.li.style.setProperty('--xp-w', `${box.width}px`);
           card.li.style.setProperty('--xp-h', `${box.height}px`);
         };
@@ -1341,7 +1418,8 @@ export function startExplorer() {
               : (open ?? held?.card ?? (atTop || rising ? null : undefined)),
             new Set(leaving),
             held ? held.y : atTop || rising ? ceiling() + 8 : undefined,
-            scroll === undefined ? 0 : scrollY - scroll
+            scroll === undefined ? 0 : scrollY - scroll,
+            listTop
           );
         }
         leaving.forEach((card, i) => {
@@ -1383,6 +1461,15 @@ export function startExplorer() {
         // Where the stage is now, for the copies of re-wrapped text (read
         // here, where the flip is about to lay the page out anyway).
         stageAt = stage.getBoundingClientRect();
+        // Where the page has scrolled, the cards fading out stay where they
+        // stood on screen, not on the stage.
+        if (Math.abs(stageAt.top - frame.top) > 0.5) {
+          leaving.forEach((card, i) => {
+            if (card.li.hidden || card.li.dataset.away !== undefined) {
+              pin(card, i, stageAt!);
+            }
+          });
+        }
       },
       // The cascade runs in the order the cards are shown.
       { order: (a, b) => rank(a) - rank(b) }
@@ -1469,7 +1556,7 @@ export function startExplorer() {
     if (joined.length) {
       later(
         () => joined.forEach((li) => delete li.dataset.join),
-        700 * slomo()
+        700 * scale
       );
     }
     if (next.sort !== sorted) {
@@ -1916,6 +2003,10 @@ export function startExplorer() {
     }
   }
 
+  const glow = closeup.querySelector('.xp-cu-glow')!;
+  /** Put the close-up's light out. */
+  let dim = () => {};
+
   /**
    * Re-home one card's parts: into the close-up's slots, or back to its
    * cell. The slots are CSS anchors; this only flips the attribute.
@@ -1927,9 +2018,11 @@ export function startExplorer() {
     card.li.toggleAttribute('data-on', on);
     card.art.setAttribute('aria-expanded', String(on));
     if (on) {
-      // The close-up takes its light from the artwork (prop-for-that).
-      card.li.dataset.propsTo = '.xp-stage';
-      card.li.dataset.propsFor = 'img-color';
+      // The close-up takes its light from the artwork (prop-for-that), told
+      // to the light alone: on the stage, it would restyle every card on it
+      // as they fly.
+      dim();
+      dim = propsFor(card.li, ['img-color'], { to: glow });
       card.title.style.setProperty('--xp-w', width);
       const cast = castOf(card);
       if (cast) {
@@ -1951,8 +2044,7 @@ export function startExplorer() {
       ghostTitle.textContent = card.title.textContent?.trim() ?? '';
     } else {
       card.title.style.removeProperty('--xp-w');
-      delete card.li.dataset.propsFor;
-      delete card.li.dataset.propsTo;
+      dim();
     }
   }
 
@@ -2026,7 +2118,7 @@ export function startExplorer() {
         list.scrollLeft = x;
       }
       deepen(true);
-    }, SWAP_MS * slomo());
+    }, SWAP_MS * scale);
   }
 
   /**
@@ -2141,7 +2233,7 @@ export function startExplorer() {
     );
     // Back in a list row, its description fades in as the title lands.
     if (prev && list.dataset.view === 'list' && !reducedMotion()) {
-      fadeIn(prev.detail, SWAP_ARRIVED_MS * slomo(), slomo());
+      fadeIn(prev.detail, SWAP_ARRIVED_MS * scale, scale);
     }
     if (next) {
       status.textContent = `Episode ${
@@ -2178,7 +2270,13 @@ export function startExplorer() {
     if (hash) {
       go(hash, { history: 'push', state: { closeup: true } });
     }
+    bound = scrollY;
     show(card, { still });
+    // The router has the new entry at the top of the page until a scroll
+    // ends: left before the glide does, Forward would come back to that.
+    if (hash) {
+      history.replaceState({ ...history.state, scrollY: bound }, '');
+    }
   }
 
   /** Close it: a step back where it was opened on this page, so it leaves
@@ -2334,6 +2432,7 @@ export function startExplorer() {
     const place = seenRow;
     const columns = span;
     const resized = size();
+    foreseeSoon();
     // In the close-up the strip's cells change size; depth follows them on
     // the next frame (and is trimmed once the page next settles).
     if (open) {
@@ -2951,6 +3050,7 @@ export function startExplorer() {
       clearTimeout(saved);
       clearTimeout(stepping);
       words.disconnect();
+      dim();
       if (live) {
         mount(null, live.play);
       }
@@ -2966,6 +3066,7 @@ export function startExplorer() {
       clearTimeout(settling);
       clearTimeout(stepping);
       cancelAnimationFrame(following);
+      clearTimeout(foreseeing);
       starting?.();
     },
     { once: true, signal }

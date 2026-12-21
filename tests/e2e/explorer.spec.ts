@@ -186,6 +186,21 @@ test('a set filter turns solid, and its × clears it', async ({ page }) => {
   await expect(year).toBeFocused();
 });
 
+test("a filter chip's value turns with the chip, never dark on dark", async ({ page }) => {
+  await pick(page, 'xp-year', oldestYear!);
+  const chip = page.locator('[popovertarget="xp-year"]');
+  // (Its lightness, first in oklch and in the oklab a transition gives.)
+  const lightness = (color: string) => Number(color.match(/[\d.]+/)![0]);
+  const value = () => chip.evaluate((el) => getComputedStyle(el.querySelector('b')!).color);
+  await expect.poll(async () => lightness(await value())).toBeGreaterThan(0.9);
+  // The value as the clear begins: still near the color it had.
+  const after = await chip.evaluate((el) => {
+    document.querySelector<HTMLElement>('[data-xp-unset="year"]')!.click();
+    return getComputedStyle(el.querySelector('b')!).color;
+  });
+  expect(lightness(after)).toBeGreaterThan(0.9);
+});
+
 test('a cleared filter lets go of its choice, so it can be chosen again', async ({
   page
 }) => {
@@ -383,6 +398,73 @@ test('keeps only the cards around the viewport in the grid', async ({
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
     height
   );
+});
+
+test('cards come in once as a filter clears, not again as the window settles', async ({
+  page
+}) => {
+  test.skip(!(await windowed(page)), 'Every card stays in the grid here');
+  await expect(page.locator('.xp-park')).toHaveCount(2);
+  await page.evaluate(() => document.querySelector('.xp-stage')!.scrollIntoView({ behavior: 'instant' }));
+  await pick(page, 'xp-year', oldestYear!);
+  await page.waitForTimeout(1200);
+  // How often each card on screen starts to come in, through the change.
+  const starts = page.evaluate(
+    () =>
+      new Promise<Array<number>>((resolve) => {
+        const seen = new Map<Element, number>();
+        document.addEventListener('transitionrun', ({ target, propertyName }) => {
+          const el = target as HTMLElement;
+          if (el.matches('.xp-card[data-join]') && propertyName === 'opacity') {
+            seen.set(el, (seen.get(el) ?? 0) + 1);
+          }
+        });
+        setTimeout(() => resolve([...seen.values()]), 1500);
+      })
+  );
+  await page.getByRole('button', { name: 'Clear year filter' }).click();
+  const counts = await starts;
+  expect(counts.length).toBeGreaterThan(0);
+  expect(Math.max(...counts)).toBe(1);
+});
+
+test('cards leaving a cut fade where they stood, however far the page goes', async ({ page }) => {
+  await page.evaluate(() =>
+    scrollTo({
+      top: document.querySelector('.xp-stage')!.getBoundingClientRect().top + scrollY + 1200,
+      behavior: 'instant'
+    })
+  );
+  await page.waitForTimeout(300);
+  // How far each leaving card's picture is from where it was, as it fades.
+  const drift = await page.evaluate(
+    () =>
+      new Promise<Array<number>>((resolve) => {
+        const place = (li: Element) => li.querySelector('.xp-art')!.getBoundingClientRect().top;
+        const were = new Map(
+          [...document.querySelectorAll('.xp-list > .xp-card:not([hidden])')]
+            .filter((li) => place(li) > 0 && place(li) < innerHeight)
+            .map((li) => [li, place(li)])
+        );
+        // A year with none of them in it: they all leave.
+        const seen = [...were.keys()].map((li) => (li as HTMLElement).dataset.year!);
+        [...document.querySelectorAll<HTMLInputElement>('#xp-year input')]
+          .find(({ value }) => value && !seen.includes(value))!
+          .click();
+        // (Part way through the fade, 240ms; they shrink a little as they go.)
+        setTimeout(
+          () =>
+            resolve(
+              [...were]
+                .filter(([li]) => li.matches('[data-exit]'))
+                .map(([li, top]) => Math.abs(place(li) - top))
+            ),
+          120
+        );
+      })
+  );
+  expect(drift.length).toBeGreaterThan(0);
+  expect(Math.max(...drift)).toBeLessThan(30);
 });
 
 test('keeps every card in its place as the window moves', async ({ page }) => {
@@ -922,8 +1004,33 @@ test.describe('Back while the page still glides down to the close-up', () => {
       await page.goBack();
       await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
       expect(await rested(page)).toBeLessThanOrEqual(1);
+
+      // Forward goes where the glide was going, not where it was cut short.
+      await page.goForward();
+      await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+      expect(await rested(page)).toBeGreaterThan(100);
+      await expect(page.locator('.xp-card[data-on] .xp-art')).toBeInViewport({
+        ratio: 0.9
+      });
     });
   }
+
+  test('Forward to a close-up left at the very top returns there', async ({
+    page
+  }) => {
+    await cards(page).first().locator('.xp-art').click();
+    await landed(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect
+      .poll(() => page.evaluate(() => history.state.scrollY))
+      .toBe(0);
+    await page.goBack();
+    await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+    await rested(page);
+    await page.goForward();
+    await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+    expect(await rested(page)).toBeLessThanOrEqual(1);
+  });
 });
 
 test('an episode stepped to just before Back is the one Forward opens', async ({

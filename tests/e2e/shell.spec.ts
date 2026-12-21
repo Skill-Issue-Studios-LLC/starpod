@@ -542,6 +542,12 @@ test.describe('desktop rail', () => {
     await expect(
       followFly.getByRole('link', { name: /Spotify/ })
     ).toBeVisible();
+    // The rows' focus rings stay inside the list: nothing for it to scroll.
+    expect(
+      await followFly
+        .locator('.platforms')
+        .evaluate((ul) => [ul.scrollWidth - ul.clientWidth, ul.scrollHeight - ul.clientHeight])
+    ).toEqual([0, 0]);
     await page.keyboard.press('Escape');
     await expect(followFly).toBeHidden();
 

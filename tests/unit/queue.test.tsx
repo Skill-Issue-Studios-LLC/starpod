@@ -369,6 +369,21 @@ describe('the Up next board', () => {
     expect(ids()[0]).toBe('ep-5');
   });
 
+  it('drags a cover with a pen at once, and never taps it after', async () => {
+    await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
+    const tile = document.querySelector<HTMLElement>('.tile[data-id="ep-5"]')!;
+    tile.setPointerCapture = () => {};
+    const pen = { button: 0, pointerId: 1, pointerType: 'pen' };
+    fireEvent.pointerDown(tile, { ...pen, clientX: 10, clientY: 10 });
+    // (A pen that would scroll the card, where the browser scrolls with one.)
+    expect(fireEvent.touchMove(tile)).toBe(false);
+    fireEvent.pointerMove(tile, { ...pen, clientX: 10, clientY: 40 });
+    expect(tile).toHaveAttribute('data-held');
+    fireEvent.pointerUp(tile, { ...pen, clientX: 10, clientY: 40 });
+    fireEvent.click(tile);
+    expect(ids()).toEqual([]);
+  });
+
   it('reads the slots once per drag, not on every move', async () => {
     await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
     const tile = document.querySelector<HTMLElement>('.tile[data-id="ep-5"]')!;

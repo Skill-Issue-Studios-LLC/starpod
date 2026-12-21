@@ -1231,6 +1231,16 @@
   background: var(--raised);
 }
 
+/* The list scrolls, so it clips what a row draws outside itself, and the
+   ring there gives it scrollbars: ring and focus outline stay inside. */
+.rail-fly .platform::after {
+  inset: 0;
+}
+
+.rail-fly :is(.platform, .host-row):focus-visible {
+  outline-offset: -2px;
+}
+
 .rail-fly .platform::before {
   content: '';
   position: absolute;

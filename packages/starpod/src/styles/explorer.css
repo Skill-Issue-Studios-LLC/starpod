@@ -457,6 +457,11 @@
   color: var(--muted);
 }
 
+/* (With the pill's own colors, or they are dark on dark until it has turned.) */
+.xp-pick :is(b, svg) {
+  transition: color var(--quick);
+}
+
 /* A filter with a value set turns solid; its chevron gives way to a ×
    (a button of its own, over the pill's end) that clears it. */
 .xp-pick[data-on],

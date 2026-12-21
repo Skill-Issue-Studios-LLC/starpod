@@ -318,6 +318,9 @@ export function go(home: IslandHome) {
     island.dataset.state = to;
     island.setAttribute('data-⚓️-to', `--home-${to}`);
     document.documentElement.dataset.island = to;
+    // (For the picture, outside the island. A :has() on the root would be
+    // asked again at every change anywhere in the page.)
+    document.documentElement.dataset.islandGoing = island.dataset.going;
     // The card keeps its scroll through the homes that clip it, so one left
     // scrolled down would open with its close and grabber out of sight.
     if (to === 'card') {
@@ -332,6 +335,7 @@ export function go(home: IslandHome) {
   window.clearTimeout(settling);
   settling = window.setTimeout(() => {
     delete island.dataset.moving;
+    delete document.documentElement.dataset.islandGoing;
     island.style.removeProperty('width');
     island.style.removeProperty('height');
     syncPage();
@@ -878,7 +882,7 @@ export default function Island() {
       {barHost ? createPortal(bar, barHost) : bar}
       <div
         aria-hidden="true"
-        class="player-scrim invisible fixed inset-0 z-44 bg-media-shade/50 opacity-0 [transition:opacity_calc(0.4s*var(--slomo))_var(--ease-out),visibility_0s_calc(0.4s*var(--slomo))]"
+        class="player-scrim invisible fixed inset-0 z-44 bg-media-shade/50 opacity-0 [transition:opacity_calc(0.4s*var(--slomo))_var(--ease-out),visibility_0s_calc(0.4s*var(--slomo)),z-index_0s_calc(0.4s*var(--slomo))]"
         onClick={() => go(islandBack.value)} />
       <section
         aria-label={at === 'card' ? `Now playing: ${episode.title}` : 'Player'}

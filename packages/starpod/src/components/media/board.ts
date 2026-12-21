@@ -601,14 +601,17 @@ export function mountBoard(host: HTMLElement): Board {
         trail: trail(event),
         moved: false,
         over: null,
-        lifting: /touch|pen/.test(event.pointerType) ? window.setTimeout(take, LIFT, tile) : undefined
+        lifting: event.pointerType === 'touch' ? window.setTimeout(take, LIFT, tile) : undefined
       };
     });
     // Once a finger has lifted the cover, its moves are the drag's, not the
-    // card's scroll, and its long press opens no menu.
-    tile.addEventListener('touchmove', (event) => drag?.tile === tile && drag.moved && event.preventDefault(), {
-      passive: false
-    });
+    // card's scroll, and its long press opens no menu. (A pen has no wait: where
+    // it would scroll the card, its moves are the drag's from the first.)
+    tile.addEventListener(
+      'touchmove',
+      (event) => drag?.tile === tile && (drag.moved || !drag.lifting) && event.preventDefault(),
+      { passive: false }
+    );
     tile.addEventListener('contextmenu', (event) => drag?.tile === tile && drag.lifting && event.preventDefault());
     tile.addEventListener('pointermove', (event) => {
       if (drag?.tile !== tile || event.pointerId !== drag.pointerId) {
