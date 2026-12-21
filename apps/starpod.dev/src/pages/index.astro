@@ -1,137 +1,17 @@
 ---
-import '../styles/global.css';
-
-// Custom work is quoted by email; Standard signs up through /app.
-const CONTACT = 'hello@starpod.dev';
-const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
-const PRICE = 19;
-
-const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
-
-const features = [
-  {
-    clip: 'watch',
-    title: 'Watch or listen',
-    body: 'If your feed carries video, every episode opens on a stage with the video playing. Listeners who would rather not watch switch to audio with one tap.'
-  },
-  {
-    clip: 'transcript',
-    title: 'A transcript that follows along',
-    body: 'The line being spoken lights up as the episode plays, large enough to read from across the room.'
-  },
-  {
-    clip: 'seek',
-    title: 'Every line is a timestamp',
-    body: 'Click anywhere in the transcript and the player jumps straight to that moment.'
-  },
-  {
-    clip: 'search',
-    title: 'Search the whole back catalog',
-    body: 'Press ⌘K on any page to find an episode or a guest as you type.'
-  },
-  {
-    clip: 'follow',
-    title: 'Playback that never stops',
-    body: 'Listeners can keep browsing. The player comes with them and the video tucks into a corner.'
-  },
-  {
-    clip: 'phone',
-    title: 'Just as good on a phone',
-    body: 'The same site, the same player, laid out for a thumb.'
-  }
-];
+import Site from '../layouts/Site.astro';
+import { landingSchema } from '../lib/json-ld';
+import { DESCRIPTION, faqs, features, GITHUB, mail, PRICE, steps, TITLE } from '../lib/product';
 
 const themes = [
   { id: 'mint', label: 'Mint' },
   { id: 'dark', label: 'Midnight' },
   { id: 'amber', label: 'Amber' }
 ];
-
-const steps = [
-  { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
-  { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
-  { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
-];
-
-const faqs = [
-  {
-    q: 'Do I have to switch podcast hosts?',
-    a: 'No. Starpod reads the RSS feed you already publish, so your host, your downloads and your subscribers stay exactly where they are.'
-  },
-  {
-    q: 'How do new episodes get onto my site?',
-    a: 'On their own. Starpod checks your feed every hour and updates your site when a new episode appears.'
-  },
-  {
-    q: 'My show is audio only. Is Starpod still for me?',
-    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
-  },
-  {
-    q: 'Where do transcripts come from?',
-    a: 'From your feed. If your host publishes a transcript with each episode, Starpod shows it and highlights each line as it is spoken.'
-  },
-  {
-    q: 'Can I use my own domain?',
-    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
-  },
-  {
-    q: 'How does billing work?',
-    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
-  },
-  {
-    q: 'What happens if I cancel?',
-    a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
-  },
-  {
-    q: 'Can I host Starpod myself?',
-    a: 'Yes. Starpod is open source under the MIT license, so you can run it on your own hosting whenever you want.'
-  },
-  {
-    q: 'How is custom work priced?',
-    a: 'By scope. Tell us what you have in mind, from your brand’s colors and type to new pages or a layout of your own, and we will send you a quote.'
-  }
-];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Starpod: a website as good as your podcast</title>
-    <meta
-      name="description"
-      content="Starpod turns your podcast feed into a fast, video-first website with live transcripts, search and a player that keeps playing. Hosted for $19 a month."
-    />
-    <meta property="og:title" content="Starpod: a website as good as your podcast" />
-    <meta property="og:image" content="https://starpod.dev/media/film.jpg" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://whiskey.fm" />
-  </head>
-  <body class="overflow-x-clip">
-    <header class="sticky top-0 z-30 border-b border-hair bg-deep/75 backdrop-blur-xl">
-      <nav class="mx-auto flex h-16 max-w-7xl items-center gap-8 px-6" aria-label="Main">
-        <a href="/" class="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
-          <svg viewBox="0 0 32 32" class="size-5 fill-aqua" aria-hidden="true">
-            <path d="M16 1.5c1.3 8.9 5.9 13.5 14.5 14.5C21.9 17 17.3 21.6 16 30.5 14.7 21.6 10.1 17 1.5 16 10.1 15 14.7 10.4 16 1.5Z"></path>
-          </svg>
-          Starpod
-        </a>
-        <div class="hidden gap-7 text-[15px] text-muted md:flex">
-          <a class="transition-colors hover:text-ink" href="#features">Features</a>
-          <a class="transition-colors hover:text-ink" href="#pricing">Pricing</a>
-          <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
-        </div>
-        <a href="/app" class="ml-auto text-[15px] text-muted transition-colors hover:text-ink">Sign in</a>
-        <a
-          href="#pricing"
-          class="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
-        >
-          Get started
-        </a>
-      </nav>
-    </header>
-
+<Site title={TITLE} description={DESCRIPTION} markdown="/index.html.md" schema={landingSchema(Astro.site!)}>
+  <link slot="head" rel="preconnect" href="https://whiskey.fm" />
     <main>
       <!-- Hero: the product itself, live. -->
       <section class="relative px-6 pt-20 pb-24 md:pt-28">
@@ -507,17 +387,6 @@ Hosted by: RobbieTheWagner, Adam Argyle
       </section>
     </main>
 
-    <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <span>© {new Date().getFullYear()} Skill Issue Studios. Starpod is open source under the MIT license.</span>
-        <div class="flex gap-6">
-          <a class="hover:text-ink" href={GITHUB}>GitHub</a>
-          <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
-          <a class="hover:text-ink" href={`mailto:${CONTACT}`}>{CONTACT}</a>
-        </div>
-      </div>
-    </footer>
-
     <script>
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -623,5 +492,4 @@ Hosted by: RobbieTheWagner, Adam Argyle
         })
       );
     </script>
-  </body>
-</html>
+</Site>
