@@ -92,12 +92,10 @@ export async function createShow(page: Page, label: string) {
 
 /**
  * Pays on Polar's sandbox checkout with the 4242 test card. The card fields
- * are Stripe's Payment Element, inside an iframe on Polar's page. `email`
- * replaces the one Studio filled in.
+ * are Stripe's Payment Element, inside an iframe on Polar's page.
  */
-export async function payWithTestCard(page: Page, { email }: { email?: string } = {}) {
+export async function payWithTestCard(page: Page) {
   await expect(page).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
-  if (email) await page.getByRole('textbox', { name: /email/i }).fill(email);
   // The billing address is Polar's own, on the page: a country picker, then the
   // fields that country asks for, which Polar needs to work out the tax. It
   // goes first: once a card number is in, Stripe's Link prompt can take the
@@ -221,21 +219,16 @@ export async function storedPlan(slug: string) {
   }
 }
 
-/** Sets a show's stored plan, for specs that need Standard without paying for it. */
-/**
- * Makes the show subscribed and published, as if its owner had paid and
- * pressed Publish: a domain going live rebuilds what is published, and
- * never publishes a draft.
- */
-export async function seedPublishedShow(slug: string, subscriptionId: string) {
+/** Points a show's stored plan at another subscription, leaving its state. */
+export async function swapSubscription(slug: string, subscriptionId: string) {
   const db = createClient({
     url: staging.env('TURSO_DATABASE_URL'),
     authToken: staging.env('TURSO_AUTH_TOKEN')
   });
   try {
     await db.execute({
-      sql: "update show set plan_state = 'active', plan = ?, published = draft where slug = ?",
-      args: [JSON.stringify({ subscriptionId }), slug]
+      sql: "update show set plan = json_set(plan, '$.subscriptionId', ?) where slug = ?",
+      args: [subscriptionId, slug]
     });
   } finally {
     db.close();

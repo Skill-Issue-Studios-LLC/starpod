@@ -1,7 +1,7 @@
 name: starpod.dev staging
 # The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
-# Resend, a staging Vercel team, Blob and Turso. Each run does a dozen real
-# Vercel builds, so it runs only on demand: from the Actions tab, or on a pull
+# Resend, a staging Vercel team, Blob and Turso. Each run makes four real
+# Vercel deployments, so it runs only on demand: from the Actions tab, or on a pull
 # request when it's given the `run-staging` label (remove and add it again to
 # run again on the latest commit). Its values are the `staging` environment's
 # secrets; `pnpm staging:secrets` copies them from .env.staging.

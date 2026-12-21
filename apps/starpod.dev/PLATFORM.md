@@ -239,10 +239,10 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | System | In staging | Specs |
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
-| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
-| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, no portal for a checkout paid with another customer's email. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live, claim |
-| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
-| Storage, database | a staging Blob store and Turso database | go-live, all |
+| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | show |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, no portal for another customer's subscription. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | show |
+| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | show |
+| Storage, database | a staging Blob store and Turso database | show, all |
 
 Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
 the runner passes the token), a token for Skill Issue Studios' Polar
@@ -259,11 +259,13 @@ because the sweep deletes anything there that's more than a day old.
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
-to run on a later commit). Each run spends about a dozen Vercel builds. Its
+to run on a later commit). Each run makes four Vercel deployments. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
 
-Cost: Polar's sandbox is free. Each run makes about eight Vercel builds
-(build minutes on the staging team's plan). Resend's free tier covers the
+Cost: Polar's sandbox is free. `show.spec.ts` takes one show
+through its whole life, so a run makes four Vercel deployments: two site
+builds (the preview and production) and two static pages (the new project's
+placeholder and the offline page). A new check goes on that show where it can. Resend's free tier covers the
 handful of emails.
