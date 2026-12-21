@@ -147,16 +147,13 @@ export function polarBilling(options: {
       return parsed && currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed);
     },
 
-    async portalUrl(subscriptionId, owner, returnUrl) {
-      // Only whoever bought it gets a session: the portal shows all of that
-      // customer's billing, not just this show's. The email is compared only
-      // for want of an owner, as a customer can change theirs at Polar.
-      const { customer_id, customer, metadata } = await polar.subscriptions.get(subscriptionId);
-      const theirs =
-        typeof metadata.ownerId === 'string'
-          ? metadata.ownerId === owner.id
-          : customer.email?.toLowerCase() === owner.email.toLowerCase();
-      if (!theirs) return null;
+    async portalUrl(subscriptionId, email, returnUrl) {
+      // Only the customer gets a session: the portal shows all of their
+      // billing, not just this show's. metadata.ownerId doesn't prove who
+      // that is: Polar puts a checkout on any existing customer whose email
+      // is typed there, unverified. The sign-in email is verified.
+      const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
+      if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
     },
 

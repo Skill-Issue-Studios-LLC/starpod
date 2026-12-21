@@ -131,13 +131,18 @@ test('deployments and domains come back as their unions', async () => {
 
 describe('claim links', () => {
   const trial: Show = { ...show, id: 'claimed', slug: 'claimed', plan: { state: 'trial' } };
+  /** Claims holding the show's domain lock, as handOver does. */
+  const claim = async (token: string, ownerId: string) => {
+    await store.takeLock('domain', 'claimed', 'claiming');
+    return store.claimShow(token, ownerId, 'claiming');
+  };
 
   test('a claim hands the show over once, and spends the link', async () => {
     await store.saveShow(trial);
     await store.setClaimToken('claimed', 'u1', 'tok-once');
     expect((await store.getShowByClaimToken('tok-once'))?.id).toBe('claimed');
 
-    const [first, second] = await Promise.all([store.claimShow('tok-once', 'u2'), store.claimShow('tok-once', 'u3')]);
+    const [first, second] = await Promise.all([claim('tok-once', 'u2'), claim('tok-once', 'u3')]);
     // Exactly one of two claims at once gets the show.
     expect([first, second].filter(Boolean)).toHaveLength(1);
     const winner = first ? 'u2' : 'u3';
@@ -145,7 +150,7 @@ describe('claim links', () => {
     expect(await store.getShow('claimed')).toMatchObject({ ownerId: winner, claimToken: null });
 
     // The same link again gets nothing.
-    expect(await store.claimShow('tok-once', 'u1')).toBeUndefined();
+    expect(await claim('tok-once', 'u1')).toBeUndefined();
     expect(await store.getShowByClaimToken('tok-once')).toBeUndefined();
     expect((await store.getShow('claimed'))?.ownerId).toBe(winner);
   });
@@ -154,7 +159,7 @@ describe('claim links', () => {
     // A token left on a paid show (written whole, as no plan change would leave it).
     await store.saveShow({ ...trial, claimToken: 'tok-paid', plan: { state: 'active', subscriptionId: 'sub_2' } });
     expect(await store.getShowByClaimToken('tok-paid')).toBeUndefined();
-    expect(await store.claimShow('tok-paid', 'u2')).toBeUndefined();
+    expect(await claim('tok-paid', 'u2')).toBeUndefined();
     expect((await store.getShow('claimed'))?.ownerId).toBe('u1');
   });
 
@@ -167,7 +172,7 @@ describe('claim links', () => {
 
   test('the former owner’s late writes change nothing after a claim', async () => {
     await store.saveShow({ ...trial, claimToken: 'tok-handover' });
-    expect(await store.claimShow('tok-handover', 'u2')).toBeDefined();
+    expect(await claim('tok-handover', 'u2')).toBeDefined();
     // The new owner puts out a link of their own.
     expect(await store.setClaimToken('claimed', 'u2', 'tok-successor')).toBe(true);
 
@@ -202,11 +207,11 @@ describe('claim links', () => {
     await store.saveShow(trial);
     await store.setClaimToken('claimed', 'u1', 'tok-withdrawn');
     await store.setClaimToken('claimed', 'u1', null);
-    expect(await store.claimShow('tok-withdrawn', 'u2')).toBeUndefined();
+    expect(await claim('tok-withdrawn', 'u2')).toBeUndefined();
 
     await store.setClaimToken('claimed', 'u1', 'tok-old');
     await store.setClaimToken('claimed', 'u1', 'tok-new');
-    expect(await store.claimShow('tok-old', 'u2')).toBeUndefined();
+    expect(await claim('tok-old', 'u2')).toBeUndefined();
     expect((await store.getShow('claimed'))).toMatchObject({ ownerId: 'u1', claimToken: 'tok-new' });
   });
 });

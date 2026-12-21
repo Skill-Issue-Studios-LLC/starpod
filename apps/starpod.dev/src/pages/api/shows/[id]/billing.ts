@@ -16,9 +16,14 @@ export const GET: APIRoute = async ({ params, locals, url, redirect }) => {
   if (show.plan.state === 'trial') return problem('This show has no subscription yet.', 404);
   const portal = await platform.billing.portalUrl(
     show.plan.subscriptionId,
-    locals.signedIn.user,
+    locals.signedIn.user.email,
     `${url.origin}/app/${show.slug}#plan`
   );
-  if (!portal) return problem('This show’s subscription belongs to another account.', 403);
+  if (!portal) {
+    return problem(
+      'This show’s subscription was paid for with a different email address. To manage it, use the link in the emails Polar sent there.',
+      403
+    );
+  }
   return redirect(portal, 303);
 };

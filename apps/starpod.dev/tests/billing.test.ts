@@ -74,7 +74,8 @@ test('a checkout the former owner finishes after a claim grants nothing, and is 
   await store.saveShow({ ...show, id: 's2', slug: 'handed-over' });
   const checkout = await platform.platform.billing.checkoutSubscription({ showId: 's2', ownerId: 'u1', ...urls });
   await store.setClaimToken('s2', 'u1', 'tok-s2');
-  expect(await store.claimShow('tok-s2', 'u2')).toBeDefined();
+  await store.takeLock('domain', 's2', 'claiming');
+  expect(await store.claimShow('tok-s2', 'u2', 'claiming')).toBeDefined();
   await payFor(checkout);
   expect((await store.getShow('s2'))!.plan).toEqual({ state: 'trial' });
   const { subscriptionId } = platform.fakeControls.checkoutSession!(checkout.url.split('/').pop()!)!.event;
@@ -114,6 +115,8 @@ test('Manage billing opens the portal only for the subscription’s own customer
       redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
     } as unknown as APIContext);
   expect((await as('u1', 'ada@example.com')).status).toBe(303);
+  // Bought by this owner, but on a customer with another email: anyone's can be typed at checkout.
+  expect((await as('u1', 'mallory@example.com')).status).toBe(403);
   // The show held by someone who is not the subscription's customer.
   await store.saveShow({ ...(await store.getShow('s4'))!, ownerId: 'u2' });
   expect((await as('u2', 'grace@example.com')).status).toBe(403);

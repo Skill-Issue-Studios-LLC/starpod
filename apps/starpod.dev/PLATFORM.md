@@ -131,9 +131,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   their events may only end what the plan already has. A subscription with
   no `ownerId` (from before it was recorded) counts as the current
   owner's, since only a trial show, which has none, can change hands.
-  Manage billing opens Polar's portal only for the owner who bought the
-  subscription (by email where no `ownerId` was recorded), since the
-  portal shows all of that customer's billing. `subscription.active` (start, or a late payment recovered)
+  Manage billing opens Polar's portal only when the subscription's
+  customer has the owner's sign-in email, since the portal shows all of
+  that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
+  any existing customer whose email is typed there, without verifying it.
+  Someone who paid with another email is told to use the portal link in
+  Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Once the plan
@@ -191,7 +194,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   lock (`handOver`), and connecting or removing a domain checks the owner
   once it holds that lock. A domain that isn't live yet is dropped by the
   claim, since its DNS is the former owner's to finish; a live one goes
-  with the show. The checkout return's Publish
+  with the show. `claimShow` requires that lock and deletes the domain in
+  the same transaction, and a claim refused at that point puts the domain
+  back on Vercel. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs

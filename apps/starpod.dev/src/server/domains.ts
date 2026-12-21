@@ -565,6 +565,7 @@ export async function reconcileDomains(
  * changes hands, and none starts after. A domain that isn't live goes first:
  * its DNS is the former owner's to finish, which would move the new owner's
  * site. If Vercel won't let go of it, this throws and nothing is claimed.
+ * If the claim is refused after all, the domain goes back on.
  * Undefined when the link is spent, or the lock stays busy: the link still
  * works then, so the claim can be pressed again.
  */
@@ -572,12 +573,26 @@ export async function handOver(showId: string, claimToken: string, ownerId: stri
   const claimed = await withDomainLock(showId, 15_000, async (fence, token) => {
     const show = await getShowByClaimToken(claimToken);
     if (show?.id !== showId) return undefined;
-    for (const { name, domain } of await domainsOf(showId)) {
-      if (domain.state === 'live') continue;
-      if (show.projectId) await detach(show.projectId, name, fence);
-      await deleteDomain(showId, name, token);
+    const { projectId } = show;
+    const unfinished = (await domainsOf(showId)).filter(({ domain }) => domain.state !== 'live');
+    // With the plan as it is now. If this fails, the hourly
+    // reconcileDomains does it: the rows are still there.
+    const putBack = async () => {
+      if (!projectId) return;
+      const latest = (await getShow(showId)) ?? show;
+      for (const entry of unfinished) await restore(latest, projectId, entry, fence, token);
+    };
+    const logged = (error: unknown) => console.error(`[domains] could not put ${show.slug}'s domain back`, error);
+    try {
+      if (projectId) for (const { name } of unfinished) await detach(projectId, name, fence);
+    } catch (error) {
+      await putBack().catch(logged);
+      throw error;
     }
-    return claimShow(claimToken, ownerId);
+    const handed = await claimShow(claimToken, ownerId, token);
+    // Withdrawn, replaced or subscribed meanwhile: the owner keeps the show, and its domain.
+    if (!handed) await putBack().catch(logged);
+    return handed;
   });
   return claimed === BUSY ? undefined : claimed;
 }

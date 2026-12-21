@@ -281,6 +281,39 @@ test('a claim leaves the former owner’s unfinished domain behind, and needs it
   expect(await domains.handOver('unfinished', 'tok-unfinished', 'u1')).toBeUndefined();
 });
 
+test('a claim refused after the domain was detached puts it back', async () => {
+  const show = showFor('unclaimed', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unclaimed.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('unclaimed', 'u1', 'tok-unclaimed');
+  const { projectId } = (await store.getShow('unclaimed'))!;
+
+  // The owner subscribes while the claim is taking the domain off.
+  const { hosting } = platform.platform;
+  const detach = vi.spyOn(hosting, 'removeDomain').mockImplementationOnce(async (project, name) => {
+    await store.changePlan('unclaimed', () => ({ state: 'active', subscriptionId: 'sub_unclaimed' }));
+    await hosting.removeDomain(project, name);
+  });
+  expect(await domains.handOver('unclaimed', 'tok-unclaimed', 'u2')).toBeUndefined();
+  expect(detach).toHaveBeenCalledWith(projectId, 'unclaimed.com');
+  detach.mockRestore();
+  expect(await store.getShow('unclaimed')).toMatchObject({ ownerId: 'u1', plan: { state: 'active' } });
+  expect(await store.getDomain('unclaimed.com')).toMatchObject({ showId: 'unclaimed' });
+  expect([...(await hosting.listDomains(projectId!))].sort()).toEqual(['unclaimed.com', 'www.unclaimed.com']);
+});
+
+test('a claim that lost the domain lock changes nothing', async () => {
+  const show = showFor('overtaken', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('overtaken', 'overtaken.com', { state: 'awaiting_dns', records: [] });
+  await store.setClaimToken('overtaken', 'u1', 'tok-overtaken');
+  expect(await store.takeLock('domain', 'overtaken', 'successor')).toBe(true);
+  expect(await store.claimShow('tok-overtaken', 'u2', 'stalled')).toBeUndefined();
+  expect(await store.getShow('overtaken')).toMatchObject({ ownerId: 'u1', claimToken: 'tok-overtaken' });
+  expect(await store.getDomain('overtaken.com')).toBeDefined();
+  await store.releaseLock('domain', 'overtaken', 'successor');
+});
+
 test('remove detaches from a project set up after the caller read the show', async () => {
   const stale = showFor('latesetup', { state: 'trial' });
   await store.saveShow(stale);
