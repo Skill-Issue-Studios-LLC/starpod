@@ -9,9 +9,12 @@ const remotion = async (...args) => (await run('pnpm', ['exec', 'remotion', ...a
 
 await remotion('bundle', 'src/index.ts', '--out-dir=node_modules/.cache/stills');
 // The ids are the last line; a first run also reports its browser download.
-const all = (await remotion('compositions', 'node_modules/.cache/stills', '--quiet')).trim().split('\n').at(-1).split(/\s+/);
+const ids = (await remotion('compositions', 'node_modules/.cache/stills', '--quiet')).trim().split('\n').at(-1).split(/\s+/);
+const stills = ids.filter((id) => id !== 'StarpodDemo');
 const named = process.argv.slice(2);
-const queue = all.filter((id) => id !== 'StarpodDemo' && (!named.length || named.includes(id)));
+const unknown = named.filter((id) => !stills.includes(id));
+if (unknown.length) throw new Error(`No still named ${unknown.join(', ')}. Choose from ${stills.join(', ')}.`);
+const queue = named.length ? [...new Set(named)] : stills;
 
 const worker = async () => {
   for (let id = queue.shift(); id; id = queue.shift()) {
