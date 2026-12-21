@@ -16,6 +16,12 @@ let platform: typeof import('../src/server/platform').platform;
 const NOW = Date.parse('2026-12-18T12:00:00.000Z');
 const MINUTE = 60_000;
 
+/** Claims a show through its link `tok-<id>`, holding its domain lock as handOver does. */
+const claim = async (id: string, ownerId: string) => {
+  await store.takeLock('domain', id, 'claiming');
+  return store.claimShow(`tok-${id}`, ownerId, 'claiming');
+};
+
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
   process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-limits-')), 'test.db')}`;
@@ -200,7 +206,7 @@ describe('previews', () => {
     await previews('given-a', 10, 5);
     for (const id of ['given-a', 'given-b']) {
       await store.setClaimToken(id, 'bot', `tok-${id}`);
-      expect(await store.claimShow(`tok-${id}`, 'ada')).toBeDefined();
+      expect(await claim(id, 'ada')).toBeDefined();
     }
     expect(await limits.canCreateShow(bot)).toMatchObject({ ok: false });
     expect(await limits.canPreview(bot, await makeShow('next', 'bot'), NOW)).toMatchObject({ ok: false });
@@ -214,7 +220,7 @@ describe('previews', () => {
     for (let i = 0; i < 25; i++) expect(await limits.startPreview(staff, show, NOW)).toMatchObject({ ok: true });
     await db.update(t.deployment).set({ state: 'error', payload: { id: 'x', target: 'preview', message: 'm' } });
     await store.setClaimToken('demo', 'staff', 'tok-demo');
-    const claimed = (await store.claimShow('tok-demo', 'ada'))!;
+    const claimed = (await claim('demo', 'ada'))!;
     expect(await limits.startPreview(ada, claimed, NOW)).toMatchObject({ ok: true });
   });
 
@@ -232,7 +238,7 @@ describe('previews', () => {
     const started = await limits.startPreview(bot, show, NOW);
     if (!started.ok) throw new Error(started.message);
     await store.setClaimToken('midway', 'bot', 'tok-midway');
-    expect(await store.claimShow('tok-midway', 'ada')).toBeDefined();
+    expect(await claim('midway', 'ada')).toBeDefined();
     await store.recordSubmitted('midway', started.reserved, { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() });
     expect(await store.getDeployment('dpl_late')).toBeUndefined();
     expect(await store.getDeployment(started.reserved)).toMatchObject({ state: 'error' });
