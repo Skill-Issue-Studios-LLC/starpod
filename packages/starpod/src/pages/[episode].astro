@@ -109,9 +109,7 @@ const voiceCss = [...speakerVoices]
 const playerEpisode = toPlayable(episode, show);
 
 const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
-const artwork =
-  episode.episodeImage ||
-  (show.image && new URL(show.image, Astro.site).href);
+const artwork = episode.episodeImage || show.image;
 const duration = `PT${Math.floor(episode.duration / 60)}M${episode.duration % 60}S`;
 
 // Its hosts and guests: the cast's, else the feed's (src/lib/people.ts).

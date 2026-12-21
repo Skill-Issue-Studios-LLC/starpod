@@ -67,10 +67,7 @@ const canonicalURL =
 const description = Astro.props.description ?? starpodConfig.description;
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isHome = path === '/';
-// Crawlers need whole URLs; the show's resized artwork is a path on the site.
 const siteUrl = new URL('/', Astro.site).href;
-const showImage = show.image && new URL(show.image, Astro.site).href;
-const socialImage = imageUrl ?? showImage;
 
 // standard.site publication discovery hint. Bluesky's AppView needs this
 // `<link rel="site.standard.publication">` tag on every page (home + episodes)
@@ -159,9 +156,9 @@ const publicationLinkTag =
     <meta content={description} name="twitter:description" />
 
     <!-- Image -->
-    <meta content={socialImage} property="og:image" />
+    <meta content={imageUrl ?? show.image} property="og:image" />
     <meta content="summary" name="twitter:card" />
-    <meta content={socialImage} name="twitter:image:src" />
+    <meta content={imageUrl ?? show.image} name="twitter:image:src" />
 
     <meta property="og:site_name" content={show.title} />
 
@@ -189,7 +186,7 @@ const publicationLinkTag =
           name: show.title,
           url: canonicalURL.origin
         },
-        image: showImage
+        image: show.image
       }}
     />
 

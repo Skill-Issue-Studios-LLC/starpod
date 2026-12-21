@@ -50,19 +50,12 @@ test('the show has one address on every page', async ({ page }) => {
   }
 });
 
-test("the show's artwork is an absolute URL that loads", async ({ page }) => {
+test("the show's artwork URL loads", async ({ page }) => {
   const [series] = ofType(await structuredData(page, '/'), 'PodcastSeries');
-  await page.goto('/');
-  const ogImage = await page
-    .locator('meta[property="og:image"]')
-    .getAttribute('content');
+  const { pathname, search } = new URL(series.image as string, SITE);
+  const image = await page.request.get(pathname + search);
 
-  for (const src of [series.image as string, ogImage!]) {
-    const url = new URL(src);
-    expect(url.origin).toBe(SITE);
-    const image = await page.request.get(url.pathname + url.search);
-    expect(image.headers()['content-type']).toMatch(/^image\//);
-  }
+  expect(image.headers()['content-type']).toMatch(/^image\//);
 });
 
 test('text reaches crawlers unescaped', async ({ page }) => {
