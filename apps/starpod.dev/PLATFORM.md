@@ -37,7 +37,10 @@ in the same team could be adopted and stripped of its domains.
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
 needs a Vercel account), so auth is **Better Auth** with magic links, on the
-same libSQL/Turso database through Drizzle.
+same libSQL/Turso database through Drizzle. A production deploy applies
+`drizzle/` migrations before it builds (`build:vercel`), and a failed one
+stops the deploy. The version still live runs on the new schema meanwhile, so
+a migration only adds; drop a column a release after the code stops using it.
 
 ## Data
 
