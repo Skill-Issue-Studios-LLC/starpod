@@ -201,8 +201,18 @@ export async function saveDeployment(
   await db
     .insert(t.deployment)
     .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload } });
+    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
 }
+
+/**
+ * A new payload for a deployment's row that keeps where the build came from:
+ * `by`, the owner a preview was reserved for, and `ref`, the pending row the
+ * host's row replaced. Every later write keeps both, so two that settle one
+ * build at once agree on whose it is.
+ */
+const keepingOrigin = (payload: object) =>
+  sql`json_patch(${JSON.stringify(payload)}, json_object(
+    'by', json_extract(deployment.payload, '$.by'), 'ref', json_extract(deployment.payload, '$.ref')))`;
 
 const toDeployment = (row: typeof t.deployment.$inferSelect): Deployment =>
   v.parse(DeploymentSchema, { ...(row.payload as object), state: row.state });
@@ -399,9 +409,9 @@ export async function deleteDeployment(id: string): Promise<void> {
  * Replaces a pending build's row with the host's, in one batch; it still
  * counts, from when it started. A preview whose show was claimed since it
  * was reserved fails instead: it is the former owner's, so the new one never
- * sees it, but it was built and counts.
+ * sees it, but it was built and counts. Says whether it was recorded.
  */
-export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<void> {
+export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<boolean> {
   const { state, ...payload } = deployment;
   const now = Date.now();
   const claimed = sql`exists (
@@ -409,19 +419,29 @@ export async function recordSubmitted(showId: string, pendingId: string, deploym
     where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id)`;
   const kept = (column: string) => sql`(select ${sql.identifier(column)} from deployment where id = ${pendingId})`;
   const message = 'This show changed hands before the build was recorded.';
-  await db.batch([
+  const [, , refused] = await db.batch([
     // The lookup of a lost answer may have recorded it first.
     db.run(sql`
       insert into deployment (id, show_id, state, payload, counted_for, created_at, updated_at)
-      select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${kept('counted_for')},
+      select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify({ ...payload, ref: pendingId })}, ${kept('counted_for')},
         coalesce(${kept('created_at')}, ${now}), ${now}
       where not ${claimed}
       on conflict do nothing`),
     db.run(sql`delete from deployment where id = ${pendingId} and not ${claimed}`),
     db.run(sql`
-      update deployment set state = 'error', payload = ${JSON.stringify({ id: pendingId, target: deployment.target, message })}
+      update deployment set state = 'error', payload = ${keepingOrigin({ id: pendingId, target: deployment.target, message })}
       where id = ${pendingId}`)
   ]);
+  return refused.rowsAffected === 0;
+}
+
+/** The show's build that was first recorded as `pendingId`, under the host's ID since. */
+export async function recordedAs(showId: string, pendingId: string): Promise<string | undefined> {
+  const row = await db.query.deployment.findFirst({
+    columns: { id: true },
+    where: and(eq(t.deployment.showId, showId), sql`json_extract(${t.deployment.payload}, '$.ref') = ${pendingId}`)
+  });
+  return row?.id;
 }
 
 /** The deployments still building, oldest first. */

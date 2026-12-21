@@ -59,6 +59,9 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
+/** The show was claimed while a preview of it was being sent. */
+export class NotOwned extends Error {}
+
 /** A rebuild of the published settings that a newer publish overtook. */
 export class Superseded extends Error {}
 
@@ -80,11 +83,12 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     await deleteDeployment(reserved);
     throw error;
   }
+  let deployment: Deployment;
+  let recorded: boolean;
   try {
     const { id } = await platform.hosting.deploy(projectId, files, 'preview', reserved);
-    const deployment = startDeployment(id, 'preview', new Date());
-    await recordSubmitted(show.id, reserved, deployment);
-    return deployment;
+    deployment = startDeployment(id, 'preview', new Date());
+    recorded = await recordSubmitted(show.id, reserved, deployment);
   } catch (error) {
     // The host may have taken it, so it still counts, but another can start.
     await saveDeployment(show.id, {
@@ -95,6 +99,8 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     });
     throw error;
   }
+  if (!recorded) throw new NotOwned();
+  return deployment;
 }
 
 /**
@@ -233,8 +239,8 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
       ? await platform.hosting.findDeployment(projectId, id, Date.parse(deployment.startedAt) - 60_000)
       : null;
     if (found) {
-      await recordSubmitted(showId, id, { ...deployment, id: found.id });
-      return refreshDeployment(found.id);
+      const recorded = await recordSubmitted(showId, id, { ...deployment, id: found.id });
+      return refreshDeployment(recorded ? found.id : id);
     }
     if (age < PENDING_MS) return deployment;
   }

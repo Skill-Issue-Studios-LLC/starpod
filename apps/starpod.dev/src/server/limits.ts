@@ -8,7 +8,7 @@
 import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
-import { pendingId, refreshDeployment, unrecorded } from './publish';
+import { pendingId, refreshDeployment } from './publish';
 
 /** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;
@@ -134,7 +134,6 @@ const BUSY: Refusal = {
 async function stillBuilding(showId: string, now: number): Promise<boolean> {
   const id = await previewBuildingSince(showId, new Date(now - PREVIEW_STALE_MS));
   if (!id) return false;
-  if (unrecorded(id)) return true;
   try {
     return (await refreshDeployment(id))?.state === 'building';
   } catch (error) {

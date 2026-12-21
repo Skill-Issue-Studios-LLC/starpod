@@ -239,7 +239,12 @@ describe('previews', () => {
     if (!started.ok) throw new Error(started.message);
     await store.setClaimToken('midway', 'bot', 'tok-midway');
     expect(await claim('midway', 'ada')).toBeDefined();
-    await store.recordSubmitted('midway', started.reserved, { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    // However many answers settle it, and after its failure is saved again.
+    const late = { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() } as const;
+    expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
+    expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
+    await store.saveDeployment('midway', { state: 'error', id: started.reserved, target: 'preview', message: 'm' });
+    expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
     expect(await store.getDeployment('dpl_late')).toBeUndefined();
     expect(await store.getDeployment(started.reserved)).toMatchObject({ state: 'error' });
     expect((await store.countPreviews({ countedFor: 'bot', since: new Date(NOW - 1) })).count).toBe(1);
@@ -264,7 +269,47 @@ describe('previews', () => {
       GET({ params: { id: 'followed', deploymentId }, locals: { signedIn: { user: ada } } } as never) as Promise<Response>;
     const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
     expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new', state: 'building' });
+    // Its own build still, once it has been saved again and a newer one is out.
+    await store.saveDeployment('followed', { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    await store.saveDeployment('followed', { state: 'building', id: 'dpl_newer', target: 'preview', startedAt: new Date(NOW + 1).toISOString() });
+    expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new' });
     expect((await ask('dpl_other')).status).toBe(404);
+    status.mockRestore();
+  });
+
+  test('a preview whose show is claimed while it is sent answers as no longer theirs', async () => {
+    const show = await makeShow('sending', 'bot');
+    const started = await limits.startPreview(bot, show, NOW);
+    if (!started.ok) throw new Error(started.message);
+    await store.setClaimToken('sending', 'bot', 'tok-sending');
+    const { deployPreview } = await import('../src/server/publish');
+    const feed = await import('../src/server/feed');
+    const read = vi.spyOn(feed, 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'f' } as never);
+    const files = vi.spyOn(await import('../src/server/site/files'), 'siteFiles').mockReturnValue([]);
+    const deploy = vi.spyOn(platform.hosting, 'deploy').mockImplementation(async () => {
+      await claim('sending', 'ada');
+      return { id: 'dpl_sending', url: 'https://sending.example' };
+    });
+    const { build } = await import('../src/server/http');
+    const response = await build(() => deployPreview(show, show.draft, started.reserved));
+    expect(response.status).toBe(404);
+    expect(await store.deploymentsOf('sending')).toMatchObject([{ id: started.reserved, state: 'error' }]);
+    deploy.mockRestore();
+    files.mockRestore();
+    read.mockRestore();
+  });
+
+  test('a finished preview whose answer was lost doesn’t hold up the next', async () => {
+    const show = { ...(await makeShow('lost', 'ada')), projectId: 'prj_lost' };
+    await store.updateShow('lost', { projectId: 'prj_lost' });
+    const now = Date.now();
+    const started = await limits.startPreview(ada, show, now - 3 * MINUTE);
+    if (!started.ok) throw new Error(started.message);
+    const find = vi.spyOn(platform.hosting, 'findDeployment').mockResolvedValue({ id: 'dpl_lost' });
+    const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://lost.example' });
+    expect(await limits.canPreview(ada, show, now)).toEqual({ ok: true });
+    expect(await store.getDeployment('dpl_lost')).toMatchObject({ state: 'ready' });
+    find.mockRestore();
     status.mockRestore();
   });
 
