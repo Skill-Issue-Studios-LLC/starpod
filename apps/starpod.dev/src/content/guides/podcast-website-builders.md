@@ -1,0 +1,49 @@
+---
+title: Podcast website builders compared
+description: Starpod, PodView, Podpage, Beamly, Transistor and Buzzsprout compared on price, video, transcripts, players and AI access, with sources, as of December 2026.
+published: 2026-12-21
+order: 3
+---
+
+We make Starpod, so read this with that in mind. The facts about other tools come from their own websites and from live customer sites, read on December 21, 2026. "Not documented" means that we didn't find it. It does not mean that the tool lacks it.
+
+## Which one to choose
+
+- **Your feed carries video, and you want a transcript that follows along:** Starpod.
+- **You want to own the code or host the site yourself:** Starpod, which is open source under the MIT license.
+- **You want the lowest price, or transcripts generated for you:** PodView.
+- **Your video is on YouTube:** Podpage, PodView or Beamly.
+- **You want memberships or paid content:** Beamly.
+- **You need podcast hosting too, and a simple site is enough:** Transistor or Buzzsprout.
+
+## The comparison
+
+| | Starpod | PodView | Podpage | Beamly | Transistor | Buzzsprout |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lowest monthly price with your own domain | $19, or free if you host it | $5.99, billed yearly | $12, billed yearly | $18, billed yearly | $19, with podcast hosting | Not documented |
+| Video on the site | HLS from your feed | HLS and YouTube | HLS and YouTube | Uploads and YouTube | Yes, with one theme | Not documented |
+| Transcript on the site | Yes | Yes | Yes, on Pro | Yes | Yes | Yes |
+| Highlights the line being spoken | Yes | Not on the site we tested | Not documented | Not documented | Not documented | Yes, by word |
+| Click the transcript to seek | Yes | Yes | Yes, on Pro | Yes | Yes | Not documented |
+| Creates transcripts for you | No | Yes | Not checked | Not checked | Not checked | Not checked |
+| Player keeps playing across pages | Yes | Yes, on paid plans | Not documented | Not documented | Not documented | Not documented |
+| llms.txt | Yes | Yes | Yes | Yes | Not on the site we tested | Not on the site we tested |
+| Markdown copies of pages | Yes | Yes | Not documented | Not documented | Not on the site we tested | Not on the site we tested |
+| Open source | Yes, MIT | Not documented | Not documented | Not documented | Not documented | Not documented |
+
+Of these six, Starpod is the only one for which we found all of these: HLS video, a transcript that highlights the spoken line, a player that carries on across pages, markdown for AI assistants, and an open source license.
+
+## Where the others are better
+
+PodView costs less and offers AI transcripts. Podpage and PodView can use the video you already have on YouTube, which Starpod cannot. Beamly has paid memberships and a drag-and-drop page builder. Transistor and Buzzsprout host the podcast itself, and Starpod needs you to have a host already.
+
+## Sources
+
+- PodView: [pricing](https://podview.com/pricing/), [help](https://podview.com/help/), [changelog](https://podview.com/changelog/). We played an episode on a customer's site for 20 seconds and saw no change in its transcript.
+- Podpage: [pricing](https://www.podpage.com/pricing), [HLS video](https://www.podpage.com/blog/hls-streaming)
+- Beamly, formerly Podcastpage.io: [pricing](https://beamly.com/pricing/), [website builder](https://beamly.com/features/podcast-website-builder/)
+- Transistor: [pricing](https://transistor.fm/pricing/), [website builder](https://transistor.fm/features/podcast-website-builder/)
+- Buzzsprout: the transcript on [Podnews Weekly Review's site](https://weekly.podnews.net/)
+- Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [example site](https://whiskey.fm)
+
+If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.

@@ -1,0 +1,49 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { render } from 'astro:content';
+
+import Site from '../../layouts/Site.astro';
+import { getGuides } from '../../lib/guides';
+import { guideSchema } from '../../lib/json-ld';
+import { PRICE } from '../../lib/product';
+
+export const getStaticPaths = (async () =>
+  (await getGuides()).map((guide) => ({ params: { guide: guide.id }, props: { guide } }))) satisfies GetStaticPaths;
+
+const { guide } = Astro.props;
+const { title, description, published, updated } = guide.data;
+const { Content } = await render(guide);
+const url = new URL(`/guides/${guide.id}`, Astro.site).href;
+const date = updated ?? published;
+---
+
+<Site
+  title={`${title} · Starpod`}
+  description={description}
+  type="article"
+  markdown={`/guides/${guide.id}.html.md`}
+  schema={guideSchema(Astro.site!, url, guide.data)}
+>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <article>
+      <a href="/guides" class="text-[15px] text-muted transition-colors hover:text-ink">Guides</a>
+      <h1 class="display mt-4 text-section">{title}</h1>
+      <p class="mt-5 text-[15px] text-muted">
+        By the makers of Starpod. Checked <time datetime={date.toISOString().slice(0, 10)}>
+          {date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}
+        </time>
+      </p>
+      <div class="guide mt-10"><Content /></div>
+    </article>
+    <div class="mt-16 flex flex-wrap gap-3 border-t border-hair pt-10">
+      <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+        >Start for ${PRICE} a month</a
+      >
+      <a
+        href="https://whiskey.fm"
+        class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+        >See a live site</a
+      >
+    </div>
+  </main>
+</Site>

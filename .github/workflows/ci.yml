@@ -30,6 +30,9 @@ jobs:
         run: pnpm lint
       - name: Run Astro check
         run: pnpm astro check
+      # Checked on its own: its content collections aren't the root site's.
+      - name: Run starpod.dev's Astro check
+        run: pnpm --filter starpod.dev exec astro check
 
   unit:
     timeout-minutes: 10

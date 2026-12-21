@@ -1,0 +1,34 @@
+---
+import Site from '../../layouts/Site.astro';
+import { getGuides } from '../../lib/guides';
+
+const guides = await getGuides();
+const description = 'How podcast websites handle video, transcripts, search and AI assistants, and how the options compare.';
+const schema = [
+  {
+    '@type': 'CollectionPage',
+    name: 'Podcast website guides',
+    description,
+    url: new URL('/guides', Astro.site).href
+  }
+];
+---
+
+<Site title="Podcast website guides · Starpod" description={description} schema={schema}>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <h1 class="display text-section">Podcast website guides</h1>
+    <p class="mt-5 text-lede text-muted">{description}</p>
+    <ul class="mt-14 divide-y divide-hair border-y border-hair">
+      {
+        guides.map((guide) => (
+          <li>
+            <a href={`/guides/${guide.id}`} class="group block py-7">
+              <h2 class="text-xl font-semibold transition-colors group-hover:text-aqua">{guide.data.title}</h2>
+              <p class="mt-2 leading-relaxed text-muted">{guide.data.description}</p>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+</Site>
