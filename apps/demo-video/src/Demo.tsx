@@ -6,6 +6,7 @@ import home from '../public/captures/home.json';
 import phone from '../public/captures/phone.json';
 import search from '../public/captures/search.json';
 import { Screen } from './Screen';
+import { SITE } from './site';
 import { Backdrop, C, clamp, DISPLAY, Eyebrow, inOut, MONO, outExpo, Reveal, Title, TopScrim, UI, useFonts } from './ui';
 
 const FPS = 30;
@@ -251,8 +252,8 @@ const Outro = () => {
   const pill = interpolate(frame, [44, 70], [0, 1], { ...clamp, easing: outExpo });
   return (
     <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', gap: 26 }}>
-      <Reveal text="Starpod Studio" from={6} size={150} tracking="-0.05em" gradient align="center" />
-      <Reveal text="We build it. You own it." from={22} size={34} weight={400} font={UI} tracking="0" color={C.muted} stagger={2} align="center" />
+      <Reveal text="Starpod" from={6} size={150} tracking="-0.05em" gradient align="center" />
+      <Reveal text="Open source, or hosted for $19 a month." from={22} size={34} weight={400} font={UI} tracking="0" color={C.muted} stagger={2} align="center" />
       <div
         style={{
           marginTop: 34,
@@ -274,7 +275,7 @@ const Outro = () => {
         }}
       >
         <span style={{ width: 8, height: 8, borderRadius: 4, background: C.aqua, boxShadow: `0 0 12px ${C.aqua}` }} />
-        starpod.dev
+        {SITE}
       </div>
     </AbsoluteFill>
   );
