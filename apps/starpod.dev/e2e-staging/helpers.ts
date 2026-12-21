@@ -66,13 +66,13 @@ export async function signIn(page: Page, label: string): Promise<string> {
   return email;
 }
 
-/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
 /** Islands on the page, and all of them hydrated. */
-async function hydrated(page: Page) {
+export async function hydrated(page: Page) {
   await expect(page.locator('astro-island').first()).toBeAttached({ timeout: 60_000 });
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
 }
 
+/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
 export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
   const slug = tag(label);
@@ -92,10 +92,12 @@ export async function createShow(page: Page, label: string) {
 
 /**
  * Pays on Polar's sandbox checkout with the 4242 test card. The card fields
- * are Stripe's Payment Element, inside an iframe on Polar's page.
+ * are Stripe's Payment Element, inside an iframe on Polar's page. `email`
+ * replaces the one Studio filled in.
  */
-export async function payWithTestCard(page: Page) {
+export async function payWithTestCard(page: Page, { email }: { email?: string } = {}) {
   await expect(page).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
+  if (email) await page.getByRole('textbox', { name: /email/i }).fill(email);
   // The billing address is Polar's own, on the page: a country picker, then the
   // fields that country asks for, which Polar needs to work out the tax. It
   // goes first: once a card number is in, Stripe's Link prompt can take the

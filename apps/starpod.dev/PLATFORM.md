@@ -240,7 +240,7 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
 | Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
-| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, no portal for a checkout paid with another customer's email. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live, claim |
 | DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
 | Storage, database | a staging Blob store and Turso database | go-live, all |
 
@@ -264,6 +264,6 @@ values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
 
-Cost: Polar's sandbox is free. Each run makes about six Vercel builds
+Cost: Polar's sandbox is free. Each run makes about eight Vercel builds
 (build minutes on the staging team's plan). Resend's free tier covers the
 handful of emails.
