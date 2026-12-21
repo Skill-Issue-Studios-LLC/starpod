@@ -641,8 +641,8 @@ test('settings are published once their build is ready, and an older build never
   const { deploy, refreshDeployment } = await import('../src/server/publish');
   const show = { ...showFor('ordered', { state: 'active', subscriptionId: 'sub_1' }), published: null };
   await store.saveShow(show);
-  const first = await deploy(show, 'production', { ...settings, blurb: 'first' });
-  const second = await deploy(show, 'production', { ...settings, blurb: 'second' });
+  const first = await deploy(show, { ...settings, blurb: 'first' });
+  const second = await deploy(show, { ...settings, blurb: 'second' });
   expect((await store.getShow('ordered'))!.published).toBeNull();
 
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
@@ -659,11 +659,11 @@ test('a rebuild of published settings gives way to a newer publish', async () =>
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://overtaken.example' });
-  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'old' })).id);
+  await refreshDeployment((await deploy(show, { ...settings, blurb: 'old' })).id);
   const held = (await store.getShow('overtaken'))!;
 
   // The owner publishes while a rebuild still holds the old publication.
-  await refreshDeployment((await deploy(held, 'production', { ...settings, blurb: 'new' })).id);
+  await refreshDeployment((await deploy(held, { ...settings, blurb: 'new' })).id);
   expect(await rebuildPublished(held)).toBeNull();
   expect((await store.getShow('overtaken'))!.published?.blurb).toBe('new');
 
@@ -685,7 +685,7 @@ test('a rebuild yields while a Publish is being submitted, and a Publish waits i
   expect(await store.deploymentsOf('locked')).toEqual([]);
 
   setTimeout(() => void store.releaseLock('submit', 'locked', 'publish'), 700);
-  const waited = await deploy(show, 'production', settings);
+  const waited = await deploy(show, settings);
   expect(waited).toMatchObject({ target: 'production', state: 'building' });
   // Released after use: the next one goes straight out.
   expect(await store.takeLock('submit', 'locked', 'next')).toBe(true);
@@ -718,12 +718,12 @@ test('a Publish the host refuses holds off rebuilds, not the next Publish, and c
   const show = { ...showFor('refused', { state: 'active', subscriptionId: 'sub_1' }), published: null };
   await store.saveShow(show);
   const submit = vi.spyOn(platform.platform.hosting, 'deploy').mockRejectedValueOnce(new Error('Vercel is down'));
-  await expect(deploy(show, 'production', settings)).rejects.toThrow('Vercel is down');
+  await expect(deploy(show, settings)).rejects.toThrow('Vercel is down');
   submit.mockRestore();
   // Vercel may still build it: pending, until it ages into a failure.
   expect(await store.deploymentsOf('refused')).toMatchObject([{ state: 'building', target: 'production' }]);
   // The owner's retry goes ahead.
-  expect(await deploy(show, 'production', settings)).toMatchObject({ state: 'building' });
+  expect(await deploy(show, settings)).toMatchObject({ state: 'building' });
   // Vercel may have built it with the answer lost: a lapsed show gains no new domain.
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
   await store.updateShow('refused', { plan: lapsed.plan });
@@ -734,7 +734,7 @@ test('builds nobody watched are settled by the sweep', async () => {
   const { deploy, refreshBuildingDeployments } = await import('../src/server/publish');
   const show = { ...showFor('unwatched', { state: 'active', subscriptionId: 'sub_1' }), published: null };
   await store.saveShow(show);
-  const deployment = await deploy(show, 'production', { ...settings, blurb: 'unwatched' });
+  const deployment = await deploy(show, { ...settings, blurb: 'unwatched' });
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://unwatched.example' });
   await refreshBuildingDeployments();
@@ -749,7 +749,7 @@ test('a site still built for its old address is rebuilt by the next pass', async
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://moved.example' });
-  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  await refreshDeployment((await deploy(show, settings)).id);
   expect(await redeployIfStale('moved', READ)).toBeNull();
 
   // The domain went live but its rebuild never happened.
@@ -766,7 +766,7 @@ test('a production build not yet recorded as published still counts as a site', 
   const { deploy } = await import('../src/server/publish');
   const show = { ...showFor('pending', { state: 'active', subscriptionId: 'sub_1' }), published: null };
   await store.saveShow(show);
-  await deploy(show, 'production', settings);
+  await deploy(show, settings);
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
   await store.updateShow('pending', { plan: lapsed.plan });
   expect(await domains.connectDomain(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
@@ -783,7 +783,7 @@ test('a production build is refused if the plan ends while it is prepared', asyn
   const { deploy, CannotGoLive } = await import('../src/server/publish');
   const show = showFor('canceling', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
-  await expect(deploy(show, 'production', { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
+  await expect(deploy(show, { ...settings, rssFeed: cancelFeed })).rejects.toBeInstanceOf(CannotGoLive);
 });
 
 // What Vercel reports production serves: here, the given deployment, built.
@@ -803,7 +803,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://lapsing.example' });
   const production = serves(latestProduction('lapsing'));
-  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
+  await refreshDeployment((await deploy(show, { ...settings, blurb: 'mine' })).id);
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
   const ended = { showId: 'lapsing', subscriptionId: 'sub_1', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
@@ -831,11 +831,11 @@ test('an offline page waits for production to settle, and is sent again until pr
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://settling.example' });
-  const site = (await deploy(show, 'production', settings)).id;
+  const site = (await deploy(show, settings)).id;
   await refreshDeployment(site);
   let current: string | undefined = site;
   const production = serves(async () => current);
-  const building = await deploy(show, 'production', settings);
+  const building = await deploy(show, settings);
   await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
   expect(await takeOffline('settling')).toBeNull();
 
@@ -860,7 +860,7 @@ test('a site that may go live is rebuilt when production serves a deployment Stu
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://lost.example' });
-  await refreshDeployment((await deploy(show, 'production', settings)).id);
+  await refreshDeployment((await deploy(show, settings)).id);
   // An offline page whose response was lost, or that landed after the restoring build.
   const production = serves(async () => 'dpl_untracked');
   await syncWithPlan('lostresponse');
@@ -1000,7 +1000,7 @@ test('a Publish whose answer was lost is found on the host and published, not fa
     await real(...args);
     throw new Error('socket hang up');
   });
-  await expect(deploy(show, 'production', { ...settings, blurb: 'kept' })).rejects.toThrow('socket hang up');
+  await expect(deploy(show, { ...settings, blurb: 'kept' })).rejects.toThrow('socket hang up');
   submit.mockRestore();
   const [pending] = await store.deploymentsOf('lostanswer');
   expect(pending).toMatchObject({ state: 'building' });
@@ -1040,7 +1040,7 @@ test('a second rebuild of the same publication waits for the one already buildin
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
   status.mockResolvedValue({ state: 'ready', url: 'https://replayed.example' });
-  await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'once' })).id);
+  await refreshDeployment((await deploy(show, { ...settings, blurb: 'once' })).id);
   status.mockRestore();
   const published = (await store.getShow('replayed'))!;
   // A repeated webhook: the first rebuild is still building when the second comes.

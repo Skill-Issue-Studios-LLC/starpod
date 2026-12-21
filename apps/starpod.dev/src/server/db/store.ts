@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, desc, eq, exists, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -90,7 +90,7 @@ const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan 
 /** A plan change: one that leaves trial spends any claim link, so the link ends with the trial. */
 const planChange = (plan: Plan) => ({ ...planColumns(plan), ...(plan.state === 'trial' ? {} : { claimToken: null }) });
 
-/** Writes the whole show: for creating one. Changes go through updateShow. */
+/** Writes the whole show, uncounted: for staff's, and fixtures. Changes go through updateShow. */
 export async function saveShow(show: Show): Promise<void> {
   const row = { ...show, ...planColumns(show.plan) };
   await db
@@ -201,24 +201,18 @@ export async function saveDeployment(
   await db
     .insert(t.deployment)
     .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload } });
+    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
 }
 
 /**
- * Records a new build of the show's, if `ownerId` still owns it, and says
- * whether it did: a preview the former owner asked for before a claim
- * doesn't become the new owner's latest.
+ * A new payload for a deployment's row that keeps where the build came from:
+ * `by`, the owner a preview was reserved for, and `ref`, the pending row the
+ * host's row replaced. Every later write keeps both, so two that settle one
+ * build at once agree on whose it is.
  */
-export async function recordOwnedDeployment(showId: string, ownerId: string, deployment: Deployment): Promise<boolean> {
-  const { state, ...payload } = deployment;
-  const now = Date.now();
-  const result = await db.run(sql`
-    insert into ${t.deployment} (id, show_id, state, payload, created_at, updated_at)
-    select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${now}, ${now}
-    where exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId})
-    on conflict do nothing`);
-  return result.rowsAffected > 0;
-}
+const keepingOrigin = (payload: object) =>
+  sql`json_patch(${JSON.stringify(payload)}, json_object(
+    'by', json_extract(deployment.payload, '$.by'), 'ref', json_extract(deployment.payload, '$.ref')))`;
 
 const toDeployment = (row: typeof t.deployment.$inferSelect): Deployment =>
   v.parse(DeploymentSchema, { ...(row.payload as object), state: row.state });
@@ -239,6 +233,88 @@ export async function deploymentsOf(showId: string): Promise<Deployment[]> {
     orderBy: desc(t.deployment.createdAt)
   });
   return rows.map(toDeployment);
+}
+
+/** Shows the account created that are still on a trial, whoever owns them now. */
+export async function countTrialShows(createdBy: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(t.show)
+    .where(and(eq(t.show.createdBy, createdBy), eq(t.show.planState, 'trial')));
+  return row?.n ?? 0;
+}
+
+/**
+ * Creates the show, if its owner has created fewer than `maxTrials` that are
+ * still on a trial, and says whether it did. Counted in the write itself, so
+ * requests at once can't all pass.
+ */
+export async function createShowWithin(show: Show, maxTrials: number): Promise<boolean> {
+  const { state, ...plan } = show.plan;
+  const now = Date.now();
+  const result = await db.run(sql`
+    insert into ${t.show} (id, owner_id, created_by, slug, feed, draft, build_seq, plan_state, plan, created_at, updated_at)
+    select ${show.id}, ${show.ownerId}, ${show.ownerId}, ${show.slug}, ${JSON.stringify(show.feed)},
+      ${JSON.stringify(show.draft)}, 0, ${state}, ${JSON.stringify(plan)}, ${now}, ${now}
+    where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial') < ${maxTrials}`);
+  return result.rowsAffected > 0;
+}
+
+const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'preview'`;
+
+/** Which counted previews: an account's, one show's of those, or everyone's. */
+type Counted = { countedFor?: string; showId?: string; since: Date };
+const counted = ({ countedFor, showId, since }: Counted) =>
+  and(
+    countedFor === undefined ? isNotNull(t.deployment.countedFor) : eq(t.deployment.countedFor, countedFor),
+    showId === undefined ? undefined : eq(t.deployment.showId, showId),
+    gte(t.deployment.createdAt, since)
+  );
+
+/** How many previews count, and when the earliest started, for when the count next drops. */
+export async function countPreviews(which: Counted): Promise<{ count: number; oldest: Date | null }> {
+  const [row] = await db
+    .select({ count: count(), oldest: min(t.deployment.createdAt) })
+    .from(t.deployment)
+    .where(counted(which));
+  return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
+}
+
+const buildingPreview = (showId: string, since: Date) =>
+  and(eq(t.deployment.showId, showId), eq(t.deployment.state, 'building'), isPreview, gte(t.deployment.createdAt, since));
+
+/** The show's preview marked building, if one started since `since`. */
+export async function previewBuildingSince(showId: string, since: Date): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: t.deployment.id })
+    .from(t.deployment)
+    .where(buildingPreview(showId, since))
+    .orderBy(desc(t.deployment.createdAt))
+    .limit(1);
+  return row?.id;
+}
+
+/**
+ * Records a preview before it's built, and says whether it did: only while
+ * `ownerId` owns the show, none has been building since `alone`, and each
+ * count is under its `max`. One write, so requests at once can't all pass.
+ */
+export async function reservePreview(
+  { id, showId, ownerId, countedFor, at }: { id: string; showId: string; ownerId: string; countedFor: string | null; at: Date },
+  { alone, caps }: { alone?: Date; caps: (Counted & { max: number })[] }
+): Promise<boolean> {
+  // `by` is for recordSubmitted: whose it is, should the show be claimed.
+  const payload = JSON.stringify({ id, target: 'preview', startedAt: at.toISOString(), by: ownerId });
+  const allowed = and(
+    sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId})`,
+    alone && sql`not exists (select 1 from ${t.deployment} where ${buildingPreview(showId, alone)})`,
+    ...caps.map((cap) => sql`(select count(*) from ${t.deployment} where ${counted(cap)}) < ${cap.max}`)
+  );
+  const result = await db.run(sql`
+    insert into ${t.deployment} (id, show_id, state, payload, counted_for, created_at, updated_at)
+    select ${id}, ${showId}, 'building', ${payload}, ${countedFor}, ${at.getTime()}, ${at.getTime()}
+    where ${allowed}`);
+  return result.rowsAffected > 0;
 }
 
 const LOCK_MS = 2 * 60_000;
@@ -329,14 +405,43 @@ export async function deleteDeployment(id: string): Promise<void> {
   await db.delete(t.deployment).where(eq(t.deployment.id, id));
 }
 
-/** Replaces a pending production build's row with the host's, in one batch. */
-export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<void> {
+/**
+ * Replaces a pending build's row with the host's, in one batch; it still
+ * counts, from when it started. A preview whose show was claimed since it
+ * was reserved fails instead: it is the former owner's, so the new one never
+ * sees it, but it was built and counts. Says whether it was recorded.
+ */
+export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<boolean> {
   const { state, ...payload } = deployment;
-  await db.batch([
-    db.delete(t.deployment).where(eq(t.deployment.id, pendingId)),
+  const now = Date.now();
+  const claimed = sql`exists (
+    select 1 from deployment d join show s on s.id = d.show_id
+    where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id)`;
+  const kept = (column: string) => sql`(select ${sql.identifier(column)} from deployment where id = ${pendingId})`;
+  const message = 'This show changed hands before the build was recorded.';
+  const [, , refused] = await db.batch([
     // The lookup of a lost answer may have recorded it first.
-    db.insert(t.deployment).values({ id: deployment.id, showId, state, payload }).onConflictDoNothing()
+    db.run(sql`
+      insert into deployment (id, show_id, state, payload, counted_for, created_at, updated_at)
+      select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify({ ...payload, ref: pendingId })}, ${kept('counted_for')},
+        coalesce(${kept('created_at')}, ${now}), ${now}
+      where not ${claimed}
+      on conflict do nothing`),
+    db.run(sql`delete from deployment where id = ${pendingId} and not ${claimed}`),
+    db.run(sql`
+      update deployment set state = 'error', payload = ${keepingOrigin({ id: pendingId, target: deployment.target, message })}
+      where id = ${pendingId}`)
   ]);
+  return refused.rowsAffected === 0;
+}
+
+/** The show's build that was first recorded as `pendingId`, under the host's ID since. */
+export async function recordedAs(showId: string, pendingId: string): Promise<string | undefined> {
+  const row = await db.query.deployment.findFirst({
+    columns: { id: true },
+    where: and(eq(t.deployment.showId, showId), sql`json_extract(${t.deployment.payload}, '$.ref') = ${pendingId}`)
+  });
+  return row?.id;
 }
 
 /** The deployments still building, oldest first. */
