@@ -2,7 +2,7 @@
   "name": "starpod",
   "type": "module",
   "version": "3.0.0",
-  "description": "Turn an RSS feed into a full podcast website. An Astro integration.",
+  "description": "Turn a podcast RSS feed into a website with video, transcripts that follow along, and search. An Astro integration.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Skill-Issue-Studios-LLC/starpod.git",
@@ -13,7 +13,13 @@
     "astro-integration",
     "astro-component",
     "withastro",
-    "podcast"
+    "podcast",
+    "podcast-website",
+    "rss",
+    "transcript",
+    "video",
+    "audio",
+    "seo"
   ],
   "bin": {
     "starpod": "./cli/index.mjs"

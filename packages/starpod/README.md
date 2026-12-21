@@ -1,11 +1,16 @@
 # Starpod
 
-Turn an RSS feed into a full podcast website. Starpod is an
+Turn a podcast RSS feed into a full website. Starpod is an
 [Astro](https://astro.build) integration: install it, point it at your feed,
-and it generates your whole site — episode pages, a persistent audio player,
-search, transcripts with clickable timestamps, and a suite of agent-friendly
-endpoints (llms.txt, markdown twins of every page, an OpenAPI-documented JSON
-API).
+and it generates your whole site:
+
+- episode pages that play the video in your feed, with a switch to audio
+- a transcript that highlights the line being spoken, with timestamps that
+  seek the player
+- a player that keeps playing as people move between pages
+- search across episodes, people and show notes
+- markdown copies of every page, `llms.txt` and an OpenAPI-documented JSON
+  API for AI assistants
 
 The reference deployment is [whiskey.fm](https://whiskey.fm).
 
