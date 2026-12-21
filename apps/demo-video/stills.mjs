@@ -22,4 +22,7 @@ const worker = async () => {
     console.log(`out/${id}.png`);
   }
 };
-await Promise.all([worker(), worker(), worker()]);
+// A failure waits for the other renders, which would outlive this process.
+const results = await Promise.allSettled([worker(), worker(), worker()]);
+const failed = results.find(({ status }) => status === 'rejected');
+if (failed) throw failed.reason;
