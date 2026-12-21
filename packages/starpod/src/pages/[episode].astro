@@ -1,6 +1,5 @@
 ---
 import { getEntry, render } from 'astro:content';
-import { Schema } from 'astro-seo-schema';
 
 import BarPlay from '../components/episode/BarPlay';
 import InteractiveTranscript from '../components/episode/InteractiveTranscript';
@@ -10,6 +9,7 @@ import SectionBar from '../components/episode/SectionBar.astro';
 import SponsorCards from '../components/episode/SponsorCards.astro';
 import RssTranscript from '../components/episode/Transcript';
 import EpisodeStage from '../components/EpisodeStage.astro';
+import JsonLd from '../components/JsonLd.astro';
 import ShowNotes from '../components/episode/ShowNotes';
 import UFOIllustration from '../components/illustrations/UFOIllustration.astro';
 import { generateDocumentLinkTag } from '@bryanguffey/astro-standard-site';
@@ -109,6 +109,10 @@ const voiceCss = [...speakerVoices]
 const playerEpisode = toPlayable(episode, show);
 
 const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
+const artwork =
+  episode.episodeImage ||
+  (show.image && new URL(show.image, Astro.site).href);
+const duration = `PT${Math.floor(episode.duration / 60)}M${episode.duration % 60}S`;
 
 // Its hosts and guests: the cast's, else the feed's (src/lib/people.ts).
 const castBySlug = await peopleBySlug();
@@ -283,9 +287,10 @@ const documentLinkTag =
   canonicalURL={canonicalURL}
   description={episode.description}
   imageUrl={episode.episodeImage}
+  ogType="article"
   title={title}
 >
-  <Schema
+  <JsonLd
     slot="head"
     item={{
       '@context': 'https://schema.org',
@@ -295,8 +300,8 @@ const documentLinkTag =
       description: episode.description,
       episodeNumber: episode.episodeNumber,
       url: canonicalURL.toString(),
-      image: episode.episodeImage || show.image,
-      duration: `PT${Math.floor(episode.duration / 60)}M${episode.duration % 60}S`,
+      image: artwork,
+      duration,
       associatedMedia: {
         '@type': 'MediaObject',
         contentUrl: episode.audio?.src,
@@ -309,6 +314,25 @@ const documentLinkTag =
       }
     }}
   />
+  {
+    episode.video && (
+      <JsonLd
+        slot="head"
+        item={{
+          '@context': 'https://schema.org',
+          '@type': 'VideoObject',
+          name: episode.title,
+          description: episode.description || episode.title,
+          thumbnailUrl: artwork,
+          uploadDate: new Date(episode.published).toISOString(),
+          duration,
+          contentUrl: episode.video.src,
+          encodingFormat: episode.video.type,
+          url: canonicalURL.toString()
+        }}
+      />
+    )
+  }
 
   {documentLinkTag && <Fragment slot="head" set:html={documentLinkTag} />}
   {voiceCss && <style is:inline slot="head" set:html={voiceCss} />}
@@ -422,7 +446,7 @@ const documentLinkTag =
             class="ep-clamp-box relative"
             style={Transcript ? undefined : '--ep-gutter: 5.5rem'}
           >
-            <Schema
+            <JsonLd
               item={{
                 '@context': 'https://schema.org',
                 '@type': 'Article',

@@ -1,7 +1,6 @@
 ---
 import { Font } from 'astro:assets';
 import { ClientRouter } from 'astro:transitions';
-import { Schema } from 'astro-seo-schema';
 
 import SpeedInsights from '@vercel/speed-insights/astro';
 import { getPublicationAtUri } from '@bryanguffey/astro-standard-site';
@@ -11,6 +10,7 @@ import Hosts from 'virtual:starpod/components/Hosts';
 import InfoCard from 'virtual:starpod/components/InfoCard';
 import Platforms from 'virtual:starpod/components/Platforms';
 import ShowArtwork from 'virtual:starpod/components/ShowArtwork';
+import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
@@ -55,16 +55,22 @@ export interface Props {
   canonicalURL?: URL;
   description?: string;
   imageUrl?: string;
+  /** The page's Open Graph type. */
+  ogType?: 'website' | 'article';
   title: string;
 }
 
-const { imageUrl, title } = Astro.props;
+const { imageUrl, ogType = 'website', title } = Astro.props;
 
 const canonicalURL =
   Astro.props.canonicalURL ?? new URL(Astro.url.pathname, Astro.site);
 const description = Astro.props.description ?? starpodConfig.description;
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isHome = path === '/';
+// Crawlers need whole URLs; the show's resized artwork is a path on the site.
+const siteUrl = new URL('/', Astro.site).href;
+const showImage = show.image && new URL(show.image, Astro.site).href;
+const socialImage = imageUrl ?? showImage;
 
 // standard.site publication discovery hint. Bluesky's AppView needs this
 // `<link rel="site.standard.publication">` tag on every page (home + episodes)
@@ -116,7 +122,7 @@ const publicationLinkTag =
 
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
-    <meta content="website" property="og:type" />
+    <meta content={ogType} property="og:type" />
     {
       starpodConfig.platforms.appleIdNumber && (
         <meta
@@ -153,9 +159,9 @@ const publicationLinkTag =
     <meta content={description} name="twitter:description" />
 
     <!-- Image -->
-    <meta content={imageUrl ?? show.image} property="og:image" />
+    <meta content={socialImage} property="og:image" />
     <meta content="summary" name="twitter:card" />
-    <meta content={imageUrl ?? show.image} name="twitter:image:src" />
+    <meta content={socialImage} name="twitter:image:src" />
 
     <meta property="og:site_name" content={show.title} />
 
@@ -164,15 +170,14 @@ const publicationLinkTag =
     <Font cssVariable="--astro-font-archivo" />
     <Font cssVariable="--astro-font-young-serif" />
 
-    <Schema
-      slot="head"
+    <JsonLd
       item={{
         '@context': 'https://schema.org',
         '@type': 'PodcastSeries',
         name: show.title,
         about: starpodConfig.blurb,
         description: show.description,
-        url: canonicalURL.toString(),
+        url: siteUrl,
         webFeed: starpodConfig.rssFeed,
         author: {
           '@type': 'Organization',
@@ -184,7 +189,7 @@ const publicationLinkTag =
           name: show.title,
           url: canonicalURL.origin
         },
-        image: show.image
+        image: showImage
       }}
     />
 

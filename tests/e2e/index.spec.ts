@@ -36,7 +36,10 @@ test('index page has correct meta', async ({ page }) => {
     .locator('meta[property="og:image"]')
     .getAttribute('content');
   expect(ogImage).not.toContain('fixture.example');
-  expect(await servedWidth(page, ogImage!)).toBe(640);
+  // Its URL is whole, on the site's own address, for crawlers.
+  const { origin, pathname, search } = new URL(ogImage!);
+  expect(origin).toBe('https://fixture.starpod.dev');
+  expect(await servedWidth(page, pathname + search)).toBe(640);
   await expect(
     page.locator('meta[name="twitter:image:src"]')
   ).toHaveAttribute('content', ogImage!);
