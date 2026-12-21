@@ -164,7 +164,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
       teamId: teamId(),
       requestBody: { name: label, type: 'CNAME', value: cname!.value.replace(/\.$/, ''), ttl: 60 }
     });
-    await expect(status).toHaveText('Connected — HTTPS is on', { timeout: 10 * 60_000 });
+    await expect(status).toHaveText('Connected — goes live when you start Standard', { timeout: 10 * 60_000 });
 
     // Vercel may answer an accepted create with no uid: found by its name
     // then, paging back through the zone (`until` = the page's `next`).
@@ -206,6 +206,9 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     await serves(own, tagline);
     // And the deployment Studio reads as production's is that build.
     expect(await productionTarget(projectName)).toBe(live);
+
+    await host.goto(`/app/${slug}`);
+    await expect(host.getByTestId('domain-status')).toHaveText('Connected — HTTPS is on');
   });
 
   const { subscriptionId } = await storedPlan(slug);
