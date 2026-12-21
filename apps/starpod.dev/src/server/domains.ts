@@ -562,7 +562,7 @@ export async function reconcileDomains(
 /**
  * Claims the show a link names for `ownerId` (see claimShow) under its domain
  * lock, so no domain change the former owner started is half done when it
- * changes hands, and none starts after. A domain that isn't live goes first:
+ * changes hands, and none starts after. A domain that was never live goes first:
  * its DNS is the former owner's to finish, which would move the new owner's
  * site. If Vercel won't let go of it, this throws and nothing is claimed.
  * If the claim is refused after all, the domain goes back on.
@@ -574,25 +574,28 @@ export async function handOver(showId: string, claimToken: string, ownerId: stri
     const show = await getShowByClaimToken(claimToken);
     if (show?.id !== showId) return undefined;
     const { projectId } = show;
-    const unfinished = (await domainsOf(showId)).filter(({ domain }) => domain.state !== 'live');
-    // With the plan as it is now. If this fails, the hourly
-    // reconcileDomains does it: the rows are still there.
+    const unfinished = (await domainsOf(showId)).filter(({ domain }) => domain.state !== 'live' && !domain.kept);
+    // Refused, or failed: the owner keeps the show, and its domain. Read
+    // again for the plan as it is now, and because a claim whose answer was
+    // lost may have landed. If this fails, the hourly reconcileDomains does it.
     const putBack = async () => {
-      if (!projectId) return;
-      const latest = (await getShow(showId)) ?? show;
-      for (const entry of unfinished) await restore(latest, projectId, entry, fence, token);
+      try {
+        const latest = await getShow(showId);
+        if (!projectId || latest?.ownerId !== show.ownerId) return;
+        for (const entry of unfinished) await restore(latest, projectId, entry, fence, token);
+      } catch (error) {
+        console.error(`[domains] could not put ${show.slug}'s domain back`, error);
+      }
     };
-    const logged = (error: unknown) => console.error(`[domains] could not put ${show.slug}'s domain back`, error);
     try {
       if (projectId) for (const { name } of unfinished) await detach(projectId, name, fence);
+      const handed = await claimShow(claimToken, ownerId, token);
+      if (!handed) await putBack();
+      return handed;
     } catch (error) {
-      await putBack().catch(logged);
+      await putBack();
       throw error;
     }
-    const handed = await claimShow(claimToken, ownerId, token);
-    // Withdrawn, replaced or subscribed meanwhile: the owner keeps the show, and its domain.
-    if (!handed) await putBack().catch(logged);
-    return handed;
   });
   return claimed === BUSY ? undefined : claimed;
 }

@@ -147,8 +147,8 @@ export async function setClaimToken(id: string, ownerId: string, token: string |
  * Hands the show a claim link names to `ownerId`, in one write that lands
  * only while the link is out and the show is still a trial, and spends the
  * link. Of two claims at once exactly one gets the show; a show that
- * subscribed meanwhile stays its owner's. A domain that isn't live goes in
- * the same transaction, on the same conditions, so it's lost only to a claim
+ * subscribed meanwhile stays its owner's. A domain that was never live goes
+ * in the same transaction, on the same conditions, so it's lost only to a claim
  * that lands. `lock` must still hold the show's domain lock.
  */
 export async function claimShow(token: string, ownerId: string, lock: string): Promise<Show | undefined> {
@@ -159,6 +159,7 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
       .where(
         and(
           ne(t.domain.state, 'live'),
+          sql`json_extract(${t.domain.payload}, '$.kept') is not 1`,
           inArray(t.domain.showId, db.select({ id: t.show.id }).from(t.show).where(claimable))
         )
       ),

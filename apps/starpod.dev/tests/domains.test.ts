@@ -302,6 +302,29 @@ test('a claim refused after the domain was detached puts it back', async () => {
   expect([...(await hosting.listDomains(projectId!))].sort()).toEqual(['unclaimed.com', 'www.unclaimed.com']);
 });
 
+test('a claim that fails after the domain was detached puts it back', async () => {
+  const show = showFor('dbhiccup', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'dbhiccup.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('dbhiccup', 'u1', 'tok-dbhiccup');
+  const { projectId } = (await store.getShow('dbhiccup'))!;
+  const { db } = await import('../src/server/db');
+  const batch = vi.spyOn(db, 'batch').mockRejectedValueOnce(new Error('Turso hiccup'));
+  await expect(domains.handOver('dbhiccup', 'tok-dbhiccup', 'u2')).rejects.toThrow('Turso hiccup');
+  batch.mockRestore();
+  expect((await store.getShow('dbhiccup'))!.ownerId).toBe('u1');
+  expect([...(await platform.platform.hosting.listDomains(projectId!))].sort()).toEqual(['dbhiccup.com', 'www.dbhiccup.com']);
+});
+
+test('a domain that was live and is checked again goes with the claimed show', async () => {
+  const show = showFor('keptclaim', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('keptclaim', 'keptclaim.com', { state: 'awaiting_dns', records: [], kept: true });
+  await store.setClaimToken('keptclaim', 'u1', 'tok-keptclaim');
+  expect(await domains.handOver('keptclaim', 'tok-keptclaim', 'u2')).toMatchObject({ ownerId: 'u2' });
+  expect(await store.getDomain('keptclaim.com')).toMatchObject({ showId: 'keptclaim', domain: { kept: true } });
+});
+
 test('a claim that lost the domain lock changes nothing', async () => {
   const show = showFor('overtaken', { state: 'trial' });
   await store.saveShow(show);

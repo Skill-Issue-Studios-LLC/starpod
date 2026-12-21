@@ -192,9 +192,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   autosave and a preview's record, so a request the former owner sent
   before a claim changes nothing after it. A claim takes the show's domain
   lock (`handOver`), and connecting or removing a domain checks the owner
-  once it holds that lock. A domain that isn't live yet is dropped by the
-  claim, since its DNS is the former owner's to finish; a live one goes
-  with the show. `claimShow` requires that lock and deletes the domain in
+  once it holds that lock. A domain that was never live is dropped by the
+  claim, since its DNS is the former owner's to finish; one that
+  is or was live goes with the show. `claimShow` requires that lock and deletes the domain in
   the same transaction, and a claim refused at that point puts the domain
   back on Vercel. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
