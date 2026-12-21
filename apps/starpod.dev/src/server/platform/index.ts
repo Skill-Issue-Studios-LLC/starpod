@@ -2,7 +2,7 @@ import { Vercel } from '@vercel/sdk';
 
 import { blobStorage } from './blob-storage';
 import { dohDns } from './doh-dns';
-import { fakeBilling, fakeCheckoutSession } from './fake/billing';
+import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
@@ -38,6 +38,9 @@ const noBilling: Billing = {
   },
   portalUrl: async () => {
     throw new Error('Billing is not set up.');
+  },
+  revokeSubscription: async () => {
+    throw new Error('Billing is not set up.');
   }
 };
 
@@ -72,5 +75,6 @@ export const platform: Platform = {
 const allFake = !vercel && !env.POLAR_ACCESS_TOKEN;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
-  checkoutSession: allFake ? fakeCheckoutSession : undefined
+  checkoutSession: allFake ? fakeCheckoutSession : undefined,
+  revokedSubscriptions: allFake ? fakeRevoked : undefined
 };

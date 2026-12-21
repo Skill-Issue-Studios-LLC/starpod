@@ -194,4 +194,9 @@ export type Show = {
   publication: Publication | null;
   projectId: string | null;
   plan: Plan;
+  /**
+   * The secret in the show's claim link, while one is out: whoever opens the
+   * link and signs in becomes the owner. Only a trial show has one.
+   */
+  claimToken: string | null;
 };

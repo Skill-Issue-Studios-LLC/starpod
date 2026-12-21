@@ -16,6 +16,8 @@ import {
 } from '../lib/dns-check';
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
 import {
+  claimShow,
+  getShowByClaimToken,
   reserveDomain,
   deleteDomain,
   deploymentsOf,
@@ -317,6 +319,9 @@ export async function connectDomain(
   if (!parsed.ok) return fail(400, parsed.problem);
   const { name } = parsed.domain;
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    // A claim takes this lock too, so the owner can't change while it's held.
+    const fresh = await getShow(show.id);
+    if (fresh?.ownerId !== show.ownerId) return fail(404, 'No such show.');
     const existing = await getDomain(name);
     if (existing && existing.showId !== show.id) {
       return fail(409, `${name} is already connected to another Starpod show.`);
@@ -324,8 +329,6 @@ export async function connectDomain(
     // Connected already, unless connecting stopped before the host had it.
     const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
     if (existing && !unfinished) return null;
-    const fresh = await getShow(show.id);
-    if (!fresh) return fail(404, 'Not found');
     if (await barredFromNewDomains(fresh)) {
       return fail(402, 'Renew Standard to connect a domain to your site.');
     }
@@ -387,14 +390,16 @@ export async function removeDomain(
   since?: string
 ): Promise<Outcome<null>> {
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
+    // The show as it is now: a project set up since `show` was read has the
+    // domain too, and a plan that ended since may not put a pending one back.
+    // A claim takes this lock too, so the owner can't change while it's held.
+    const current = await getShow(show.id);
+    if (current?.ownerId !== show.ownerId) return fail(404, 'No such show.');
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
     if (since !== undefined && entry.since.toISOString() !== since) {
       return fail(409, `${name} was connected again in another tab. Reload to see it.`);
     }
-    // The show as it is now: a project set up since `show` was read has the
-    // domain too, and a plan that ended since may not put a pending one back.
-    const current = (await getShow(show.id)) ?? show;
     const { projectId } = current;
     if (projectId) {
       try {
@@ -552,4 +557,45 @@ export async function reconcileDomains(
       );
     }
   }
+}
+
+/**
+ * Claims the show a link names for `ownerId` (see claimShow) under its domain
+ * lock, so no domain change the former owner started is half done when it
+ * changes hands, and none starts after. A domain that was never live goes first:
+ * its DNS is the former owner's to finish, which would move the new owner's
+ * site. If Vercel won't let go of it, this throws and nothing is claimed.
+ * If the claim is refused after all, the domain goes back on.
+ * Undefined when the link is spent, or the lock stays busy: the link still
+ * works then, so the claim can be pressed again.
+ */
+export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | undefined> {
+  const claimed = await withDomainLock(showId, 15_000, async (fence, token) => {
+    const show = await getShowByClaimToken(claimToken);
+    if (show?.id !== showId) return undefined;
+    const { projectId } = show;
+    const unfinished = (await domainsOf(showId)).filter(({ domain }) => domain.state !== 'live' && !domain.kept);
+    // Refused, or failed: the owner keeps the show, and its domain. Read
+    // again for the plan as it is now, and because a claim whose answer was
+    // lost may have landed. If this fails, the hourly reconcileDomains does it.
+    const putBack = async () => {
+      try {
+        const latest = await getShow(showId);
+        if (!projectId || latest?.ownerId !== show.ownerId) return;
+        for (const entry of unfinished) await restore(latest, projectId, entry, fence, token);
+      } catch (error) {
+        console.error(`[domains] could not put ${show.slug}'s domain back`, error);
+      }
+    };
+    try {
+      if (projectId) for (const { name } of unfinished) await detach(projectId, name, fence);
+      const handed = await claimShow(claimToken, ownerId, token);
+      if (!handed) await putBack();
+      return handed;
+    } catch (error) {
+      await putBack();
+      throw error;
+    }
+  });
+  return claimed === BUSY ? undefined : claimed;
 }

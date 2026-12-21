@@ -57,6 +57,7 @@ export async function createShow(ownerId: string, slug: string, feed: FeedSnapsh
     published: null,
     publication: null,
     projectId: null,
+    claimToken: null,
     plan: { state: 'trial' }
   };
   await saveShow(show);

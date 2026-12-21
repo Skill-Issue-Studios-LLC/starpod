@@ -66,13 +66,13 @@ export async function signIn(page: Page, label: string): Promise<string> {
   return email;
 }
 
-/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
 /** Islands on the page, and all of them hydrated. */
-async function hydrated(page: Page) {
+export async function hydrated(page: Page) {
   await expect(page.locator('astro-island').first()).toBeAttached({ timeout: 60_000 });
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
 }
 
+/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
 export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
   const slug = tag(label);
@@ -219,21 +219,16 @@ export async function storedPlan(slug: string) {
   }
 }
 
-/** Sets a show's stored plan, for specs that need Standard without paying for it. */
-/**
- * Makes the show subscribed and published, as if its owner had paid and
- * pressed Publish: a domain going live rebuilds what is published, and
- * never publishes a draft.
- */
-export async function seedPublishedShow(slug: string, subscriptionId: string) {
+/** Points a show's stored plan at another subscription, leaving its state. */
+export async function swapSubscription(slug: string, subscriptionId: string) {
   const db = createClient({
     url: staging.env('TURSO_DATABASE_URL'),
     authToken: staging.env('TURSO_AUTH_TOKEN')
   });
   try {
     await db.execute({
-      sql: "update show set plan_state = 'active', plan = ?, published = draft where slug = ?",
-      args: [JSON.stringify({ subscriptionId }), slug]
+      sql: "update show set plan = json_set(plan, '$.subscriptionId', ?) where slug = ?",
+      args: [subscriptionId, slug]
     });
   } finally {
     db.close();

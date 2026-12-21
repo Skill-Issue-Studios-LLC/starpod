@@ -519,21 +519,13 @@ Hosted by: RobbieTheWagner, Adam Argyle
     </footer>
 
     <script>
+      import { fitDemo } from '../lib/fit-demo';
+
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // The live demo renders whiskey.fm at desktop size (a phone's on narrow
-      // screens) and scales it to the frame.
+      // The live demo renders whiskey.fm scaled to the frame.
       const demo = document.querySelector<HTMLElement>('[data-demo]');
-      if (demo) {
-        const fit = () => {
-          const width = demo.clientWidth;
-          const [w, h] = width < 640 ? [390, 760] : [1440, 900];
-          demo.style.setProperty('--demo-w', String(w));
-          demo.style.setProperty('--demo-h', String(h));
-          demo.style.setProperty('--demo-scale', String(width / w));
-        };
-        new ResizeObserver(fit).observe(demo);
-      }
+      if (demo) fitDemo(demo);
 
       // Feature tour: the feature nearest the middle of the screen owns the
       // stage, and only its clip plays, while the stage is on screen. The

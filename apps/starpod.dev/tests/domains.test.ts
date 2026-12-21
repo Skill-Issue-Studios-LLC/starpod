@@ -59,6 +59,7 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   published: plan.state === 'trial' ? null : settings,
   publication: null,
   projectId: null,
+  claimToken: null,
   plan
 });
 
@@ -80,7 +81,10 @@ beforeAll(async () => {
   const { user } = await import('../src/server/db/schema');
   await db
     .insert(user)
-    .values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+    .values([
+      { id: 'u1', name: 'Ada', email: 'ada@example.com' },
+      { id: 'u2', name: 'Grace', email: 'grace@example.com' }
+    ]);
   store = await import('../src/server/db/store');
   domains = await import('../src/server/domains');
   platform = await import('../src/server/platform');
@@ -230,6 +234,107 @@ test('connect, refresh and remove take turns on a show’s domain', async () => 
   expect(await store.getDomain('turnsshow.com')).toBeUndefined();
   // A second removal finds nothing to remove, and touches no one else's row.
   expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('a claim waits for a domain change, and the former owner can change none after it', async () => {
+  const before = showFor('claimed', { state: 'trial' });
+  await store.saveShow(before);
+  expect(await domains.connectDomain(before, 'claimedshow.com')).toMatchObject({ ok: true });
+  platform.fakeControls.verifyDomain!('claimedshow.com');
+  expect(await domains.refreshDomain(before, 'claimedshow.com')).toMatchObject({ state: 'live' });
+  await store.setClaimToken('claimed', 'u1', 'tok-claimed');
+
+  const { handOver } = domains;
+  expect(await store.takeLock('domain', 'claimed', 'connecting')).toBe(true);
+  const claim = handOver('claimed', 'tok-claimed', 'u2');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect((await store.getShow('claimed'))!.ownerId).toBe('u1');
+  await store.releaseLock('domain', 'claimed', 'connecting');
+  expect(await claim).toMatchObject({ ownerId: 'u2' });
+
+  // `before` is the show as the former owner's late requests read it.
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
+  expect(await domains.removeDomain(before, 'claimedshow.com')).toMatchObject({ ok: false, status: 404 });
+  expect(detach).not.toHaveBeenCalled();
+  detach.mockRestore();
+  const now = (await store.getShow('claimed'))!;
+  expect(await domains.removeDomain(now, 'claimedshow.com')).toEqual({ ok: true, value: null });
+  expect(await domains.connectDomain(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
+  expect(await store.getDomain('lateclaim.com')).toBeUndefined();
+});
+
+test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
+  const show = showFor('unfinished', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unfinished.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('unfinished', 'u1', 'tok-unfinished');
+
+  const detach = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  await expect(domains.handOver('unfinished', 'tok-unfinished', 'u2')).rejects.toThrow('Vercel hiccup');
+  expect((await store.getShow('unfinished'))!.ownerId).toBe('u1');
+
+  expect(await domains.handOver('unfinished', 'tok-unfinished', 'u2')).toMatchObject({ ownerId: 'u2' });
+  expect(detach).toHaveBeenLastCalledWith(expect.any(String), 'unfinished.com');
+  detach.mockRestore();
+  expect(await store.getDomain('unfinished.com')).toBeUndefined();
+  // A spent link touches nothing.
+  expect(await domains.handOver('unfinished', 'tok-unfinished', 'u1')).toBeUndefined();
+});
+
+test('a claim refused after the domain was detached puts it back', async () => {
+  const show = showFor('unclaimed', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'unclaimed.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('unclaimed', 'u1', 'tok-unclaimed');
+  const { projectId } = (await store.getShow('unclaimed'))!;
+
+  // The owner subscribes while the claim is taking the domain off.
+  const { hosting } = platform.platform;
+  const detach = vi.spyOn(hosting, 'removeDomain').mockImplementationOnce(async (project, name) => {
+    await store.changePlan('unclaimed', () => ({ state: 'active', subscriptionId: 'sub_unclaimed' }));
+    await hosting.removeDomain(project, name);
+  });
+  expect(await domains.handOver('unclaimed', 'tok-unclaimed', 'u2')).toBeUndefined();
+  expect(detach).toHaveBeenCalledWith(projectId, 'unclaimed.com');
+  detach.mockRestore();
+  expect(await store.getShow('unclaimed')).toMatchObject({ ownerId: 'u1', plan: { state: 'active' } });
+  expect(await store.getDomain('unclaimed.com')).toMatchObject({ showId: 'unclaimed' });
+  expect([...(await hosting.listDomains(projectId!))].sort()).toEqual(['unclaimed.com', 'www.unclaimed.com']);
+});
+
+test('a claim that fails after the domain was detached puts it back', async () => {
+  const show = showFor('dbhiccup', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'dbhiccup.com')).toMatchObject({ ok: true });
+  await store.setClaimToken('dbhiccup', 'u1', 'tok-dbhiccup');
+  const { projectId } = (await store.getShow('dbhiccup'))!;
+  const { db } = await import('../src/server/db');
+  const batch = vi.spyOn(db, 'batch').mockRejectedValueOnce(new Error('Turso hiccup'));
+  await expect(domains.handOver('dbhiccup', 'tok-dbhiccup', 'u2')).rejects.toThrow('Turso hiccup');
+  batch.mockRestore();
+  expect((await store.getShow('dbhiccup'))!.ownerId).toBe('u1');
+  expect([...(await platform.platform.hosting.listDomains(projectId!))].sort()).toEqual(['dbhiccup.com', 'www.dbhiccup.com']);
+});
+
+test('a domain that was live and is checked again goes with the claimed show', async () => {
+  const show = showFor('keptclaim', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('keptclaim', 'keptclaim.com', { state: 'awaiting_dns', records: [], kept: true });
+  await store.setClaimToken('keptclaim', 'u1', 'tok-keptclaim');
+  expect(await domains.handOver('keptclaim', 'tok-keptclaim', 'u2')).toMatchObject({ ownerId: 'u2' });
+  expect(await store.getDomain('keptclaim.com')).toMatchObject({ showId: 'keptclaim', domain: { kept: true } });
+});
+
+test('a claim that lost the domain lock changes nothing', async () => {
+  const show = showFor('overtaken', { state: 'trial' });
+  await store.saveShow(show);
+  await store.addDomain('overtaken', 'overtaken.com', { state: 'awaiting_dns', records: [] });
+  await store.setClaimToken('overtaken', 'u1', 'tok-overtaken');
+  expect(await store.takeLock('domain', 'overtaken', 'successor')).toBe(true);
+  expect(await store.claimShow('tok-overtaken', 'u2', 'stalled')).toBeUndefined();
+  expect(await store.getShow('overtaken')).toMatchObject({ ownerId: 'u1', claimToken: 'tok-overtaken' });
+  expect(await store.getDomain('overtaken.com')).toBeDefined();
+  await store.releaseLock('domain', 'overtaken', 'successor');
 });
 
 test('remove detaches from a project set up after the caller read the show', async () => {
@@ -701,7 +806,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   await refreshDeployment((await deploy(show, 'production', { ...settings, blurb: 'mine' })).id);
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
-  const ended = { showId: 'lapsing', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
+  const ended = { showId: 'lapsing', subscriptionId: 'sub_1', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
   await handleBillingEvent(ended);
   // Sent once: not again while it builds, nor once production serves it.
   await handleBillingEvent(ended);
@@ -711,7 +816,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   expect(offline).toHaveBeenCalledTimes(1);
   expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
-  await handleBillingEvent({ showId: 'lapsing', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
+  await handleBillingEvent({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);

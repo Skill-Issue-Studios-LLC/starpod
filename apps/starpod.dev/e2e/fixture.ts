@@ -30,7 +30,7 @@ const stubSite = (dashboard: string) => `<!doctype html>
 <body style="background: var(--ground, oklch(20% 0 0))"><h1>Stub site</h1></body></html>`;
 
 /** Latest sign-in link the fake mailer wrote for an address. */
-const latestLink = (email: string): string | undefined => {
+export const latestLink = (email: string): string | undefined => {
   try {
     return JSON.parse(readFileSync('.data/mail.json', 'utf8'))[email];
   } catch {

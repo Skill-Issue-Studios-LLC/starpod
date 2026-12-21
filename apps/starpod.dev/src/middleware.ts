@@ -2,7 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 
 // Signed-in only: the app's pages, and the API they call.
 const APP = /^\/app(\/|$)/;
-const API = /^\/api\/(shows|slugs|feed)(\/|$)/;
+const API = /^\/api\/(shows|slugs|feed|claim)(\/|$)/;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
