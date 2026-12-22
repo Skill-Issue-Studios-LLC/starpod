@@ -1,8 +1,9 @@
 import { getCollection, getEntry } from 'astro:content';
 
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
+import { cleanTranscript } from './llms';
 import type { Episode } from './rss';
-import { prefetchTranscripts } from './transcript';
+import { getRssTranscriptText, prefetchTranscripts } from './transcript';
 
 /**
  * Timed lines for an episode: a markdown transcript in the site's content
@@ -26,6 +27,23 @@ export async function getEpisodeCues(
     }
   }
   return getRssCues(episode);
+}
+
+/**
+ * An episode's transcript as plain markdown: the site's markdown transcript
+ * without its timestamps, else the feed's transcript when it parses. Empty
+ * when neither is usable. Server-only.
+ */
+export async function getEpisodeTranscriptText(
+  episode: Episode
+): Promise<string> {
+  if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
+    const transcript = await getEntry('transcripts', episode.episodeNumber);
+    if (transcript?.body) {
+      return cleanTranscript(transcript.body);
+    }
+  }
+  return (await getRssTranscriptText(episode)) || '';
 }
 
 /**

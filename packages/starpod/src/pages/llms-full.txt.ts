@@ -1,6 +1,9 @@
-import { getEntry } from 'astro:content';
 import type { APIRoute } from 'astro';
 
+import {
+  getEpisodeTranscriptText,
+  prefetchFeedTranscripts
+} from '../lib/episode-cues';
 import { generateLlmsFullTxt } from '../lib/llms';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
@@ -9,13 +12,11 @@ export const GET: APIRoute = async ({ site }) => {
   const show = await getShowInfo();
   const episodes = await getAllEpisodes();
 
+  void prefetchFeedTranscripts(episodes);
+
   const transcriptSlugs = new Set<string>();
   for (const episode of episodes) {
-    const hasMarkdown =
-      episode.episodeNumber &&
-      episode.episodeNumber !== 'Bonus' &&
-      (await getEntry('transcripts', episode.episodeNumber))?.body;
-    if (hasMarkdown || episode.transcriptUrl) {
+    if (await getEpisodeTranscriptText(episode)) {
       transcriptSlugs.add(episode.episodeSlug);
     }
   }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getEpisodeCues,
+  getEpisodeTranscriptText,
   prefetchFeedTranscripts
 } from 'starpod/src/lib/episode-cues';
 import type { Episode } from 'starpod/src/lib/rss';
@@ -56,5 +57,44 @@ describe('prefetchFeedTranscripts', () => {
 
     expect(await getEpisodeCues(episode)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('getEpisodeTranscriptText', () => {
+  it('gives no transcript when the feed transcript cannot be parsed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () => 'null',
+        headers: { get: () => 'application/json' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '10',
+      transcriptUrl: 'https://example.com/unparseable-10.json',
+      transcriptType: 'application/json'
+    } as unknown as Episode;
+
+    expect(await getEpisodeTranscriptText(episode)).toBe('');
+  });
+
+  it('gives the feed transcript when it parses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello there.\n',
+        headers: { get: () => 'text/vtt' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '11',
+      transcriptUrl: 'https://example.com/parsed-11.vtt',
+      transcriptType: 'text/vtt'
+    } as unknown as Episode;
+
+    expect(await getEpisodeTranscriptText(episode)).toContain('Hello there.');
   });
 });
