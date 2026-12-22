@@ -1,6 +1,12 @@
 import { type Page } from '@playwright/test';
 
-import { episodes, featured, show } from '../fixture-site/feed/episodes';
+import {
+  episodes,
+  featured,
+  guests,
+  hosts,
+  show
+} from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 const SITE = 'https://fixture.starpod.dev';
@@ -65,4 +71,83 @@ test('text reaches crawlers unescaped', async ({ page }) => {
 
   expect(title).toContain('&');
   expect(episode.name).toBe(title);
+});
+
+test('episodes belong to the one show, by its id', async ({ page }) => {
+  const [series] = ofType(await structuredData(page, '/'), 'PodcastSeries');
+  const [episode] = ofType(
+    await structuredData(page, featured.hero.path),
+    'PodcastEpisode'
+  );
+
+  expect(series['@id']).toBe(`${SITE}/#series`);
+  expect(series.sameAs).toContain('https://open.spotify.com/show/fixture');
+  expect(series.author).toContainEqual({
+    '@type': 'Person',
+    name: hosts.ada.name,
+    sameAs: [
+      'https://x.com/example',
+      'https://github.com/example',
+      'https://example.com/ada'
+    ]
+  });
+  expect(episode.partOfSeries).toMatchObject({ '@id': series['@id'] });
+});
+
+test('an episode names its guests and links its transcript', async ({
+  page
+}) => {
+  const { path } = featured.sections;
+  const items = await structuredData(page, path);
+  const [episode] = ofType(items, 'PodcastEpisode');
+  const [transcript] = ofType(items, 'Article');
+
+  expect(episode.contributor).toEqual(
+    expect.arrayContaining([
+      { '@type': 'Person', name: guests.casey.name },
+      { '@type': 'Person', name: guests.devon.name }
+    ])
+  );
+  expect(transcript.about).toEqual({ '@id': episode['@id'] });
+  expect(transcript).not.toHaveProperty('publisher');
+});
+
+test('every page names the show and links its feed', async ({ page }) => {
+  await page.goto('/about');
+
+  await expect(page).toHaveTitle(`About - ${show.title}`);
+  await expect(
+    page.locator('link[rel="alternate"][type="application/rss+xml"]')
+  ).toHaveAttribute('href', /\/show\.xml$/);
+  const description = await page
+    .locator('meta[name="description"]')
+    .getAttribute('content');
+  expect(description).toContain(hosts.ada.name);
+  expect(description!.length).toBeLessThanOrEqual(158);
+});
+
+test("a bonus episode's last breadcrumb is its title", async ({ page }) => {
+  const { path, title } = featured.bonus;
+  const [breadcrumbs] = ofType(
+    await structuredData(page, path),
+    'BreadcrumbList'
+  );
+  await page.goto(path);
+
+  await expect(page).toHaveTitle(`${title} - ${show.title} - Bonus episode`);
+  expect(
+    (breadcrumbs.itemListElement as Array<{ name: string }>).at(-1)?.name
+  ).toBe(title);
+});
+
+test('the sitemap lists episodes by slug with their dates', async ({
+  page
+}) => {
+  const sitemap = await (await page.request.get('/sitemap-0.xml')).text();
+  const { path } = featured.hero;
+
+  expect(sitemap).toContain(
+    `<loc>${SITE}${path}</loc><lastmod>2026-11-20T12:00:00.000Z</lastmod>`
+  );
+  expect(sitemap).not.toMatch(/<loc>[^<]*\/(?:\d+|Bonus)<\/loc>/);
 });
