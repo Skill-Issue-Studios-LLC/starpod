@@ -120,7 +120,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `data-props-for="media-clock"` (`src/components/media/publish.ts`).
 - `src/motion/propflip.ts` and `propflip.css` — the FLIP motion layer, a port
   of PropFLIP: the invert goes to typed custom properties and plays as a CSS
-  transition.
+  transition. An interrupted or thrown flight keeps its speed: `spring.ts`
+  bakes a spring into `linear()` for it, and `trail.ts` reads a hand's speed.
 - `prop-for-that` (a dependency) publishes live values, such as pointer
   position and the media clock, as CSS custom properties.
 - Styling: `src/styles/global.css` imports the shared styles in cascade order:
@@ -128,7 +129,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   and `search-icon.css` first, then tokens in `tokens.css`, the people
   identity in `people.css`, the app shell in `shell.css`, the episode stage
   in `stage.css` and `worlds.css`, hover/press states in
-  `interactions.css`, then the rail and player (`rail.css`, `player.css`).
+  `interactions.css`, then the rail and player (`rail.css`, `player.css`),
+  and `forced-colors.css` last.
   Pages import their own: `index.astro` imports `explorer.css`, and the
   episode and standalone pages import `episode.css`. Prefer Tailwind
   utilities for new work; the palette is exposed as Tailwind colors via

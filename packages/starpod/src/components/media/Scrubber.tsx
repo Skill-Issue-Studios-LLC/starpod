@@ -5,7 +5,7 @@ import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
 import type { PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
-import { seek } from './engine';
+import { seek, skip } from './engine';
 
 type Props = {
   duration: number;
@@ -15,6 +15,10 @@ type Props = {
 
 const BUBBLE_HALF = 160;
 const EDGE = 12;
+/** How far (px) a finger goes along the track before it is seeking. */
+const SLOP = 8;
+/** What an arrow key moves by, in seconds: the slider's own step is one. */
+const ARROWS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
 
 /**
  * The dock's timeline. Hovering it (or dragging it on touch) previews the
@@ -25,13 +29,30 @@ export default function Scrubber({ duration, episode, time }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [cues, setCues] = useState<Array<TranscriptCue> | null>(null);
   const [preview, setPreview] = useState<{ at: number; x: number; top: number } | null>(null);
-  const dragging = useRef(false);
+  /**
+   * A finger on the track: where it came down, the episode and the playhead
+   * then, and the moment under it. Nothing seeks until it lifts or moves
+   * along the track, since a finger going up or down it is scrolling the
+   * card; nor once another episode has taken over under it.
+   */
+  const touch = useRef<{
+    x: number;
+    y: number;
+    id: string;
+    from: number;
+    held: number | null;
+    seeks: boolean;
+  } | null>(null);
+  const outlived = () => touch.current !== null && touch.current.id !== episode.id;
   const [dock] = useState(() => document.querySelector('.dock') ?? document.body);
 
   const slug = useRef(episode.slug);
   slug.current = episode.slug;
   useEffect(() => {
     setCues(null);
+    if (outlived()) {
+      setPreview(null);
+    }
   }, [episode.slug]);
 
   const warm = () => {
@@ -69,16 +90,32 @@ export default function Scrubber({ duration, episode, time }: Props) {
         min={0}
         onInput={(event) => {
           const value = Number((event.target as HTMLInputElement).value);
+          if (outlived()) {
+            (event.target as HTMLInputElement).value = String(time);
+            return;
+          }
+          if (touch.current && !touch.current.seeks) {
+            touch.current.held = value;
+            (event.target as HTMLInputElement).value = String(time);
+            return;
+          }
           seek(value);
-          if (dragging.current && input.current) {
+          if (touch.current && input.current) {
             const rect = input.current.getBoundingClientRect();
             show(rect.left + (duration ? (value / duration) * rect.width : 0));
+          }
+        }}
+        onKeyDown={(event) => {
+          const by = ARROWS[event.key];
+          if (by && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            skip(by);
           }
         }}
         onPointerDown={(event) => {
           warm();
           if (event.pointerType !== 'mouse') {
-            dragging.current = true;
+            touch.current = { x: event.clientX, y: event.clientY, id: episode.id, from: time, held: null, seeks: false };
             show(event.clientX);
           }
         }}
@@ -89,18 +126,32 @@ export default function Scrubber({ duration, episode, time }: Props) {
           }
         }}
         onPointerMove={(event) => {
-          if (event.pointerType === 'mouse' || dragging.current) {
+          if (outlived()) {
+            return;
+          }
+          if (touch.current && !touch.current.seeks) {
+            const across = Math.abs(event.clientX - touch.current.x);
+            touch.current.seeks = across > SLOP && across > Math.abs(event.clientY - touch.current.y);
+          }
+          if (event.pointerType === 'mouse' || touch.current) {
             show(event.clientX);
           }
         }}
         onPointerUp={(event) => {
           if (event.pointerType !== 'mouse') {
-            dragging.current = false;
+            const tap = outlived() ? null : touch.current;
+            touch.current = null;
+            if (tap && !tap.seeks && tap.held !== null) {
+              seek(tap.held);
+            }
             setPreview(null);
           }
         }}
         onPointerCancel={() => {
-          dragging.current = false;
+          if (touch.current?.seeks && !outlived()) {
+            seek(touch.current.from);
+          }
+          touch.current = null;
           setPreview(null);
         }}
         ref={input}

@@ -7,6 +7,7 @@
 // arrow keys take the same glide. Also runs the collapsed rail's traveling
 // tooltip.
 import { flipLayout, nudge, reducedMotion, slomo } from '../motion/propflip';
+import { coast, trail, type Trail } from '../motion/trail';
 
 export const root = document.documentElement;
 export const wide = window.matchMedia('(min-width: 1024px)');
@@ -297,7 +298,7 @@ type Drag = {
   // (0 when none is waiting).
   x: number;
   frame: number;
-  samples: Array<[number, number]>;
+  trail: Trail;
   moved: boolean;
   narrow: boolean;
   costs: number[];
@@ -335,7 +336,7 @@ export function press(event: PointerEvent, edge: HTMLElement) {
     w0,
     x: w0,
     frame: 0,
-    samples: [[event.timeStamp, event.clientX]],
+    trail: trail(event),
     moved: false,
     narrow,
     costs: [],
@@ -354,13 +355,7 @@ function move(event: PointerEvent) {
   }
   const dx = event.clientX - drag.x0;
   drag.moved ||= Math.abs(dx) > 3;
-  drag.samples.push([event.timeStamp, event.clientX]);
-  while (
-    drag.samples.length > 2 &&
-    event.timeStamp - drag.samples[0]![0] > 100
-  ) {
-    drag.samples.shift();
-  }
+  drag.trail.add(event);
   const [shut, open] = stops();
   drag.x = Math.min(open + 48, Math.max(shut, drag.w0 + dx));
   drag.frame ||= requestAnimationFrame(follow);
@@ -418,21 +413,17 @@ function follow() {
   }
 }
 
-// Letting go: the last 100ms of movement is a velocity; a throw coasts about
-// 220ms, and the stop nearest where it would come to rest wins. A hand that
-// stopped before lifting threw nothing.
+// Letting go: the stop nearest where the throw would come to rest wins.
 function release(event: PointerEvent) {
   if (!drag || drag.pointerId !== event.pointerId) {
     return;
   }
-  const [[t0, x0], [t1, x1]] = [drag.samples[0]!, drag.samples.at(-1)!];
-  const v = t1 > t0 && event.timeStamp - t1 < 80 ? (x1 - x0) / (t1 - t0) : 0;
   // Where the hand let go, though the frame showing it may not have come:
   // that frame is dropped, and the glide starts from what is on screen.
   cancelAnimationFrame(drag.frame);
   const { x } = drag;
   const target = drag.moved
-    ? nearest(x + v * 220, stops())
+    ? nearest(coast(x, drag.trail.velocity(event.timeStamp).x), stops())
     : stops()[collapsed() ? 0 : 1]!;
   letGo();
   settleSoon(target);

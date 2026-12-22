@@ -31,6 +31,8 @@ const entries = [
         <a
           class="halo text-ink border-line inline-flex items-center gap-2.5 rounded-full border py-2.5 pr-5 pl-4 text-base font-semibold no-underline"
           href={entry.href}
+          rel="noopener"
+          target="_blank"
         >
           <span aria-hidden="true" class="flex size-4.5 items-center [&>svg]:size-full">
             <Fragment set:html={entry.icon} />

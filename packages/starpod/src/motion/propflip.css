@@ -28,6 +28,18 @@
 @property --kid-sx { syntax: "<number>"; inherits: true; initial-value: 1; }
 @property --kid-sy { syntax: "<number>"; inherits: true; initial-value: 1; }
 
+/* A flight that carries its speed (propflip.ts) plays on a spring baked into
+   these: a duration and an easing per axis. Unset, the designed curve plays.
+   Not inherited: a box inside one that carries keeps its own curve. */
+@property --carry-tx-d { syntax: "*"; inherits: false; }
+@property --carry-tx-e { syntax: "*"; inherits: false; }
+@property --carry-ty-d { syntax: "*"; inherits: false; }
+@property --carry-ty-e { syntax: "*"; inherits: false; }
+@property --carry-sx-d { syntax: "*"; inherits: false; }
+@property --carry-sx-e { syntax: "*"; inherits: false; }
+@property --carry-sy-d { syntax: "*"; inherits: false; }
+@property --carry-sy-e { syntax: "*"; inherits: false; }
+
 /* Typed so they can tween alongside the flip: --r is the corner radius,
    --ox/--oy are an unsquished child's offset from its parent's corner. */
 @property --r  { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -54,10 +66,10 @@
      hybrid, left/top too for a pure anchored glide). They must live in this
      one list so holding the flip doesn't cancel them. */
   transition:
-    --tx calc(var(--flip-dx) * var(--slomo)) var(--flip-ex) calc(var(--flip-delay, 0s) * var(--slomo)),
-    --ty calc(var(--flip-dy) * var(--slomo)) var(--flip-ey) calc(var(--flip-delay, 0s) * var(--slomo)),
-    --sx calc(var(--flip-ds) * var(--slomo)) var(--flip-es) calc(var(--flip-delay, 0s) * var(--slomo)),
-    --sy calc(var(--flip-ds) * var(--slomo)) var(--flip-es) calc(var(--flip-delay, 0s) * var(--slomo)),
+    --tx calc(var(--carry-tx-d, var(--flip-dx)) * var(--slomo)) var(--carry-tx-e, var(--flip-ex)) calc(var(--flip-delay, 0s) * var(--slomo)),
+    --ty calc(var(--carry-ty-d, var(--flip-dy)) * var(--slomo)) var(--carry-ty-e, var(--flip-ey)) calc(var(--flip-delay, 0s) * var(--slomo)),
+    --sx calc(var(--carry-sx-d, var(--flip-ds)) * var(--slomo)) var(--carry-sx-e, var(--flip-es)) calc(var(--flip-delay, 0s) * var(--slomo)),
+    --sy calc(var(--carry-sy-d, var(--flip-ds)) * var(--slomo)) var(--carry-sy-e, var(--flip-es)) calc(var(--flip-delay, 0s) * var(--slomo)),
     var(--also, visibility 0s);
 }
 

@@ -20,6 +20,7 @@ import { POSITION_PREFIX } from 'starpod/src/components/media/position';
 import {
   anchorPositioning,
   currentEpisode,
+  currentTime,
   isPlaying,
   miniClosed,
   seekTo,
@@ -175,6 +176,35 @@ describe('the engine', () => {
     expect(time).toBe(754);
   });
 
+  it('shows where a source will start while it loads, not the 0 it reads', () => {
+    localStorage.setItem(POSITION_PREFIX + 'clock-b', '754');
+    currentEpisode.value = episode('clock-a', 'mp4');
+    arrive();
+    time = 120;
+    video.dispatchEvent(new Event('timeupdate'));
+    expect(currentTime.value).toBe(120);
+    const reset = () => {
+      time = 0;
+      video.dispatchEvent(new Event('timeupdate'));
+      video.dispatchEvent(new Event('seeking'));
+    };
+
+    // (A new src empties the element at once.)
+    ready = 0;
+    setMedium('watch');
+    reset();
+    expect(currentTime.value).toBe(120);
+    arrive();
+
+    currentEpisode.value = episode('clock-b');
+    expect(currentTime.value).toBe(754);
+    reset();
+    expect(currentTime.value).toBe(754);
+    arrive();
+    video.dispatchEvent(new Event('timeupdate'));
+    expect(currentTime.value).toBe(754);
+  });
+
   it("drops a seek for one episode when another is chosen before it's ready", () => {
     currentEpisode.value = episode('seek-a');
     seekTo.value = 300;
@@ -284,6 +314,16 @@ describe('the engine', () => {
     arrive();
     expect(time).toBe(230);
     expect(isPlaying.value).toBe(false);
+  });
+
+  it('skips no further than the end the player shows while an episode loads', () => {
+    localStorage.setItem(POSITION_PREFIX + 'end-b', '298');
+    currentEpisode.value = { ...episode('end-b'), duration: 300 };
+    expect(currentTime.value).toBe(298);
+    skip(5);
+    expect(currentTime.value).toBe(300);
+    skip(-5);
+    expect(currentTime.value).toBe(295);
   });
 
   it('keeps a scrub made while the next episode loads', () => {

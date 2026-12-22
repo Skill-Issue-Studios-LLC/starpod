@@ -232,6 +232,8 @@ test('an episode that ends is not heard again while the next one loads its playe
 test("a new episode played from its hero starts on its own stage, not from another's picture", async ({
   page
 }) => {
+  // A page change with a video playing (see flight).
+  test.slow();
   await open(page, VIDEO_EPISODE);
   await page.locator('.stage-play').click();
   await expectPlaying(page);
@@ -241,10 +243,18 @@ test("a new episode played from its hero starts on its own stage, not from anoth
   const picture = page.locator('[data-player-media]');
   await expect(picture).toHaveAttribute('data-station', 'corner');
   await expect(picture).not.toHaveAttribute('data-parked');
-  // Let it land in its corner first.
-  const at = async () => JSON.stringify(await picture.locator('> *').first().boundingBox());
-  let last = '';
-  await expect.poll(async () => last === (last = await at()), { timeout: 10_000 }).toBe(true);
+  // Let it land in its corner first. (Its spring passes the corner by a few
+  // pixels and turns round there: being still for a moment isn't landing.)
+  await expect
+    .poll(
+      () =>
+        picture
+          .locator('> *')
+          .first()
+          .evaluate((box) => box.getAnimations().filter((a) => a instanceof CSSTransition).length),
+      flight
+    )
+    .toBe(0);
   const corner = (await picture.locator('> *').first().boundingBox())!;
   // And let the page change finish: until then the page under it takes no clicks.
   await page.waitForFunction(
@@ -378,4 +388,294 @@ test('a queued cover dragged onto another slot reorders Up next', async ({ page 
       JSON.parse(localStorage.getItem('starpod:queue')!).map((episode: { id: string }) => episode.id)
     )
   ).toEqual([second, first]);
+});
+
+// The card, landed, with its shelf of covers, over a paused episode.
+async function openCard(page: Page) {
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  const island = page.locator('#player');
+  await island.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  await expect(island.locator('.tile[data-slot="--slot-s1"]')).toBeVisible({ timeout: 15_000 });
+  return island;
+}
+
+test('a cover shows wherever it is dragged or flies, not only over its slot', async ({ page }) => {
+  const island = await openCard(page);
+  const cover = island.locator('.tile[data-slot="--slot-s0"]');
+  await cover.scrollIntoViewIfNeeded();
+  const id = await cover.getAttribute('data-id');
+  const face = (await cover.locator('.tile-face').boundingBox())!;
+  const [x, y] = [face.x + face.width / 2, face.y + face.height / 2];
+  // (Another cover may be flying over it.)
+  const shown = (x: number, y: number) =>
+    page.evaluate(
+      ([x, y]) =>
+        document.elementsFromPoint(x!, y!).map((el) => el.closest<HTMLElement>('.tile')?.dataset.id),
+      [x, y]
+    );
+
+  // Dragged a cover and a half away, into the next one's slot and past it.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + face.width * 1.5, y, { steps: 6 });
+  expect(await shown(x + face.width * 1.5, y)).toContain(id);
+  await page.mouse.move(x, y, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(() => cover.locator('.tile-face').evaluate((el) => el.getAnimations().length))
+    .toBe(0);
+
+  // Queued by a tap, it flies from where it was: at a fiftieth of its speed,
+  // it is still there.
+  await page.evaluate(() => document.documentElement.style.setProperty('--slomo', '50'));
+  await cover.click();
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  const flying = (await island.locator(`.tile[data-id="${id}"] .tile-face`).boundingBox())!;
+  const slot = (await island.locator('.slot[data-slot="--slot-q0"]').boundingBox())!;
+  expect(Math.hypot(flying.x - slot.x, flying.y - slot.y)).toBeGreaterThan(100);
+  expect(await shown(flying.x + flying.width / 2, flying.y + flying.height / 2)).toContain(id);
+});
+
+test('the clock holds its place while the medium or the episode changes', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox plays no audio");
+  // Both were left partway.
+  await page.addInitScript(
+    ([hero, next]) => {
+      localStorage.setItem(`starpod:pos:${hero}`, '100');
+      localStorage.setItem(`starpod:pos:${next}`, '200');
+    },
+    [hero.guid, featured.heroNeighbor.guid]
+  );
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expect.poll(() => playhead(page), { timeout: 15_000 }).toBeGreaterThan(100);
+
+  // Every time the player shows, under the title it shows it for: the text,
+  // the slider and the track's fill.
+  await page.evaluate(() => {
+    const island = document.getElementById('player')!;
+    const scrub = island.querySelector<HTMLElement>('.island-scrub')!;
+    const seen: Array<[string, number, number, number]> = [];
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const read = () => {
+      const [minutes, seconds] = scrub.querySelector('.dock-time')!.textContent!.split(':').map(Number);
+      seen.push([
+        island.querySelector('.island-name b')!.textContent!,
+        minutes! * 60 + seconds!,
+        Number(scrub.querySelector<HTMLInputElement>('.scrubber')!.value),
+        Number(scrub.style.getPropertyValue('--live-current-time'))
+      ]);
+    };
+    const tick = () => {
+      read();
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const seen = () =>
+    page.evaluate(() =>
+      (window as unknown as { seen: Array<[string, number, number, number]> }).seen.splice(0)
+    );
+  const expectAllFrom = (times: Array<Array<string | number>>, from: number, to: number) =>
+    expect(times.filter((time) => time.slice(1).some((shown) => Number(shown) < from || Number(shown) > to))).toEqual([]);
+
+  for (const medium of ['listen', 'watch']) {
+    await page.keyboard.press('w');
+    await expect(page.locator('html')).toHaveAttribute('data-medium', medium);
+    await expectPlaying(page);
+    expectAllFrom(await seen(), 99, 199);
+  }
+
+  const skip = page.locator('#player .island-skip button');
+  await expect(skip).toHaveAccessibleName(`Skip to ${featured.heroNeighbor.title}`);
+  await skip.click();
+  await expect(page.locator('#player .island-name b')).toHaveText(featured.heroNeighbor.title);
+  await expectPlaying(page);
+  const shown = await seen();
+  // (The track's fill is written a frame after the title.)
+  expectAllFrom(shown.filter(([title]) => title === featured.heroNeighbor.title).slice(1), 199, 299);
+});
+
+test("a cover shows its focus ring, and queueing it from the keyboard keeps focus on the shelf", async ({ page, browserName }) => {
+  const island = await openCard(page);
+  const cover = island.locator('.tile[data-slot="--slot-s0"]');
+  const id = await cover.getAttribute('data-id');
+  await cover.locator('.tile-hit').focus();
+  // Arrived at by Tab, as WebKit asks before it shows focus (there with Alt).
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.keyboard.press(`Shift+${tab}`);
+  await page.keyboard.press(tab);
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  // Drawn outside the cover, with nothing between it and the card to clip it.
+  const ring = await cover.evaluate((tile) => {
+    for (let el: Element | null = tile.querySelector('.tile-hit'); el && el !== tile; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      const clipped = el.parentElement !== tile && getComputedStyle(el.parentElement!).overflow !== 'visible';
+      if (style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 2 && !clipped) {
+        return true;
+      }
+    }
+    return false;
+  });
+  expect(ring).toBe(true);
+
+  const now = await page.locator('#player .island-name b').textContent();
+  await page.keyboard.press('Enter');
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  // The next cover has taken its slot, and the focus.
+  await expect(cover.locator('.tile-hit')).toBeFocused();
+  await expect(cover).toBeInViewport();
+  const second = await cover.getAttribute('data-id');
+  await page.keyboard.press('Enter');
+  await expect(island.locator(`.tile[data-id="${second}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+  await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q1');
+  await expect(page.locator('#player .island-name b')).toHaveText(now!);
+});
+
+for (const key of ['Enter', 'Space']) {
+  test(`${key} held down on a shelf cover queues that cover alone`, async ({ page }) => {
+    const island = await openCard(page);
+    const now = await page.locator('#player .island-name b').textContent();
+    const cover = island.locator('.tile[data-slot="--slot-s0"]');
+    const id = await cover.getAttribute('data-id');
+    await cover.locator('.tile-hit').focus();
+    // Down again without an up is how Playwright repeats a key.
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.down(key);
+    }
+    await page.keyboard.up(key);
+    await expect(island.locator(`.tile[data-id="${id}"]`)).toHaveAttribute('data-slot', '--slot-q0');
+    await expect(island.locator('.tile[data-slot^="--slot-q"]')).toHaveCount(1);
+    await expect(page.locator('#player .island-name b')).toHaveText(now!);
+  });
+}
+
+test("the card opened from the floating picture's bar takes focus, and keeps it in the player on Escape", async ({
+  page
+}) => {
+  test.slow();
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  await page.mouse.wheel(0, 1200);
+  await expect(page.locator('[data-player-media]')).toHaveAttribute('data-station', 'corner', flight);
+  const open_ = page.locator('.pip-bar').getByRole('button', { name: 'Open the now-playing card' });
+  await open_.focus();
+  await page.keyboard.press('Enter');
+
+  const island = page.locator('#player');
+  const focusIn = () => island.evaluate((player) => player.contains(document.activeElement) && player !== document.activeElement);
+  await expect(island).toHaveAttribute('data-state', 'card');
+  expect(await focusIn()).toBe(true);
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  expect(await focusIn()).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+  expect(await focusIn()).toBe(true);
+});
+
+test("the player's keys work from its sliders and radios, which keep their own", async ({ page }) => {
+  const island = await openCard(page);
+  const playing = (name: 'Play' | 'Pause') =>
+    expect(island.getByRole('button', { name, exact: true })).toBeVisible();
+
+  // The card opens on its home control, a radio.
+  await island.locator('input[name="island-home"][value="card"]').focus();
+  await page.keyboard.press('k');
+  await playing('Pause');
+  await page.keyboard.press('Space');
+  await playing('Play');
+
+  const scrubber = island.locator('.scrubber');
+  await scrubber.focus();
+  await page.keyboard.press('Space');
+  await playing('Pause');
+  await page.keyboard.press('k');
+  await playing('Play');
+  await page.keyboard.press('m');
+  await expect(island.getByRole('button', { name: 'Unmute', exact: true })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(scrubber).toHaveValue('0');
+});
+
+test('arrow keys move the seek bar five seconds at a time', async ({ page }) => {
+  const island = await openCard(page);
+  const scrubber = island.locator('.scrubber');
+  await scrubber.focus();
+  // (Home alone does nothing to a slider already showing 0.)
+  await page.keyboard.press('PageUp');
+  await page.keyboard.press('Home');
+  await expect.poll(() => playhead(page)).toBe(0);
+  for (const [key, at] of [
+    ['ArrowRight', 5],
+    ['ArrowUp', 10],
+    ['ArrowLeft', 5],
+    ['ArrowDown', 0],
+    ['ArrowLeft', 0]
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(() => playhead(page)).toBeCloseTo(at, 1);
+    await expect(scrubber).toHaveValue(String(at));
+  }
+});
+
+test.describe('on a tablet', () => {
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 }
+  ]) {
+    test(`the card closes by its close and its grabber at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      // Firefox and WebKit have no touch screen to emulate: say the pointer is
+      // coarse, as the player asks it.
+      await page.addInitScript(() => {
+        const ask = window.matchMedia.bind(window);
+        window.matchMedia = (query) => ask(query === '(pointer: coarse)' ? 'all' : query);
+      });
+      const island = await openCard(page);
+      const close = page.getByRole('button', { name: 'Close the now-playing card', exact: true });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const box = (await close.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      // Beside the home control, not over it.
+      const station = (await island.locator('.island-station').first().boundingBox())!;
+      expect(box.x).toBeGreaterThan(station.x + station.width);
+      await close.press('Enter');
+      await expect(island).toHaveAttribute('data-state', 'dock');
+      await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+      // The close goes with the card: the focus stays in the player.
+      await expect(island.locator(':focus')).toHaveCount(1);
+
+      await page.keyboard.press('2');
+      await expect(island).toHaveAttribute('data-state', 'card');
+      await expect(island).not.toHaveAttribute('data-moving', { timeout: 10_000 });
+      const grabber = (await island.locator('.island-grab i').boundingBox())!;
+      const x = grabber.x + grabber.width / 2;
+      // Up, sideways, or down and back: none of them is a tap on it.
+      for (const path of [[[0, -30]], [[120, 0]], [[0, 40], [0, 0]]]) {
+        await page.mouse.move(x, grabber.y + 2);
+        await page.mouse.down();
+        for (const [dx, dy] of path) {
+          await page.mouse.move(x + dx, grabber.y + 2 + dy, { steps: 5 });
+        }
+        await page.mouse.up();
+        await expect(island).toHaveAttribute('data-state', 'card');
+      }
+      await page.mouse.move(x, grabber.y + 2);
+      await page.mouse.down();
+      await page.mouse.move(x, grabber.y + viewport.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await expect(island).toHaveAttribute('data-state', 'dock');
+    });
+  }
 });

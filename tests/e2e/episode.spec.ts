@@ -18,7 +18,7 @@ const {
   ethics,
   feedOnly,
   firstTimer,
-  heroNeighbour,
+  heroNeighbor,
   longTranscript,
   markdownAndFeed,
   sections,
@@ -576,7 +576,7 @@ test.describe('episode page navigation', () => {
       name: 'Previous and next episode'
     });
     await expect(pager.locator('a[rel="prev"]')).toContainText(`Ep ${sectionsNeighbour.number}`);
-    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${heroNeighbour.number}`);
+    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${heroNeighbor.number}`);
 
     const shelf = page.getByRole('list', { name: 'Related episodes' });
     await shelf.scrollIntoViewIfNeeded();
@@ -648,6 +648,20 @@ test.describe('episode page navigation', () => {
 // Option-Tab reaches links and buttons.
 const tabKey = (browserName: string) =>
   browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+
+test("the stage's people link to the episodes they are on", async ({ page }) => {
+  await page.goto(sections.path);
+  const cast = page.locator('.stage .cast');
+  const names = await cast.locator('.cast-name').allTextContents();
+  expect(names.length).toBeGreaterThan(1);
+  await expect(cast.getByRole('link')).toHaveCount(names.length);
+
+  await cast.getByRole('link', { name: guests.casey.name }).click();
+  await page.waitForURL(`**/#guest=${guests.casey.id}`);
+  await expect(
+    page.locator('.xp [data-episode-row]:visible').first()
+  ).toBeVisible();
+});
 
 test.describe('episode page review fixes', () => {
   test("each person gets their own lines, not a namesake's", async ({
@@ -941,6 +955,112 @@ test.describe('the stage, split', () => {
     await expect.poll(picture).toBeLessThan(balanced - 50);
   });
 
+  test('a divider thrown outward past its last stop keeps room for the transcript', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
+    );
+    await page.goto(byNumber(split));
+    const divider = page.getByRole('separator', {
+      name: 'Resize the picture and the transcript'
+    });
+    await expect(divider).toBeVisible();
+    const stage = (await page.locator('[data-stage]').boundingBox())!;
+    const box = (await divider.boundingBox())!;
+    const y = box.y + 100;
+    // 240px is as near the edge as a drag takes it; let go 20px short of that.
+    const end = stage.x + stage.width - 260;
+    await page.mouse.move(box.x + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(end, y, { steps: 2 });
+    await page.evaluate(() => {
+      const script = document.querySelector('.stage-script')!;
+      const now = script.getBoundingClientRect().width;
+      const seen = { released: now, least: now };
+      Object.assign(window, { seen });
+      const look = () => {
+        seen.least = Math.min(seen.least, script.getBoundingClientRect().width);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    const { released, least } = await page.evaluate(
+      () =>
+        (window as unknown as { seen: { released: number; least: number } })
+          .seen
+    );
+    expect(least).toBeGreaterThan(released - 2);
+  });
+
+  test('a divider thrown at a stop by the end of its range never passes that end', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
+    );
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto(byNumber(split));
+    const divider = page.getByRole('separator', {
+      name: 'Resize the picture and the transcript'
+    });
+    await expect(divider).toBeVisible();
+    // Home: the stop nearest the other side, for a run at the last one.
+    await divider.focus();
+    await page.keyboard.press('Home');
+    await expect
+      .poll(() => divider.evaluate((el) => el.getAnimations().length))
+      .toBe(0);
+    const stage = (await page.locator('[data-stage]').boundingBox())!;
+    // This wide, Watch's stop is the end of the range or a few pixels short.
+    const room = Math.max(0, stage.width * 0.34 - 240);
+    expect(room).toBeLessThan(10);
+    const box = (await divider.boundingBox())!;
+    const y = box.y + 100;
+    await page.evaluate(() => {
+      // The throw's whole flight, stepped through as the hand lets go.
+      addEventListener('pointerup', () => {
+        const script = document.querySelector('.stage-script')!;
+        const line = document.querySelector('.ep-split')!;
+        let least = Infinity;
+        const flights = line.getAnimations();
+        for (let ms = 0; ms <= 1200; ms += 10) {
+          for (const flight of flights) {
+            flight.pause();
+            flight.currentTime = ms;
+          }
+          least = Math.min(least, script.getBoundingClientRect().width);
+        }
+        flights.forEach((flight) => flight.finish());
+        Object.assign(window, { seen: { flights: flights.length, least } });
+      });
+    });
+    await page.mouse.move(box.x + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, y, { steps: 4 });
+    await page.mouse.up();
+    const { flights, least } = await page.evaluate(
+      () =>
+        (window as unknown as { seen: { flights: number; least: number } }).seen
+    );
+    expect(flights).toBeGreaterThan(0);
+    await expect(page.locator('[data-preset="watch"]')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    // Landed, the transcript is as narrow as it gets, but for that room.
+    const landed = await page
+      .locator('.stage-script')
+      .evaluate((el) => el.getBoundingClientRect().width);
+    expect(least).toBeGreaterThan(landed - room - 1);
+  });
+
   test('a chosen preset stays pressed, its indicator on it, as the window changes width', async ({
     page,
     browserName
@@ -1123,4 +1243,45 @@ test.describe('episode sponsors', () => {
       .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
   });
+});
+
+test.describe('the reading place', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  for (const place of [900, 1500]) {
+    test(`Back and a reload return to ${place}px down the page`, async ({ page }) => {
+      // Loaded, hydrated, and done moving (its fonts and transcript arriving).
+      const arrived = async () => {
+        await expect(page.locator('astro-island:has(.stage-play)').first()).not.toHaveAttribute('ssr', {
+          timeout: 30_000
+        });
+        await page.waitForLoadState('load');
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(700);
+      };
+      const read = async () => {
+        await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), place);
+        // The router keeps the place once the scroll has ended.
+        await expect.poll(() => page.evaluate(() => history.state?.scrollY)).toBe(place);
+      };
+      const expectPlace = async () => {
+        await arrived();
+        expect(Math.abs((await page.evaluate(() => scrollY)) - place)).toBeLessThanOrEqual(2);
+      };
+      await page.goto(sections.path);
+      await arrived();
+      await read();
+      // The page's own reload: Playwright's, in Firefox, is a new visit.
+      await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
+      await expectPlace();
+
+      await read();
+      await page.locator('.rail a[href="/about"]').click();
+      await expect(page).toHaveURL(/\/about$/);
+      await page.waitForTimeout(500);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${sections.path}$`));
+      await expectPlace();
+    });
+  }
 });

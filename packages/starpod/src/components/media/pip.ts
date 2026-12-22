@@ -1,19 +1,23 @@
 /**
  * Picture-in-picture you can throw. Grab the floating picture (even
  * mid-flight: hold() freezes it where its pixels are), drag it, and let go:
- * it is tossed to the nearest corner, or into the player bar when dropped on
- * it, with a PropFLIP from the pixels under the pointer. Corners are anchors
- * in CSS (player.css); this only decides which one.
+ * it is tossed to the corner the throw is heading for, or into the player bar
+ * when dropped on it, with a PropFLIP from the pixels under the pointer at the
+ * hand's speed. Corners are anchors in CSS (player.css); this only decides
+ * which one.
  *
  * Client-only; started once by the media engine.
  */
-import { hold, nudge, reducedMotion, type FlipProps } from '../../motion/propflip';
+import { fling, hold, nudge, reducedMotion, type FlipProps } from '../../motion/propflip';
+import { coast, trail, type Point, type Trail } from '../../motion/trail';
 import { dockPicture, pictureDocked, pipCorner, type Corner } from '../state';
 
 const THRESHOLD = 5;
 
+type Room = Pick<DOMRect, 'left' | 'top' | 'width' | 'height' | 'bottom'>;
+
 /** The corner of the room the point is nearest to, or the bar below the room. */
-function zoneAt(room: DOMRect, x: number, y: number): Corner | 'dock' {
+function zoneAt(room: Room, { x, y }: Point): Corner | 'dock' {
   if (y > room.bottom) {
     return 'dock';
   }
@@ -22,12 +26,27 @@ function zoneAt(room: DOMRect, x: number, y: number): Corner | 'dock' {
   return north ? (west ? 'nw' : 'ne') : west ? 'sw' : 'se';
 }
 
+/**
+ * Where a picture let go of at `at`, moving at `speed`, ends up. Only a hand
+ * that lets go over the bar docks it: a throw stays in the room.
+ */
+export function landing(room: Room, at: Point, speed: Point): Corner | 'dock' {
+  return at.y > room.bottom
+    ? 'dock'
+    : zoneAt(room, {
+        x: coast(at.x, speed.x),
+        y: Math.min(room.bottom, coast(at.y, speed.y))
+      });
+}
+
 export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
   const flyer = outer.firstElementChild as HTMLElement;
   let drag: {
     x: number;
     y: number;
     p: FlipProps | null;
+    at: Point;
+    trail: Trail;
     zone: Corner | 'dock' | null;
   } | null = null;
   let dragged = false;
@@ -36,6 +55,8 @@ export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
   // if the page scrolls or resizes under the drag.
   let room: DOMRect | null = null;
   const forget = () => (room = null);
+  const roomNow = () =>
+    (room ??= document.querySelector('[data-player-room]')!.getBoundingClientRect());
 
   const mark = (zone: Corner | 'dock' | null) => {
     for (const target of document.querySelectorAll<HTMLElement>('[data-pip-zone]')) {
@@ -48,7 +69,8 @@ export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
       return;
     }
     flyer.setPointerCapture(event.pointerId);
-    drag = { x: event.clientX, y: event.clientY, p: null, zone: null };
+    const at = { x: event.clientX, y: event.clientY };
+    drag = { ...at, p: null, at, trail: trail(event), zone: null };
     dragged = false;
   });
 
@@ -58,7 +80,8 @@ export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
     }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    room ??= document.querySelector('[data-player-room]')!.getBoundingClientRect();
+    drag.trail.add(event);
+    roomNow();
     if (!drag.p) {
       if (Math.hypot(dx, dy) < THRESHOLD) {
         return;
@@ -69,24 +92,27 @@ export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
       addEventListener('resize', forget, { passive: true });
     }
     nudge(flyer, { ...drag.p, tx: drag.p.tx + dx, ty: drag.p.ty + dy });
-    const zone = zoneAt(room, event.clientX, event.clientY);
+    drag.at = { x: event.clientX, y: event.clientY };
+    const zone = zoneAt(roomNow(), drag.at);
     if (zone !== drag.zone) {
       drag.zone = zone;
       mark(zone);
     }
   });
 
-  const drop = () => {
+  const drop = (event: PointerEvent) => {
     if (!drag) {
       return;
     }
-    const { p, zone } = drag;
+    const { p, at } = drag;
+    const speed = drag.trail.velocity(event.timeStamp);
+    const zone = p && landing(roomNow(), at, speed);
     drag = null;
     forget();
     removeEventListener('scroll', forget, { capture: true });
     removeEventListener('resize', forget);
     mark(null);
-    if (!p || !zone) {
+    if (!zone) {
       return;
     }
     dragged = true;
@@ -95,6 +121,7 @@ export function startPip(outer: HTMLElement, place: (mode?: 'again') => void) {
       flyer.style.transition = '';
       nudge(flyer, { tx: 0, ty: 0, sx: 1, sy: 1 });
     }
+    fling(flyer, speed);
     const before = [pipCorner.value, pictureDocked.value].join();
     if (zone === 'dock') {
       dockPicture(true);

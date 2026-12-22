@@ -19,16 +19,28 @@ function flash(name: string) {
   );
 }
 
-function isTyping(target: EventTarget | null) {
+/** Is the key text? Sliders and radios take no text; their own keys are arrows, Home, End and the like. */
+export function isTyping(target: EventTarget | null) {
   const element = target as HTMLElement | null;
   return Boolean(
-    element?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+    element?.closest?.(
+      'input:not([type="radio"], [type="range"]), textarea, select, [contenteditable=""], [contenteditable="true"]'
+    )
+  );
+}
+
+/** Does Space do nothing here already: on the page, a slider, or a radio that is chosen? */
+function spaceIsFree(target: EventTarget | null) {
+  return (
+    target === document.body ||
+    target === document.documentElement ||
+    (target as HTMLElement | null)?.matches?.('input[type="range"], input[type="radio"]:checked') === true
   );
 }
 
 /**
- * App-player keys, active once an episode is loaded: K or space (when nothing
- * else has focus) plays and pauses, J and L skip, M mutes, W switches between
+ * App-player keys, active once an episode is loaded: K or space (where it has
+ * no use of its own) plays and pauses, J and L skip, M mutes, W switches between
  * watching and listening, F goes fullscreen while watching.
  */
 export function installShortcuts() {
@@ -45,10 +57,9 @@ export function installShortcuts() {
       return;
     }
 
-    const onPage = event.target === document.body || event.target === document.documentElement;
     switch (event.key.toLowerCase()) {
       case ' ':
-        if (!onPage) {
+        if (!spaceIsFree(event.target)) {
           return;
         }
       // falls through
