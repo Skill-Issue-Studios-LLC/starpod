@@ -2,7 +2,7 @@
 import { matchNames, sortCast, voiceFor, type CastPerson } from '../lib/cast';
 import { getEpisodeCues } from '../lib/episode-cues';
 import { faceOf } from '../lib/people';
-import { optimizeImage } from '../lib/optimize-episode-image';
+import { optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
 import { formatDuration, toPlayable } from '../utils/playable';
@@ -37,9 +37,13 @@ export interface Props {
 const { episode, people = [], show, sponsors = [], split = false, variant } = Astro.props;
 const playable = toPlayable(episode, show);
 const Heading = variant === 'page' ? 'h1' : 'h2';
-const art =
-  (await optimizeImage(episode.episodeImage ?? show.image, { width: 960, height: 960 })) ??
-  show.image;
+const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
+  width: 960,
+  height: 960,
+  widths: [320, 640, 960]
+})) ?? { src: show.image };
+// The blurred light and backdrop need no detail.
+const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
@@ -82,7 +86,7 @@ const cast = await Promise.all(
 >
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
-  <div aria-hidden="true" class="stage-light" style={`--art: url("${art}")`}>
+  <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>
     <canvas
       class="stage-light-canvas"
       data-episode-id={episode.id}
@@ -97,14 +101,16 @@ const cast = await Promise.all(
     <div
       aria-hidden="true"
       class="absolute inset-[-12%] bg-(image:--art) bg-cover bg-center [filter:blur(48px)_saturate(1.35)_brightness(0.55)] [transform:scale(1.1)]"
-      style={`--art: url("${art}")`}></div>
+      style={`--art: url("${backdrop}")`}></div>
     <img
       alt={`${episode.title} - episode art`}
       class="stage-art absolute top-1/2 left-1/2 aspect-square h-[74%] w-auto rounded-[calc(var(--radius-frame)-2px)] object-cover shadow-float -translate-1/2 [transition:scale_700ms_var(--ease-out),opacity_500ms_var(--ease-out)]"
       decoding="async"
       fetchpriority="high"
       height="960"
-      src={art}
+      sizes="(min-width: 1024px) min(15vw, 250px), 40vw"
+      src={art.src}
+      srcset={art.srcset}
       style={`view-transition-name: vt-art-${dasherize(episode.title)}`}
       width="960"
     />

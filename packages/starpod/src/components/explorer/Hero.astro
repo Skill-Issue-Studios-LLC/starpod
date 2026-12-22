@@ -1,7 +1,10 @@
 ---
 import FullPlayButton from '../FullPlayButton';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from '../icons';
-import { optimizeImage } from '../../lib/optimize-episode-image';
+import {
+  optimizeImage,
+  optimizeImageSet
+} from '../../lib/optimize-episode-image';
 import type { Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
 import { formatDuration, toPlayable } from '../../utils/playable';
@@ -18,17 +21,20 @@ export interface Props {
 const { card, show } = Astro.props;
 const { episode } = card;
 const playable = toPlayable(episode, show);
-// The same rendition the episode stage shows, so the two morph into each
-// other on navigation without a change of resolution.
-const art =
-  (await optimizeImage(episode.episodeImage ?? show.image, {
-    width: 960,
-    height: 960
-  })) ?? show.image;
+// The same renditions and sizes the episode stage picks from, so the two
+// morph into each other on navigation without a change of resolution.
+const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
+  width: 960,
+  height: 960,
+  widths: [320, 640, 960]
+})) ?? { src: show.image };
+// The blurred backdrop needs no detail.
+const backdrop =
+  (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
 // The artwork's address as a CSS string (the feed's own, when it couldn't be
 // optimized, may hold anything).
-const artUrl = `url("${art.replace(/["\\\n\r]/g, (c) => (c === '\n' ? '\\a ' : c === '\r' ? '\\d ' : `\\${c}`))}")`;
+const artUrl = `url("${backdrop.replace(/["\\\n\r]/g, (c) => (c === '\n' ? '\\a ' : c === '\r' ? '\\d ' : `\\${c}`))}")`;
 // Who speaks in the transcript wears that voice's ring.
 const cues = card.people.length ? await getEpisodeCues(episode) : null;
 const number =
@@ -63,7 +69,9 @@ const number =
       decoding="async"
       fetchpriority="high"
       height="960"
-      src={art}
+      sizes="(min-width: 1024px) 21vw, (min-width: 900px) 23vw, 40vw"
+      src={art.src}
+      srcset={art.srcset}
       width="960"
     />
     <span class="xp-chip xp-hero-kind inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums absolute top-[clamp(12px,2vw,20px)] left-[clamp(12px,2vw,20px)]">

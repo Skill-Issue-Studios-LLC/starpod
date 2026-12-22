@@ -2,6 +2,17 @@ export async function optimizeImage(
   image?: string,
   options?: { height?: number; width?: number }
 ) {
+  return (await optimizeImageSet(image, options))?.src;
+}
+
+/**
+ * The image at `width`, plus a srcset at `widths` when they are given; the
+ * image's own URL, with no srcset, when it couldn't be optimized.
+ */
+export async function optimizeImageSet(
+  image?: string,
+  options?: { height?: number; width?: number; widths?: Array<number> }
+): Promise<{ src: string; srcset?: string } | undefined> {
   if (image) {
     try {
       const { getLoadableImage } = await import('./remote-image');
@@ -12,12 +23,16 @@ export async function optimizeImage(
         format: 'webp',
         height: options?.height ?? 160,
         width: options?.width ?? 160,
-        quality: 75
+        quality: 75,
+        ...(options?.widths && { widths: options.widths })
       });
 
-      return optimizedImage.src;
+      return {
+        src: optimizedImage.src,
+        srcset: optimizedImage.srcSet?.attribute || undefined
+      };
     } catch {
-      return image;
+      return { src: image };
     }
   }
 }
