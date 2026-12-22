@@ -49,11 +49,6 @@ export function personOf(name: string, host?: Host): Person {
   };
 }
 
-/** A configured host by name, for their profile links. */
-export function hostNamed(config: StarpodConfig, name: string) {
-  return config.hosts.find((host) => host.name === name);
-}
-
 export function seriesJsonLd(
   show: Show,
   config: StarpodConfig,

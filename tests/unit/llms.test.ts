@@ -410,7 +410,7 @@ describe('LLM Utilities', () => {
         mockShow,
         mockConfig,
         undefined,
-        ['Casey Archer', 'Devon Ray']
+        ['Casey Archer', 'Devon\n  Ray']
       );
 
       expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');

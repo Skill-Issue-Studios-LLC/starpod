@@ -204,7 +204,7 @@ export function generateEpisodeMarkdown(
   markdown += `## Hosts\n\n${hostNames}\n\n`;
 
   if (guests.length) {
-    markdown += `## Guests\n\n${guests.map((name) => `- ${name}`).join('\n')}\n\n`;
+    markdown += `## Guests\n\n${guests.map((name) => `- ${name.replace(/\s+/g, ' ').trim()}`).join('\n')}\n\n`;
   }
 
   markdown += `## Description\n\n${episodeContent}\n\n`;

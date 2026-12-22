@@ -464,7 +464,10 @@ export default function starpod(
         const { dir, assets, logger } = options;
         const records = await readSearchRecords(dir);
         for (const record of records) {
-          published.set(record.url, new Date(record.published).toISOString());
+          // 0 is the feed's unreadable date: no lastmod beats 1970.
+          if (record.published) {
+            published.set(record.url, new Date(record.published).toISOString());
+          }
         }
         await sitemapHooks['astro:build:done']?.(options);
         // Before the Vercel adapter copies `dir` to .vercel/output/static.

@@ -18,14 +18,19 @@ import starpodConfig from 'virtual:starpod/config';
 
 import Layout from '../layouts/Layout.astro';
 import '../styles/episode.css';
-import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
+import {
+  factGivesCount,
+  matchEach,
+  matchNames,
+  personFact,
+  sortCast
+} from '../lib/cast';
 import { getEpisodeCues, prefetchFeedTranscripts } from '../lib/episode-cues';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
   episodeLabel,
-  hostNamed,
   isoDuration,
   personOf,
   seriesId
@@ -164,9 +169,21 @@ const cast = sortCast(
   hostsAndGuests,
   starpodConfig.hosts.map((host) => host.name)
 );
+// A configured host by the name the cast gives them, for their profile links.
+const configuredAs = matchEach(
+  cast.filter((person) => person.isHost).map((host) => host.name),
+  starpodConfig.hosts.map((host) => host.name)
+);
 const hostPeople = cast
   .filter((person) => person.isHost)
-  .map((host) => personOf(host.name, hostNamed(starpodConfig, host.name)));
+  .map((host) =>
+    personOf(
+      host.name,
+      starpodConfig.hosts.find(
+        (configured) => configured.name === configuredAs.get(host.name)
+      )
+    )
+  );
 const guestPeople = cast
   .filter((person) => !person.isHost)
   .map((guest) => personOf(guest.name));
