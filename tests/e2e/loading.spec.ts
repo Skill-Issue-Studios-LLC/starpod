@@ -146,7 +146,10 @@ for (const { width, deviceScaleFactor } of [
       const stage = page.locator('.stage-art');
       expect(await shownWidth(stage)).toBe(heroWidth);
       expect(heroWidth).toBeGreaterThanOrEqual(
-        Math.min(960, (await stage.evaluate((img) => img.clientWidth)) * deviceScaleFactor)
+        Math.min(
+          960,
+          (await stage.evaluate((img) => img.clientWidth)) * deviceScaleFactor
+        )
       );
     });
   });
