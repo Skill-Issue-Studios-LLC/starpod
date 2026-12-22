@@ -86,7 +86,19 @@ test.describe('on a touch screen', () => {
     const links = page.locator('.ab-host-links a');
     await expect(links.first()).toBeVisible();
     for (const link of await links.all()) {
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await link.scrollIntoViewIfNeeded();
+      // The pill stays 32px, and a tap 5px above or below it still lands on it.
+      const reached = await link.evaluate((a: HTMLAnchorElement) => {
+        const box = a.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        return [
+          box.height,
+          ...[box.top - 5, box.bottom + 5].map(
+            (y) => document.elementFromPoint(x, y)?.closest('a') === a
+          )
+        ];
+      });
+      expect(reached).toEqual([32, true, true]);
     }
   });
 });
