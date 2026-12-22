@@ -83,23 +83,12 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     await deleteDeployment(reserved);
     throw error;
   }
-  let deployment: Deployment;
-  let recorded: boolean;
-  try {
-    const { id } = await platform.hosting.deploy(projectId, files, 'preview', reserved);
-    deployment = startDeployment(id, 'preview', new Date());
-    recorded = await recordSubmitted(show.id, reserved, deployment);
-  } catch (error) {
-    // The host may have taken it, so it still counts, but another can start.
-    await saveDeployment(show.id, {
-      state: 'error',
-      id: reserved,
-      target: 'preview',
-      message: 'The build could not be started. Try again.'
-    });
-    throw error;
-  }
-  if (!recorded) throw new NotOwned();
+  // If this throws, the host may have taken the build, so the reserved row
+  // stays building and holds the next preview until refreshDeployment finds
+  // it on the host or ages it into a failure.
+  const { id } = await platform.hosting.deploy(projectId, files, 'preview', reserved);
+  const deployment = startDeployment(id, 'preview', new Date());
+  if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
   return deployment;
 }
 
