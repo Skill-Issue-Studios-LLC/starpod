@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 
 import { expect, test, vi } from 'vitest';
 
-import { onFirstCall } from '../src/server/platform/on-first-call';
+import { loaded, onFirstCall } from '../src/server/platform/on-first-call';
 
 type Greeter = { greet(name: string): Promise<string> };
 
@@ -48,4 +48,27 @@ test('a failed load rejects the call and the next call tries again', async () =>
   await expect(system.greet('Ada')).rejects.toThrow('no SDK');
   expect(await system.greet('Ada')).toBe('Hi, Ada');
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+test('loaded resolves once the system loads, and the call after it loads nothing more', async () => {
+  const load = vi.fn(async () => realGreeter() as Greeter);
+  const system = onFirstCall(load);
+  await loaded(system);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(await system.greet('Ada')).toBe('Hi, Ada');
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
+test('loaded rejects when the system fails to load, and a later call retries', async () => {
+  const load = vi
+    .fn<() => Promise<Greeter>>()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(realGreeter() as Greeter);
+  const system = onFirstCall(load);
+  await expect(loaded(system)).rejects.toThrow('offline');
+  expect(await system.greet('Ada')).toBe('Hi, Ada');
+});
+
+test('loaded resolves at once for a system onFirstCall did not make', async () => {
+  await expect(loaded(realGreeter())).resolves.toBeUndefined();
 });
