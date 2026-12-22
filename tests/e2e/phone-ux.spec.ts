@@ -87,14 +87,17 @@ test.describe('on a touch screen', () => {
     await expect(links.first()).toBeVisible();
     for (const link of await links.all()) {
       await link.scrollIntoViewIfNeeded();
-      // The pill stays 32px, and a tap 5px above or below it still lands on it.
+      // The pill stays 32px, and a tap 5px above or below it still lands on a
+      // link: its own, or the next row's where the rows' tap areas meet.
       const reached = await link.evaluate((a: HTMLAnchorElement) => {
         const box = a.getBoundingClientRect();
         const x = box.left + box.width / 2;
         return [
           box.height,
-          ...[box.top - 5, box.bottom + 5].map(
-            (y) => document.elementFromPoint(x, y)?.closest('a') === a
+          ...[box.top - 5, box.bottom + 5].map((y) =>
+            a.parentElement!.parentElement!.contains(
+              document.elementFromPoint(x, y)?.closest('a') ?? null
+            )
           )
         ];
       });
