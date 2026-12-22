@@ -4,6 +4,7 @@ import type { APIRoute } from 'astro';
 import { cleanTranscript, generateEpisodeMarkdown } from '../lib/llms';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import { prefetchFeedTranscripts } from '../lib/episode-cues';
+import { peopleBySlug } from '../lib/people';
 import { getRssTranscriptText } from '../lib/transcript';
 import starpodConfig from 'virtual:starpod/config';
 
@@ -45,11 +46,17 @@ export const GET: APIRoute = async ({ props }) => {
     transcriptContent = (await getRssTranscriptText(episode)) || '';
   }
 
+  const guests = ((await peopleBySlug()).get(episode.episodeSlug) ?? [])
+    .filter((person) => !person.isHost)
+    .map((person) => person.name)
+    .sort((a, b) => a.localeCompare(b));
+
   const markdown = generateEpisodeMarkdown(
     episode,
     show,
     starpodConfig,
-    transcriptContent
+    transcriptContent,
+    guests
   );
 
   return new Response(markdown, {

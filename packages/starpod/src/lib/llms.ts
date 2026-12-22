@@ -4,6 +4,7 @@ import { vercel } from 'virtual:starpod/config';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { truncate } from '../utils/truncate';
+import { episodeLabel } from './seo';
 
 /**
  * Format duration in seconds to HH:MM:SS or MM:SS format
@@ -188,18 +189,23 @@ export function generateEpisodeMarkdown(
   episode: Episode,
   show: Show,
   config: StarpodConfig,
-  transcriptContent?: string
+  transcriptContent?: string,
+  guests: Array<string> = []
 ): string {
   const hostNames = config.hosts.map((h) => h.name).join(', ');
   const episodeContent = htmlToMarkdown(episode.content);
 
-  let markdown = `# Episode ${episode.episodeNumber}: ${episode.title}\n\n`;
+  let markdown = `# ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
   markdown += `**Episode Number**: ${episode.episodeNumber}\n\n`;
 
   markdown += `## Hosts\n\n${hostNames}\n\n`;
+
+  if (guests.length) {
+    markdown += `## Guests\n\n${guests.map((name) => `- ${name}`).join('\n')}\n\n`;
+  }
 
   markdown += `## Description\n\n${episodeContent}\n\n`;
 
@@ -229,7 +235,7 @@ export function generateEpisodesIndex(
   markdown += `---\n\n`;
 
   for (const episode of episodes) {
-    markdown += `## Episode ${episode.episodeNumber}: ${episode.title}\n\n`;
+    markdown += `## ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
     markdown += `**Published**: ${formatDate(episode.published)}\n`;
     markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
     markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;

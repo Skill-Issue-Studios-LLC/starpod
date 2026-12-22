@@ -109,6 +109,11 @@ describe('LLM Utilities', () => {
       expect(result).toContain('...');
     });
 
+    it('cuts at a word boundary, on one line', () => {
+      const text = 'This is a long\ndescription that needs to be truncated';
+      expect(truncateDescription(text, 20)).toBe('This is a long...');
+    });
+
     it('returns original text if shorter than length', () => {
       const text = 'Short text';
       const result = truncateDescription(text, 50);
@@ -310,9 +315,7 @@ describe('LLM Utilities', () => {
       expect(result).toContain(
         'https://podcast.example.com/api/episodes/search.json'
       );
-      expect(result).toContain(
-        'https://podcast.example.com/sitemap-index.xml'
-      );
+      expect(result).toContain('https://podcast.example.com/sitemap-index.xml');
       expect(result).toContain('https://example.com/rss.xml');
     });
   });
@@ -399,6 +402,34 @@ describe('LLM Utilities', () => {
 
       expect(result).toContain('## Transcript');
       expect(result).toContain('Transcript not available');
+    });
+
+    it('lists the guests', () => {
+      const result = generateEpisodeMarkdown(
+        mockEpisode,
+        mockShow,
+        mockConfig,
+        undefined,
+        ['Casey Archer', 'Devon Ray']
+      );
+
+      expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');
+    });
+
+    it('has no guests section without guests', () => {
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+
+      expect(result).not.toContain('## Guests');
+    });
+
+    it('calls a bonus a bonus episode', () => {
+      const result = generateEpisodeMarkdown(
+        { ...mockEpisode, episodeNumber: 'Bonus' },
+        mockShow,
+        mockConfig
+      );
+
+      expect(result).toContain('# Bonus episode: Test Episode');
     });
   });
 
@@ -646,9 +677,7 @@ describe('LLM Utilities', () => {
       expect(result).toContain('# Test Podcast');
       expect(result).toContain('> Test blurb');
       expect(result).toContain('## Latest Episodes');
-      expect(result).toContain(
-        'https://podcast.example.com/episode-1.html.md'
-      );
+      expect(result).toContain('https://podcast.example.com/episode-1.html.md');
       expect(result).toContain('## Explore');
       expect(result).toContain('/episodes-index.html.md');
       expect(result).toContain('/openapi.json');
