@@ -1,4 +1,4 @@
-import { changePlan, getShow } from './db/store';
+import { changePlan, creatorOf, getShow } from './db/store';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
 import { platform } from './platform';
@@ -16,9 +16,13 @@ import { syncWithPlan } from './publish';
  * grants nothing: their subscription is revoked at once, so it never
  * renews, and its events may only end what the plan already has. The first
  * payment was taken by then: the log names it, to refund by hand in Polar.
+ * A checkout with no owner recorded counts as the show's creator's.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
-  const { showId, ownerId, subscriptionId } = event;
+  const { showId, subscriptionId } = event;
+  // A checkout from before owners were recorded was opened before any show
+  // could change hands, so by whoever made the show.
+  const ownerId = event.ownerId ?? (await creatorOf(showId));
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
   // A show that isn't here at all (another environment's, on the same Polar
   // organization) is not ours to revoke.

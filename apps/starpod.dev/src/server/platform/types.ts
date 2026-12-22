@@ -63,8 +63,8 @@ export type BillingEvent = {
   showId: string;
   /**
    * Who started the checkout, from its metadata. Subscriptions from before
-   * it was recorded have none, and count as the current owner's: only a
-   * trial show, which has no subscription, can change hands.
+   * it was recorded have none, and count as the show's creator's: they
+   * were opened before any show could change hands.
    */
   ownerId?: string;
   /** The subscription the event is about. */

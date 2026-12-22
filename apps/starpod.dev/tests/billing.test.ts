@@ -103,6 +103,20 @@ test('a subscription from before owners were recorded still activates', async ()
   expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_legacy');
 });
 
+test('a checkout from before owners were recorded grants nothing once the show is claimed', async () => {
+  await store.saveShow({ ...show, id: 's5', slug: 'legacy-handed-over' });
+  await store.setClaimToken('s5', 'u1', 'tok-s5');
+  await store.takeLock('domain', 's5', 'claiming');
+  expect(await store.claimShow('tok-s5', 'u2', 'claiming')).toBeDefined();
+  await billing.handleBillingEvent({
+    showId: 's5',
+    subscriptionId: 'sub_legacy_claimed',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_claimed' }]
+  });
+  expect((await store.getShow('s5'))!.plan).toEqual({ state: 'trial' });
+  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_claimed');
+});
+
 test('Manage billing opens the portal only for the subscription’s own customer', async () => {
   await store.saveShow({ ...show, id: 's4', slug: 'portal' });
   await payFor(await platform.platform.billing.checkoutSubscription({ showId: 's4', ownerId: 'u1', ...urls }));
