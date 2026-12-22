@@ -57,9 +57,9 @@ jobs:
             echo "::error::Set the WHISKEY_PREVIEW_VERCEL_TOKEN secret: a Vercel token for the www-starpod project."
             exit 1
           fi
-          npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" --scope shipshapecode --project www-starpod \
-            --meta starpodPr=${{ github.event.pull_request.number }} --meta starpodSha=${{ github.event.pull_request.head.sha }} > deploy.json
-          url=$(node -e "console.log(JSON.parse(require('fs').readFileSync('deploy.json','utf8')).deployment.url)")
+          # Progress goes to stderr; stdout is the deployment's URL.
+          url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" --scope shipshapecode --project www-starpod \
+            --meta starpodPr=${{ github.event.pull_request.number }} --meta starpodSha=${{ github.event.pull_request.head.sha }})
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Post the link
         env:
