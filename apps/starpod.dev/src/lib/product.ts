@@ -9,6 +9,10 @@ export const PRICE = 19;
 export const TITLE = 'Starpod: podcast websites with video and live transcripts';
 export const DESCRIPTION = `Starpod turns your podcast feed into a fast, video-first website with a transcript that follows along, search and a player that keeps playing. Open source, or hosted for $${PRICE} a month.`;
 
+// Setting a show up and previewing it is free; Standard starts at going live.
+export const PREVIEW_CTA = 'Preview your show free';
+export const GO_LIVE = `$${PRICE}/mo when you go live`;
+
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 
 export const features = [
@@ -70,6 +74,10 @@ export const faqs = [
   {
     q: 'Can I use my own domain?',
     a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
+  },
+  {
+    q: 'Can I try it before I pay?',
+    a: `Yes. Sign in, paste your feed and set up your site beside a live preview, all for free. You pay $${PRICE} a month only when you put it live.`
   },
   {
     q: 'How does billing work?',

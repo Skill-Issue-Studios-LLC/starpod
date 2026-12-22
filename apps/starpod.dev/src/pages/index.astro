@@ -1,7 +1,7 @@
 ---
 import Site from '../layouts/Site.astro';
 import { landingSchema } from '../lib/json-ld';
-import { DESCRIPTION, faqs, features, GITHUB, mail, PRICE, steps, TITLE } from '../lib/product';
+import { DESCRIPTION, faqs, features, GITHUB, GO_LIVE, mail, PREVIEW_CTA, PRICE, steps, TITLE } from '../lib/product';
 
 const themes = [
   { id: 'mint', label: 'Mint' },
@@ -20,15 +20,13 @@ const themes = [
           <h1 class="display text-hero" data-intro>A website as good as your podcast.</h1>
           <div class="space-y-7 md:pb-3" data-intro>
             <p class="max-w-md text-lede text-soft">
-              Starpod turns your podcast feed into a fast, video-first site with live transcripts, instant search and a
-              player that keeps going while people browse. We host it. You make it yours.
+              Starpod turns your podcast feed into a fast, video-first site with a transcript that follows along line by
+              line, instant search and a player that keeps going while people browse. Open source under the MIT license,
+              or hosted by us.
             </p>
             <div class="flex flex-wrap items-center gap-3">
-              <a
-                href="#pricing"
-                class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
-              >
-                Start for ${PRICE} a month
+              <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink">
+                {PREVIEW_CTA}
               </a>
               <a
                 href="#features"
@@ -37,6 +35,7 @@ const themes = [
                 Take the tour
               </a>
             </div>
+            <p class="text-[15px] text-muted">{GO_LIVE}. No card to preview.</p>
           </div>
         </div>
 
@@ -274,8 +273,8 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <h3 class="text-lg font-semibold">Open source</h3>
               <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Free</p>
               <p class="mt-4 leading-relaxed text-muted">
-                Run Starpod yourself. It is an Astro integration under the MIT license, and every feature on this page is
-                in it.
+                Run Starpod yourself. It is an Astro integration under the MIT license, with the same video, synced
+                transcript, search and player. You host it, rebuild it for new episodes and edit its config file.
               </p>
               <a
                 href={GITHUB}
@@ -285,13 +284,15 @@ Hosted by: RobbieTheWagner, Adam Argyle
             </div>
 
             <div class="relative flex flex-col rounded-frame bg-panel p-8 ring-1 ring-aqua/50 md:p-10">
-              <div class="glow pointer-events-none absolute -inset-10 -z-10 opacity-70" aria-hidden="true"></div>
+              <div class="glow pointer-events-none absolute inset-x-0 -inset-y-10 -z-10 opacity-70 md:-inset-10" aria-hidden="true"></div>
               <h3 class="text-lg font-semibold">Standard</h3>
               <p class="mt-6 flex items-baseline gap-2">
                 <span class="font-display text-6xl font-semibold tracking-tight">${PRICE}</span>
                 <span class="text-muted">a month</span>
               </p>
-              <p class="mt-4 leading-relaxed text-soft">We host your Starpod site and keep it up to date.</p>
+              <p class="mt-4 leading-relaxed text-soft">
+                We host your Starpod site and keep it up to date. Set it up and preview it free; pay when you go live.
+              </p>
               <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-soft">
                 {
                   [
@@ -313,7 +314,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               <a
                 href="/app"
                 class="mt-auto rounded-full bg-aqua px-5 py-3 text-center font-semibold text-deep transition hover:bg-ink"
-                >Start with Standard</a
+                >{PREVIEW_CTA}</a
               >
             </div>
 
@@ -347,14 +348,14 @@ Hosted by: RobbieTheWagner, Adam Argyle
       </section>
 
       <!-- FAQ -->
-      <section class="border-t border-hair px-6 py-28">
+      <section id="faq" class="scroll-mt-16 border-t border-hair px-6 py-28">
         <div class="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
           <h2 class="display text-section">Questions</h2>
           <div class="divide-y divide-hair border-y border-hair">
             {
               faqs.map((f) => (
                 <details class="group py-6">
-                  <summary class="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                  <summary class="flex cursor-pointer pointer-coarse:min-h-11 list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
                     {f.q}
                     <svg viewBox="0 0 16 16" class="size-4 shrink-0 stroke-muted transition-transform group-open:rotate-45" stroke-width="1.6" aria-hidden="true">
                       <path d="M8 2v12M2 8h12" />
@@ -373,9 +374,10 @@ Hosted by: RobbieTheWagner, Adam Argyle
         <div class="glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
         <div class="relative">
           <h2 class="display mx-auto max-w-3xl text-section">Give your show the site it deserves.</h2>
+          <p class="mt-5 text-lede text-muted">{GO_LIVE}.</p>
           <div class="mt-10 flex flex-wrap justify-center gap-3">
             <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
-              >Start for ${PRICE} a month</a
+              >{PREVIEW_CTA}</a
             >
             <a
               href={mail('A custom Starpod site')}

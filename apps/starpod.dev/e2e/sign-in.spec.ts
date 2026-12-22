@@ -19,8 +19,12 @@ test('signs in with an emailed link and signs out', async ({ page }) => {
   // slow whiskey.fm can't hold up the page's load event.
   await page.route('https://whiskey.fm/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
   await page.goto('/');
-  await page.getByRole('link', { name: 'Start with Standard' }).click();
+  await page.locator('#pricing').getByRole('link', { name: 'Preview your show free' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+
+  await expect(page.getByText('$19/mo when you go live')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', '/terms');
+  await expect(page.getByRole('link', { name: 'privacy page' })).toHaveAttribute('href', '/privacy');
 
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Email me a link' }).click();
