@@ -292,7 +292,7 @@ test('the closing card keeps its picture whole, its words their size, and stays 
   const frames = await page.evaluate(async () => {
     const player = document.querySelector<HTMLElement>('#player')!;
     const box = (selector: string) => player.querySelector(selector)!.getBoundingClientRect();
-    const seen = [];
+    const seen: Array<{ gap: number; type: number; layer: number; moving: boolean }> = [];
     const look = () => {
       const [art, picture] = [box('.island-art'), box('.island-art > div')];
       const name = player.querySelector<HTMLElement>('.island-name')!;
