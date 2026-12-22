@@ -5,6 +5,7 @@
   "scripts": {
     "capture": "node capture/capture.mjs",
     "studio": "remotion studio src/index.ts",
+    "stills": "node stills.mjs",
     "render": "remotion render src/index.ts StarpodDemo out/starpod-demo.mp4"
   },
   "dependencies": {
