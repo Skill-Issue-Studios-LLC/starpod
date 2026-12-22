@@ -40,7 +40,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 **It costs less.** PodView's Indie plan is $5.99 a month, billed yearly, with your own domain. Its free plan has no domain of your own. Starpod's hosted plan is $19 a month.
 
-**It can write your transcripts.** If your podcast host doesn't publish transcripts, PodView's Creator and Producer plans transcribe episodes with AI. Starpod only shows the transcripts your feed already has.
+**It can write your transcripts.** If your podcast host doesn't publish transcripts, PodView's Creator and Producer plans transcribe episodes with AI. Starpod shows the transcripts your feed already has. A self-hosted Starpod site can also add a Markdown transcript file for an episode, named by its episode number.
 
 **It works from YouTube.** PodView can build a whole site from a YouTube channel, playlist or @handle, importing its videos into episode-style pages. Starpod plays video only from your feed.
 

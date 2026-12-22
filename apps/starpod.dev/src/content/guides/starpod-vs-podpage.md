@@ -9,7 +9,7 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 
 ## The short answer
 
-- **Choose Starpod** if you want a transcript that highlights the line being spoken, or if you want to own the code. Starpod is open source under the MIT license.
+- **Choose Starpod** if you want a transcript that highlights the line being spoken (your feed needs a timed transcript), or if you want to own the code. Starpod is open source under the MIT license.
 - **Choose Podpage** if your video is on YouTube, if you want to try it free for 14 days, or if you want to keep your podcast host's own player.
 
 ## The comparison
@@ -22,7 +22,7 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 | Matches episodes to YouTube videos | No | Yes, on Pro |
 | Transcript on the site | Yes, from your feed | Yes, from your feed (plan not stated); adding your own is on Pro |
 | Click the transcript to seek | Yes | Not documented |
-| Highlights the line being spoken | Yes | Not documented |
+| Highlights the line being spoken | Yes, with a timed transcript in the feed | Not documented |
 | Player keeps playing across pages | Yes | Not documented |
 | Choice of media player | Starpod's own | Your choice, such as your host's |
 | llms.txt | Yes | Yes |
@@ -33,7 +33,7 @@ Podpage shows two prices for each plan. The lower one is the price billed yearly
 
 ## Where Starpod is better
 
-**The transcript follows along.** On a Starpod episode page, the line being spoken appears in large type next to the video or artwork and changes as the episode plays. Every line below it is a timestamp that starts the player there. We didn't find a highlighted, follow-along transcript in Podpage's documentation. The [transcripts guide](/guides/podcast-website-with-transcripts) explains what one needs from your feed.
+**The transcript follows along.** When your feed supplies a timed transcript (VTT, SRT or JSON with timestamps), the line being spoken on a Starpod episode page appears in large type next to the video or artwork and changes as the episode plays. Every line below it is a timestamp that starts the player there. We didn't find a highlighted, follow-along transcript in Podpage's documentation. The [transcripts guide](/guides/podcast-website-with-transcripts) explains what one needs from your feed.
 
 **You can own it.** Starpod is an [Astro integration under the MIT license](https://github.com/Skill-Issue-Studios-LLC/starpod). You can run it on your own hosting for free, change any part of it, and keep running it if you stop paying us. We didn't find a self-hosted or open source version of Podpage.
 

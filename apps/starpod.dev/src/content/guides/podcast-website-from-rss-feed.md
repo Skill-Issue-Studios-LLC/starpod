@@ -17,8 +17,8 @@ Open the feed URL in a browser and search the page for these tags:
 
 | Search for | What it gives your site |
 | --- | --- |
-| `podcast:transcript` | A transcript on each episode page. A VTT, SRT or JSON transcript has timestamps, so the page can highlight the line being spoken. |
-| `podcast:alternateEnclosure` | Video next to the audio, often as an HLS stream |
+| `podcast:transcript` | A transcript on each episode page. A VTT, SRT or JSON transcript with timestamps lets the page highlight the line being spoken. |
+| `podcast:alternateEnclosure` with a video or HLS type | Video next to the audio. An alternate enclosure can also be audio, so check its type. |
 | `podcast:person` | The hosts and guests of each episode |
 
 None of them is required. A feed with only audio still makes a full site. If a tag is missing, ask your podcast host whether it can add it. The guides on [transcripts](/guides/podcast-website-with-transcripts) and [video](/guides/video-podcast-website) go into each one.
