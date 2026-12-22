@@ -428,7 +428,11 @@ test('cards come in once as a filter clears, not again as the window settles', a
   expect(Math.max(...counts)).toBe(1);
 });
 
-test('cards leaving a cut fade where they stood, however far the page goes', async ({ page }) => {
+test('cards leaving a cut fade where they stood, however far the page goes', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName === 'firefox', 'Firefox has no transition for display: they leave at once');
   await page.evaluate(() =>
     scrollTo({
       top: document.querySelector('.xp-stage')!.getBoundingClientRect().top + scrollY + 1200,
