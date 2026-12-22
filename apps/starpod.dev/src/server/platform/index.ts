@@ -3,6 +3,7 @@ import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
+import { onFirstCall } from './on-first-call';
 import { assertProductionEnv } from './production-env';
 import type { Billing, Platform } from './types';
 
@@ -18,25 +19,6 @@ export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.
 export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.dev';
 
 const { VERCEL_TOKEN: vercel, POLAR_ACCESS_TOKEN: polar, RESEND_API_KEY: resend, BLOB_READ_WRITE_TOKEN: blob } = env;
-
-/**
- * A real system whose SDK loads on its first call. A cold start then skips
- * the SDKs a request does not use: Vercel's alone takes half a second to
- * load, and the sign-in page and the app's redirect use none of them.
- */
-function onFirstCall<T extends object>(load: () => Promise<T>): T {
-  let loading: Promise<T> | undefined;
-  return new Proxy({} as T, {
-    get: (_, method) =>
-      // Not a thenable: awaiting the system itself must not call `then`.
-      method === 'then'
-        ? undefined
-        : async (...args: unknown[]) => {
-            const system = (await (loading ??= load())) as Record<PropertyKey, (...args: unknown[]) => unknown>;
-            return system[method](...args);
-          }
-  });
-}
 
 /**
  * Billing with real hosting and no Polar key: nothing sells or grants a
