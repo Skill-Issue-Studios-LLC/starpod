@@ -44,8 +44,9 @@ jobs:
       - name: Put them in whiskey.fm
         working-directory: www-starpod
         run: |
-          pnpm add "./vendor/$(cd vendor && ls starpod-[0-9]*.tgz)" "./vendor/$(cd vendor && ls starpod-turso-*.tgz)"
-          grep -E '"(starpod|@starpod/turso)"' package.json
+          # It sits inside this repo's workspace, but has its own lockfile.
+          pnpm add --ignore-workspace "./vendor/$(cd vendor && ls starpod-[0-9]*.tgz)" "./vendor/$(cd vendor && ls starpod-turso-*.tgz)"
+          grep -E 'specifier: file:vendor/starpod-' pnpm-lock.yaml
       - name: Deploy a preview
         id: deploy
         working-directory: www-starpod
