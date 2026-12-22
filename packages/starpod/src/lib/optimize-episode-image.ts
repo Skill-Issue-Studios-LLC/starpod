@@ -11,10 +11,12 @@ export async function optimizeImage(
  */
 /**
  * The `sizes` for episode art on the home hero and the episode stage: the
- * wider of the two at every width, so both pick the same file and the hero's
- * art morphs into the stage's without loading again.
+ * widest of the hero, the split stage and the full-width stage (no timed
+ * transcript, art up to 408px) at every width, so both pick the same file and
+ * the hero's art morphs into the stage's without loading again.
  */
-export const ART_SIZES = '(min-width: 1024px) 21vw, 40vw';
+export const ART_SIZES =
+  '(min-width: 1860px) 22vw, (min-width: 1464px) 410px, (min-width: 1024px) 28vw, 42vw';
 
 export async function optimizeImageSet(
   image?: string,

@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
 
-import { episodes } from '../fixture-site/feed/episodes';
+import { episodes, featured } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 /** The width an image URL serves at. */
@@ -79,7 +79,7 @@ test.describe('what a page loads on landing', () => {
     await page.goto('/');
     const art = page.locator('.xp-hero-art');
     await expect(art).toHaveAttribute('srcset', /320w.*640w.*960w/);
-    expect(await shownWidth(art)).toBe(320);
+    expect(await shownWidth(art)).toBe(640);
     expect(await backdropWidth(page.locator('.xp-hero-ambient'))).toBe(160);
   });
 
@@ -89,7 +89,7 @@ test.describe('what a page loads on landing', () => {
     await page.goto(episodes[0].path);
     const art = page.locator('.stage-art');
     await expect(art).toHaveAttribute('srcset', /320w.*640w.*960w/);
-    expect(await shownWidth(art)).toBe(320);
+    expect(await shownWidth(art)).toBe(640);
     expect(await backdropWidth(page.locator('.stage-light'))).toBe(160);
     expect(
       await backdropWidth(
@@ -105,8 +105,36 @@ test.describe('what a page loads on landing', () => {
     await expect(page.locator('link[rel="preload"][as="image"]')).toHaveCount(
       0
     );
-    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(2);
+    const preloads = page.locator('link[rel="preload"][as="font"]');
+    await expect(preloads).toHaveCount(2);
+    const preloaded = await preloads.evaluateAll((links) =>
+      links.map((link) => {
+        const { href } = link as HTMLLinkElement;
+        const face = [...document.styleSheets]
+          .flatMap((sheet) => [...sheet.cssRules])
+          .find(
+            (rule): rule is CSSFontFaceRule =>
+              rule instanceof CSSFontFaceRule &&
+              rule.style
+                .getPropertyValue('src')
+                .includes(new URL(href).pathname)
+          );
+        return {
+          href,
+          family: face?.style
+            .getPropertyValue('font-family')
+            .replace(/^"|"$/g, '')
+            .replace(/-[0-9a-f]+$/, '')
+        };
+      })
+    );
+    expect(preloaded.map(({ family }) => family).sort()).toEqual([
+      'Archivo',
+      'Familjen Grotesk'
+    ]);
+    expect(new Set(preloaded.map(({ href }) => href)).size).toBe(2);
     const art = page.locator('.rail .show-art img');
+    await expect(art).toHaveAttribute('loading', 'lazy');
     await expect(art).not.toHaveAttribute('fetchpriority', 'high');
     expect(await shownWidth(art)).toBe(160);
   });
@@ -126,31 +154,41 @@ test.describe('what a page loads on landing', () => {
   });
 });
 
+/** Whether an <img>'s rendition covers the pixels it is drawn at. */
+async function expectSharp(image: Locator, chosen: number, scale: number) {
+  const drawn = await image.evaluate(
+    (img) => img.getBoundingClientRect().width
+  );
+  expect(chosen).toBeGreaterThanOrEqual(
+    Math.min(960, Math.ceil(drawn * scale))
+  );
+}
+
 for (const { width, deviceScaleFactor } of [
   { width: 1000, deviceScaleFactor: 1 },
-  { width: 1728, deviceScaleFactor: 2 }
+  { width: 1350, deviceScaleFactor: 1 },
+  { width: 1500, deviceScaleFactor: 1 },
+  { width: 1728, deviceScaleFactor: 2 },
+  { width: 1920, deviceScaleFactor: 1 }
 ]) {
   test.describe(`at ${width}px, ${deviceScaleFactor}x`, () => {
     test.use({ deviceScaleFactor, viewport: { width, height: 900 } });
 
-    test('the hero and the episode stage pick the same art, sharp in both', async ({
+    test('the hero and both episode stages pick the same art, sharp in each', async ({
       page
     }) => {
       await page.goto('/');
       const hero = page.locator('.xp-hero-art');
       const heroWidth = await shownWidth(hero);
-      expect(heroWidth).toBeGreaterThanOrEqual(
-        (await hero.evaluate((img) => img.clientWidth)) * deviceScaleFactor
-      );
-      await page.goto(episodes[0].path);
-      const stage = page.locator('.stage-art');
-      expect(await shownWidth(stage)).toBe(heroWidth);
-      expect(heroWidth).toBeGreaterThanOrEqual(
-        Math.min(
-          960,
-          (await stage.evaluate((img) => img.clientWidth)) * deviceScaleFactor
-        )
-      );
+      await expectSharp(hero, heroWidth, deviceScaleFactor);
+      // The hero's episode has a timed transcript, so its stage is split; the
+      // neighbor has none, so its stage takes the full width.
+      for (const { path } of [featured.hero, featured.heroNeighbor]) {
+        await page.goto(path);
+        const stage = page.locator('.stage-art');
+        expect(await shownWidth(stage)).toBe(heroWidth);
+        await expectSharp(stage, heroWidth, deviceScaleFactor);
+      }
     });
   });
 }
