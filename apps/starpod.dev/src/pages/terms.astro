@@ -1,0 +1,63 @@
+---
+import Site from '../layouts/Site.astro';
+import { CONTACT, GITHUB, PRICE } from '../lib/product';
+
+const title = 'Terms';
+const description = 'The terms for hosting a podcast site on Starpod: what Standard includes, billing through Polar, and canceling.';
+const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/terms', Astro.site).href }];
+---
+
+<Site title={`${title} · Starpod`} description={description} schema={schema}>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <h1 class="display text-section">Terms</h1>
+    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2026-12-22">December 22, 2026</time></p>
+    <div class="guide mt-10">
+      <p>
+        These terms cover hosted Starpod at starpod.dev, run by Skill Issue Studios LLC. The open source Starpod is
+        covered by its <a href={GITHUB}>MIT license</a> instead. By signing in you agree to these terms and to our
+        <a href="/privacy">privacy page</a>.
+      </p>
+
+      <h2>The service</h2>
+      <p>
+        Starpod builds a website for your podcast from the RSS feed you already publish and hosts it. Setting up a show
+        and previewing it is free. Putting it live on the web, at its starpod.dev address or a domain you connect, takes
+        Standard. Starpod does not host your audio or your feed, and it does not sell domains: you buy and renew yours
+        with a registrar.
+      </p>
+
+      <h2>Billing</h2>
+      <p>
+        Standard is ${PRICE} a month. Polar sells it as the merchant of record, so your purchase is also under Polar's
+        terms, and Polar charges your card, adds sales tax or VAT and sends receipts. You can cancel at any time in the
+        billing portal. Your site stays live until the end of the period you paid for, then goes offline. If a payment
+        fails, the site stays live while Polar retries it.
+      </p>
+
+      <h2>Your content</h2>
+      <p>
+        Your show stays yours. You give us permission to copy and publish what your feed and settings hold, only to build
+        and serve your site. You must have the right to publish it. We may take a site offline if it breaks the law or
+        is used to harm people.
+      </p>
+
+      <h2>Limits</h2>
+      <p>
+        To keep the service fair, we cap how many shows an account can create and how often a show can rebuild. The
+        settings page tells you when you reach one.
+      </p>
+
+      <h2>No warranty</h2>
+      <p>
+        We work to keep sites up and fast, but the service is provided as is, without a promise that it will never be
+        down or never lose data. Keep your own copy of your feed and media.
+      </p>
+
+      <h2>Changes and questions</h2>
+      <p>
+        If these terms change, we update the date above. Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> with any
+        question.
+      </p>
+    </div>
+  </main>
+</Site>
