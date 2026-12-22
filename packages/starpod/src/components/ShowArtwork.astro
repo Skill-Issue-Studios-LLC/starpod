@@ -1,9 +1,12 @@
 ---
 export interface Props {
   image: string;
+  /** The art's width in its slot: the rail's 72px tile or the topbar's 36px. */
+  sizes?: string;
+  srcset?: string;
 }
 
-const { image } = Astro.props;
+const { image, sizes = '72px', srcset } = Astro.props;
 ---
 
 <!-- Leans toward the pointer (styles/tilt.css): CSS reading prop-for-that's
@@ -20,10 +23,11 @@ const { image } = Astro.props;
     <img
       alt=""
       class="block w-full rounded-xl"
-      fetchpriority="high"
       height="320"
-      loading="eager"
+      loading="lazy"
+      sizes={sizes}
       src={image}
+      srcset={srcset}
       width="320"
     />
   </span>

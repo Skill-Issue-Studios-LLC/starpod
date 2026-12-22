@@ -117,6 +117,25 @@ describe('remote artwork', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(getImage).toHaveBeenCalledTimes(2);
   });
+
+  it('comes with a srcset at the widths asked for', async () => {
+    const { optimizeImageSet } =
+      await import('starpod/src/lib/optimize-episode-image');
+    const art = await optimizeImageSet('https://art.example/ep.png', {
+      width: 960,
+      height: 960,
+      widths: [320, 640, 960]
+    });
+    expect(art?.src).toBe('/_image?href=https%3A%2F%2Fart.example%2Fep.png');
+    expect(getImage).toHaveBeenCalledWith(
+      expect.objectContaining({ widths: [320, 640, 960] })
+    );
+    expect(
+      await optimizeImageSet('https://art.example/missing.png', {
+        widths: [320]
+      })
+    ).toEqual({ src: 'https://art.example/missing.png' });
+  });
 });
 
 describe('a face from a URL', () => {
@@ -140,7 +159,7 @@ describe('a face from a URL', () => {
       '/_image?href=https%3A%2F%2Fart.example%2Fep.png'
     );
     expect(getImage).toHaveBeenCalledWith(
-      expect.objectContaining({ format: 'webp' })
+      expect.objectContaining({ format: 'webp', quality: 75 })
     );
   });
 
