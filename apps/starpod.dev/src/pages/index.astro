@@ -18,8 +18,17 @@ const image = (name: string) => images[`../assets/landing/${name}.jpg`];
 
 const clipOf = async (name: string) => {
   const poster = image(name);
-  const { src } = await getImage({ src: poster, format: 'avif', width: Math.min(poster.width, 1440) });
-  return { src: videos[`../assets/landing/${name}.mp4`], poster: src, width: poster.width, height: poster.height };
+  const width = Math.min(poster.width, 1440);
+  const [avif, webp] = await Promise.all(
+    (['avif', 'webp'] as const).map((format) => getImage({ src: poster, format, width }))
+  );
+  return {
+    src: videos[`../assets/landing/${name}.mp4`],
+    poster: avif.src,
+    posterWebp: webp.src,
+    width: poster.width,
+    height: poster.height
+  };
 };
 const clips = Object.fromEntries(
   await Promise.all([...features.map((f) => f.clip), 'film'].map(async (name) => [name, await clipOf(name)]))
@@ -124,6 +133,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                           class="block h-auto w-full"
                           src={clips[f.clip].src}
                           data-poster={clips[f.clip].poster}
+                          data-poster-webp={clips[f.clip].posterWebp}
                           width={clips[f.clip].width}
                           height={clips[f.clip].height}
                           muted
@@ -156,6 +166,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                               class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
                               src={clips[f.clip].src}
                               data-poster={clips[f.clip].poster}
+                              data-poster-webp={clips[f.clip].posterWebp}
                               width={clips[f.clip].width}
                               height={clips[f.clip].height}
                               muted
@@ -170,6 +181,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                             data-stage={i}
                             src={clips[f.clip].src}
                             data-poster={clips[f.clip].poster}
+                            data-poster-webp={clips[f.clip].posterWebp}
                             width={clips[f.clip].width}
                             height={clips[f.clip].height}
                             muted
@@ -273,6 +285,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
               class="block h-auto w-full"
               src={clips.film.src}
               data-poster={clips.film.poster}
+              data-poster-webp={clips.film.posterWebp}
               width={clips.film.width}
               height={clips.film.height}
               controls
@@ -450,14 +463,24 @@ Hosted by: RobbieTheWagner, Adam Argyle
         else addEventListener('load', idle, { once: true });
       }
 
-      // A clip's poster loads as the clip nears the screen.
+      // A clip's poster loads as the clip nears the screen, as AVIF where
+      // the browser decodes it and WebP elsewhere.
+      const avif = new Promise<boolean>((resolve) => {
+        const probe = new Image();
+        probe.onload = () => resolve(probe.width > 0);
+        probe.onerror = () => resolve(false);
+        probe.src =
+          'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=';
+      });
       const posters = new IntersectionObserver(
         (entries) => {
           for (const e of entries) {
             if (!e.isIntersecting) continue;
             const v = e.target as HTMLVideoElement;
-            v.poster = v.dataset.poster!;
             posters.unobserve(v);
+            avif.then((ok) => {
+              v.poster = ok ? v.dataset.poster! : v.dataset.posterWebp!;
+            });
           }
         },
         { rootMargin: '100% 0px' }
