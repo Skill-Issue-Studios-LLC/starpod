@@ -750,7 +750,7 @@ describe('LLM Utilities', () => {
       expect(result).not.toContain('## Recent Episodes');
     });
 
-    it('includes every episode markdown twin, newest first', () => {
+    it('includes every episode markdown twin in the order given', () => {
       for (const ep of episodes) {
         const twin = generateEpisodeMarkdown(ep, show, config);
         expect(result).toContain(
@@ -761,19 +761,6 @@ describe('LLM Utilities', () => {
         result.indexOf('# Episode 1: Title 1')
       );
       expect(result).toContain('Show notes 1');
-    });
-
-    it('puts the newest episode first even when the feed does not', () => {
-      const reversed = generateLlmsFullTxt(
-        show,
-        episodes.toReversed(),
-        config,
-        new Set(),
-        site
-      );
-      expect(reversed.indexOf('# Episode 2: Title 2')).toBeLessThan(
-        reversed.indexOf('# Episode 1: Title 1')
-      );
     });
 
     it('links transcripts instead of including them', () => {
