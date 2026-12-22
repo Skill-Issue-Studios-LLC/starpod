@@ -34,7 +34,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 **You can own it.** Starpod is an [Astro integration under the MIT license](https://github.com/Skill-Issue-Studios-LLC/starpod). You can run it on your own hosting for free, change any part of it, and keep running it if you stop paying us. We didn't find a self-hosted or open source version of PodView.
 
-**A full page load doesn't stop the episode.** PodView's help page says "a full page reload still starts fresh." Starpod's player carries on as listeners move between pages, and the video tucks into a corner.
+**Listeners pick up where they left off.** Both players keep going as listeners move between pages; on Starpod the video tucks into a corner. PodView's help page says "a full page reload still starts fresh." Starpod remembers how far a listener got in each episode, so after a reload or on a return visit, play picks up there.
 
 ## Where PodView is better
 
