@@ -6,7 +6,16 @@ const SITE = 'https://starpod.dev';
 test('every page in the sitemap loads, names itself and shares an image', async ({ request }) => {
   const sitemap = await (await request.get('/sitemap.xml')).text();
   const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname);
-  expect(paths).toEqual(expect.arrayContaining(['/', '/guides', '/guides/podcast-website-builders']));
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      '/',
+      '/guides',
+      '/guides/podcast-website-builders',
+      '/guides/podcast-website-from-rss-feed',
+      '/guides/starpod-vs-podview',
+      '/guides/starpod-vs-podpage'
+    ])
+  );
 
   for (const path of paths) {
     const response = await request.get(path);

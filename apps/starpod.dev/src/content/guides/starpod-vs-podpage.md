@@ -1,0 +1,57 @@
+---
+title: Starpod vs Podpage
+description: Starpod and Podpage compared on price, video, transcripts, the player and license, with sources, as of December 2026.
+published: 2026-12-22
+order: 6
+---
+
+We make Starpod, so read this with that in mind. The facts about Podpage come from its [pricing page](https://www.podpage.com/pricing) and its [post on HLS video](https://www.podpage.com/blog/hls-streaming), read on December 22, 2026. "Not documented" means that we didn't find it. It does not mean that Podpage lacks it.
+
+## The short answer
+
+- **Choose Starpod** if you want a transcript that highlights the line being spoken, or if you want to own the code. Starpod is open source under the MIT license.
+- **Choose Podpage** if your video is on YouTube, if you want to try it free for 14 days, or if you want to keep your podcast host's own player.
+
+## The comparison
+
+| | Starpod | Podpage |
+| --- | --- | --- |
+| Free option | Free if you host it yourself | 14-day trial, no credit card |
+| Lowest monthly price with your own domain | $19 | $12 on Basic, billed yearly |
+| Lowest monthly price with video and transcripts | $19 | $19 on Pro, billed yearly |
+| Video on the site | HLS from your feed | HLS from your feed, and YouTube on Pro |
+| Matches episodes to YouTube videos | No | Yes, on Pro |
+| Transcript on the site | Yes, from your feed | Yes, from your feed, on Pro |
+| Click the transcript to seek | Yes | Yes, on Pro |
+| Highlights the line being spoken | Yes | Not documented |
+| Player keeps playing across pages | Yes | Not documented |
+| Choice of media player | Starpod's own | Your choice, such as your host's |
+| llms.txt | Yes | Yes |
+| Markdown copies of pages | Yes | Not documented |
+| Open source | Yes, MIT | Not documented |
+
+Podpage shows two prices for each plan. The lower one is the price billed yearly: Pro is $19 a month that way, or $228 a year.
+
+## Where Starpod is better
+
+**The transcript follows along.** On a Starpod episode page, the line being spoken appears in large type next to the video or artwork and changes as the episode plays. Every line below it is a timestamp that starts the player there. We didn't find a highlighted, follow-along transcript in Podpage's documentation. The [transcripts guide](/guides/podcast-website-with-transcripts) explains what one needs from your feed.
+
+**You can own it.** Starpod is an [Astro integration under the MIT license](https://github.com/Skill-Issue-Studios-LLC/starpod). You can run it on your own hosting for free, change any part of it, and keep running it if you stop paying us. We didn't find a self-hosted or open source version of Podpage.
+
+**Playback doesn't stop.** Starpod's player keeps going as listeners move between pages, and the video tucks into a corner. Every page also has a markdown copy for AI assistants.
+
+## Where Podpage is better
+
+**It uses your YouTube video.** Podpage's Pro plan matches episodes to YouTube videos on its own. Starpod plays video only from your feed, so a show whose video is only on YouTube needs Podpage or another builder.
+
+**You can try it first, and pay less for a simple site.** Every Podpage plan has a 14-day free trial. Basic, at $12 a month billed yearly, gives you your own domain, though without episode video or transcripts.
+
+**You can keep your player.** Podpage lets you show episodes with the media player of your choice. Starpod always uses its own.
+
+## Sources
+
+- Podpage: [pricing](https://www.podpage.com/pricing), [HLS video](https://www.podpage.com/blog/hls-streaming)
+- Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [pricing](/#pricing), [example site](https://whiskey.fm)
+- More tools: [podcast website builders compared](/guides/podcast-website-builders)
+
+If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.
