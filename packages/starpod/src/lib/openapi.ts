@@ -177,6 +177,19 @@ export function generateOpenApiSpec(
           }
         }
       },
+      '/llms-full.txt': {
+        get: {
+          operationId: 'getLlmsFullTxt',
+          summary:
+            'llms.txt overview followed by every episode as markdown, with transcripts linked',
+          responses: {
+            '200': {
+              description: 'llms-full.txt content',
+              content: { 'text/plain': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
       '/episodes-index.html.md': {
         get: {
           operationId: 'getEpisodesIndexMarkdown',
