@@ -125,3 +125,29 @@ test.describe('what a page loads on landing', () => {
     await expect.poll(prefetched).toContainEqual(href);
   });
 });
+
+for (const { width, deviceScaleFactor } of [
+  { width: 1000, deviceScaleFactor: 1 },
+  { width: 1728, deviceScaleFactor: 2 }
+]) {
+  test.describe(`at ${width}px, ${deviceScaleFactor}x`, () => {
+    test.use({ deviceScaleFactor, viewport: { width, height: 900 } });
+
+    test('the hero and the episode stage pick the same art, sharp in both', async ({
+      page
+    }) => {
+      await page.goto('/');
+      const hero = page.locator('.xp-hero-art');
+      const heroWidth = await shownWidth(hero);
+      expect(heroWidth).toBeGreaterThanOrEqual(
+        (await hero.evaluate((img) => img.clientWidth)) * deviceScaleFactor
+      );
+      await page.goto(episodes[0].path);
+      const stage = page.locator('.stage-art');
+      expect(await shownWidth(stage)).toBe(heroWidth);
+      expect(heroWidth).toBeGreaterThanOrEqual(
+        Math.min(960, (await stage.evaluate((img) => img.clientWidth)) * deviceScaleFactor)
+      );
+    });
+  });
+}

@@ -2,6 +2,7 @@
 import FullPlayButton from '../FullPlayButton';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from '../icons';
 import {
+  ART_SIZES,
   optimizeImage,
   optimizeImageSet
 } from '../../lib/optimize-episode-image';
@@ -21,8 +22,6 @@ export interface Props {
 const { card, show } = Astro.props;
 const { episode } = card;
 const playable = toPlayable(episode, show);
-// The same renditions and sizes the episode stage picks from, so the two
-// morph into each other on navigation without a change of resolution.
 const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
   width: 960,
   height: 960,
@@ -69,7 +68,7 @@ const number =
       decoding="async"
       fetchpriority="high"
       height="960"
-      sizes="(min-width: 1024px) 21vw, (min-width: 900px) 23vw, 40vw"
+      sizes={ART_SIZES}
       src={art.src}
       srcset={art.srcset}
       width="960"
