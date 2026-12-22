@@ -1,6 +1,10 @@
 import { type Page } from '@playwright/test';
 
-import { hosts as showHosts } from '../fixture-site/feed/episodes';
+import {
+  featured,
+  guests,
+  hosts as showHosts
+} from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 const [firstHost, secondHost] = [showHosts.ada.name, showHosts.grace.name];
@@ -943,6 +947,28 @@ test.describe('search palette', () => {
     await input.fill('css');
     await expect(page.getByRole('option').first()).toContainText(/css/i);
     expect(asked).toEqual(['/api/palette.json']);
+  });
+
+  test('finds a person and an episode after a fresh load', async ({ page }) => {
+    await page.goto(featured.split.path);
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    // Before anything is typed: the people most on the show, hosts first.
+    await expect(
+      page.getByRole('group', { name: 'People' }).getByRole('option').first()
+    ).toContainText(firstHost);
+
+    const input = page.getByPlaceholder('Search episodes...');
+    await input.fill(guests.robin.name);
+    await expect(page.getByRole('option').first()).toHaveAttribute(
+      'href',
+      `/#guest=${guests.robin.id}`
+    );
+
+    await input.fill(featured.sections.title);
+    await expect(
+      page.getByRole('option', { name: featured.sections.title })
+    ).toHaveAttribute('href', featured.sections.path);
   });
 
   test('opens with ⌘K pressed before it has hydrated', async ({ page }) => {

@@ -10,7 +10,11 @@ import { navigate } from 'astro:transitions/client';
 import { flipFrom, flyTo, layoutRect, reducedMotion } from '../motion/propflip';
 import { isSearchOpen } from './state';
 import { personFact } from '../lib/cast';
-import { loadPaletteEpisodes, type PaletteEpisode } from './palette-episodes';
+import {
+  loadPaletteEpisodes,
+  loadPalettePeople,
+  type PaletteEpisode
+} from './palette-episodes';
 import { matchesWords, searchWords, termRanges } from './explorer/query';
 import {
   loadNotesSearch,
@@ -112,13 +116,11 @@ function findTrigger() {
  * scaled. Results glide to their new places as the list re-filters, and the
  * selection is an anchored highlight that slides from row to row.
  */
-export default function SearchDialog({
-  people = []
-}: {
-  people?: Array<PalettePerson>;
-}) {
+export default function SearchDialog() {
   const [query, setQuery] = useState('');
   const [episodes, setEpisodes] = useState<PaletteEpisode[]>();
+  // Undefined until they land; empty if the show names no one.
+  const [people, setPeople] = useState<PalettePerson[]>();
   // The show-notes search: undefined while it loads, false if this visit
   // has none (`astro dev`, or the index failed to load).
   const [notesReady, setNotesReady] = useState<boolean>();
@@ -134,6 +136,17 @@ export default function SearchDialog({
   const rowsBefore = useRef(new Map<string, DOMRect>());
   const leaving = useRef(false);
   const open = isSearchOpen.value;
+
+  // The people, small and shown before anything is typed, load once the
+  // palette hydrates, so it opens with them.
+  useEffect(() => {
+    loadPalettePeople()
+      .then(setPeople)
+      .catch((error: unknown) => {
+        console.error(error);
+        setPeople([]);
+      });
+  }, []);
 
   // Load episodes when the palette first opens. Whatever was typed by the
   // time they land is matched against them then.
@@ -226,12 +239,15 @@ export default function SearchDialog({
       episode
     });
     if (!typed) {
+      if (!people) {
+        return [];
+      }
       return people.length
         ? people.slice(0, 6).map(asPerson)
         : (episodes ?? []).slice(0, 8).map(asEpisode);
     }
     return [
-      ...people
+      ...(people ?? [])
         .filter((person) => matchesWords(person.label, typed))
         .slice(0, 3)
         .map(asPerson),

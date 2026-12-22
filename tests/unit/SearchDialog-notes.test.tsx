@@ -137,10 +137,14 @@ describe('SearchDialog with show notes', () => {
     notes.answers.clear();
     notes.excluded.clear();
     isSearchOpen.value = false;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(episodes)
-    });
+    // A show that names no one, so the palette opens on its episodes.
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(url === '/api/palette-people.json' ? [] : episodes)
+      })
+    );
   });
 
   afterEach(() => {

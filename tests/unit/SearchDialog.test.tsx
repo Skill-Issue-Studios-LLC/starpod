@@ -53,6 +53,31 @@ const mockEpisodes = [
   }
 ];
 
+const people = [
+  {
+    value: 'robbie',
+    label: 'RobbieTheWagner',
+    count: 106,
+    avatar: '/r.webp',
+    host: true,
+    voice: 0
+  },
+  { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
+  { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
+];
+
+// The palette's two files, as the build serves them.
+const serve =
+  (episodes: () => Promise<unknown>) =>
+  (url: string): Promise<Partial<Response>> =>
+    Promise.resolve({
+      ok: true,
+      json:
+        url === '/api/palette-people.json'
+          ? () => Promise.resolve(people)
+          : episodes
+    });
+
 describe('SearchDialog', () => {
   // jsdom has the <dialog> element but not its modal methods, nor scrolling.
   beforeAll(() => {
@@ -69,10 +94,9 @@ describe('SearchDialog', () => {
 
   beforeEach(() => {
     isSearchOpen.value = false;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockEpisodes)
-    });
+    global.fetch = vi
+      .fn()
+      .mockImplementation(serve(() => Promise.resolve(mockEpisodes)));
   });
 
   afterEach(() => {
@@ -88,19 +112,23 @@ describe('SearchDialog', () => {
     const { isSearchOpen: freshOpen } =
       await import('starpod/src/components/state');
     let land = (_episodes: typeof mockEpisodes) => {};
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => new Promise((resolve) => (land = resolve))
-    });
+    global.fetch = vi
+      .fn()
+      .mockImplementation(
+        serve(() => new Promise((resolve) => (land = resolve)))
+      );
     freshOpen.value = false;
     render(<FreshDialog />);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledExactlyOnceWith(
+      '/api/palette-people.json'
+    );
 
     act(() => {
       freshOpen.value = true;
     });
     const input = await screen.findByPlaceholderText('Search episodes...');
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenLastCalledWith('/api/palette.json');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
     fireEvent.input(input, { target: { value: 'Different' } });
     expect(await screen.findByText('Searching...')).toBeInTheDocument();
 
@@ -242,22 +270,9 @@ describe('SearchDialog', () => {
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
   });
 
-  const people = [
-    {
-      value: 'robbie',
-      label: 'RobbieTheWagner',
-      count: 106,
-      avatar: '/r.webp',
-      host: true,
-      voice: 0
-    },
-    { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
-    { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
-  ];
-
   it('offers the people most on the show before anything is typed', async () => {
     isSearchOpen.value = true;
-    render(<SearchDialog people={people} />);
+    render(<SearchDialog />);
 
     await screen.findByRole('dialog');
     const options = await screen.findAllByRole('option');
@@ -306,7 +321,7 @@ describe('SearchDialog', () => {
 
   it('puts matching people above episodes and opens their episodes', async () => {
     isSearchOpen.value = true;
-    render(<SearchDialog people={people} />);
+    render(<SearchDialog />);
 
     const input = await screen.findByPlaceholderText('Search episodes...');
     fireEvent.input(input, { target: { value: 'lovelace' } });
@@ -390,6 +405,9 @@ describe('SearchDialog', () => {
   it('moves the selection with the arrow keys and opens it with Enter', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
+    fireEvent.input(await screen.findByPlaceholderText('Search episodes...'), {
+      target: { value: 'episode' }
+    });
 
     await waitFor(() =>
       expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')
@@ -432,6 +450,9 @@ describe('SearchDialog', () => {
   it('cancels with Enter on Cancel, rather than opening the selection', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
+    fireEvent.input(await screen.findByPlaceholderText('Search episodes...'), {
+      target: { value: 'episode' }
+    });
 
     await waitFor(() =>
       expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')
