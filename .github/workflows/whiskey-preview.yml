@@ -72,7 +72,7 @@ jobs:
           **whiskey.fm preview:** $URL
 
           The current www-starpod site, built with this pull request's packages at ${SHA:0:9}. Sign in to Vercel to open it."
-          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate -q '.[] | select(.body | startswith("<!-- whiskey-preview -->")) | .id' | head -1)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate -q '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- whiskey-preview -->"))) | .id' | head -1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
           else
