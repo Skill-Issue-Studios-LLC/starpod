@@ -18,8 +18,12 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  // A field of only spaces is an empty one.
-  const field = (key: string) => String(data.get(key) ?? '').trim();
+  // A field of only spaces is an empty one. Form posts send line breaks as
+  // CRLF, which the form counts as one character.
+  const field = (key: string) =>
+    String(data.get(key) ?? '')
+      .replace(/\r\n?/g, '\n')
+      .trim();
   const name = field('name');
   const email = field('email');
   const message = field('message');

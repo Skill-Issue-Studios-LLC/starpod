@@ -84,6 +84,23 @@ describe('contact API', () => {
     expect(total).toBeLessThanOrEqual(6000);
   });
 
+  it('counts a posted CRLF line break as one character, as the form does', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK', 'https://discord.example.com/webhook');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const form = validForm();
+    const line = 'a'.repeat(99);
+    form.set('message', Array(40).fill(line).join('\r\n'));
+
+    const response = await POST(postContext(form));
+
+    expect(response.status).toBe(200);
+    const [embed] = JSON.parse(fetchMock.mock.calls[0][1].body).embeds;
+    expect(embed.description).toBe(Array(40).fill(line).join('\n'));
+  });
+
   it.each([
     ['message', 4001, 'Your message is too long. Keep it to 4,000 characters.'],
     ['name', 101, 'Your name is too long. Keep it to 100 characters.'],
