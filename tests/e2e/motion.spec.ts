@@ -74,9 +74,10 @@ test('a view switch turned round midway keeps the cards moving at the speed they
   const [was, is] = [before[fastest]!, after[fastest]!];
   expect(size(was)).toBeGreaterThan(0.05);
   // A flight that starts over is off by all of its speed, and more: it heads
-  // straight back.
+  // straight back. (One that keeps it reads up to 0.6 off where frames are
+  // slow: both speeds are averages over a stretch of the flight.)
   expect(Math.hypot(is[0]! - was[0]!, is[1]! - was[1]!)).toBeLessThan(
-    size(was) * 0.4
+    size(was) * 0.75
   );
 });
 

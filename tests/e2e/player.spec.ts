@@ -232,6 +232,8 @@ test('an episode that ends is not heard again while the next one loads its playe
 test("a new episode played from its hero starts on its own stage, not from another's picture", async ({
   page
 }) => {
+  // A page change with a video playing (see flight).
+  test.slow();
   await open(page, VIDEO_EPISODE);
   await page.locator('.stage-play').click();
   await expectPlaying(page);
@@ -241,10 +243,18 @@ test("a new episode played from its hero starts on its own stage, not from anoth
   const picture = page.locator('[data-player-media]');
   await expect(picture).toHaveAttribute('data-station', 'corner');
   await expect(picture).not.toHaveAttribute('data-parked');
-  // Let it land in its corner first.
-  const at = async () => JSON.stringify(await picture.locator('> *').first().boundingBox());
-  let last = '';
-  await expect.poll(async () => last === (last = await at()), { timeout: 10_000 }).toBe(true);
+  // Let it land in its corner first. (Its spring passes the corner by a few
+  // pixels and turns round there: being still for a moment isn't landing.)
+  await expect
+    .poll(
+      () =>
+        picture
+          .locator('> *')
+          .first()
+          .evaluate((box) => box.getAnimations().filter((a) => a instanceof CSSTransition).length),
+      flight
+    )
+    .toBe(0);
   const corner = (await picture.locator('> *').first().boundingBox())!;
   // And let the page change finish: until then the page under it takes no clicks.
   await page.waitForFunction(

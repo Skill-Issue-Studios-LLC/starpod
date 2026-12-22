@@ -439,7 +439,17 @@ test('cards leaving a cut fade where they stood, however far the page goes', asy
       behavior: 'instant'
     })
   );
-  await page.waitForTimeout(300);
+  // The window of cards follows the scroll.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.xp-list > .xp-card:not([hidden]) .xp-art')].some((art) => {
+          const { top } = art.getBoundingClientRect();
+          return top > 0 && top < innerHeight;
+        })
+      )
+    )
+    .toBe(true);
   // How far each leaving card's picture is from where it was, as it fades.
   const drift = await page.evaluate(
     () =>
@@ -450,12 +460,14 @@ test('cards leaving a cut fade where they stood, however far the page goes', asy
             .filter((li) => place(li) > 0 && place(li) < innerHeight)
             .map((li) => [li, place(li)])
         );
+        // At a twentieth of its speed, so a slow machine still sees the fade.
+        document.documentElement.style.setProperty('--slomo', '20');
         // A year with none of them in it: they all leave.
         const seen = [...were.keys()].map((li) => (li as HTMLElement).dataset.year!);
         [...document.querySelectorAll<HTMLInputElement>('#xp-year input')]
           .find(({ value }) => value && !seen.includes(value))!
           .click();
-        // (Part way through the fade, 240ms; they shrink a little as they go.)
+        // (Part way through the fade; they shrink a little as they go.)
         setTimeout(
           () =>
             resolve(
