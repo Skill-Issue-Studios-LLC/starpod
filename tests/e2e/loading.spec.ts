@@ -32,23 +32,46 @@ async function backdropWidth(element: Locator) {
   return servedWidth(element.page(), /url\("(.+)"\)/.exec(art)![1]);
 }
 
-/** The pages the browser was asked to prefetch or prerender. */
-const speculated = (page: Page) =>
-  page.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLScriptElement>(
-        'script[type="speculationrules"]'
-      )
-    ].flatMap((script) => {
-      const rules = JSON.parse(script.textContent || '{}');
-      return [...(rules.prefetch ?? []), ...(rules.prerender ?? [])].flatMap(
-        (rule: { urls?: Array<string> }) => rule.urls ?? []
-      );
-    })
-  );
+/**
+ * The pages the browser is asked to fetch ahead: through speculation rules
+ * (Chromium), a prefetch link (Firefox) or a plain fetch (WebKit).
+ */
+function watchPrefetches(page: Page) {
+  const fetched = new Set<string>();
+  page.on('request', (request) => {
+    const { origin, pathname } = new URL(request.url());
+    if (
+      origin === new URL(page.url()).origin &&
+      ['fetch', 'other', 'document'].includes(request.resourceType()) &&
+      request.frame() === page.mainFrame() &&
+      request.isNavigationRequest() === false
+    ) {
+      fetched.add(pathname);
+    }
+  });
+  return async () => [
+    ...fetched,
+    ...(await page.evaluate(() => [
+      ...[
+        ...document.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"]')
+      ].map((link) => new URL(link.href).pathname),
+      ...[
+        ...document.querySelectorAll<HTMLScriptElement>(
+          'script[type="speculationrules"]'
+        )
+      ].flatMap((script) => {
+        const rules = JSON.parse(script.textContent || '{}');
+        return [...(rules.prefetch ?? []), ...(rules.prerender ?? [])].flatMap(
+          (rule: { urls?: Array<string> }) =>
+            (rule.urls ?? []).map((url) => new URL(url, location.href).pathname)
+        );
+      })
+    ]))
+  ];
+}
 
 test.describe('what a page loads on landing', () => {
-  test.use({ viewport: { width: 1350, height: 940 } });
+  test.use({ deviceScaleFactor: 1, viewport: { width: 1350, height: 940 } });
 
   test("the home page's hero art comes at the size it is shown, its backdrop smaller", async ({
     page
@@ -91,15 +114,14 @@ test.describe('what a page loads on landing', () => {
   test('a link is prefetched once hovered, not for being in view', async ({
     page
   }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    expect(await speculated(page)).toEqual([]);
-
     const link = page.locator('.xp-hero a[href^="/"]').first();
+    await page.goto('/');
     const href = await link.getAttribute('href');
+    const prefetched = watchPrefetches(page);
+    await page.waitForLoadState('networkidle');
+    expect(await prefetched()).not.toContainEqual(href);
+
     await link.hover();
-    await expect
-      .poll(() => speculated(page))
-      .toContainEqual(expect.stringContaining(href!));
+    await expect.poll(prefetched).toContainEqual(href);
   });
 });
