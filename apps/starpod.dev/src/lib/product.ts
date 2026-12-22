@@ -77,7 +77,7 @@ export const faqs = [
   },
   {
     q: 'Can I try it before I pay?',
-    a: `Yes. Sign in, paste your feed and set up your site beside a live preview, all for free. You pay $${PRICE} a month only when you put it live.`
+    a: `Yes. Sign in, paste your feed and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
   },
   {
     q: 'How does billing work?',

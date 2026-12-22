@@ -30,7 +30,7 @@ ${steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.body}`).join('\n')}
 ## Pricing
 
 - **Open source:** free. Run it yourself under the MIT license, with the same video, transcript, search and player. You host it, rebuild it for new episodes and edit its config file. ${GITHUB}
-- **Standard:** $${PRICE} a month, hosted by Starpod, with a settings page and automatic rebuilds. Setting up and previewing a show is free; you pay when it goes live. ${new URL('/app', site)}
+- **Standard:** $${PRICE} a month, hosted by Starpod, with a settings page and automatic rebuilds. Setting up and previewing a show is free; you subscribe to Standard when you put it live. ${new URL('/app', site)}
 - **Custom:** priced by scope. ${CONTACT}
 
 ## Questions
