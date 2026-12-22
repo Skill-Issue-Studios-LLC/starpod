@@ -286,27 +286,37 @@ test('the closing card keeps its picture whole, its words their size, and stays 
   await island.locator('.island-name').click();
   await expect(island).toHaveAttribute('data-state', 'card');
   await expect(island).not.toHaveAttribute('data-moving');
-  // Its first frames on the way down, while its parts are still the card's size.
+  // Its first frames on the way down, while its parts are still the card's size:
+  // the one it starts from, and those drawn while it travels. A slow machine
+  // may draw so few that the journey ends among them.
   const frames = await page.evaluate(async () => {
     const player = document.querySelector<HTMLElement>('#player')!;
     const box = (selector: string) => player.querySelector(selector)!.getBoundingClientRect();
     const seen = [];
-    player.querySelector<HTMLElement>('.island-close button')!.click();
-    for (let i = 0; i < 4; i++) {
-      await new Promise(requestAnimationFrame);
+    const look = () => {
       const [art, picture] = [box('.island-art'), box('.island-art > div')];
       const name = player.querySelector<HTMLElement>('.island-name')!;
       seen.push({
         gap: Math.max(art.width - picture.width, art.height - picture.height),
         type: name.getBoundingClientRect().height / name.offsetHeight,
-        layer: Number(getComputedStyle(player).zIndex)
+        layer: Number(getComputedStyle(player).zIndex),
+        moving: player.hasAttribute('data-moving')
       });
+    };
+    player.querySelector<HTMLElement>('.island-close button')!.click();
+    look();
+    for (let i = 0; i < 4; i++) {
+      await new Promise(requestAnimationFrame);
+      look();
     }
     return seen;
   });
-  for (const { gap, type, layer } of frames) {
+  expect(frames[0].moving).toBe(true);
+  for (const { gap, type, layer, moving } of frames) {
     expect(gap).toBeLessThan(1);
     expect(type).toBeCloseTo(1, 1);
-    expect(layer).toBe(60);
+    if (moving) {
+      expect(layer).toBe(60);
+    }
   }
 });
