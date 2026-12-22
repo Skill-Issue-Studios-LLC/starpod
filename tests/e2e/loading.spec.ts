@@ -78,8 +78,11 @@ test.describe('what a page loads on landing', () => {
   }) => {
     await page.goto('/');
     const art = page.locator('.xp-hero-art');
-    await expect(art).toHaveAttribute('srcset', /320w.*640w.*960w/);
-    expect(await shownWidth(art)).toBe(640);
+    await expect(art).toHaveAttribute(
+      'srcset',
+      /320w.*480w.*640w.*960w.*1280w/
+    );
+    expect(await shownWidth(art)).toBe(480);
     expect(await backdropWidth(page.locator('.xp-hero-ambient'))).toBe(160);
   });
 
@@ -88,8 +91,11 @@ test.describe('what a page loads on landing', () => {
   }) => {
     await page.goto(episodes[0].path);
     const art = page.locator('.stage-art');
-    await expect(art).toHaveAttribute('srcset', /320w.*640w.*960w/);
-    expect(await shownWidth(art)).toBe(640);
+    await expect(art).toHaveAttribute(
+      'srcset',
+      /320w.*480w.*640w.*960w.*1280w/
+    );
+    expect(await shownWidth(art)).toBe(480);
     expect(await backdropWidth(page.locator('.stage-light'))).toBe(160);
     expect(
       await backdropWidth(
@@ -160,7 +166,7 @@ async function expectSharp(image: Locator, chosen: number, scale: number) {
     (img) => img.getBoundingClientRect().width
   );
   expect(chosen).toBeGreaterThanOrEqual(
-    Math.min(960, Math.ceil(drawn * scale))
+    Math.min(1280, Math.ceil(drawn * scale))
   );
 }
 
@@ -169,7 +175,9 @@ for (const { width, deviceScaleFactor } of [
   { width: 1350, deviceScaleFactor: 1 },
   { width: 1500, deviceScaleFactor: 1 },
   { width: 1728, deviceScaleFactor: 2 },
-  { width: 1920, deviceScaleFactor: 1 }
+  { width: 1920, deviceScaleFactor: 1 },
+  { width: 1440, deviceScaleFactor: 2 },
+  { width: 2560, deviceScaleFactor: 2 }
 ]) {
   test.describe(`at ${width}px, ${deviceScaleFactor}x`, () => {
     test.use({ deviceScaleFactor, viewport: { width, height: 900 } });

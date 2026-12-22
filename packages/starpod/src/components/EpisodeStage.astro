@@ -40,7 +40,7 @@ const Heading = variant === 'page' ? 'h1' : 'h2';
 const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
   width: 960,
   height: 960,
-  widths: [320, 640, 960]
+  widths: [320, 480, 640, 960, 1280]
 })) ?? { src: show.image };
 // The blurred light and backdrop need no detail.
 const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;

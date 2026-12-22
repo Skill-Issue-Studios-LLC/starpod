@@ -25,7 +25,7 @@ const playable = toPlayable(episode, show);
 const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
   width: 960,
   height: 960,
-  widths: [320, 640, 960]
+  widths: [320, 480, 640, 960, 1280]
 })) ?? { src: show.image };
 // The blurred backdrop needs no detail.
 const backdrop =
