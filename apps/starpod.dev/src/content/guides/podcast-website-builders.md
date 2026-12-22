@@ -23,12 +23,12 @@ We make Starpod, so read this with that in mind. The facts about other tools com
 | Lowest monthly price with your own domain | $19, or free if you host it | $5.99, billed yearly | $12, billed yearly | $18, billed yearly | $19, with podcast hosting | Not documented |
 | Video on the site | HLS from your feed | HLS and YouTube | HLS and YouTube | Uploads and YouTube | Yes, with one theme | Not documented |
 | Transcript on the site | Yes | Yes | Yes, from your feed | Yes | Yes | Yes |
-| Highlights the line being spoken | Yes | Not on the site we tested | Not documented | Not documented | Not documented | Yes, by word |
+| Highlights the line being spoken | Yes | Not documented | Not documented | Not documented | Not documented | Yes, by word |
 | Click the transcript to seek | Yes | Yes | Not documented | Yes | Yes | Not documented |
 | Creates transcripts for you | No | Yes | Not checked | Not checked | Not checked | Not checked |
 | Player keeps playing across pages | Yes | Yes, on paid plans | Not documented | Not documented | Not documented | Not documented |
-| llms.txt | Yes | Yes | Yes | Yes | Not on the site we tested | Not on the site we tested |
-| Markdown copies of pages | Yes | Yes | Not documented | Not documented | Not on the site we tested | Not on the site we tested |
+| llms.txt | Yes | Yes | Yes | Yes | Not documented | Not documented |
+| Markdown copies of pages | Yes | Yes | Not documented | Not documented | Not documented | Not documented |
 | Open source | Yes, MIT | Not documented | Not documented | Not documented | Not documented | Not documented |
 
 Of these six, Starpod is the only one for which we found all of these: HLS video, a transcript that highlights the spoken line, a player that carries on across pages, markdown for AI assistants, and an open source license.
