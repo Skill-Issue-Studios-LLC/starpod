@@ -83,25 +83,28 @@ test.describe('on a touch screen', () => {
       expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await page.goto('/about');
-    const links = page.locator('.ab-host-links a');
-    await expect(links.first()).toBeVisible();
-    for (const link of await links.all()) {
-      await link.scrollIntoViewIfNeeded();
-      // The pill stays 32px, and a tap 5px above or below it still lands on a
-      // link: its own, or the next row's where the rows' tap areas meet.
-      const reached = await link.evaluate((a: HTMLAnchorElement) => {
-        const box = a.getBoundingClientRect();
-        const x = box.left + box.width / 2;
-        return [
-          box.height,
-          ...[box.top - 5, box.bottom + 5].map((y) =>
-            a.parentElement!.parentElement!.contains(
-              document.elementFromPoint(x, y)?.closest('a') ?? null
+    const lists = page.locator('.ab-host-links');
+    await expect(lists.first()).toBeVisible();
+    for (const list of await lists.all()) {
+      await list.scrollIntoViewIfNeeded();
+      // Narrow the list so each link wraps to its own row. The pill stays
+      // 32px, and a tap 5px above or below it lands on that same link, never
+      // on a neighbor whose tap area overlaps it.
+      const reached = await list.evaluate((ul: HTMLElement) => {
+        const links = [...ul.querySelectorAll('a')];
+        ul.style.width = `${Math.max(...links.map((a) => a.offsetWidth)) + 1}px`;
+        return links.map((a) => {
+          const box = a.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          return [
+            box.height,
+            ...[box.top - 5, box.bottom + 5].map(
+              (y) => document.elementFromPoint(x, y)?.closest('a') === a
             )
-          )
-        ];
+          ];
+        });
       });
-      expect(reached).toEqual([32, true, true]);
+      for (const link of reached) expect(link).toEqual([32, true, true]);
     }
   });
 });
