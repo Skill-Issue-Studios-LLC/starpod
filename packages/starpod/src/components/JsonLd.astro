@@ -1,0 +1,13 @@
+---
+import type { Thing, WithContext } from 'schema-dts';
+
+export interface Props {
+  item: WithContext<Thing>;
+}
+
+// Script text isn't HTML-decoded, so an escaped `&amp;` would reach crawlers
+// as part of the value. Only `<` can end the script early.
+const json = JSON.stringify(Astro.props.item).replaceAll('<', '\\u003c');
+---
+
+<script is:inline type="application/ld+json" set:html={json} />
