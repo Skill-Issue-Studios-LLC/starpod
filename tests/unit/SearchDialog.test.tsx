@@ -141,6 +141,53 @@ describe('SearchDialog', () => {
     freshOpen.value = false;
   });
 
+  it('keeps the highlighted episode when matching people land above it', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    let landPeople = (_people: typeof people) => {};
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json:
+          url === '/api/palette-people.json'
+            ? () => new Promise((resolve) => (landPeople = resolve))
+            : () => Promise.resolve(mockEpisodes)
+      })
+    );
+    freshOpen.value = false;
+    render(<FreshDialog />);
+    act(() => {
+      freshOpen.value = true;
+    });
+    const input = await screen.findByPlaceholderText('Search episodes...');
+    fireEvent.input(input, { target: { value: 'Ada' } });
+    await waitFor(() =>
+      expect(screen.getByRole('option', { selected: true })).toHaveTextContent(
+        'Episode One'
+      )
+    );
+
+    landPeople(people);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('option').map((option) => option.textContent)
+      ).toEqual([
+        expect.stringContaining('Adam Argyle'),
+        expect.stringContaining('Ada Lovelace'),
+        expect.stringContaining('Episode One')
+      ])
+    );
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent(
+      'Episode One'
+    );
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigate).toHaveBeenCalledWith('/episode-one');
+  });
+
   it('renders nothing when search is closed', () => {
     isSearchOpen.value = false;
     const { container } = render(<SearchDialog />);

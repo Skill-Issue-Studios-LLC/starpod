@@ -126,7 +126,8 @@ export default function SearchDialog() {
   const [notesReady, setNotesReady] = useState<boolean>();
   // The latest show-notes answer, and the query it answers.
   const [notes, setNotes] = useState<{ query: string; hits: NotesHit[] }>();
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  // The highlighted row, by key, so it stays put as rows land around it.
+  const [selectedKey, setSelectedKey] = useState<string>();
   // Mounted from opening until the panel has flown back into its trigger.
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -270,12 +271,16 @@ export default function SearchDialog() {
   const searching =
     !episodes || (notesReady !== false && notes?.query !== typed);
 
-  // Keep the selection on the list when it shrinks.
+  const keyIndex = items.findIndex((item) => item.key === selectedKey);
+  const selectedIndex = Math.max(keyIndex, 0);
+
+  // Hold on to the first row once it shows, or when the highlighted one
+  // leaves the list.
   useLayoutEffect(() => {
-    if (selectedIndex > 0 && selectedIndex >= items.length) {
-      setSelectedIndex(Math.max(items.length - 1, 0));
+    if (keyIndex < 0 && items[0]) {
+      setSelectedKey(items[0].key);
     }
-  }, [items, selectedIndex]);
+  }, [items, keyIndex]);
 
   // Opening mounts the panel in the same commit (a layout effect): a passive
   // effect waits for a painted frame, and on an idle page in WebKit that
@@ -283,7 +288,7 @@ export default function SearchDialog() {
   useLayoutEffect(() => {
     if (open) {
       setQuery('');
-      setSelectedIndex(0);
+      setSelectedKey(undefined);
       setMounted(true);
     }
   }, [open]);
@@ -371,7 +376,7 @@ export default function SearchDialog() {
       ].map((row) => [row.dataset.id!, row.getBoundingClientRect()])
     );
     setQuery(e.currentTarget.value);
-    setSelectedIndex(0);
+    setSelectedKey(undefined);
   };
 
   // Leaving for an episode, or for a person's episodes in the explorer:
@@ -406,10 +411,12 @@ export default function SearchDialog() {
     ) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev < items.length - 1 ? prev + 1 : prev));
+        setSelectedKey(
+          items[Math.min(selectedIndex + 1, items.length - 1)]!.key
+        );
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : prev));
+        setSelectedKey(items[Math.max(selectedIndex - 1, 0)]!.key);
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const selected = items[selectedIndex];
@@ -580,7 +587,7 @@ export default function SearchDialog() {
                               choose(item);
                             }}
                             onPointerMove={() =>
-                              !selected && setSelectedIndex(index)
+                              !selected && setSelectedKey(item.key)
                             }
                           >
                             {item.kind === 'person' ? (
