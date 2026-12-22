@@ -143,6 +143,10 @@ export function markHome() {
   const island = document.getElementById('player');
   if (currentEpisode.value && island) {
     root.dataset.island = islandAt.value;
+    // A page swap mid-flight resets the root's attributes.
+    if (island.dataset.moving !== undefined && island.dataset.going) {
+      root.dataset.islandGoing = island.dataset.going;
+    }
   } else {
     delete root.dataset.island;
   }

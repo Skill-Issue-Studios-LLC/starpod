@@ -344,6 +344,8 @@ export function startExplorer() {
   let open: Card | null = null;
   // The stage's width, as last measured.
   let width = '';
+  /** The explorer's own width, unrounded: its container queries read it. */
+  let rootWidth = 0;
   const swapping = new Map<Card, number>();
   // While the explorer runs a flip of its own, its listener adds the cascade.
   let mine = false;
@@ -472,7 +474,7 @@ export function startExplorer() {
   // size, and read ahead of time for the ones a click away.
   const grids = new Map<string, Grid>();
   const layoutKey = (view = list.dataset.view, opened = root.hasAttribute('data-open')) =>
-    [view, opened, width, innerWidth, innerHeight].join();
+    [view, opened, rootWidth, innerWidth, innerHeight].join();
 
   function gridOf(el: HTMLElement): Grid {
     const style = getComputedStyle(el);
@@ -501,7 +503,7 @@ export function startExplorer() {
     const trial = root.cloneNode() as HTMLElement;
     const ground = stage.cloneNode() as HTMLElement;
     const grid = list.cloneNode() as HTMLElement;
-    trial.style.cssText += `position: absolute; visibility: hidden; width: ${root.clientWidth}px;`;
+    trial.style.cssText += `position: absolute; visibility: hidden; width: ${rootWidth}px;`;
     ground.append(grid);
     trial.append(ground);
     root.after(trial);
@@ -2411,6 +2413,7 @@ export function startExplorer() {
     const barHeight = `${bar.offsetHeight - cut}px`;
     const was = width;
     width = `${heading.clientWidth}px`;
+    rootWidth = root.getBoundingClientRect().width;
     const set = (el: HTMLElement | undefined, name: string, value: string) => {
       if (el && el.style.getPropertyValue(name) !== value) {
         el.style.setProperty(name, value);
