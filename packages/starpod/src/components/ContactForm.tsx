@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { CONTACT_LIMITS } from '../lib/contact';
 import { AlertIcon } from './icons';
 
 type Status =
@@ -16,6 +17,19 @@ const LABEL = 'text-ink mb-2 block text-md leading-5 font-semibold';
 const refuseBlank = (message: string) => (e: Event) => {
   const field = e.currentTarget as HTMLInputElement | HTMLTextAreaElement;
   field.setCustomValidity(field.value && !field.value.trim() ? message : '');
+};
+
+// Not `maxLength`, which would cut a pasted message short without a word.
+const checkMessage = (e: Event) => {
+  const field = e.currentTarget as HTMLTextAreaElement;
+  const length = field.value.trim().length;
+  field.setCustomValidity(
+    field.value && !length
+      ? 'Write a message.'
+      : length > CONTACT_LIMITS.message
+        ? `Keep your message to ${CONTACT_LIMITS.message.toLocaleString('en-US')} characters. It is ${length.toLocaleString('en-US')}.`
+        : ''
+  );
 };
 
 export default function ContactForm() {
@@ -88,6 +102,7 @@ export default function ContactForm() {
             autocomplete="name"
             class={FIELD}
             id="name"
+            maxLength={CONTACT_LIMITS.name}
             name="name"
             onInput={refuseBlank('Enter your name.')}
             required
@@ -102,6 +117,7 @@ export default function ContactForm() {
             autocomplete="email"
             class={FIELD}
             id="email"
+            maxLength={CONTACT_LIMITS.email}
             name="email"
             required
             type="email"
@@ -117,7 +133,7 @@ export default function ContactForm() {
           class={`${FIELD} min-h-40 resize-y`}
           id="message"
           name="message"
-          onInput={refuseBlank('Write a message.')}
+          onInput={checkMessage}
           placeholder="A question, a topic for the show, a guest we should invite…"
           required
         />

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { jsonError } from '../../lib/api-errors';
+import { CONTACT_LIMITS } from '../../lib/contact';
 
 export const prerender = false;
 
@@ -38,6 +39,19 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  const tooLong = (Object.keys(CONTACT_LIMITS) as (keyof typeof CONTACT_LIMITS)[]).find(
+    (key) => field(key).length > CONTACT_LIMITS[key]
+  );
+  if (tooLong) {
+    const limit = CONTACT_LIMITS[tooLong].toLocaleString('en-US');
+    return jsonError(
+      400,
+      'field_too_long',
+      `Your ${tooLong} is too long. Keep it to ${limit} characters.`,
+      `Send name, email, and message of at most ${CONTACT_LIMITS.name}, ${CONTACT_LIMITS.email}, and ${CONTACT_LIMITS.message} characters.`
+    );
+  }
+
   if (!import.meta.env.DISCORD_WEBHOOK) {
     return jsonError(
       500,
@@ -58,6 +72,7 @@ export const POST: APIRoute = async ({ request }) => {
           {
             title: 'New Contact Form Submission',
             color: 0x5865f2,
+            description: message,
             fields: [
               {
                 name: 'Name',
@@ -68,11 +83,6 @@ export const POST: APIRoute = async ({ request }) => {
                 name: 'Email',
                 value: email,
                 inline: true
-              },
-              {
-                name: 'Message',
-                value: message,
-                inline: false
               }
             ],
             timestamp: new Date().toISOString()

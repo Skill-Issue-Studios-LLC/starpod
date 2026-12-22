@@ -1,5 +1,6 @@
 import { vercel } from 'virtual:starpod/config';
 
+import { CONTACT_LIMITS } from './contact';
 import type { Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 
@@ -118,9 +119,16 @@ export function generateOpenApiSpec(
                   type: 'object',
                   required: ['name', 'email', 'message'],
                   properties: {
-                    name: { type: 'string' },
-                    email: { type: 'string', format: 'email' },
-                    message: { type: 'string' }
+                    name: { type: 'string', maxLength: CONTACT_LIMITS.name },
+                    email: {
+                      type: 'string',
+                      format: 'email',
+                      maxLength: CONTACT_LIMITS.email
+                    },
+                    message: {
+                      type: 'string',
+                      maxLength: CONTACT_LIMITS.message
+                    }
                   }
                 }
               }
@@ -139,7 +147,7 @@ export function generateOpenApiSpec(
               }
             },
             '400': {
-              description: 'Missing or invalid fields',
+              description: 'Missing, invalid or too long fields',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/Error' }
