@@ -29,18 +29,34 @@ export async function getEpisodeCues(
   return getRssCues(episode);
 }
 
+// Each episode's transcript text, once per build, so the episode's markdown
+// twin and /llms-full.txt agree on it even when a feed download fails for one
+// and not the other. In dev each request reads afresh.
+const transcriptTexts = new Map<string, Promise<string>>();
+
 /**
  * An episode's transcript as plain markdown: the site's markdown transcript
  * without its timestamps, else the feed's transcript when it parses. Empty
  * when neither is usable. Server-only.
  */
-export async function getEpisodeTranscriptText(
-  episode: Episode
-): Promise<string> {
+export function getEpisodeTranscriptText(episode: Episode): Promise<string> {
+  if (import.meta.env.DEV) {
+    return readTranscriptText(episode);
+  }
+  let text = transcriptTexts.get(episode.episodeSlug);
+  if (!text) {
+    text = readTranscriptText(episode);
+    transcriptTexts.set(episode.episodeSlug, text);
+  }
+  return text;
+}
+
+async function readTranscriptText(episode: Episode): Promise<string> {
   if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
     const transcript = await getEntry('transcripts', episode.episodeNumber);
-    if (transcript?.body) {
-      return cleanTranscript(transcript.body);
+    const cleaned = transcript?.body ? cleanTranscript(transcript.body) : '';
+    if (cleaned) {
+      return cleaned;
     }
   }
   return (await getRssTranscriptText(episode)) || '';

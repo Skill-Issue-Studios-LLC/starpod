@@ -479,7 +479,7 @@ export function generateContactMarkdown(
 
 /**
  * Generate llms-full.txt: the llms.txt header, then every episode's markdown
- * twin without its transcript, which is linked instead.
+ * twin, newest first, without its transcript, which is linked instead.
  */
 export function generateLlmsFullTxt(
   show: Show,
@@ -492,7 +492,8 @@ export function generateLlmsFullTxt(
 
   let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
-  for (const episode of episodes) {
+  const newestFirst = episodes.toSorted((a, b) => b.published - a.published);
+  for (const episode of newestFirst) {
     const markdown = generateEpisodeMarkdown(episode, show, config);
     content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
     content += transcriptSlugs.has(episode.episodeSlug)
