@@ -425,10 +425,11 @@ export default function starpod(
           markdown: {
             processor: withTranscriptTimestamps(config.markdown.processor)
           },
-          prefetch: {
-            prefetchAll: true,
-            defaultStrategy: 'viewport'
-          },
+          // A link is fetched once it is hovered or tapped, not every one in
+          // view on landing. A site's own prefetch setting wins.
+          ...(config.prefetch === undefined && {
+            prefetch: { prefetchAll: true, defaultStrategy: 'hover' }
+          }),
           trailingSlash: 'never',
           vite: {
             build: {
