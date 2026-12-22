@@ -1,4 +1,6 @@
 ---
+import { getImage, type ImageMetadata, Picture } from 'astro:assets';
+
 import Site from '../layouts/Site.astro';
 import { landingSchema } from '../lib/json-ld';
 import { DESCRIPTION, faqs, features, GITHUB, mail, PRICE, steps, TITLE } from '../lib/product';
@@ -8,6 +10,24 @@ const themes = [
   { id: 'dark', label: 'Midnight' },
   { id: 'amber', label: 'Amber' }
 ];
+
+const images = import.meta.glob<ImageMetadata>('../assets/landing/*.jpg', { eager: true, import: 'default' });
+const videos = import.meta.glob<string>('../assets/landing/*.mp4', { eager: true, import: 'default' });
+const image = (name: string) => images[`../assets/landing/${name}.jpg`];
+
+const clipOf = async (name: string) => {
+  const poster = image(name);
+  const { src } = await getImage({ src: poster, format: 'avif', width: Math.min(poster.width, 1440) });
+  return { src: videos[`../assets/landing/${name}.mp4`], poster: src, width: poster.width, height: poster.height };
+};
+const clips = Object.fromEntries(
+  await Promise.all([...features.map((f) => f.clip), 'film'].map(async (name) => [name, await clipOf(name)]))
+);
+
+const [demoAvif, demoWebp] = await Promise.all(
+  (['avif', 'webp'] as const).map((format) => getImage({ src: image('whiskey-poster'), format, width: 1440 }))
+);
+const demoPoster = `background-image: url(${demoWebp.src}); background-image: image-set(url(${demoAvif.src}) type('image/avif'), url(${demoWebp.src}) type('image/webp'))`;
 ---
 
 <Site title={TITLE} description={DESCRIPTION} markdown="/index.html.md" schema={landingSchema(Astro.site!)}>
@@ -57,8 +77,12 @@ const themes = [
               </span>
               <span class="w-12"></span>
             </div>
-            <div class="demo-viewport" data-demo>
-              <iframe src="https://whiskey.fm/" title="whiskey.fm, a podcast site built with Starpod" loading="eager"></iframe>
+            <div class="demo-viewport" style={demoPoster} data-demo>
+              <iframe
+                class="opacity-0 transition-opacity duration-500 data-ready:opacity-100 motion-reduce:transition-none"
+                data-src="https://whiskey.fm/"
+                title="whiskey.fm, a podcast site built with Starpod"
+              ></iframe>
             </div>
           </div>
           <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
@@ -96,9 +120,11 @@ const themes = [
                       <p class="mt-3 max-w-sm leading-relaxed text-muted">{f.body}</p>
                       <div class="frame mt-6 lg:hidden">
                         <video
-                          class="block w-full"
-                          src={`/media/${f.clip}.mp4`}
-                          poster={`/media/${f.clip}.jpg`}
+                          class="block h-auto w-full"
+                          src={clips[f.clip].src}
+                          data-poster={clips[f.clip].poster}
+                          width={clips[f.clip].width}
+                          height={clips[f.clip].height}
                           muted
                           loop
                           playsinline
@@ -127,8 +153,10 @@ const themes = [
                           <div class="stage-clip flex items-center justify-center bg-night" data-stage={i}>
                             <video
                               class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
-                              src={`/media/${f.clip}.mp4`}
-                              poster={`/media/${f.clip}.jpg`}
+                              src={clips[f.clip].src}
+                              data-poster={clips[f.clip].poster}
+                              width={clips[f.clip].width}
+                              height={clips[f.clip].height}
                               muted
                               loop
                               playsinline
@@ -139,8 +167,10 @@ const themes = [
                           <video
                             class="stage-clip h-full w-full object-cover object-top"
                             data-stage={i}
-                            src={`/media/${f.clip}.mp4`}
-                            poster={`/media/${f.clip}.jpg`}
+                            src={clips[f.clip].src}
+                            data-poster={clips[f.clip].poster}
+                            width={clips[f.clip].width}
+                            height={clips[f.clip].height}
                             muted
                             loop
                             playsinline
@@ -184,9 +214,12 @@ const themes = [
           <div class="frame relative isolate aspect-[1440/900]" data-themes>
             {
               themes.map((t, i) => (
-                <img
+                <Picture
                   class="theme-shot"
-                  src={`/media/theme-${t.id}.jpg`}
+                  src={image(`theme-${t.id}`)}
+                  formats={['avif', 'webp']}
+                  widths={[720, 1440]}
+                  sizes="(min-width: 80rem) 768px, (min-width: 64rem) 60vw, 100vw"
                   alt={`whiskey.fm in the ${t.label} theme`}
                   data-shot={t.id}
                   data-active={i === 0 ? '' : undefined}
@@ -235,7 +268,15 @@ Hosted by: RobbieTheWagner, Adam Argyle
         <div class="mx-auto max-w-6xl">
           <h2 class="display text-center text-section">See it in a minute.</h2>
           <div class="frame mt-14">
-            <video class="block w-full" src="/media/film.mp4" poster="/media/film.jpg" controls preload="none" playsinline
+            <video
+              class="block h-auto w-full"
+              src={clips.film.src}
+              data-poster={clips.film.poster}
+              width={clips.film.width}
+              height={clips.film.height}
+              controls
+              preload="none"
+              playsinline
             ></video>
           </div>
         </div>
@@ -393,8 +434,34 @@ Hosted by: RobbieTheWagner, Adam Argyle
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       // The live demo renders whiskey.fm scaled to the frame.
+      // It loads once the page has, so it never competes with the page's own
+      // first paint; its poster stands in until whiskey.fm has drawn.
       const demo = document.querySelector<HTMLElement>('[data-demo]');
       if (demo) fitDemo(demo);
+      const frame = demo?.querySelector('iframe');
+      if (frame?.dataset.src) {
+        const start = () => {
+          frame.addEventListener('load', () => frame.toggleAttribute('data-ready', true), { once: true });
+          frame.src = frame.dataset.src!;
+        };
+        const idle = () => (window.requestIdleCallback ?? setTimeout)(start);
+        if (document.readyState === 'complete') idle();
+        else addEventListener('load', idle, { once: true });
+      }
+
+      // A clip's poster loads as the clip nears the screen.
+      const posters = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            const v = e.target as HTMLVideoElement;
+            v.poster = v.dataset.poster!;
+            posters.unobserve(v);
+          }
+        },
+        { rootMargin: '100% 0px' }
+      );
+      document.querySelectorAll<HTMLVideoElement>('video[data-poster]').forEach((v) => posters.observe(v));
 
       // Feature tour: the feature nearest the middle of the screen owns the
       // stage, and only its clip plays, while the stage is on screen. The
