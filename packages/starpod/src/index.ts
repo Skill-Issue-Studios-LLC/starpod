@@ -15,6 +15,7 @@ import * as pagefind from 'pagefind';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { castModule } from './cast/module';
+import { sitemapPage } from './lib/seo';
 import { withTranscriptTimestamps } from './markdown-processor';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
 import {
@@ -337,12 +338,14 @@ export default function starpod(
   // Each episode page's publish date, by path, from the build's search
   // records: read in astro:build:done before the sitemap is written.
   const published = new Map<string, string>();
+  // Known once astro:config:done runs.
+  let base = '/';
   const sitemapHooks = sitemap({
     // Episodes by slug only: their number aliases (/42, /Bonus) are not
     // canonical.
-    filter: (page) => !/^\/(?:\d+|Bonus)\/?$/.test(new URL(page).pathname),
+    filter: (page) => !/^\/(?:\d+|Bonus)$/.test(sitemapPage(page, base)),
     serialize: (item) => {
-      const lastmod = published.get(decodeURI(new URL(item.url).pathname));
+      const lastmod = published.get(sitemapPage(item.url, base));
       return lastmod ? { ...item, lastmod } : item;
     }
   }).hooks as Record<
@@ -458,14 +461,14 @@ export default function starpod(
         const { config, logger } = options;
         await sitemapHooks['astro:config:done']?.(options);
         onVercel = config.adapter?.name === '@astrojs/vercel';
+        base = config.base;
         warnOnVercelImageSizes(config, logger, onVercel);
       },
       'astro:build:done': async (options) => {
         const { dir, assets, logger } = options;
         const records = await readSearchRecords(dir);
         for (const record of records) {
-          // 0 is the feed's unreadable date: no lastmod beats 1970.
-          if (record.published) {
+          if (record.published !== undefined) {
             published.set(record.url, new Date(record.published).toISOString());
           }
         }

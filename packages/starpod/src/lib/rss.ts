@@ -95,6 +95,9 @@ export interface Episode {
   id: string;
   title: string;
   published: number;
+  // The feed gave no readable date, so `published` is a stand-in: the build
+  // time for a missing pubDate, 0 for one that doesn't parse.
+  undated?: true;
   description: string;
   duration: number;
   content: string;
@@ -180,8 +183,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
     items: array(
       object({
         title: pipe(Text, transform(decodeEntities)),
-        // NaN when the pubDate doesn't parse.
-        published: fallback(number(), 0),
+        // Absent without a pubDate, NaN when it doesn't parse.
+        published: optional(fallback(number(), 0)),
         description: optional(Text),
         itunes_summary: optional(Text),
         content_encoded: optional(string()),
@@ -258,7 +261,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             episodeNumber,
             episodeSlug,
             episodeThumbnail: await optimizeImage(itunes_image?.href),
-            published,
+            published: published ?? Date.now(),
+            ...(published ? {} : { undated: true as const }),
             transcriptUrl: transcript?.url,
             transcriptType: transcript?.type,
             audio: {

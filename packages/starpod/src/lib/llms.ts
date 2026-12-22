@@ -183,6 +183,18 @@ export function generateLlmsTxt(
 }
 
 /**
+ * Text as one line of literal markdown: whitespace collapsed, and anything
+ * that would read as markup or start a block escaped.
+ */
+function literalLine(text: string) {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_[\]()<>#~|!&]/g, '\\$&')
+    .replace(/^[-+=]/, '\\$&')
+    .replace(/^(\d+)([.)])/, '$1\\$2');
+}
+/**
  * Generate markdown for a single episode
  */
 export function generateEpisodeMarkdown(
@@ -204,7 +216,7 @@ export function generateEpisodeMarkdown(
   markdown += `## Hosts\n\n${hostNames}\n\n`;
 
   if (guests.length) {
-    markdown += `## Guests\n\n${guests.map((name) => `- ${name.replace(/\s+/g, ' ').trim()}`).join('\n')}\n\n`;
+    markdown += `## Guests\n\n${guests.map((name) => `- ${literalLine(name)}`).join('\n')}\n\n`;
   }
 
   markdown += `## Description\n\n${episodeContent}\n\n`;

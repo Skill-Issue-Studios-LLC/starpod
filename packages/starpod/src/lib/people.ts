@@ -12,6 +12,7 @@ import config from 'virtual:starpod/config';
 
 // The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
+import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
 import { matchEach, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
@@ -19,6 +20,7 @@ import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
 let people: Promise<Map<string, Array<CastPerson>>> | undefined;
+const hostByName = new Map<string, Host>();
 
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
@@ -75,6 +77,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map((host) => {
       const record = byName.get(recordOf.get(host.name) ?? '');
+      hostByName.set(record?.name ?? host.name, host);
       return {
         id: record?.id ?? dasherize(host.name),
         img: record?.img ?? host.img ?? null,
@@ -90,6 +93,15 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     return bySlug;
   })();
   return people;
+}
+
+/**
+ * The configured host a cast person is, by the name `peopleBySlug()` gives
+ * them, for their profile links.
+ */
+export async function configuredHost(name: string): Promise<Host | undefined> {
+  await peopleBySlug();
+  return hostByName.get(name);
 }
 
 const photos = import.meta.glob<{ default: ImageMetadata }>(

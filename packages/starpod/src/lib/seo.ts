@@ -49,6 +49,20 @@ export function personOf(name: string, host?: Host): Person {
   };
 }
 
+/**
+ * A sitemap URL's page as the site's own routes name it: without Astro's
+ * `base` or a trailing slash ("/podcast/episode/" → "/episode").
+ */
+export function sitemapPage(url: string, base: string) {
+  const path = decodeURI(new URL(url).pathname);
+  const root = base.replace(/\/$/, '');
+  const page =
+    root && (path === root || path.startsWith(`${root}/`))
+      ? path.slice(root.length)
+      : path;
+  return page.replace(/(.)\/$/, '$1') || '/';
+}
+
 export function seriesJsonLd(
   show: Show,
   config: StarpodConfig,

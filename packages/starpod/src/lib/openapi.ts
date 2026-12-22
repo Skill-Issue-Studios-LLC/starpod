@@ -240,6 +240,11 @@ export function generateOpenApiSpec(
               type: 'integer',
               description: 'Publish date as a Unix timestamp in milliseconds'
             },
+            undated: {
+              type: 'boolean',
+              description:
+                'True when the feed gave no readable date, so published is a stand-in'
+            },
             description: { type: 'string' },
             duration: { type: 'integer', description: 'Duration in seconds' },
             content: {

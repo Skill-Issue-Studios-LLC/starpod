@@ -5,7 +5,8 @@ import {
   isoDuration,
   metaDescription,
   pageTitle,
-  seriesJsonLd
+  seriesJsonLd,
+  sitemapPage
 } from 'starpod/src/lib/seo';
 import type { Show } from 'starpod/src/lib/rss';
 import type { StarpodConfig } from 'starpod/src/utils/config';
@@ -81,6 +82,29 @@ describe('isoDuration', () => {
 
   it('gives no duration for none', () => {
     expect(isoDuration(0)).toBeUndefined();
+  });
+});
+
+describe('sitemapPage', () => {
+  it('names a page as the site routes it, at the root', () => {
+    expect(sitemapPage('https://show.example/first-episode', '/')).toBe(
+      '/first-episode'
+    );
+    expect(sitemapPage('https://show.example/', '/')).toBe('/');
+  });
+
+  it('drops a non-root base and a trailing slash', () => {
+    expect(
+      sitemapPage('https://show.example/podcast/first-episode/', '/podcast')
+    ).toBe('/first-episode');
+    expect(sitemapPage('https://show.example/podcast/42', '/podcast/')).toBe(
+      '/42'
+    );
+    expect(sitemapPage('https://show.example/podcast/', '/podcast')).toBe('/');
+  });
+
+  it('decodes the path', () => {
+    expect(sitemapPage('https://show.example/caf%C3%A9', '/')).toBe('/café');
   });
 });
 

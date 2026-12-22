@@ -416,6 +416,20 @@ describe('LLM Utilities', () => {
       expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');
     });
 
+    it('writes each guest as one line of literal text', () => {
+      const result = generateEpisodeMarkdown(
+        mockEpisode,
+        mockShow,
+        mockConfig,
+        undefined,
+        ['# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>']
+      );
+
+      expect(result).toContain(
+        '## Guests\n\n- \\# Sam \\*the\\* \\[Dev\\]\\(x\\)\n- 1\\. Pat\\_Lee\n- \\- Kim \\<b\\>\n'
+      );
+    });
+
     it('has no guests section without guests', () => {
       const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
 

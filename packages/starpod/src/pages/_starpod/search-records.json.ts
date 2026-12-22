@@ -12,8 +12,11 @@ export interface SearchRecord {
   slug: string;
   title: string;
   content: string;
-  /** When the episode was published, in milliseconds since the epoch. */
-  published: number;
+  /**
+   * When the episode was published, in milliseconds since the epoch; absent
+   * when the feed gave no readable date.
+   */
+  published?: number;
 }
 
 /**
@@ -28,7 +31,7 @@ export const GET: APIRoute = async () => {
     url: `/${episode.episodeSlug}`,
     slug: episode.episodeSlug,
     title: episode.title,
-    published: episode.published,
+    published: episode.undated ? undefined : episode.published,
     // The notes first, so a snippet from their opening lines does not run
     // on from the end of the people's names.
     content: [
