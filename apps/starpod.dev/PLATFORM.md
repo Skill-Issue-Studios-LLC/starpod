@@ -131,10 +131,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   nothing; `handleBillingEvent` logs it and revokes that subscription at
   Polar at once, so it never renews (the first payment has been taken by
   then, and is refunded by hand in Polar: the log names it), and
-  their events may only end what the plan already has. A subscription with
-  no `ownerId` (from before it was recorded) counts as the show's
-  creator's (`show.created_by`, which a claim fills in if it was empty),
-  since it was opened before any show could change hands.
+  their events may only end what the plan already has: on a trial, it
+  only records which ended, so a late event can't make one the plan. One
+  that Polar read with the current owner's own subscription as the show's
+  (`boughtBy`) still applies, under that owner, so their plan survives.
+  A subscription with no `ownerId` (from before it was recorded) counts
+  as the show's creator's (`show.created_by`, which a claim fills in if it
+  was empty), since it was opened before any show could change hands.
   Manage billing opens Polar's portal only when the subscription's
   customer has the owner's sign-in email, since the portal shows all of
   that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
@@ -209,9 +212,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   together get 200 an hour. Every show builds one preview at a time; one
   building for ten minutes counts as stuck, and the host is asked before a
   build nobody watched holds up the next. A preview whose submission
-  failed stays building too, since the host may have taken it: it is
-  looked for under its reservation, and frees the next once found
-  settled or stale. Shows that `canGoLive` skip the
+  failed unclearly stays building too, since the host may have taken it:
+  it is looked for under its reservation, and frees the next once found
+  settled or stale. One the host refused outright, with a 4xx other than
+  408 or 429, is marked `error` at once. Shows that `canGoLive` skip the
   counts, staff (`STAFF_EMAILS`, comma separated) skip everything, and
   production builds are never limited. A refusal is a 429 with
   `Retry-After` and a message that says when to try again. A show and a

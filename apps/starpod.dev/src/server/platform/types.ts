@@ -69,6 +69,8 @@ export type BillingEvent = {
   ownerId?: string;
   /** The subscription the event is about. */
   subscriptionId: string;
+  /** Who bought the subscription `changes` make the plan's, where its checkout recorded it. */
+  boughtBy?: string;
   changes: PlanEvent[];
 };
 
