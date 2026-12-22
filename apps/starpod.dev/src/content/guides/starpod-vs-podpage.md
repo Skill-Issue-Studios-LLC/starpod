@@ -18,11 +18,10 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 | --- | --- | --- |
 | Free option | Free if you host it yourself | 14-day trial, no credit card |
 | Lowest monthly price with your own domain | $19 | $12 on Basic, billed yearly |
-| Lowest monthly price with video and transcripts | $19 | $19 on Pro, billed yearly |
-| Video on the site | HLS from your feed | HLS from your feed, and YouTube on Pro |
+| Video on the site | HLS from your feed | HLS from your feed (plan not stated), and YouTube on Pro |
 | Matches episodes to YouTube videos | No | Yes, on Pro |
-| Transcript on the site | Yes, from your feed | Yes, from your feed, on Pro |
-| Click the transcript to seek | Yes | Yes, on Pro |
+| Transcript on the site | Yes, from your feed | Yes, from your feed (plan not stated); adding your own is on Pro |
+| Click the transcript to seek | Yes | Not documented |
 | Highlights the line being spoken | Yes | Not documented |
 | Player keeps playing across pages | Yes | Not documented |
 | Choice of media player | Starpod's own | Your choice, such as your host's |
@@ -44,7 +43,7 @@ Podpage shows two prices for each plan. The lower one is the price billed yearly
 
 **It uses your YouTube video.** Podpage's Pro plan matches episodes to YouTube videos on its own. Starpod plays video only from your feed, so a show whose video is only on YouTube needs Podpage or another builder.
 
-**You can try it first, and pay less for a simple site.** Every Podpage plan has a 14-day free trial. Basic, at $12 a month billed yearly, gives you your own domain, though without episode video or transcripts.
+**You can try it first, and pay less for a simple site.** Every Podpage plan has a 14-day free trial. Basic, at $12 a month billed yearly, gives you your own domain. Its pricing page puts adding transcripts and matching YouTube videos on Pro, not Basic. It doesn't say which plans show the transcripts and HLS video that come from your feed.
 
 **You can keep your player.** Podpage lets you show episodes with the media player of your choice. Starpod always uses its own.
 

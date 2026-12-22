@@ -23,14 +23,14 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 | Transcript on the site | Yes, from your feed | Yes, from your feed |
 | Creates transcripts for you | No | Yes, 8 a month on Creator ($9.99) and 25 on Producer ($19.99) |
 | Click the transcript to seek | Yes | Yes |
-| Highlights the line being spoken | Yes | Not on the site we tested |
+| Highlights the line being spoken | Yes | Not documented |
 | Player keeps playing across pages | Yes | Yes, on paid plans |
 | llms.txt and markdown copies of pages | Yes | Yes, on paid plans |
 | Open source | Yes, MIT | Not documented |
 
 ## Where Starpod is better
 
-**The transcript follows along.** On a Starpod episode page, the line being spoken appears in large type next to the video or artwork and changes as the episode plays. Every line below it is a timestamp that starts the player there. PodView's transcripts are clickable too, but when we played an episode on a PodView customer's site for 20 seconds, its transcript did not change. The [transcripts guide](/guides/podcast-website-with-transcripts) explains what a follow-along transcript needs from your feed.
+**The transcript follows along.** On a Starpod episode page, the line being spoken appears in large type next to the video or artwork and changes as the episode plays. Every line below it is a timestamp that starts the player there. PodView's transcripts are clickable too, but we didn't find a highlighted, follow-along transcript in its documentation. The [transcripts guide](/guides/podcast-website-with-transcripts) explains what a follow-along transcript needs from your feed.
 
 **You can own it.** Starpod is an [Astro integration under the MIT license](https://github.com/Skill-Issue-Studios-LLC/starpod). You can run it on your own hosting for free, change any part of it, and keep running it if you stop paying us. We didn't find a self-hosted or open source version of PodView.
 
@@ -42,7 +42,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 **It can write your transcripts.** If your podcast host doesn't publish transcripts, PodView's Creator and Producer plans transcribe episodes with AI. Starpod only shows the transcripts your feed already has.
 
-**It works from YouTube.** PodView can match episodes to YouTube videos, or build a whole site from a YouTube channel or playlist. Starpod plays video only from your feed.
+**It works from YouTube.** PodView can build a whole site from a YouTube channel, playlist or @handle, importing its videos into episode-style pages. Starpod plays video only from your feed.
 
 ## Sources
 
