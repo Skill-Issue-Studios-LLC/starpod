@@ -67,6 +67,10 @@ const GROUPS = [
  * searched for it. */
 const NOTES_DELAY = 150;
 
+/** How long, in ms, the list before typing waits for the people before the
+ * episodes stand in for them. */
+const PEOPLE_WAIT = 1000;
+
 /** A row's element id, stable across re-filters, for the input's
  * aria-activedescendant. */
 const optionId = (item: Item) => `sp-option-${item.key}`;
@@ -139,14 +143,21 @@ export default function SearchDialog() {
   const open = isSearchOpen.value;
 
   // The people, small and shown before anything is typed, load once the
-  // palette hydrates, so it opens with them.
+  // palette hydrates, so it opens with them. If they are slow, the episodes
+  // stand in after PEOPLE_WAIT, and the people take their place on landing.
   useEffect(() => {
+    const timer = setTimeout(
+      () => setPeople((landed) => landed ?? []),
+      PEOPLE_WAIT
+    );
     loadPalettePeople()
       .then(setPeople)
       .catch((error: unknown) => {
         console.error(error);
         setPeople([]);
-      });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   }, []);
 
   // Load episodes when the palette first opens. Whatever was typed by the

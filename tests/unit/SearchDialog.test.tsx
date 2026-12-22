@@ -317,6 +317,44 @@ describe('SearchDialog', () => {
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
   });
 
+  it('shows episodes before typing while the people are slow, then the people', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    let landPeople = (_people: typeof people) => {};
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json:
+          url === '/api/palette-people.json'
+            ? () => new Promise((resolve) => (landPeople = resolve))
+            : () => Promise.resolve(mockEpisodes)
+      })
+    );
+    freshOpen.value = true;
+    render(<FreshDialog />);
+    await screen.findByRole('dialog');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+
+    await waitFor(
+      () =>
+        expect(screen.getAllByRole('option')[0]).toHaveTextContent(
+          'Episode One'
+        ),
+      { timeout: 2000 }
+    );
+
+    landPeople(people);
+    await waitFor(() =>
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent(
+        'RobbieTheWagner'
+      )
+    );
+    freshOpen.value = false;
+  });
+
   it('offers the people most on the show before anything is typed', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
