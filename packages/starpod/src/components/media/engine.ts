@@ -310,11 +310,12 @@ async function loadSource(
   // Switching medium mid-episode keeps the visitor's place (still pending in
   // startAt if the source isn't ready yet); a new episode starts at the
   // moment their link named, or resumes where they left it last time; a
-  // retry, where it stopped.
-  const moment = retry || sameEpisode ? undefined : takeMoment(episode.id);
+  // retry, where it stopped, unless a link was followed since.
+  const moment =
+    sameEpisode || retry?.resume === false ? undefined : takeMoment(episode.id);
   startAt =
-    retry?.at ??
     moment ??
+    retry?.at ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
@@ -470,11 +471,14 @@ function waitAt(seconds: number) {
   element?.dispatchEvent(new Event(READING));
 }
 
-/** Seek without changing play/pause (the scrubber). */
+/** The visitor seeks, without changing play/pause (the scrubber). */
 export function seek(seconds: number) {
   if (!element) {
     return;
   }
+  leaveMoment(currentEpisode.peek()?.id, seconds);
+  // A source that ran out of retries loads again from here.
+  stoppedAt = seconds;
   if (loading()) {
     waitAt(seconds);
     return;

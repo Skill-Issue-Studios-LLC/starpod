@@ -144,6 +144,10 @@ export default function StageControls({ episode, part }: Props) {
           go: () => {
             offered.value = null;
             clip.value = null;
+            // Loaded already, Play alone goes on from where it is paused.
+            if (isCurrent) {
+              seek(resumeAt);
+            }
             playEpisode(episode);
           }
         }

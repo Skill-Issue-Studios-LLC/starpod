@@ -152,6 +152,21 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(true);
   });
 
+  it('loads a source that ran out of retries from where the listener scrubbed to', () => {
+    currentEpisode.value = episode('retry-scrub');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    fail();
+    arrive();
+    fail();
+    seek(300);
+    isPlaying.value = true;
+    time = 0;
+    arrive();
+    expect(time).toBe(300);
+  });
+
   it('holds a Pause made while the next source loads', () => {
     currentEpisode.value = episode('pause-a');
     isPlaying.value = true;
@@ -503,6 +518,36 @@ describe('the engine', () => {
       arrive();
       expect(time).toBe(20);
       expect(saved('clip-g')).toBe('754');
+    });
+
+    it('lets go of a clip once the listener scrubs out of it while it loads', () => {
+      link('clip-i', { start: 95, end: 130 });
+      playEpisode(episode('clip-i'));
+      time = 0;
+      seek(0);
+      arrive();
+      expect(time).toBe(0);
+      tick(131);
+      expect(isPlaying.value).toBe(true);
+      expect(saved('clip-i')).toBe('131');
+    });
+
+    it('is where Play loads a source again that ran out of retries', () => {
+      currentEpisode.value = episode('link-failed');
+      isPlaying.value = true;
+      arrive();
+      tick(64);
+      fail();
+      arrive();
+      fail();
+      expect(isPlaying.value).toBe(false);
+      link('link-failed', { start: 95, end: 130 });
+      isPlaying.value = true;
+      arrive();
+      expect(time).toBe(95);
+      tick(130.1);
+      expect(isPlaying.value).toBe(false);
+      expect(saved('link-failed')).toBe('64');
     });
 
     it("gives way to a seek with the browser's own controls", () => {

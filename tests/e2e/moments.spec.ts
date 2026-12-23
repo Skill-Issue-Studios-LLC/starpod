@@ -275,6 +275,26 @@ test("a clip still stops at its end on the page of another episode's link", asyn
   expect(await saved()).toBe('200');
 });
 
+test('a link to the episode that is paused shows its line, and the way out goes to the saved place', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await leaveAt200(page, feedOnly);
+  await page.goto(`${feedOnly.path}?t=95&end=130`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  await follow(page, `${feedOnly.path}?t=60`);
+  await expect(stage(page).getByRole('button', { name: 'Play from 1:00' })).toBeVisible();
+  await expect(page.locator('.script-line[data-d="0"]')).toContainText('Line 6.');
+  await stage(page).getByRole('button', { name: 'Resume at 3:20 instead' }).click();
+  await expect.poll(() => playing(page)).toBe(true);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(200);
+  expect(await playhead(page)).toBeLessThan(215);
+  await expect(stage(page).getByText('Stops at')).toBeHidden();
+});
+
 test('Share copies the link, or the link at this time, and opens the share sheet', async ({
   page
 }) => {
