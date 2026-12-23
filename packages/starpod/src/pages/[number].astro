@@ -1,4 +1,6 @@
 ---
+import { sitePaths } from 'virtual:starpod/config';
+
 import { aliasedPage, numberAliases } from '../lib/number-aliases';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import { episodeTitle, metaDescription, pageTitle } from '../lib/seo';
@@ -9,7 +11,7 @@ import { episodeTitle, metaDescription, pageTitle } from '../lib/seo';
   The meta is for link previews, whose bots don't follow the script.
 */
 export async function getStaticPaths() {
-  return [...numberAliases(await getAllEpisodes())].map(
+  return [...numberAliases(await getAllEpisodes(), sitePaths)].map(
     ([number, episode]) => ({ params: { number }, props: { episode } })
   );
 }

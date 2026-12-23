@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { htmlToText } from 'html-to-text';
+import { sitePaths } from 'virtual:starpod/config';
+
 import { peopleBySlug } from '../../lib/people';
 import { numberAliases } from '../../lib/number-aliases';
 import { getAllEpisodes } from '../../lib/rss';
@@ -31,7 +33,7 @@ export interface SearchRecord {
 export const GET: APIRoute = async () => {
   const cast = await peopleBySlug();
   const episodes = await getAllEpisodes();
-  const aliases = numberAliases(episodes);
+  const aliases = numberAliases(episodes, sitePaths);
   const records: SearchRecord[] = episodes.map((episode) => ({
     url: `/${episode.episodeSlug}`,
     slug: episode.episodeSlug,

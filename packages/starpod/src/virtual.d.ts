@@ -4,6 +4,8 @@ declare module 'virtual:starpod/config' {
   export default config;
   /** Whether the site builds with the Vercel adapter. */
   export const vercel: boolean;
+  /** The paths of the site's own pages and redirects, without their slash. */
+  export const sitePaths: Array<string>;
   /** Extra tags for every page's `<head>`, from the `head` option. */
   export const head: Array<import('./head').HeadEntry>;
 }

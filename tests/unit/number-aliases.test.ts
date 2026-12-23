@@ -47,6 +47,23 @@ describe('numberAliases', () => {
     ).toEqual([['7', '100']]);
   });
 
+  it("leaves Starpod's /404 and the site's own paths alone", () => {
+    const episodes = ['404', '43', '42', 'Bonus'].map((episodeNumber) => ({
+      episodeNumber,
+      episodeSlug: `episode-${episodeNumber}`
+    }));
+    // On a disk that ignores case, a page at /Bonus would replace /bonus.
+    expect([...numberAliases(episodes, ['42', 'bonus']).keys()]).toEqual([
+      '43'
+    ]);
+    expect(
+      slugsByAlias([
+        { episodeNumber: 'Bonus', episodeSlug: 'the-extra' },
+        { episodeNumber: '7', episodeSlug: 'bonus' }
+      ])
+    ).toEqual([['7', 'bonus']]);
+  });
+
   it('leads each number to its own episode where titles repeat', () => {
     const items = [50, 10].map((itunes_episode) => ({
       title: 'Mail',
@@ -93,9 +110,9 @@ describe('numberRedirectRoutes', () => {
   ]);
 
   it('redirects a number and its markdown twin, and nothing else', () => {
-    expect(redirect(routes, '/42')).toEqual([308, '/the-answer']);
+    expect(redirect(routes, '/42')).toEqual([307, '/the-answer']);
     expect(redirect(routes, '/42.html.md')).toEqual([
-      308,
+      307,
       '/the-answer.html.md'
     ]);
     expect(redirect(routes, '/421')).toBeUndefined();
@@ -103,12 +120,12 @@ describe('numberRedirectRoutes', () => {
   });
 
   it('encodes the location, a header', () => {
-    expect(redirect(routes, '/4')).toEqual([308, '/caf%C3%A9']);
+    expect(redirect(routes, '/4')).toEqual([307, '/caf%C3%A9']);
   });
 
   it("leaves a site's own /bonus page alone", () => {
     const bonus = numberRedirectRoutes([['Bonus', '/the-extra']]);
-    expect(redirect(bonus, '/Bonus')).toEqual([308, '/the-extra']);
+    expect(redirect(bonus, '/Bonus')).toEqual([307, '/the-extra']);
     expect(redirect(bonus, '/bonus')).toBeUndefined();
   });
 
@@ -118,11 +135,11 @@ describe('numberRedirectRoutes', () => {
     (base) => {
       const based = numberRedirectRoutes([['42', '/the-answer']], base);
       expect(redirect(based, '/podcast/42')).toEqual([
-        308,
+        307,
         '/podcast/the-answer'
       ]);
       expect(redirect(based, '/42.html.md')).toEqual([
-        308,
+        307,
         '/podcast/the-answer.html.md'
       ]);
       expect(redirect(based, '/other/42')).toBeUndefined();
@@ -138,7 +155,7 @@ describe('numberRedirectRoutes', () => {
     const at = (test: (route: (typeof config.routes)[number]) => unknown) =>
       config.routes.findIndex((route) => test(route));
 
-    expect(at((route) => route.status === 308)).toBeLessThan(
+    expect(at((route) => route.status === 307)).toBeLessThan(
       at((route) => route.dest === '/$1.html.md')
     );
     expect(at((route) => route.dest === '/$1.html.md')).toBeLessThan(

@@ -1,11 +1,12 @@
 import type { APIRoute } from 'astro';
+import { sitePaths } from 'virtual:starpod/config';
 
 import { aliasedPage, numberAliases } from '../lib/number-aliases';
 import { getAllEpisodes } from '../lib/rss';
 import { episodeLabel } from '../utils/episode-label';
 
 export async function getStaticPaths() {
-  return [...numberAliases(await getAllEpisodes())].map(
+  return [...numberAliases(await getAllEpisodes(), sitePaths)].map(
     ([number, episode]) => ({ params: { number }, props: { episode } })
   );
 }

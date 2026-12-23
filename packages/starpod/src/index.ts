@@ -63,7 +63,8 @@ const VIRTUAL_COMPONENT_PREFIX = 'virtual:starpod/components/';
 function starpodVitePlugin(
   config: StarpodConfig,
   root: URL,
-  onVercel: () => boolean
+  onVercel: () => boolean,
+  sitePaths: () => Array<string>
 ): VitePlugin {
   const rootDir = fileURLToPath(root);
 
@@ -108,6 +109,7 @@ function starpodVitePlugin(
         return [
           `export default ${JSON.stringify(show)};`,
           `export const vercel = ${onVercel()};`,
+          `export const sitePaths = ${JSON.stringify(sitePaths())};`,
           `export const head = ${JSON.stringify(head ?? [])};`
         ].join('\n');
       }
@@ -334,6 +336,8 @@ export default function starpod(
   // The site picks its adapter in astro.config.mjs; Starpod only reads it.
   // Known once astro:config:done runs, before any module loads.
   let onVercel = false;
+  // Known once astro:routes:resolved runs, also before any module loads.
+  let sitePaths: Array<string> = [];
 
   // Starpod calls the sitemap integration's hooks itself instead of adding it
   // through updateConfig(). Integrations added that way run after the Vercel
@@ -457,13 +461,22 @@ export default function starpod(
             },
             plugins: [
               tailwindcss(),
-              starpodVitePlugin(starpodConfig, config.root, () => onVercel)
+              starpodVitePlugin(
+                starpodConfig,
+                config.root,
+                () => onVercel,
+                () => sitePaths
+              )
             ]
           }
         });
       },
-      'astro:routes:resolved': (options) =>
-        sitemapHooks['astro:routes:resolved']?.(options),
+      'astro:routes:resolved': (options) => {
+        sitePaths = options.routes.flatMap(({ origin, pathname }) =>
+          origin === 'project' && pathname ? pathname.slice(1) : []
+        );
+        return sitemapHooks['astro:routes:resolved']?.(options);
+      },
       'astro:config:done': async (options) => {
         const { config, logger } = options;
         await sitemapHooks['astro:config:done']?.(options);
@@ -501,9 +514,7 @@ export default function starpod(
           .map((url) => fileURLToPath(url).slice(outputBase.length));
         applyVercelMarkdownNegotiation(
           fileURLToPath(new URL('./.vercel/output', projectRoot)),
-          pagesToMarkdownPaths(generated).filter(
-            (path) => !aliases.has(path.slice(1))
-          ),
+          pagesToMarkdownPaths(generated),
           numberRedirectRoutes(aliases, base)
         );
       }

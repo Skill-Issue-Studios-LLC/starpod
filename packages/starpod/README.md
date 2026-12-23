@@ -311,6 +311,9 @@ config. See
 [whiskey.fm's sponsor page](https://github.com/Skill-Issue-Studios-LLC/starpod/blob/main/src/pages/sponsor.astro)
 for a full reference.
 
+A page or redirect of yours at an episode's number, such as
+`src/pages/42.astro`, keeps that path. The episode is then at its slug only.
+
 ## Transcripts
 
 Drop `<episode-number>.md` files into `src/content/transcripts/` and add a
