@@ -93,6 +93,7 @@ beforeAll(() => {
       Object.defineProperties(video, {
         currentSrc: { get: () => video.getAttribute('src') ?? '' },
         currentTime: { get: () => time, set: (value: number) => (time = value) },
+        paused: { get: () => paused },
         readyState: { get: () => ready },
         error: { get: () => failure }
       });
@@ -529,6 +530,25 @@ describe('the engine', () => {
       tick(140);
       expect(saved('clip-e')).toBe('140');
       expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).not.toBe(null);
+    });
+
+    it('leaves a place another tab saved alone, once paused', () => {
+      playEpisode(episode('two-tabs'));
+      arrive();
+      tick(64);
+      video.pause();
+      video.dispatchEvent(new Event('pause'));
+      expect(saved('two-tabs')).toBe('64');
+      localStorage.setItem(POSITION_PREFIX + 'two-tabs', '200');
+      // WebKit's clock settles after the event.
+      go(64.01);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saved('two-tabs')).toBe('200');
+
+      isPlaying.value = true;
+      go(64.5);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saved('two-tabs'), 'playing, this is the newer place').toBe('64');
     });
 
     it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
