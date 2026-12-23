@@ -329,16 +329,16 @@ export default defineStarpodConfig({
 | `packages`  | `items` for sale: `name`, `price`, `includes`, and optionally `period` and a `link`, such as a Stripe or Polar payment link |
 | `stats`     | `items` with a `value`, a `label` and an optional `detail`                                          |
 | `shares`    | `items` with a `label` and a `percent`, as bars                                                     |
-| `photos`    | `items` with a `src`, `alt` and optional `caption`; `src` is a URL or a filename in `src/img/pages/` |
+| `photos`    | `items` with a `src`, `alt` and optional `caption`; `src` is an http(s) URL, or the name of an `.avif`, `.jpeg`, `.jpg`, `.png` or `.webp` file in `src/img/pages/` |
 | `quotes`    | `items` with `text`, a `name`, and an optional `detail` and `href`                                  |
 | `questions` | `items` with a `question` and an `answer` in markdown                                               |
 | `sponsors`  | everyone in your cast source who has sponsored an episode                                           |
 | `buttons`   | `items` with a `label` and an `href`; the first is solid                                            |
 
 Every section can open with a `heading` and an `intro`. Markdown here is
-markdown only: raw HTML is dropped. Each page also gets a markdown twin at
-`/<path>.html.md` and a line in `llms.txt`. A page isn't in the navigation
-until you add it to `links`.
+markdown only: raw HTML is dropped, from the page and from its markdown twin
+at `/<path>.html.md`. Each page also gets a line in `llms.txt`. A page isn't
+in the navigation until you add it to `links`.
 
 For anything these can't express, add a normal Astro page to your own
 `src/pages/`, composed from the package's building blocks:

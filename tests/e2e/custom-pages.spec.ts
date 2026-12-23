@@ -47,6 +47,7 @@ test('a page has a markdown twin, and llms.txt and the sitemap list it', async (
   const twin = await request.get('/sponsor.html.md');
   expect(twin.headers()['content-type']).toContain('text/markdown');
   expect(await twin.text()).toContain('### Short read: $100 per episode');
+  expect(await twin.text()).not.toMatch(/<script|javascript:/);
   expect(await (await request.get('/llms.txt')).text()).toContain('/sponsor.html.md');
   expect(await (await request.get('/sitemap-0.xml')).text()).toContain('/events/live');
 });

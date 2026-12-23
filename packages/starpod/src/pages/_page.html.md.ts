@@ -6,7 +6,7 @@ import { allSponsors } from '../lib/sponsors';
 
 export const GET: APIRoute = async ({ routePattern }) => {
   const page = pages.find(({ path }) => `/${path}.html.md` === routePattern)!;
-  return new Response(pageMarkdown(page, await allSponsors()), {
+  return new Response(await pageMarkdown(page, await allSponsors()), {
     headers: { 'Content-Type': 'text/markdown; charset=utf-8' }
   });
 };
