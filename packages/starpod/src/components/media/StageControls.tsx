@@ -157,7 +157,7 @@ export default function StageControls({ episode, part }: Props) {
             };
 
   return (
-    <div class="stage-actions flex flex-wrap items-center gap-3">
+    <div class="stage-actions @container/actions flex flex-wrap items-center gap-3">
       <button class="button-primary" onClick={() => playEpisode(episode)} type="button">
         <PlayGlyph playing={playing} size={18} />
         <span>
@@ -172,12 +172,12 @@ export default function StageControls({ episode, part }: Props) {
       </button>
       {episode.video && <MediumSwitch />}
       {/* Not offered for the episode that is playing, but it keeps its place
-          (unseen, and out of reach), so the row never changes height: on a
-          phone it can be a line of its own. */}
+          (unseen, and out of reach) at the end, so the row never changes
+          height: on a phone it can be a line of its own. */}
       <button
         aria-hidden={isCurrent ? 'true' : undefined}
         aria-pressed={queued}
-        class="button-secondary"
+        class="button-secondary inert:order-last"
         inert={isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
         title={queued ? 'Remove from Up next' : 'Play after the current episode'}

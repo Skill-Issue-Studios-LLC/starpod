@@ -74,6 +74,7 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
       <button
         class="button-secondary anchor-name-[--stage-share]"
         popovertarget="stage-share"
+        title="Share"
         type="button"
       >
         <ShareIcon size={18} />
