@@ -1,0 +1,346 @@
+import type { Page } from '@playwright/test';
+
+import { featured, type Episode } from '../fixture-site/feed/episodes';
+import { expect, test } from './fixture';
+
+const { feedOnly, markdownAndFeed, sections, shortStage, split } = featured;
+
+/** Playback time, wherever the element is. */
+const playhead = (page: Page) =>
+  page.evaluate(() => document.querySelector<HTMLVideoElement>('video.starpod-media')?.currentTime ?? -1);
+const playing = (page: Page) =>
+  page.evaluate(() => document.documentElement.dataset.playing === 'true');
+const stage = (page: Page) => page.locator('.stage-actions');
+/** CI's Firefox can't play an episode's audio: player.spec.ts says why. */
+const noAudioOutput = (browserName: string) => browserName === 'firefox' && !!process.env.CI;
+const copied = (page: Page) =>
+  page.evaluate(() => (window as unknown as { copied: Array<string> }).copied);
+
+/** Select words of the first element `selector` finds, as a pointer or the keyboard would leave them. */
+const selectWords = (page: Page, selector: string, words: string) =>
+  page.evaluate(
+    ([where, text]) => {
+      const node = document.querySelector(where!)!.firstChild!;
+      const at = node.textContent!.indexOf(text!);
+      getSelection()!.setBaseAndExtent(node, at, node, at + text!.length);
+    },
+    [selector, words]
+  );
+
+test.beforeEach(async ({ page }) => {
+  // The clipboard as the page writes it (WebKit and Firefox grant no reads),
+  // and no share sheet unless a test gives one.
+  await page.addInitScript(() => {
+    const copied: Array<string> = [];
+    Object.assign(window, { copied });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) }
+    });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+  });
+});
+
+/** Leave `markdownAndFeed` at 3:20, as an earlier visit would. Returns a reader of the saved place. */
+const leaveAt200 = async (page: Page) => {
+  await page.goto('/');
+  const id = await page.evaluate(async (path) => {
+    const html = await (await fetch(path)).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return doc.querySelector<HTMLElement>('[data-media-slot]')!.dataset.episodeId!;
+  }, markdownAndFeed.path);
+  await page.evaluate((key) => localStorage.setItem(`starpod:pos:${key}`, '200'), id);
+  return () => page.evaluate((key) => localStorage.getItem(`starpod:pos:${key}`), id);
+};
+
+test('a link opens the episode at its time, without playing', async ({ page }) => {
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=1m35s`);
+  await expect(stage(page).getByRole('button', { name: 'Play from 1:35' })).toBeVisible();
+  await expect(page.locator('.stage-frame').getByText('From 1:35')).toBeVisible();
+  // The live script waits on the line said then.
+  await expect(page.locator('.script-line[data-d="0"]')).toContainText('Line 10.');
+  expect(await playing(page)).toBe(false);
+  expect(await saved()).toBe('200');
+  await expect(stage(page).getByRole('button', { name: 'Resume at 3:20 instead' })).toBeVisible();
+  const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+  expect(new URL(canonical!).pathname + new URL(canonical!).search).toBe(markdownAndFeed.path);
+});
+
+test("Play starts at the link's time, and saves the place from there", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=1m35s`);
+  await stage(page).getByRole('button', { name: 'Play from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  expect(await playhead(page)).toBeLessThan(110);
+  await expect(stage(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+  // Saved from there on.
+  await expect.poll(saved, { timeout: 15_000 }).toMatch(/^(9\d|1\d\d)$/);
+});
+
+test('the saved place is one press away from a link', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(`${feedOnly.path}?t=95`);
+  await stage(page).getByRole('button', { name: 'Start from the beginning' }).click();
+  await expect.poll(() => playing(page)).toBe(true);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(0);
+  expect(await playhead(page)).toBeLessThan(30);
+});
+
+test('a time that is no time, or past the end, leaves the page as it is', async ({ page }) => {
+  for (const query of ['?t=soon', '?t=999999', '?end=20']) {
+    await page.goto(markdownAndFeed.path + query);
+    await expect(stage(page).getByRole('button', { name: 'Share' })).toBeVisible();
+    await expect(stage(page).getByRole('button', { name: 'Play episode' })).toBeVisible();
+  }
+});
+
+test('a clip stops at its end, and then replays or goes on', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(`${feedOnly.path}?t=95&end=98`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect(stage(page).getByText('Stops at 1:38')).toBeVisible();
+  const on = stage(page).getByRole('button', { name: 'Keep playing', exact: true });
+  const replay = stage(page).getByRole('button', { name: 'Replay the clip' });
+  await expect(replay).toBeVisible({ timeout: 20_000 });
+  expect(await playing(page)).toBe(false);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(98);
+  expect(await playhead(page)).toBeLessThan(100);
+
+  await replay.click();
+  await expect.poll(() => playhead(page)).toBeLessThan(98);
+  await expect(replay).toBeVisible({ timeout: 20_000 });
+
+  await on.click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(100);
+  expect(await playing(page)).toBe(true);
+});
+
+test('a clip can be let run past its end', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(`${feedOnly.path}?t=95&end=100`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await stage(page).getByRole('button', { name: 'Keep playing after' }).click();
+  await expect(stage(page).getByText('Stops at')).toBeHidden();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(101);
+  expect(await playing(page)).toBe(true);
+});
+
+test('Share copies the link, or the link at this time, and opens the share sheet', async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    const shared: Array<ShareData> = [];
+    Object.assign(window, { shared });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => void shared.push(data)
+    });
+  });
+  await page.goto(`${markdownAndFeed.path}?t=95`);
+  await stage(page).getByRole('button', { name: 'Share' }).click();
+  const menu = page.locator('#stage-share');
+  await menu.getByRole('button', { name: 'Copy link', exact: true }).click();
+  await expect(menu.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await menu.getByRole('button', { name: 'Copy link at 1:35' }).click();
+  await menu.getByRole('button', { name: 'Share with an app' }).click();
+  const { origin } = new URL(page.url());
+  expect(await copied(page)).toEqual([
+    origin + markdownAndFeed.path,
+    `${origin}${markdownAndFeed.path}?t=95`
+  ]);
+  expect(await page.evaluate(() => (window as unknown as { shared: unknown }).shared)).toEqual([
+    { title: markdownAndFeed.title, url: origin + markdownAndFeed.path }
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
+test('Share offers no time for an episode not started, and no sheet where there is none', async ({
+  page
+}) => {
+  await page.goto(feedOnly.path);
+  await stage(page).getByRole('button', { name: 'Share' }).click();
+  await expect(page.locator('#stage-share').getByRole('button')).toHaveText(['Copy link']);
+});
+
+/** One quote per kind of transcript: its words, and the link they make. */
+const quotes: Array<{
+  kind: string;
+  episode: Episode;
+  words: string;
+  query: string;
+  from: string;
+}> = [
+  {
+    kind: "a feed's captions, with no speakers",
+    episode: sections,
+    // Said at 0:45, in the live line that runs from 0:42 to 0:52. Its
+    // paragraph is far longer.
+    words: 'Caption 14',
+    query: '?t=42&end=53',
+    from: 'Caption 13, a few words long. Caption 14, a few words long.'
+  },
+  {
+    kind: 'timed markdown',
+    episode: split,
+    words: 'made up',
+    query: '?t=81&end=88',
+    from: 'Line 1.'
+  }
+];
+
+for (const { kind, episode, words, query, from } of quotes) {
+  test(`a quote from ${kind} is shared by selecting it, and its link lands on it`, async ({
+    page
+  }) => {
+    await page.goto(episode.path);
+    await page.locator('.transcript').scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: 'Read the full transcript' }).click();
+    const turn = page.locator('.ep-turn-text', { hasText: words }).first();
+    await turn.scrollIntoViewIfNeeded();
+    await turn.evaluate((el) => el.setAttribute('data-test-turn', ''));
+    await selectWords(page, '[data-test-turn]', words);
+
+    const share = page.getByRole('button', { name: 'Share this quote' });
+    await expect(share).toBeVisible();
+    const pill = (await share.boundingBox())!;
+    const chosen = await page.evaluate(() => {
+      const box = getSelection()!.getRangeAt(0).getBoundingClientRect();
+      return { bottom: box.bottom, right: box.right };
+    });
+    expect(Math.abs(pill.y - chosen.bottom)).toBeLessThan(24);
+    // The selection, and what it copies, is still the visitor's own.
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe(words);
+
+    await share.click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe(words);
+    const [text, link] = (await copied(page))[0]!.split('\n');
+    expect(text).toBe(`“${words}”`);
+    expect(link).toContain(`${episode.path}${query}`);
+    expect(new URL(link!).hash).toBe('#transcript');
+
+    await page.goto('about:blank');
+    await page.goto(link!);
+    const quoted = page.locator('[data-quoted]');
+    await expect(quoted).toHaveCount(1);
+    await expect(quoted).toContainText(from);
+    await expect(quoted).toBeInViewport();
+    if (episode === sections) {
+      const marked = () =>
+        page.evaluate(() => [...(CSS.highlights.get('ep-quote') ?? [])].map(String).join('|'));
+      await expect.poll(marked).toMatch(/^Caption 13,.*Caption 15, a few words long\.$/);
+    }
+    await expect(page.locator('.transcript')).not.toHaveAttribute('data-clamped');
+    expect(await playing(page)).toBe(false);
+  });
+}
+
+test('a link into a long transcript lands far down it and stays there', async ({ page }) => {
+  await page.goto(`${split.path}?t=1000&end=1010#transcript`);
+  const quoted = page.locator('[data-quoted]').first();
+  await expect(quoted).toBeInViewport();
+  // Past the time the page above takes to settle.
+  await page.waitForTimeout(2500);
+  await expect(quoted).toBeInViewport();
+});
+
+test('a line is shared from the keyboard, after its timestamp', async ({ browserName, page }) => {
+  await page.goto(markdownAndFeed.path);
+  const line = page.locator('.ep-turn').nth(1);
+  await line.locator('.seek-chip').focus();
+  const share = line.getByRole('button', { name: 'Share this line' });
+  await expect(share).toBeVisible();
+  // Safari tabs to buttons with Option held.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(share).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').getByText('Quote and link copied')).toBeAttached();
+  expect((await copied(page))[0]).toContain(`${markdownAndFeed.path}?t=15&end=26#transcript`);
+  expect((await copied(page))[0]).toMatch(/^“Line 2\. /);
+});
+
+test('the line button moves nothing, in either kind of transcript', async ({ page }) => {
+  for (const episode of [markdownAndFeed, feedOnly, shortStage]) {
+    await page.goto(episode.path);
+    await page.locator('.transcript').scrollIntoViewIfNeeded();
+    const line = page.locator('.transcript p').nth(1);
+    const words = () =>
+      line.evaluate((el) => {
+        const { height, width } = el.getBoundingClientRect();
+        return { height, width };
+      });
+    const before = await words();
+    await line.hover();
+    await expect(line.getByRole('button', { name: 'Share this line' })).toBeVisible();
+    expect(await words()).toEqual(before);
+  }
+});
+
+test('selecting outside the transcript offers nothing, and letting go puts the offer away', async ({
+  page
+}) => {
+  await page.goto(split.path);
+  const share = page.getByRole('button', { name: 'Share this quote' });
+  await selectWords(page, '.ep-turn-text', 'made up');
+  await expect(share).toBeVisible();
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await expect(share).toBeHidden();
+  await selectWords(page, '#notes-heading', 'Show');
+  await page.waitForTimeout(500);
+  await expect(share).toBeHidden();
+});
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: { height: 844, width: 390 } });
+
+  test('tapping a line offers it, and shares it through the phone', async ({ browserName, page }) => {
+    test.skip(browserName === 'firefox', 'Playwright gives Firefox no coarse pointer');
+    await page.addInitScript(() => {
+      const shared: Array<ShareData> = [];
+      Object.assign(window, { shared });
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: async (data: ShareData) => void shared.push(data)
+      });
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => real(query === '(pointer: coarse)' ? 'all' : query);
+    });
+    await page.goto(markdownAndFeed.path);
+    const line = page.locator('.ep-turn').first();
+    await line.scrollIntoViewIfNeeded();
+    await line.locator('.ep-turn-text').tap();
+    await line.getByRole('button', { name: 'Share this line' }).tap();
+    const { origin } = new URL(page.url());
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shared: Array<ShareData> }).shared))
+      .toMatchObject([
+        {
+          title: markdownAndFeed.title,
+          url: `${origin}${markdownAndFeed.path}?t=5&end=16#transcript`
+        }
+      ]);
+  });
+});
+
+test('the chosen speed is there on the next visit', async ({ page }) => {
+  // Wide enough for the dock to show its speed button.
+  await page.setViewportSize({ height: 900, width: 1760 });
+  await page.goto(feedOnly.path);
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await page.getByRole('button', { name: /^Playback speed 1×/ }).click();
+  await expect(page.getByRole('button', { name: /^Playback speed 1.25×/ })).toBeVisible();
+  await page.goto(split.path);
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect(page.getByRole('button', { name: /^Playback speed 1.25×/ })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.querySelector<HTMLVideoElement>('video.starpod-media')?.playbackRate)
+    )
+    .toBe(1.25);
+});

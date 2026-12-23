@@ -5,6 +5,7 @@ import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
 import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
+import { linked } from './linked';
 
 type Props = { episode: PlayableEpisode };
 
@@ -142,10 +143,17 @@ export default function LiveScript({ episode }: Props) {
     [cues]
   );
 
-  // Idle (not this episode, or not started): the opening line already holds
-  // the stage at full voice, with what follows waiting below it.
+  // Idle (not this episode, or not started): the line it will start on (the
+  // opening one, or a link's) already holds the stage at full voice, with
+  // what follows waiting below it.
+  const opening = useComputed(() => {
+    const moment = linked.value;
+    return moment?.id === episode.id && moment.phase === 'ready' && loaded.value?.length
+      ? cueIndexAt(loaded.value, moment.start + 0.25)
+      : 0;
+  }).value;
   const idle = live === -1;
-  const anchor = idle ? 0 : live;
+  const anchor = idle ? opening : live;
   useFlip(list, idle ? -1 : anchor, cues);
 
   if (!cues) {
@@ -156,7 +164,7 @@ export default function LiveScript({ episode }: Props) {
     return <div class="script" data-state="empty" />;
   }
 
-  const start = idle ? 0 : Math.max(0, anchor - BEFORE);
+  const start = idle ? anchor : Math.max(0, anchor - BEFORE);
   const end = Math.min(cues.length, anchor + (idle ? 4 : AFTER + 1));
   const visible = cues.slice(start, end);
 

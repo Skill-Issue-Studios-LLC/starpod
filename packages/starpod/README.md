@@ -131,6 +131,26 @@ remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
 
+## Links to a moment
+
+Any episode page opens at a time named in its link:
+
+- `/<episode>?t=754` is ready to play from 12:34. `754`, `754s`, `12m34s`,
+  `1h2m3s` and `12:34` all work.
+- `/<episode>?t=754&end=790` is a clip. It plays to 13:10 and pauses, with a
+  button to keep playing.
+- `/<episode>?t=754&end=790#transcript` also opens the transcript with the
+  lines said in that time highlighted.
+
+Nothing plays until the visitor presses play, and the place they left the
+episode at last time stays saved until then. The page's canonical link never
+carries the time.
+
+Visitors make these links from the Share button beside the play button, by
+selecting words in the transcript, or from the link button on each
+transcript line. A quote's times come from the transcript, so an episode
+whose transcript has no timestamps offers no quotes.
+
 ## Trailers and seasons
 
 Both come from the feed, with nothing to set:

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 
+import { formatClock } from '../../lib/moment';
+import { linked } from '../media/linked';
 import PlayToggle from '../media/PlayToggle';
 import { currentEpisode, type PlayableEpisode } from '../state';
 
@@ -21,6 +23,8 @@ export default function BarPlay({ episode }: Props) {
   // Settled as hydration completes, not after the next frame: a still page
   // in WebKit may not paint one for a while.
   useLayoutEffect(() => setMounted(true), []);
+  const moment = mounted && linked.value?.id === episode.id ? linked.value : null;
+  const from = moment?.phase === 'ready' ? ` from ${formatClock(moment.start)}` : '';
   const current = mounted && currentEpisode.value?.id === episode.id;
 
   return (
@@ -33,7 +37,7 @@ export default function BarPlay({ episode }: Props) {
         class="ep-bar-play grid size-8.5 cursor-pointer place-items-center rounded-full text-on-ink active:scale-92"
         episode={episode}
         labelFor={(playing) =>
-          `${mounted && playing ? 'Pause' : 'Play'} this episode`
+          mounted && playing ? 'Pause this episode' : `Play this episode${from}`
         }
         size={16}
       />

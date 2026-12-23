@@ -38,11 +38,13 @@ import {
   playbackRate,
   playerExpanded,
   playNext,
+  rememberRate,
   savedPlace,
   seekTo,
   type Medium,
   type PlayableEpisode
 } from '../state';
+import { clipEnds, leaveMoment, takeMoment } from './linked';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -168,6 +170,7 @@ function createElement(): HTMLVideoElement {
   video.preload = 'metadata';
   video.setAttribute('playsinline', '');
   video.setAttribute('aria-label', 'Episode video');
+  video.defaultPlaybackRate = video.playbackRate = playbackRate.peek();
   // Playback as --live-* custom properties, for CSS to follow (publish.ts).
   // Between sources the element reads 0: the clock says where the next starts.
   publish(video, () =>
@@ -183,6 +186,9 @@ function createElement(): HTMLVideoElement {
 
   video.addEventListener('timeupdate', () => {
     showTime();
+    if (!loading() && clipEnds(currentEpisode.peek()?.id, video.currentTime)) {
+      isPlaying.value = false;
+    }
     if (Math.abs(video.currentTime - lastSaved) > 5) {
       saveProgress();
     }
@@ -195,7 +201,12 @@ function createElement(): HTMLVideoElement {
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
   // the visitor, not the network.
-  video.addEventListener('seeking', showTime);
+  video.addEventListener('seeking', () => {
+    showTime();
+    if (!loading()) {
+      leaveMoment(currentEpisode.peek()?.id, video.currentTime);
+    }
+  });
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
@@ -283,15 +294,16 @@ async function loadSource(
   const source = ++generation;
   const sameEpisode = loaded?.id === episode.id;
   // Switching medium mid-episode keeps the visitor's place (still pending in
-  // startAt if the source isn't ready yet); a new episode resumes where they
-  // left it last time; a retry, where it stopped.
+  // startAt if the source isn't ready yet); a new episode starts at the
+  // moment their link named, or resumes where they left it last time; a
+  // retry, where it stopped.
   startAt =
     retry?.at ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
         : startAt
-      : resumePoint(episode.id));
+      : (takeMoment(episode.id) ?? resumePoint(episode.id)));
   if (retry) {
     isPlaying.value = retry.resume;
   }
@@ -484,6 +496,7 @@ export function setRate(rate: number) {
     // a retry) resets the rate to it.
     element.defaultPlaybackRate = rate;
     element.playbackRate = rate;
+    rememberRate(rate);
   }
 }
 
@@ -804,9 +817,16 @@ export function startEngine() {
       if (!loaded) {
         // Its source ran out of retries: Play loads it again.
         void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
-      } else if (!swapping) {
+      } else {
+        // Loaded already, and paused: a link's moment is still to go to.
+        const at = loaded.id === episode.id ? takeMoment(episode.id) : undefined;
+        if (at !== undefined) {
+          seek(at);
+        }
         // Mid-swap, begin() plays the new source once it is ready.
-        safePlay(element);
+        if (!swapping) {
+          safePlay(element);
+        }
       }
     } else {
       element.pause();
@@ -846,6 +866,7 @@ export function startEngine() {
         return;
       }
       video.removeEventListener(READY, apply);
+      leaveMoment(id, target);
       video.currentTime = target;
       seekTo.value = null;
       isPlaying.value = true;
