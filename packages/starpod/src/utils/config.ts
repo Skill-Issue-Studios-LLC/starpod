@@ -22,7 +22,13 @@ import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
 import { CollectionsSchema, type Collection } from './collections';
 import { isHttpUrl } from './http-url';
-import { isBeehiiv, isHttpsUrl, newsletterForm, type Newsletter } from './newsletter';
+import {
+  isBeehiiv,
+  isHttpsUrl,
+  newsletterForm,
+  notAnEndpoint,
+  type Newsletter
+} from './newsletter';
 import { PagesSchema, type CustomPage } from './pages';
 
 export type { Newsletter };
@@ -276,6 +282,10 @@ const NewsletterSchema: GenericSchema<Newsletter> = pipe(
         check(
           (action) => !isBeehiiv(action),
           "beehiiv has no address a plain form can post to; link to your beehiiv page with `links` instead"
+        ),
+        check(
+          (action) => !notAnEndpoint(action),
+          ({ input }) => notAnEndpoint(input)!
         )
       ),
       emailField: optional(string('newsletter.emailField must be a string')),

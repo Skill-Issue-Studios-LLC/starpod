@@ -78,6 +78,23 @@ describe('defineStarpodConfig', () => {
     expect(refused({ action: 'https://embeds.beehiiv.com/abc' })).toMatch(/beehiiv has no address/);
   });
 
+  it.each([
+    ['https://buttondown.com/show', /buttondown\.com\/api\/emails\/embed-subscribe\/<name>/],
+    ['https://buttondown.com/api/emails/embed-subscribe/', /embed-subscribe\/<name>/],
+    ['https://show.kit.com/join', /app\.kit\.com\/forms\/<id>\/subscriptions/],
+    ['https://show.ck.page/join', /app\.kit\.com\/forms\/<id>\/subscriptions/],
+    ['https://app.kit.com/forms/123/edit', /app\.kit\.com\/forms\/<id>\/subscriptions/],
+    [
+      'https://show.us1.list-manage.com/subscribe?u=a&id=b',
+      /<account>\.list-manage\.com\/subscribe\/post\?u=…&id=…/
+    ],
+    ['https://mailchi.mp/abc/join', /list-manage\.com\/subscribe\/post/]
+  ])('refuses %s, a page to visit, and says which address to paste', (action, example) => {
+    for (const newsletter of [{ action }, { action, emailField: 'email' }]) {
+      expect(() => validateStarpodConfig({ ...validConfig, newsletter })).toThrow(example);
+    }
+  });
+
   it('rejects a non-URL rssFeed and names the field', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, rssFeed: 'not a url' })
