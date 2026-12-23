@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { APIContext } from 'astro';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
+import { parseFeed } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
 import type { HostBuild } from '../src/server/platform/types';
 
@@ -21,8 +22,9 @@ let cron: typeof import('../src/pages/api/cron/feeds');
 let platform: typeof import('../src/server/platform').platform;
 
 let episodes = 1;
+let title = 'One';
 const feed = () =>
-  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>One</title></item>`).join('')}</channel></rss>`;
+  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>${title}</title></item>`).join('')}</channel></rss>`;
 
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
@@ -172,6 +174,7 @@ test(
       });
 
       episodes = 1;
+      title = 'One';
       await store.saveShow({
         id,
         ownerId: 'u1',
@@ -215,6 +218,7 @@ test(
         poll: settled,
         publish: async () => publish.deploy(await show(), settings).catch(() => {}),
         episode: async () => void (episodes += 1),
+        edit: async () => void (title = `Edited ${did.length}`),
         pause: () => bill('paused'),
         resume: () => bill('subscribed'),
         'late payment': () => bill('payment_failed'),
@@ -225,7 +229,7 @@ test(
         },
         'roll back': async () => host.rollBack(pick)
       };
-      const likely = ['hour', 'hour', 'hour', 'poll', 'poll', 'publish', 'publish', 'episode', 'pause', 'resume', 'late payment', 'end', 'buy again', 'roll back'];
+      const likely = ['hour', 'hour', 'hour', 'poll', 'poll', 'publish', 'publish', 'episode', 'edit', 'pause', 'resume', 'late payment', 'end', 'buy again', 'roll back'];
 
       await publish.deploy(await show(), settings);
       for (let step = 0; step < STEPS; step++) {
@@ -242,8 +246,9 @@ test(
       }
 
       // Left alone, with builds that work, the site is where its plan says, and little is kept.
+      // A day and a bit: a rebuild that kept failing waits up to 24 hours.
       Object.assign(host.next, { works: true, takes: MINUTE, deletes: true });
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 27; i++) {
         pass(HOUR);
         await hourly();
       }
@@ -254,6 +259,7 @@ test(
       if (live && last.publication) {
         const record = records.find((d) => d.id === host.served()?.id);
         expect(record?.state === 'ready' && record.publishes?.build, explain('a live show serves its published build')).toBe(last.publication.build);
+        expect(last.feed.fingerprint, explain('a live show is built from its feed as it is now')).toBe(parseFeed(feed(), '').fingerprint);
       } else if (!live && host.served()) {
         expect(host.served()?.offline, explain('a show whose plan is not live is offline')).toBe(true);
         // One newer than the page stays: someone went back to the page by hand.
