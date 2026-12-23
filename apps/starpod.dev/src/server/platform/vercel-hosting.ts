@@ -65,6 +65,11 @@ const DOMAIN_CALL = { timeoutMs: 20_000 };
 const stateOf = (readyState: string) =>
   readyState === 'READY' ? 'ready' : readyState === 'ERROR' || readyState === 'CANCELED' ? 'failed' : 'building';
 
+/** How far Vercel's clock may be behind ours. */
+const CLOCK_SKEW_MS = 60_000;
+
+const projectName = (slug: string) => `starpod-${slug}`;
+
 /** The deployment meta key a build's Studio reference goes under. */
 const STUDIO_REF = 'studioRef';
 
@@ -104,7 +109,7 @@ export function vercelHosting(
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
     async ensureProject(slug, mayDeploy) {
-      const name = `starpod-${slug}`;
+      const name = projectName(slug);
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
       const projectId =
@@ -135,6 +140,29 @@ export function vercelHosting(
       }
       await addDomain(projectId, `${slug}.${sitesDomain}`);
       return projectId;
+    },
+
+    async deleteProject({ slug, projectId, createdAt }) {
+      let project;
+      try {
+        project = await vercel.projects.getProject({ idOrName: projectId ?? projectName(slug), teamId }, { timeoutMs: 10_000 });
+      } catch (error) {
+        if (status(error) === 404) return;
+        throw error;
+      }
+      // Studio's projects are deployed from uploaded files, never from a repository.
+      if (project.link) throw new Error(`Project ${project.name} is linked to a repository, so it is not a show's`);
+      // Known by its name alone, it is the show's only if it came after the show.
+      if (!projectId && (project.createdAt ?? 0) < createdAt.getTime() - CLOCK_SKEW_MS) {
+        throw new Error(`Project ${project.name} is older than the show, so it is not the show's`);
+      }
+      try {
+        await vercel.projects.deleteProject({ idOrName: project.id, teamId }, { timeoutMs: 30_000 });
+      } catch (error) {
+        if (status(error) !== 404) {
+          throw error;
+        }
+      }
     },
 
     async deploy(projectId, files, target, ref) {

@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds, finish deleting shows
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -70,7 +70,7 @@ type Show = {
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
-}
+}                                                // a deleted show's row (deleting_at) reads as no show at all
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
   | { state: 'trial' }                           // can preview, not go live
@@ -79,8 +79,8 @@ type Plan =                                      // ended?: earlier subscription
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
-  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes? }
-  | { state: 'ready'; id; target; url; publishes? }  // publishes: production's seq, settings, siteUrl, fingerprint
+  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes?; images? }
+  | { state: 'ready'; id; target; url; publishes?; images? }  // publishes: production's seq, settings, siteUrl, fingerprint; images: a preview's
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name; one the show owns
@@ -192,6 +192,28 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   at most ten builds, and logs a failure without failing the publish it runs
   in; the hourly pass runs it for every show, which is the retry. A deleted
   preview's record stays for a day if a limit counts it.
+- **Deleting a show.** The owner types the show's address in settings.
+  `markDeleted`, one conditional write, refuses while the plan is `active` or
+  `past_due`, so of a deletion and a subscription at once one wins. From then
+  on every read but `showsToDelete` finds no show, and nobody else can take
+  its locks. `deleteShow` then waits for both locks and removes the domains,
+  the Vercel project with its builds, the photos and logos, and the records,
+  in that order. Each step works from what is still there and takes
+  "already gone" for an answer, so the hourly pass (`finishDeletions`)
+  finishes one that failed or crashed. The slug stays taken until the
+  project is gone, since the project is found by it. A project linked to a
+  repository, or known only by name and older than the show, isn't the
+  show's: deleting stops there, and the log says so each hour. The bare row
+  outlives the rest for a day if a limit still counts its previews. A
+  checkout paid after the show was deleted is revoked like a former owner's,
+  if the buyer is in this database.
+- **Photos and logos.** Sites link to them in Blob, so `photos.ts` deletes
+  one only when it isn't in the draft, the published settings, or any build
+  Studio still has a record of, and is over an hour old (its draft may not
+  be saved yet). It runs on each upload and when a production build turns
+  ready. While a preview is being sent, nothing goes. A show keeps at most
+  500 files and 250 MB (`limits.ts`). An upload is at most 4 MB, because
+  Vercel refuses a request over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

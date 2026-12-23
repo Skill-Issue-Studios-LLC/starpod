@@ -13,7 +13,7 @@ export const SETTLED_MS = 10 * 60_000;
 /** The most one pass deletes, so a long backlog can't hold up the request it runs in. */
 export const DELETES_PER_PASS = 10;
 /** The longest window limits.ts counts previews over. */
-const COUNTED_MS = 24 * 60 * 60_000;
+export const COUNTED_MS = 24 * 60 * 60_000;
 
 type Target = { id: string; state: HostBuild['state'] } | null;
 

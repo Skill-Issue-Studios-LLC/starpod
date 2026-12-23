@@ -1,5 +1,5 @@
 import type { Vercel } from '@vercel/sdk';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
@@ -132,4 +132,47 @@ test('deleting a build already gone is fine, and any other refusal is not', asyn
   await hosting.deleteDeployment('dpl_1');
   expect(deleteDeployment.mock.calls[0][0]).toEqual({ id: 'dpl_1', teamId: 'team_1' });
   await expect(hosting.deleteDeployment('dpl_1')).rejects.toThrow('Forbidden');
+});
+
+describe('deleting a show’s project', () => {
+  const createdAt = new Date('2026-12-22T12:00:00.000Z');
+  const show = { slug: 'fixture', projectId: null, createdAt };
+  const notFound = Object.assign(new Error('Not found'), { statusCode: 404 });
+  const host = (found: object | Error) => {
+    const getProject = found instanceof Error ? vi.fn().mockRejectedValue(found) : vi.fn().mockResolvedValue(found);
+    const deleteProject = vi.fn().mockResolvedValue(undefined);
+    const vercel = { projects: { getProject, deleteProject } } as unknown as Vercel;
+    return { getProject, deleteProject, hosting: vercelHosting(vercel, 'team_1', 'sites.example') };
+  };
+
+  test('goes by its ID, or by its name when the ID was never recorded', async () => {
+    const found = { id: 'prj_1', name: 'starpod-fixture', createdAt: createdAt.getTime() + 1_000 };
+    const byName = host(found);
+    await byName.hosting.deleteProject(show);
+    expect(byName.getProject.mock.calls[0][0]).toEqual({ idOrName: 'starpod-fixture', teamId: 'team_1' });
+    expect(byName.deleteProject.mock.calls[0][0]).toEqual({ idOrName: 'prj_1', teamId: 'team_1' });
+    const byId = host({ ...found, createdAt: 0 });
+    await byId.hosting.deleteProject({ ...show, projectId: 'prj_1' });
+    expect(byId.getProject.mock.calls[0][0]).toEqual({ idOrName: 'prj_1', teamId: 'team_1' });
+    expect(byId.deleteProject).toHaveBeenCalledOnce();
+  });
+
+  test('one already gone is fine, also between the look and the deletion', async () => {
+    const gone = host(notFound);
+    await gone.hosting.deleteProject(show);
+    expect(gone.deleteProject).not.toHaveBeenCalled();
+    const going = host({ id: 'prj_1', name: 'starpod-fixture', createdAt: createdAt.getTime() });
+    going.deleteProject.mockRejectedValue(notFound);
+    await going.hosting.deleteProject(show);
+  });
+
+  test.each([
+    ['older than the show', { createdAt: createdAt.getTime() - 24 * 60 * 60_000 }, null],
+    ['of unknown age', {}, null],
+    ['linked to a repository', { createdAt: createdAt.getTime(), link: { type: 'github' } }, 'prj_1']
+  ])('one %s is left alone', async (_what, project, projectId) => {
+    const { hosting, deleteProject } = host({ id: 'prj_1', name: 'starpod-fixture', ...project });
+    await expect(hosting.deleteProject({ ...show, projectId })).rejects.toThrow('starpod-fixture');
+    expect(deleteProject).not.toHaveBeenCalled();
+  });
 });

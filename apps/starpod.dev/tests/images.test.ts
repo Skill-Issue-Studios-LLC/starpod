@@ -72,8 +72,8 @@ describe('a sponsor logo', () => {
     });
   });
 
-  it('is refused over 5 MB', () => {
-    expect(logo('image/png', new Uint8Array(5 * 1024 * 1024 + 1))).toMatchObject({ ok: false, status: 413 });
+  it('is refused over 4 MB, before Vercel refuses the request at 4.5', () => {
+    expect(logo('image/png', new Uint8Array(4 * 1024 * 1024 + 1))).toMatchObject({ ok: false, status: 413 });
   });
 });
 

@@ -23,6 +23,7 @@ import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
 import { siteFiles } from './site/files';
+import { deleteUnusedImages, imagesIn } from './photos';
 import type { SiteFile } from './platform/types';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
@@ -63,7 +64,7 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
-/** The show was claimed while a preview of it was being sent. */
+/** The show was claimed or deleted while a preview of it was being sent. */
 export class NotOwned extends Error {}
 
 /** A rebuild of the published settings that a newer publish overtook. */
@@ -88,6 +89,8 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     const { episodes } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
     files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    // Deleted while the feed was read: its project must get no more builds.
+    if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
     // Nothing was sent, so nothing counts.
     await deleteDeployment(reserved);
@@ -110,7 +113,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     }
     throw error;
   }
-  const deployment = startDeployment(id, 'preview', new Date());
+  const deployment: Deployment = { ...startDeployment(id, 'preview', new Date()), images: imagesIn(settings) };
   if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
   return deployment;
 }
@@ -264,7 +267,13 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
     await publishIfNewer(showId, deployment.publishes);
   }
   await saveDeployment(showId, next);
-  if (next.state === 'ready') await deleteOldBuilds(showId);
+  if (next.state === 'ready') {
+    await deleteOldBuilds(showId);
+    // Pictures the last published settings used may be nobody's now.
+    if (next.target === 'production') {
+      await deleteUnusedImages(showId).catch((error: unknown) => console.error(`[photos] could not check the pictures of show ${showId}`, error));
+    }
+  }
   return next;
 }
 

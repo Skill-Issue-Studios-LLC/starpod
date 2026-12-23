@@ -1,7 +1,7 @@
 // A picture you upload: a person's photo or a sponsor's logo, shown whole.
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
-import type { ImageKind } from '../../server/images';
+import { tooLarge, type ImageKind } from '../../server/images';
 import { Spinner, textButton } from './ui';
 
 export const initials = (name: string) =>
@@ -44,6 +44,8 @@ export default function Photo(props: {
   useEffect(() => () => aborts.current.abort(), []);
 
   async function upload(file: File) {
+    const problem = tooLarge(props.noun, file.size);
+    if (problem) return setState({ uploading: false, error: problem });
     setState({ uploading: true });
     const form = new FormData();
     form.set('photo', file);

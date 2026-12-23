@@ -37,6 +37,13 @@ export interface Hosting {
    * still says yes just before it is sent.
    */
   ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /**
+   * Deletes the show's project with its builds and domains: `projectId`, or
+   * the one ensureProject made for `slug` and never answered for. One
+   * already gone is fine. Throws rather than delete a project that can't be
+   * the show's, such as one by that name from before the show.
+   */
+  deleteProject(show: { slug: string; projectId: string | null; createdAt: Date }): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
@@ -124,8 +131,15 @@ export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
 }
 
+/** An uploaded picture: its size in bytes, and when it was uploaded (ms). */
+export type StoredImage = { url: string; size: number; uploadedAt: number };
+
 export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
+  /** Every picture whose name starts with `prefix`. */
+  listImages(prefix: string): Promise<StoredImage[]>;
+  /** Deletes the pictures at these URLs; ones already gone are fine. */
+  deleteImages(urls: string[]): Promise<void>;
 }
 
 export type Platform = {
