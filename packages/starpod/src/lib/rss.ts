@@ -21,8 +21,9 @@ import {
   type FeedPerson,
   type FeedVideo
 } from './feed-media';
+import { supportLink } from './funding';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
-import type { StarpodConfig } from '../utils/config';
+import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
 import { truncate } from '../utils/truncate';
 
@@ -76,12 +77,8 @@ const readFeed = once(async (url: string) => parseFeed(await fetchFeedXml(url)))
 // virtual module. Standalone scripts (e.g. `db/seed.ts` under tsx) have no
 // Vite, so they must pass their config explicitly and the dynamic import is
 // never reached.
-async function resolveRssFeed(config?: StarpodConfig): Promise<string> {
-  if (config) {
-    return config.rssFeed;
-  }
-  const { default: starpodConfig } = await import('virtual:starpod/config');
-  return starpodConfig.rssFeed;
+async function resolveConfig(config?: StarpodConfig): Promise<StarpodShow> {
+  return config ?? (await import('virtual:starpod/config')).default;
 }
 
 export interface Show {
@@ -91,6 +88,8 @@ export interface Show {
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
+  /** Where listeners can support the show (src/lib/funding.ts). */
+  funding?: Required<Funding>;
 }
 
 export interface Episode {
@@ -172,7 +171,9 @@ const Text = pipe(
 );
 
 export const getShowInfo = once(async (config?: StarpodConfig) => {
-  const showInfo = (await readFeed(await resolveRssFeed(config))) as Show;
+  const { funding, rssFeed } = await resolveConfig(config);
+  const feed = await readFeed(rssFeed);
+  const showInfo: Show = { ...feed, funding: supportLink(feed.funding, funding) };
   const art = await optimizeImageSet(showInfo.image, {
     height: 640,
     width: 640,
@@ -215,7 +216,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
     )
   });
 
-  const feedUrl = await resolveRssFeed(config);
+  const { rssFeed: feedUrl } = await resolveConfig(config);
   const [feed, xml] = await Promise.all([readFeed(feedUrl), fetchFeedXml(feedUrl)]);
   const videos = extractVideosByGuid(xml);
   const people = extractPeopleByGuid(xml);

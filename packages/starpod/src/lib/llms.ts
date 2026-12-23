@@ -179,6 +179,9 @@ export function generateLlmsTxt(
   if (config.platforms.pocketCasts) {
     content += `- [Listen on Pocket Casts](${config.platforms.pocketCasts})\n`;
   }
+  if (show.funding) {
+    content += `- [${literalLine(show.funding.label)}](${show.funding.url})\n`;
+  }
 
   return content;
 }

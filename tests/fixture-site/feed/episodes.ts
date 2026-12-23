@@ -554,5 +554,6 @@ export const show = {
   description:
     'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
   link: 'https://fixture.starpod.dev',
-  art: art('show.jpg')
+  art: art('show.jpg'),
+  funding: { label: 'Support The Fixture Show', url: 'https://example.com/support?from=feed&tier=1' }
 };

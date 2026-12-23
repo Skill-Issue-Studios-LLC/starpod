@@ -53,6 +53,10 @@ export function parseFeed(xml: string) {
     description: channel.description ?? '',
     link: channel.link?.href ?? channel.link,
     image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    funding: list(channel['podcast:funding']).map((tag) => ({
+      label: textIn(tag),
+      url: tag?.url
+    })),
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = item.pubDate ?? item.created;
       const group = item['media:group'];
