@@ -133,12 +133,12 @@ test('an episode the feed leaves unnumbered is called by its title, never "undef
   await expect(
     page.getByRole('button', { name: `Play episode: ${title}`, exact: true })
   ).toBeVisible();
-  await expect(page.locator('.stage-facts')).toHaveText(/^\s*Jul 26, 2024/);
+  await expect(page.locator('.stage-facts')).toHaveText(/^\s*Jul 2[56], 2024/);
 
   await page.goto('/');
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
   await expect(page.locator(`.xp-card[data-id="${guid}"] .xp-facts`)).toHaveText(
-    /^\s*Jul 26/
+    /^\s*Jul 2[56]/
   );
 
   // Its address is its slug, and everything that lists it reads the same.

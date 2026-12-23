@@ -44,6 +44,7 @@ import {
   type IslandHome,
   type PlayableEpisode
 } from '../state';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
 import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine } from './engine';
@@ -857,9 +858,9 @@ export default function Island() {
         {episode.title}
       </b>
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus'}
-        {' · '}
-        {watching ? 'Watching' : 'Listening'}
+        {[shortEpisodeLabel(episode.episodeNumber), watching ? 'Watching' : 'Listening']
+          .filter(Boolean)
+          .join(' · ')}
       </span>
     </>
   );
