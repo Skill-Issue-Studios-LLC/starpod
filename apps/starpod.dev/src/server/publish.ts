@@ -73,6 +73,12 @@ export class Superseded extends Error {}
  * (`reserved`). If the show is claimed meanwhile, the build is not recorded
  * for its new owner (recordSubmitted).
  */
+/** The host answered and turned the build down, so it never started. */
+const refused = (error: unknown) => {
+  const status = (error as { statusCode?: number } | null)?.statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
+
 export async function deployPreview(show: Show, settings: ShowSettings, reserved: string): Promise<Deployment> {
   let projectId: string;
   let files: SiteFile[];
@@ -86,23 +92,25 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     await deleteDeployment(reserved);
     throw error;
   }
-  let deployment: Deployment;
-  let recorded: boolean;
+  let id: string;
   try {
-    const { id } = await platform.hosting.deploy(projectId, files, 'preview', reserved);
-    deployment = startDeployment(id, 'preview', new Date());
-    recorded = await recordSubmitted(show.id, reserved, deployment);
+    ({ id } = await platform.hosting.deploy(projectId, files, 'preview', reserved));
   } catch (error) {
-    // The host may have taken it, so it still counts, but another can start.
-    await saveDeployment(show.id, {
-      state: 'error',
-      id: reserved,
-      target: 'preview',
-      message: 'The build could not be started. Try again.'
-    });
+    // Any other failure may have reached the host, so the reserved row stays
+    // building and holds the next preview until refreshDeployment finds it on
+    // the host or ages it into a failure.
+    if (refused(error)) {
+      await saveDeployment(show.id, {
+        state: 'error',
+        id: reserved,
+        target: 'preview',
+        message: 'The build could not be started. Try again.'
+      });
+    }
     throw error;
   }
-  if (!recorded) throw new NotOwned();
+  const deployment = startDeployment(id, 'preview', new Date());
+  if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
   return deployment;
 }
 
