@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readEmbedQuery, stretchOf } from 'starpod/src/lib/embed';
+import { embedCode, readEmbedQuery, stretchOf } from 'starpod/src/lib/embed';
 
 describe('readEmbedQuery', () => {
   it.each([
@@ -53,5 +53,27 @@ describe('stretchOf', () => {
   it('takes the link at its word when the feed gives no duration', () => {
     expect(stretchOf({ start: 90, end: 120 }, 0)).toEqual({ from: 90, to: 120, at: 90, clip: true });
     expect(stretchOf({ start: 90 }, 0)).toEqual({ from: 0, to: 0, at: 90, clip: false });
+  });
+});
+
+describe('embedCode', () => {
+  const frame = (slug: string, start: number | undefined, title: string) => {
+    const box = document.createElement('div');
+    box.innerHTML = embedCode('https://show.example', { slug, start }, title);
+    return box.firstElementChild as HTMLIFrameElement;
+  };
+
+  it('is a frame of the player at the moment, whatever the title holds', () => {
+    const title = 'Tabs & "Spaces" <again> - The Show';
+    const { height, src, title: named } = frame('a-talk', 754.8, title);
+    expect(readEmbedQuery(new URL(src).search)).toEqual({ slug: 'a-talk', start: 754 });
+    expect(named).toBe(title);
+    expect(height).toBe('280');
+  });
+
+  it('is shorter without a time, which has no words to show', () => {
+    const { height, src } = frame('a-talk', 0, 'A talk');
+    expect(src).toBe('https://show.example/embed?episode=a-talk');
+    expect(height).toBe('160');
   });
 });

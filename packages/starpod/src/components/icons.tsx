@@ -158,6 +158,12 @@ export const LinkIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const CodeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5" />
+  </Svg>
+);
+
 export const ShareIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 14.5V4M8 7.5 12 3.6l4 3.9" />
