@@ -484,9 +484,9 @@ export const collections = {
 };
 ```
 
-A bonus episode's transcript is named by the episode's slug, the last part
-of its URL (`<episode-slug>.md`). Any episode can use its slug instead of its
-number.
+The transcript of a bonus episode, or of one without a number, is named by the
+episode's slug, the last part of its URL (`<episode-slug>.md`). Any episode can
+use its slug instead of its number.
 
 `[HH:MM:SS]` timestamps become clickable and seek the player. Without a
 file, Starpod falls back to the transcript referenced by the feed's
@@ -565,7 +565,8 @@ episode filter searches instantly only.
 
 ## Embedding an episode
 
-Anyone can put an episode, or one moment of it, on their own site:
+Anyone can put an episode, or one moment of it, on their own site. The Share
+button beside the play button copies the code:
 
 ```html
 <iframe

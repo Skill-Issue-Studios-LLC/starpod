@@ -59,3 +59,21 @@ export function stretchOf(
     ? { from: 0, to: duration, at: start, clip: false }
     : { from: start, to: duration ? Math.min(end, duration) : end, at: start, clip: true };
 }
+
+const attribute = (value: string) =>
+  value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+
+/** The HTML that puts an episode's player on another site, as the README has it. */
+export function embedCode(
+  site: string,
+  { slug, start }: Pick<EmbedQuery, 'slug' | 'start'>,
+  title: string
+): string {
+  const src = new URL('/embed', site);
+  src.searchParams.set('episode', slug);
+  if (start) {
+    src.searchParams.set('t', String(Math.floor(start)));
+  }
+  // Taller with a time: the words being said go in it.
+  return `<iframe src="${attribute(src.href)}" title="${attribute(title)}" width="100%" height="${start ? 280 : 160}" style="border: 0; border-radius: 12px; max-width: 800px" loading="lazy"></iframe>`;
+}

@@ -130,7 +130,7 @@ test('a clip can be let run past its end', async ({ page, browserName }) => {
   expect(await playing(page)).toBe(true);
 });
 
-test('Share copies the link, or the link at this time, and opens the share sheet', async ({
+test('Share copies the link, the link at this time or a player for it, and opens the share sheet', async ({
   page
 }) => {
   await page.addInitScript(() => {
@@ -147,11 +147,13 @@ test('Share copies the link, or the link at this time, and opens the share sheet
   await menu.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect(menu.getByRole('button', { name: 'Copied' })).toBeVisible();
   await menu.getByRole('button', { name: 'Copy link at 1:35' }).click();
+  await menu.getByRole('button', { name: 'Copy embed code at 1:35' }).click();
   await menu.getByRole('button', { name: 'Share with an app' }).click();
   const { origin } = new URL(page.url());
   expect(await copied(page)).toEqual([
     origin + markdownAndFeed.path,
-    `${origin}${markdownAndFeed.path}?t=95`
+    `${origin}${markdownAndFeed.path}?t=95`,
+    expect.stringContaining(`src="${origin}/embed?episode=${markdownAndFeed.slug}&amp;t=95"`)
   ]);
   expect(await page.evaluate(() => (window as unknown as { shared: unknown }).shared)).toEqual([
     { title: markdownAndFeed.title, url: origin + markdownAndFeed.path }
@@ -165,7 +167,10 @@ test('Share offers no time for an episode not started, and no sheet where there 
 }) => {
   await page.goto(feedOnly.path);
   await stage(page).getByRole('button', { name: 'Share' }).click();
-  await expect(page.locator('#stage-share').getByRole('button')).toHaveText(['Copy link']);
+  await expect(page.locator('#stage-share').getByRole('button')).toHaveText([
+    'Copy link',
+    'Copy embed code'
+  ]);
 });
 
 /** One quote per kind of transcript: its words, and the link they make. */
