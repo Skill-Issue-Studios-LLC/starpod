@@ -12,10 +12,10 @@ import {
   minLength,
   minValue,
   number,
-  object,
   optional,
   pipe,
   regex,
+  strictObject,
   string,
   transform,
   variant
@@ -45,7 +45,7 @@ export const text = (name: string) => pipe(string(`${name} must be text`), regex
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?![/\\\t\r\n])|#)/i;
 export const isSafeHref = (href: string) => SAFE_HREF.test(href);
 
-const LinkSchema = object({
+const LinkSchema = strictObject({
   label: text('a link’s label'),
   href: pipe(
     text('a link’s href'),
@@ -64,13 +64,13 @@ const items = <T extends Parameters<typeof array>[0]>(item: T) =>
 
 const SECTIONS = [
   /** Markdown. */
-  object({ type: literal('text'), ...opening, body: text('body') }),
+  strictObject({ type: literal('text'), ...opening, body: text('body') }),
   /** What's for sale: a name, a price, what it includes, and where to buy. */
-  object({
+  strictObject({
     type: literal('packages'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         name: text('a package’s name'),
         price: text('a package’s price'),
         period: optional(string()),
@@ -80,19 +80,19 @@ const SECTIONS = [
     )
   }),
   /** Big numbers. */
-  object({
+  strictObject({
     type: literal('stats'),
     ...opening,
     items: items(
-      object({ value: text('a stat’s value'), label: text('a stat’s label'), detail: optional(string()) })
+      strictObject({ value: text('a stat’s value'), label: text('a stat’s label'), detail: optional(string()) })
     )
   }),
   /** Parts of a whole as bars, such as listeners by country. */
-  object({
+  strictObject({
     type: literal('shares'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         label: text('a share’s label'),
         percent: pipe(
           number('percent must be a number'),
@@ -103,11 +103,11 @@ const SECTIONS = [
       })
     )
   }),
-  object({
+  strictObject({
     type: literal('photos'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         /** A URL, or the filename of an image in the site's src/img/pages/. */
         src: text('a photo’s src'),
         alt: string('every photo needs alt text (an empty string for a decorative one)'),
@@ -115,11 +115,11 @@ const SECTIONS = [
       })
     )
   }),
-  object({
+  strictObject({
     type: literal('quotes'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         text: text('a quote’s text'),
         name: text('a quote’s name'),
         detail: optional(string()),
@@ -128,22 +128,22 @@ const SECTIONS = [
     )
   }),
   /** Questions and answers; an answer is markdown. */
-  object({
+  strictObject({
     type: literal('questions'),
     ...opening,
-    items: items(object({ question: text('a question'), answer: text('an answer') }))
+    items: items(strictObject({ question: text('a question'), answer: text('an answer') }))
   }),
   /** Everyone who has sponsored an episode, from the site's cast source. */
-  object({ type: literal('sponsors'), ...opening }),
+  strictObject({ type: literal('sponsors'), ...opening }),
   /** Links as buttons, the first one solid. */
-  object({ type: literal('buttons'), ...opening, items: items(LinkSchema) })
+  strictObject({ type: literal('buttons'), ...opening, items: items(LinkSchema) })
 ] as const;
 
 export const SECTION_TYPES = SECTIONS.map((section) => section.entries.type.literal);
 
 const SectionSchema = variant('type', [...SECTIONS], `a section's type is one of: ${SECTION_TYPES.join(', ')}`);
 
-const PageSchema = object({
+const PageSchema = strictObject({
   path: pipe(
     string('every page needs a path'),
     regex(
