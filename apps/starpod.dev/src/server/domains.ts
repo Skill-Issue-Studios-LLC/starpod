@@ -32,6 +32,7 @@ import { nextDomain } from './domain';
 import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
+import { loaded } from './platform/on-first-call';
 import type { DomainStatus } from './platform/types';
 import { releaseLock, waitForLock } from './lock';
 import { Busy, mayServe, projectOf, rebuildPublished } from './publish';
@@ -238,6 +239,8 @@ async function withDomainLock<T>(
   patienceMs: number,
   change: (fence: Fence, token: string) => Promise<T>
 ): Promise<T | typeof BUSY> {
+  // Load the host's SDK before the lease starts, so loading can't outlast it.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('domain', showId, token, patienceMs))) return BUSY;
   try {

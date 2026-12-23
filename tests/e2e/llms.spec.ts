@@ -16,7 +16,7 @@ test.describe('llms.txt', () => {
 });
 
 test.describe('llms-full.txt', () => {
-  test('serves every episode as plain text, newest first', async ({
+  test("serves every episode as plain text, in the feed's order", async ({
     request
   }) => {
     const response = await request.get('/llms-full.txt');
@@ -29,7 +29,7 @@ test.describe('llms-full.txt', () => {
     expect(body).toContain('## When To Use This Site');
     const titles = body
       .split('\n')
-      .filter((line) => line.startsWith('# Episode '))
+      .filter((line) => /^# (Episode \d+|Bonus episode): /.test(line))
       .map((line) => line.slice(line.indexOf(': ') + 2));
     expect(titles).toEqual(episodes.map((episode) => episode.title));
     expect(body).not.toContain(FEED_ONLY_WORDS);

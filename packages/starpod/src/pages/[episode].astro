@@ -25,8 +25,14 @@ import {
   prefetchFeedTranscripts
 } from '../lib/episode-cues';
 import { optimizeImage } from '../lib/optimize-episode-image';
-import { faceOf, peopleBySlug } from '../lib/people';
+import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
+import {
+  episodeLabel,
+  isoDuration,
+  personOf,
+  seriesId
+} from '../lib/seo';
 import { episodeSponsors } from '../lib/sponsors';
 import {
   getRssTranscriptParagraphs,
@@ -112,7 +118,8 @@ const playerEpisode = toPlayable(episode, show);
 
 const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
 const artwork = episode.episodeImage || show.image;
-const duration = `PT${Math.floor(episode.duration / 60)}M${episode.duration % 60}S`;
+const duration = isoDuration(episode.duration);
+const episodeId = `${canonicalURL.href}#episode`;
 
 // Its hosts and guests: the cast's, else the feed's (src/lib/people.ts).
 const castBySlug = await peopleBySlug();
@@ -121,7 +128,7 @@ const hostsAndGuests = castBySlug.get(episode.episodeSlug) ?? [];
 const { bySlug: sponsorsBySlug, presented } = await episodeSponsors();
 const sponsors = sponsorsBySlug.get(episode.episodeSlug) ?? [];
 
-const title = `${episode.title} - ${show.title} - Episode ${episode.episodeNumber}`;
+const title = `${episode.title} - ${show.title} - ${episodeLabel(episode.episodeNumber)}`;
 
 // Onward: the episodes either side of this one in the feed, every episode
 // this episode's people are on, and how many episodes each sponsor presented.
@@ -158,6 +165,14 @@ const cast = sortCast(
   hostsAndGuests,
   starpodConfig.hosts.map((host) => host.name)
 );
+const hostPeople = await Promise.all(
+  cast
+    .filter((person) => person.isHost)
+    .map(async (host) => personOf(host.name, await configuredHost(host.name)))
+);
+const guestPeople = cast
+  .filter((person) => !person.isHost)
+  .map((guest) => personOf(guest.name));
 // Who in the cast is which of the transcript's speakers: one each, the
 // surest first, so a guest never takes a host's lines for sharing a surname.
 const speakerOf = matchNames(
@@ -285,6 +300,7 @@ const documentLinkTag =
 
 <Layout
   canonicalURL={canonicalURL}
+  crumb={episode.title}
   description={episode.description}
   imageUrl={episode.episodeImage}
   ogType="article"
@@ -295,6 +311,7 @@ const documentLinkTag =
     item={{
       '@context': 'https://schema.org',
       '@type': 'PodcastEpisode',
+      '@id': episodeId,
       name: episode.title,
       datePublished: new Date(episode.published).toISOString(),
       description: episode.description,
@@ -307,10 +324,13 @@ const documentLinkTag =
         contentUrl: episode.audio?.src,
         encodingFormat: episode.audio?.type || 'audio/mpeg'
       },
+      ...(hostPeople.length > 0 && { author: hostPeople }),
+      ...(guestPeople.length > 0 && { contributor: guestPeople }),
       partOfSeries: {
         '@type': 'PodcastSeries',
+        '@id': seriesId(Astro.site),
         name: show.title,
-        url: Astro.site?.toString()
+        url: new URL('/', Astro.site).href
       }
     }}
   />
@@ -473,25 +493,12 @@ const documentLinkTag =
               item={{
                 '@context': 'https://schema.org',
                 '@type': 'Article',
+                '@id': `${canonicalURL.href}#transcript`,
                 headline: `${episode.title} - Episode Transcript`,
                 datePublished: new Date(episode.published).toISOString(),
-                author: {
-                  '@type': 'Organization',
-                  name: show.title
-                },
-                publisher: {
-                  '@type': 'Organization',
-                  name: show.title
-                },
-                mainEntityOfPage: {
-                  '@type': 'WebPage',
-                  '@id': canonicalURL.toString()
-                },
-                about: {
-                  '@type': 'PodcastEpisode',
-                  name: episode.title,
-                  episodeNumber: episode.episodeNumber
-                }
+                mainEntityOfPage: canonicalURL.href,
+                about: { '@id': episodeId },
+                ...(hostPeople.length > 0 && { author: hostPeople })
               }}
             />
             <InteractiveTranscript

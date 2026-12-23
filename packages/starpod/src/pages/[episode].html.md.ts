@@ -6,6 +6,7 @@ import {
   getEpisodeTranscriptText,
   prefetchFeedTranscripts
 } from '../lib/episode-cues';
+import { guestNames } from '../lib/people';
 import starpodConfig from 'virtual:starpod/config';
 
 export async function getStaticPaths() {
@@ -32,11 +33,14 @@ export const GET: APIRoute = async ({ props }) => {
 
   const transcriptContent = await getEpisodeTranscriptText(episode);
 
+  const guests = await guestNames(episode.episodeSlug);
+
   const markdown = generateEpisodeMarkdown(
     episode,
     show,
     starpodConfig,
-    transcriptContent
+    transcriptContent,
+    guests
   );
 
   return new Response(markdown, {
