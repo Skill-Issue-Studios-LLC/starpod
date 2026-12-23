@@ -1565,6 +1565,13 @@
   white-space: nowrap;
 }
 
+/* A person's page puts a button in this line, whose hit area is taller than
+   the text: the line's own margins become padding, which doesn't clip it. */
+[data-episode-rows] .xp-facts {
+  margin-block: -0.3rem 0;
+  padding-block: 0.3rem;
+}
+
 .xp-facts-length,
 .xp-facts-kind {
   display: none;

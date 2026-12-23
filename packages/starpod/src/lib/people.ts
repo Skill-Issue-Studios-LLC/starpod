@@ -12,10 +12,12 @@ import config from 'virtual:starpod/config';
 
 // The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
+import type { Cast } from '../cast';
 import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
-import { couldBeAny, matchEach, type CastPerson } from './cast';
+import { couldBeAny, matchEach, sameName, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
+import { addressesOf } from './person-link';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
@@ -32,8 +34,8 @@ function nameHost(name: string, host: Host | null) {
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
  * it lists the episode, else the feed's. A name the feed gives that the cast
- * knows (the same name, or surely the same person) is that record, so one
- * person has one id, and one photo, across both. Gathered once.
+ * knows (the same name, or likely the same person: `joinOf`) is that record,
+ * so one person has one id, and one photo, across both. Gathered once.
  */
 export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
   people ??= (async () => {
@@ -76,6 +78,45 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         ? byName.get(match)
         : undefined;
     };
+    const linksOf = (isTheirs: (name: string) => boolean) =>
+      episodes.flatMap(
+        (episode) =>
+          episode.people?.filter(({ name }) => isTheirs(name)).map(({ href }) => href) ?? []
+      );
+    const joins = new Map<string, { record?: Cast['people'][number]; respelled: boolean }>();
+    // The record a feed name joins. One spelled differently ("Jen Lee",
+    // "Jennifer Lee") may still be someone else ("Erica Lee", "Eric Lee"):
+    // they are when the two have links and none agree, and otherwise the
+    // build says they were joined.
+    const joinOf = (name: string) => {
+      const known = joins.get(name);
+      if (known) {
+        return known;
+      }
+      const record = recordFor(name);
+      const respelled = record !== undefined && !sameName(name, record.name);
+      let join = { record, respelled };
+      if (respelled) {
+        const theirs = addressesOf(linksOf((other) => other === name));
+        const recorded = addressesOf([
+          record.url,
+          ...linksOf((other) => sameName(other, record.name))
+        ]);
+        const host = config.hosts.find((host) => recordOf.get(host.name) === record.name);
+        const agreed = recorded.union(
+          addressesOf([host?.website, host?.twitter, host?.github])
+        );
+        if (theirs.size > 0 && recorded.size > 0 && theirs.isDisjointFrom(agreed)) {
+          join = { record: undefined, respelled: false };
+        } else {
+          console.warn(
+            `[starpod] The feed's “${name}” is taken to be “${record.name}” in the cast, so they share one page. If they are two people, add “${name}” to the cast; if they are one, use one spelling.`
+          );
+        }
+      }
+      joins.set(name, join);
+      return join;
+    };
     // A feed host no one in the cast could be goes by the configured host
     // their name surely is, as `matchEach` matches names, unless two
     // configured hosts share that name.
@@ -114,7 +155,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       bySlug.set(
         episode.episodeSlug,
         episode.people.map((person) => {
-          const record = recordFor(person.name);
+          const { record, respelled } = joinOf(person.name);
           const host = soleHost(hostOf.get(person.name));
           if (
             host &&
@@ -129,7 +170,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
             img: record?.img ?? person.img ?? null,
             isHost: person.role === 'host',
             name: record?.name ?? person.name,
-            url: record?.url ?? person.href
+            url: record?.url ?? (respelled ? undefined : person.href)
           };
         })
       );

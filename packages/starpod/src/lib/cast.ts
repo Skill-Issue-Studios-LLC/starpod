@@ -52,6 +52,10 @@ const tokens = (name: string) =>
     .map((token) => token.replace(/[^\p{L}\p{N}]/gu, ''))
     .filter(Boolean);
 
+/** Whether two names are one name, case and punctuation aside. */
+export const sameName = (a: string, b: string) =>
+  tokens(a).join(' ') === tokens(b).join(' ');
+
 const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv']);
 
 /**
@@ -98,7 +102,7 @@ function likeness(a: string, b: string, surnames: boolean) {
   if (!aFirst || !bFirst) {
     return 0;
   }
-  if ([aFirst, ...aRest].join(' ') === [bFirst, ...bRest].join(' ')) {
+  if (sameName(a, b)) {
     return 4;
   }
   const firsts =

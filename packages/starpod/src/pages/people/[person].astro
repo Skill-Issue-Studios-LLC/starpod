@@ -119,8 +119,8 @@ const icons: Record<string, typeof LinkIcon> = { GitHub: GithubIcon, Twitter: XI
                   // No space before the button: the facts line would indent it
                   // when it wraps to a line of its own.
                   <span slot="fact"><button
-                    aria-label={`Play from ${chipLabel(heard)}, where ${name} first speaks`}
-                    class="text-accent-ink font-demibold cursor-pointer underline-offset-2 hover:underline"
+                    aria-label={`First speaks ${chipLabel(heard)}, play from there`}
+                    class="text-accent-ink font-demibold relative cursor-pointer underline-offset-2 after:absolute after:-inset-x-2 after:-top-5.5 after:-bottom-1.25 hover:underline"
                     data-seek={heard}
                     type="button"
                   >First speaks {chipLabel(heard)}</button></span>

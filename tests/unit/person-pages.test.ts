@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cast } from 'starpod/cast';
 import type { FeedPerson } from 'starpod/src/lib/feed-media';
+import { personLink } from 'starpod/src/lib/person-link';
 import { personMarkdown } from 'starpod/src/lib/person-markdown';
-import { personLink, personSlug } from 'starpod/src/lib/person-pages';
+import { personSlug } from 'starpod/src/lib/person-pages';
 import type { Episode, Show } from 'starpod/src/lib/rss';
 
 vi.mock('virtual:starpod/config', () => ({
@@ -89,6 +90,19 @@ describe('who has a page', () => {
     expect((await personPages()).get('jane')).toMatchObject({ bio: 'Jane writes.', host: false });
   });
 
+  it('gives one to a guest whose photo cannot be loaded', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('The photo host is down');
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    episodes = feed([guest('Photo Guest', { img: 'https://photos.test/guest.jpg' })]);
+    const { personPages } = await build();
+
+    expect([...(await personPages()).keys()]).toEqual(['photo-guest']);
+    warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('counts a person tagged twice on one episode as on one', async () => {
     episodes = feed([guest('Twice Tagged'), { name: 'Twice Tagged', role: 'host' }]);
     expect((await (await build()).personPages()).size).toBe(0);
@@ -127,6 +141,12 @@ describe('what a page says', () => {
     expect(personLink('https://www.ada.dev/about')?.label).toBe('ada.dev');
     expect(personLink('javascript:alert(1)')).toBeUndefined();
     expect(personLink('ada.dev')).toBeUndefined();
+  });
+
+  it('writes a link so nothing in it can end the markdown link around it', () => {
+    expect(personLink('https://ada.test/a>b?c=<d> e')?.href).toBe(
+      'https://ada.test/a%3Eb?c=%3Cd%3E%20e'
+    );
   });
 
   it('has a markdown twin whose text cannot turn into markup', async () => {
@@ -183,6 +203,73 @@ describe('telling people apart', () => {
     expect([...pages.values()].map(({ name, episodes }) => [name, episodes.length])).toEqual([
       ['Jennifer Lee', 2]
     ]);
+  });
+});
+
+describe('a feed name that joins a cast record spelled differently', () => {
+  let warnings: Array<string>;
+
+  beforeEach(() => {
+    warnings = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation((message) => {
+      warnings.push(String(message));
+    });
+    return () => warn.mockRestore();
+  });
+
+  it('says so once, and takes no link from the feed', async () => {
+    cast.people = [person('eric', 'Eric Lee', { bio: 'Eric writes.' })];
+    const erica = guest('Erica Lee', { href: 'https://erica.test' });
+    episodes = feed([erica], [erica]);
+    const pages = await (await build()).personPages();
+
+    expect(pages.get('eric')).toMatchObject({ name: 'Eric Lee', links: [] });
+    expect(warnings).toEqual([expect.stringMatching(/“Erica Lee”.*“Eric Lee”/)]);
+  });
+
+  it('says nothing about a name that differs only in case and punctuation', async () => {
+    cast.people = [person('jd', 'J. Doe')];
+    episodes = feed([guest('j doe', { href: 'https://jd.test' })]);
+    const pages = await (await build()).personPages();
+
+    expect(pages.get('jd')!.links.map(({ label }) => label)).toEqual(['jd.test']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('is someone else when the two have different links', async () => {
+    cast.people = [person('eric', 'Eric Lee', { url: 'https://eric.test' })];
+    cast.appearances = [{ episode: 'episode-0', personId: 'eric', isHost: false }];
+    episodes = feed([], [guest('Erica Lee', { href: 'https://erica.test' })]);
+    const pages = await (await build()).personPages();
+
+    expect([...pages.values()].map(({ id, links }) => [id, links.map(({ label }) => label)])).toEqual([
+      ['eric', ['eric.test']],
+      ['erica-lee', ['erica.test']]
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('is someone else when the feed links the record’s own name elsewhere', async () => {
+    cast.people = [person('eric', 'Eric Lee')];
+    episodes = feed(
+      [guest('Eric Lee', { href: 'https://eric.test' })],
+      [guest('Erica Lee', { href: 'https://erica.test' })]
+    );
+
+    expect([...(await (await build()).personPages()).keys()]).toEqual(['eric', 'erica-lee']);
+  });
+
+  it('is the same person when any of their links agree, a host’s profiles included', async () => {
+    cast.people = [
+      person('jen', 'Jennifer Lee', { url: 'https://www.jen.test/' }),
+      person('robbie', 'RobbieTheWagner', { url: 'https://wagner.test' })
+    ];
+    episodes = feed([
+      guest('Jen Lee', { href: 'http://jen.test' }),
+      { name: 'Robbie Wagner', role: 'host', href: 'https://github.com/robbie' }
+    ]);
+
+    expect([...(await (await build()).personPages()).keys()]).toEqual(['jen', 'robbie']);
   });
 });
 

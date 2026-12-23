@@ -405,9 +405,17 @@ and both have markdown twins. An episode's names link there.
 - **Who is who.** A person is their cast `id`, or for the feed's people their
   name as a slug, so an address changes only when the id does. Characters that
   don't belong in a URL are replaced, with a short hash added to keep two such
-  ids apart. The feed can't tell two people of one name apart, or that two
-  spellings are one person: give them ids in the cast. A name with two links
-  in the feed gets a build warning, and its page shows neither.
+  ids apart. The feed can't tell two people of one name apart: give them ids
+  in the cast. A name with two links in the feed gets a build warning, and its
+  page shows neither.
+- **Moving a guest from the feed to the cast.** Give them their name's slug as
+  their cast `id` ("Jane Guest" is `jane-guest`), or the address of their page
+  changes.
+- **Two spellings.** A feed name that is close to a cast name ("Jen Lee" and
+  "Jennifer Lee") counts as that person, with a build warning that names both.
+  Their page takes no link from the feed's spelling, and when the two spellings
+  have different links they are two people. To part them yourself, add the
+  other person to the cast.
 
 ### Cast file
 
