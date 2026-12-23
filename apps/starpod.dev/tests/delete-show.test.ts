@@ -286,7 +286,7 @@ describe('deleting a show', () => {
       showId: 'paused',
       ownerId: 'u1',
       subscriptionId: 'sub_1',
-      changes: [{ type, subscriptionId: 'sub_1' }]
+      changes: [{ type, subscriptionId: 'sub_1', at: 1 }]
     });
     await makeShow('paused', { plan: active });
     const site = await publishes('paused', settings());
@@ -346,7 +346,7 @@ describe('deleting a show', () => {
       showId: 'resumed',
       ownerId: 'u1',
       subscriptionId: 'sub_2',
-      changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }]
+      changes: [{ type: 'subscribed', subscriptionId: 'sub_2', at: 1 }]
     });
     await billing.syncAfterBilling('resumed');
     expect(sent).not.toHaveBeenCalled();

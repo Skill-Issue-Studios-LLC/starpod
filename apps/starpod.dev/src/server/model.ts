@@ -85,8 +85,18 @@ export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
  * trial, a former owner's that ended), so a late event for one of them
  * cannot bring it back. A canceled plan's own subscription has ended too,
  * without being listed.
+ *
+ * `seen` has, for each subscription that has not ended, when Polar had last
+ * changed the copy the plan goes by, in ms. Of two deliveries in flight, the
+ * one with the older copy may be saved last, and then changes nothing. A
+ * plan from before this was saved has none, and takes the next copy whatever
+ * its age.
  */
-const subscription = { subscriptionId: v.string(), ended: v.optional(v.array(v.string())) };
+const subscription = {
+  subscriptionId: v.string(),
+  ended: v.optional(v.array(v.string())),
+  seen: v.optional(v.record(v.string(), v.number()))
+};
 export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial'), ended: v.optional(v.array(v.string())) }),
   v.object({ state: v.literal('active'), ...subscription }),

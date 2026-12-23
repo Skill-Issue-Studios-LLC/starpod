@@ -73,6 +73,7 @@ type Show = {
 }                                                // a deleted show's row (deleting_at) reads as no show at all
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
+                                                 // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
@@ -153,8 +154,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar's dashboard must send all five. Each event has a copy of its
   subscription, and Studio looks the subscription up as well. The lookup can
   lag behind the event, and Polar can send an old event again, so the copy
-  with the later `modified_at` decides. Nothing is refused for being early or
-  late, so no event can use up its tries that way. The webhook
+  with the later `modified_at` decides. That time is saved with the plan
+  (`seen`), and a copy older than the saved one changes nothing: of two
+  deliveries handled at once, either may be saved last. Polar is told all is
+  well even then, so no event uses up its tries for being early or late. A
+  pause counts even if Studio never heard the subscription start, so the show
+  can't be bought again or deleted meanwhile. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and

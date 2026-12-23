@@ -25,7 +25,7 @@ test('a paused show is told to resume, not to buy again or delete, and comes bac
   const deliver = async (type: 'paused' | 'subscribed') => {
     const state = JSON.parse(readFileSync(BILLING, 'utf8')) as Billing;
     const [id, session] = Object.entries(state.sessions).find(([, { successUrl }]) => successUrl.includes(`/app/${slug}?`))!;
-    session.event.changes = [{ type, subscriptionId: session.event.subscriptionId }];
+    session.event.changes = [{ type, subscriptionId: session.event.subscriptionId, at: Date.now() }];
     writeFileSync(BILLING, JSON.stringify(state));
     await page.request.get(`/api/dev/checkout/${id}`, { maxRedirects: 0 });
     await page.goto(`/app/${slug}`);

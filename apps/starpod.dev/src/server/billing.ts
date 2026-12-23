@@ -29,9 +29,10 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
     const held = await getShow(showId);
     if (held) {
       // The delivery may have found the current owner's own subscription live: it stays the plan.
+      // The former owner's never becomes it, not even paused: it is revoked below.
+      const changes = event.changes.filter((c) => c.type !== 'paused');
       const theirs =
-        event.boughtBy === held.ownerId &&
-        (await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), held.ownerId));
+        event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
       if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
     }
     const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);

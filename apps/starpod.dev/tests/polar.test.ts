@@ -1,15 +1,10 @@
-import { createHmac } from 'node:crypto';
-
 import { describe, expect, test } from 'vitest';
 
 import type { Plan } from '../src/server/model';
 import { nextPlan } from '../src/server/plan';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
-import { BadSignature } from '../src/server/platform/types';
-
-// Polar's webhooks, signed the way Polar signs them (Standard Webhooks:
-// HMAC-SHA256 of "<id>.<timestamp>.<body>" with the secret's base64 key).
-const secret = `whsec_${Buffer.from('a test signing key').toString('base64')}`;
+import { BadSignature, type BillingEvent } from '../src/server/platform/types';
+import { delivery, secret } from './polar-webhook';
 
 // Polar's subscriptions as they stand, which each event is read against.
 type Held = {
@@ -31,19 +26,6 @@ const subscriptions: Subscriptions = {
 };
 const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox', subscriptions });
 
-function delivery(payload: object, signingSecret = secret) {
-  const body = JSON.stringify(payload);
-  const id = 'msg_1';
-  const timestamp = Math.floor(Date.now() / 1000);
-  const key = Buffer.from(signingSecret.slice('whsec_'.length), 'base64');
-  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64');
-  return new Request('http://localhost/api/billing/webhook', {
-    method: 'POST',
-    headers: { 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1,${signature}` },
-    body
-  });
-}
-
 const STATUS: Record<string, string> = {
   'subscription.past_due': 'past_due',
   'subscription.paused': 'paused',
@@ -63,21 +45,24 @@ const subscription = (type: string, metadata: object = { showId: 's1' }, id = 's
   }
 });
 
+const at = (time: string) => Date.parse(time);
+
 test('a paid, failed or ended subscription moves that show’s plan', async () => {
+  const seen = { subscriptionId: 'sub_1', at: at('2026-12-10T00:00:00Z') };
   held = [];
   hold('sub_1', 'active', '2026-12-01T00:00:00Z');
   expect(await billing.parseWebhook(delivery(subscription('subscription.active')))).toEqual({
     showId: 's1',
     subscriptionId: 'sub_1',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_1' }]
+    changes: [{ type: 'subscribed', ...seen }]
   });
   held[0].status = 'past_due';
   expect(await billing.parseWebhook(delivery(subscription('subscription.past_due')))).toEqual({
     showId: 's1',
     subscriptionId: 'sub_1',
     changes: [
-      { type: 'subscribed', subscriptionId: 'sub_1' },
-      { type: 'payment_failed', subscriptionId: 'sub_1' }
+      { type: 'subscribed', ...seen },
+      { type: 'payment_failed', ...seen }
     ]
   });
   held[0].status = 'canceled';
@@ -100,7 +85,7 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
     subscriptionId: 'sub_old',
     changes: [
       { type: 'ended', subscriptionId: 'sub_old' },
-      { type: 'subscribed', subscriptionId: 'sub_new' }
+      { type: 'subscribed', subscriptionId: 'sub_new', at: at('2026-12-01T00:00:00Z') }
     ]
   });
   // Both paid for a while: the old one ending leaves the show on the new one.
@@ -108,7 +93,7 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   expect(await billing.parseWebhook(activated())).toEqual({
     showId: 's1',
     subscriptionId: 'sub_old',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_new' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_new', at: at('2026-12-01T00:00:00Z') }]
   });
   held[0].status = 'canceled';
   expect(await billing.parseWebhook(delivery(subscription('subscription.revoked', undefined, 'sub_old')))).toEqual({
@@ -116,7 +101,7 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
     subscriptionId: 'sub_old',
     changes: [
       { type: 'ended', subscriptionId: 'sub_old' },
-      { type: 'subscribed', subscriptionId: 'sub_new' }
+      { type: 'subscribed', subscriptionId: 'sub_new', at: at('2026-12-01T00:00:00Z') }
     ]
   });
   // An activation delivered after its own revocation ends the plan, as Polar has it.
@@ -182,6 +167,37 @@ describe('a subscription that fails to pay, recovers, pauses, resumes and ends',
       expect(await deliver(plan, i, known)).toEqual(plan);
     }
   );
+
+  test('whatever order they are saved in, the plan is as the newest has it', async () => {
+    // Each read while Polar's lookup was at its own event, then held up.
+    const events: BillingEvent[] = [];
+    for (const [i, { type, status, at }] of HISTORY.entries()) {
+      held = [];
+      hold('sub_1', HISTORY[0].status, HISTORY[0].at);
+      if (i > 0) becomes(held[0], status, at);
+      events.push((await billing.parseWebhook(delivery(subscription(type, undefined, 'sub_1', at))))!);
+    }
+    /** Every way to save some of the events, each once. */
+    const orders = (left: number[]): number[][] => [[], ...left.flatMap((i) => orders(left.filter((j) => j !== i)).map((rest) => [i, ...rest]))];
+    for (const order of orders(HISTORY.map((_, i) => i)).slice(1)) {
+      const plan = order.flatMap((i) => events[i].changes).reduce<Plan>(nextPlan, { state: 'trial' });
+      expect(plan.state, `saved in the order ${order}`).toBe(HISTORY[Math.max(...order)].plan);
+    }
+  });
+});
+
+test('of two paused subscriptions, a lookup that still has one active doesn’t bring it back', async () => {
+  held = [];
+  hold('sub_a', 'active', '2026-11-01T00:00:00Z');
+  hold('sub_b', 'active', '2026-12-01T00:00:00Z');
+  const handle = async (plan: Plan, type: string, id: string, at: string) =>
+    (await billing.parseWebhook(delivery(subscription(type, undefined, id, at))))!.changes.reduce(nextPlan, plan);
+  let plan = await handle({ state: 'active', subscriptionId: 'sub_b' }, 'subscription.paused', 'sub_b', '2026-12-10T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'active', subscriptionId: 'sub_a' });
+  plan = await handle(plan, 'subscription.paused', 'sub_a', '2026-12-11T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'paused', subscriptionId: 'sub_a' });
+  plan = await handle(plan, 'subscription.resumed', 'sub_b', '2026-12-12T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'active', subscriptionId: 'sub_b' });
 });
 
 test('a cancellation waits for the period to end; other events and other products are ignored', async () => {
@@ -239,6 +255,6 @@ test('only the event owner’s subscriptions count toward the plan', async () =>
     ownerId: 'u2',
     subscriptionId: 'sub_mine',
     boughtBy: 'u2',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_mine' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_mine', at: at('2026-12-10T00:00:00Z') }]
   });
 });
