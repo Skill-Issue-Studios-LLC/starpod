@@ -217,8 +217,8 @@ export default function SearchDialog({
   // did not find, once the query has been still for NOTES_DELAY: every
   // search downloads index chunks, so the prefixes typed on the way are
   // not worth one each. An answer for a query that has since changed is
-  // dropped; until the new one lands the last answer stays, so the bottom
-  // of the list does not flicker on every keystroke.
+  // dropped; until the new one lands, `answering` says whether the last one
+  // stays.
   useEffect(() => {
     if (!typed) {
       setNotes(undefined);
@@ -265,6 +265,14 @@ export default function SearchDialog({
     };
   }, [open, typed, episodes]);
 
+  // The last answer stays while the visitor types on from its query, so the
+  // bottom of the list does not flicker on every keystroke. Under any other
+  // query its rows would be wrong, and Enter would open one.
+  const answering = <T extends { query: string }>(answer: T | undefined) =>
+    answer && typed.startsWith(answer.query) ? answer : undefined;
+  const notesHits = answering(notes)?.hits;
+  const spokenHits = answering(spoken)?.hits;
+
   const bySlug = useMemo(
     () =>
       new Map(
@@ -298,7 +306,7 @@ export default function SearchDialog({
         .slice(0, 3)
         .map(asPerson),
       ...found.slice(0, 8).map(asEpisode),
-      ...mergeNotes(found, notes?.hits ?? [], bySlug, 5).map(
+      ...mergeNotes(found, notesHits ?? [], bySlug, 5).map(
         ({ episode, excerpt }): Item => ({
           kind: 'note',
           // As an episode row's key: one row per episode, and a row that
@@ -310,7 +318,7 @@ export default function SearchDialog({
       ),
       // An episode found above can be here too: this row goes elsewhere, to
       // the moment.
-      ...(spoken?.hits ?? []).map(
+      ...(spokenHits ?? []).map(
         (hit): Item => ({
           kind: 'spoken',
           key: `t:${hit.episode.id}`,
@@ -319,7 +327,7 @@ export default function SearchDialog({
         })
       )
     ];
-  }, [typed, episodes, found, people, notes, bySlug, spoken]);
+  }, [typed, episodes, found, people, notesHits, bySlug, spokenHits]);
   const shown = new Set(items.map((item) => item.kind));
   // Why a search too broad for the transcripts lists none of them.
   const tooMany =
