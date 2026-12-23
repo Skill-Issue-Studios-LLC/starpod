@@ -103,6 +103,77 @@ test('a subscription from before owners were recorded still activates', async ()
   expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_legacy');
 });
 
+test('a checkout from before owners were recorded grants nothing once the show is claimed', async () => {
+  await store.saveShow({ ...show, id: 's5', slug: 'legacy-handed-over' });
+  await store.setClaimToken('s5', 'u1', 'tok-s5');
+  await store.takeLock('domain', 's5', 'claiming');
+  expect(await store.claimShow('tok-s5', 'u2', 'claiming')).toBeDefined();
+  await billing.handleBillingEvent({
+    showId: 's5',
+    subscriptionId: 'sub_legacy_claimed',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_claimed' }]
+  });
+  expect((await store.getShow('s5'))!.plan).toEqual({ state: 'trial' });
+  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_claimed');
+});
+
+async function claimedShow(id: string) {
+  await store.saveShow({ ...show, id, slug: `claimed-${id}` });
+  await store.setClaimToken(id, 'u1', `tok-${id}`);
+  await store.takeLock('domain', id, 'claiming');
+  expect(await store.claimShow(`tok-${id}`, 'u2', 'claiming')).toBeDefined();
+}
+
+test('a revoked legacy subscription leaves the new owner on their own live one', async () => {
+  await claimedShow('s6');
+  await billing.handleBillingEvent({
+    showId: 's6',
+    ownerId: 'u2',
+    subscriptionId: 'sub_u2',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_u2' }]
+  });
+  // A delivery for the new owner's subscription that read the newer legacy one as the show's.
+  await billing.handleBillingEvent({
+    showId: 's6',
+    ownerId: 'u2',
+    subscriptionId: 'sub_u2',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s6' }]
+  });
+  await billing.handleBillingEvent({
+    showId: 's6',
+    subscriptionId: 'sub_legacy_s6',
+    boughtBy: 'u2',
+    changes: [
+      { type: 'ended', subscriptionId: 'sub_legacy_s6' },
+      { type: 'subscribed', subscriptionId: 'sub_u2' }
+    ]
+  });
+  expect((await store.getShow('s6'))!.plan).toEqual({
+    state: 'active',
+    subscriptionId: 'sub_u2',
+    ended: ['sub_legacy_s6']
+  });
+  expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_u2');
+});
+
+test('a legacy subscription revoked on a claimed trial show can’t become the plan later', async () => {
+  await claimedShow('s7');
+  await billing.handleBillingEvent({
+    showId: 's7',
+    subscriptionId: 'sub_legacy_s7',
+    changes: [{ type: 'ended', subscriptionId: 'sub_legacy_s7' }]
+  });
+  expect((await store.getShow('s7'))!.plan.state).toBe('trial');
+  // The new owner's delivery that read the legacy one while it was still live, committing last.
+  await billing.handleBillingEvent({
+    showId: 's7',
+    ownerId: 'u2',
+    subscriptionId: 'sub_u2_s7',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s7' }]
+  });
+  expect((await store.getShow('s7'))!.plan.state).toBe('trial');
+});
+
 test('Manage billing opens the portal only for the subscription’s own customer', async () => {
   await store.saveShow({ ...show, id: 's4', slug: 'portal' });
   await payFor(await platform.platform.billing.checkoutSubscription({ showId: 's4', ownerId: 'u1', ...urls }));

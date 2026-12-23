@@ -178,7 +178,7 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
 // widths in the adapter's imagesConfig.sizes and snaps any other request to
 // the nearest one (down, on a tie), so a list missing these serves the stage
 // art and host photos visibly soft on high-density screens.
-const IMAGE_WIDTHS = [160, 320, 640, 960];
+const IMAGE_WIDTHS = [160, 320, 480, 640, 960, 1280];
 
 function warnOnVercelImageSizes(
   config: AstroConfig,
@@ -199,7 +199,7 @@ function warnOnVercelImageSizes(
   const missing = IMAGE_WIDTHS.filter((width) => !sizes.includes(width));
   if (missing.length) {
     logger.warn(
-      `Vercel's imagesConfig.sizes is missing ${missing.join(', ')}, widths Starpod's images ask for; Vercel serves the nearest listed width instead, so artwork can look soft. Use sizes: [160, 320, 640, 960, 1280, 1920].`
+      `Vercel's imagesConfig.sizes is missing ${missing.join(', ')}, widths Starpod's images ask for; Vercel serves the nearest listed width instead, so artwork can look soft. Use sizes: [160, 320, 480, 640, 960, 1280, 1920].`
     );
   }
 }
@@ -429,10 +429,11 @@ export default function starpod(
           markdown: {
             processor: withTranscriptTimestamps(config.markdown.processor)
           },
-          prefetch: {
-            prefetchAll: true,
-            defaultStrategy: 'viewport'
-          },
+          // A link is fetched once it is hovered or tapped, not every one in
+          // view on landing. A site's own prefetch setting wins.
+          ...(config.prefetch === undefined && {
+            prefetch: { prefetchAll: true, defaultStrategy: 'hover' }
+          }),
           trailingSlash: 'never',
           vite: {
             build: {

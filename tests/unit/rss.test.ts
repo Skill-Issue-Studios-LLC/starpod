@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StarpodConfig } from 'starpod/src/utils/config';
 
 vi.mock('starpod/src/lib/optimize-episode-image', () => ({
-  optimizeImage: async (image?: string) => image
+  optimizeImage: async (image?: string) => image,
+  optimizeImageSet: async (image?: string) => image && { src: image }
 }));
 
 const config = {
