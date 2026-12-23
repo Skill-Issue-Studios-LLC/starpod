@@ -155,7 +155,7 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content
   generation.
 - The site's `src/content/transcripts/` — Markdown transcript files named by
-  episode number. When one is absent, the site falls back to the transcript
+  episode number, or by episode slug (which a bonus episode needs). When one is absent, the site falls back to the transcript
   referenced by the feed's `<podcast:transcript>` tag (fetched/parsed in
   `src/lib/transcript.ts`). Both sources are rendered on the server, with
   timestamp chips that seek the player through one delegated handler in the

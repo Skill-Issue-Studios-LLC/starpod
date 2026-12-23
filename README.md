@@ -292,8 +292,9 @@ can:
 #### Transcript Support
 
 If you provide episode transcripts in
-`src/content/transcripts/[episode-number].md`, they will automatically be
-included in the LLM-accessible content. Transcripts are cleaned (timestamps
+`src/content/transcripts/[episode-number].md`, or
+`src/content/transcripts/[episode-slug].md` for a bonus episode, they will
+automatically be included in the LLM-accessible content. Transcripts are cleaned (timestamps
 removed) and formatted for optimal LLM consumption.
 
 All transcript content is available at `/{episode-slug}.html.md` or
