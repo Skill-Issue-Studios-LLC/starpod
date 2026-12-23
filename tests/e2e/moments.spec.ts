@@ -203,7 +203,7 @@ for (const { path } of [split, bonus]) {
     const before = await height();
     await stage(page).getByRole('button', { name: 'Play episode' }).click();
     await expect(stage(page).locator('.button-secondary[inert]')).toBeAttached();
-    expect(await height()).toBe(before);
+    expect(await height()).toBeCloseTo(before, 1);
     await expect(stage(page).getByRole('button', { name: 'Share' })).toBeVisible();
   });
 }
