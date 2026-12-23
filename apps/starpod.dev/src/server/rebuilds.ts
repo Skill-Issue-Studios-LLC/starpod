@@ -20,13 +20,20 @@ export type FailedRebuild = FailedBuild & { failed: NonNullable<FailedBuild['fai
  * has a version of its own, so one that failed says nothing about these. An
  * offline page ends the streak: its owner heard at most that the site wasn't
  * updating, not that it can't come back.
+ *
+ * It counts as told if any failure in its row was: that is saved once the
+ * email is out, and by then the next build may have begun.
  */
 export function failedRebuild(newestFirst: Deployment[], seq: number): FailedRebuild | undefined {
+  let newest: FailedRebuild | undefined;
   for (const d of newestFirst) {
-    if (d.state === 'error' && d.failed?.seq === seq) return { ...d, failed: d.failed };
-    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) return undefined;
+    if (d.state === 'error' && d.failed?.seq === seq) {
+      newest ??= { ...d, failed: d.failed };
+      if (d.failed.told) return { ...newest, failed: { ...newest.failed, told: true } };
+    }
+    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) break;
   }
-  return undefined;
+  return newest;
 }
 
 type Inputs = { fingerprint: string; siteUrl: string };

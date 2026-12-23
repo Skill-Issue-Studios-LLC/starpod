@@ -667,9 +667,6 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
       const building = (await store.deploymentsOf('failing')).find((d) => d.state === 'building');
       status.mockResolvedValue({ state: 'error', message: 'exit code 1' });
       if (building) await refreshDeployment(building.id);
-      // As cleanup may: only the newest failed row is kept.
-      const failed = (await store.deploymentsOf('failing')).filter((d) => d.state === 'error');
-      for (const old of failed.slice(1)) await store.deleteDeployment(old.id);
       return Boolean(await redeployIfStale('failing', (await fetchFeed(growingFeed)).fingerprint));
     };
 
@@ -749,6 +746,47 @@ test('an owner told that builds fail is told again once the site has gone offlin
   }
 });
 
+test('a Publish that fails neither starts a failing rebuild’s waits over nor has the owner told again', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('streak', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const production = serves(latestProduction('streak'));
+  const start = Date.parse('2027-04-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  const failed = { state: 'error', message: 'exit code 1' } as const;
+  /** The hours at which a pass sent a build, which fails. */
+  const passes = async (from: number, to: number) => {
+    const built: number[] = [];
+    for (let hour = from; hour <= to; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      const sent = await redeployIfStale('streak', READ);
+      if (!sent) continue;
+      built.push(hour);
+      status.mockResolvedValue(failed);
+      await refreshDeployment(sent.id);
+    }
+    return built;
+  };
+  try {
+    status.mockResolvedValue({ state: 'ready', url: 'https://streak.example' });
+    await refreshDeployment((await deploy(show, settings)).id);
+    // An episode has come out since.
+    const { feed } = (await store.getShow('streak'))!;
+    await store.updateShow('streak', { feed: { ...feed, fingerprint: 'before' } });
+    expect(await passes(1, 3)).toEqual([1, 2]);
+    status.mockResolvedValue(failed);
+    await refreshDeployment((await deploy((await store.getShow('streak'))!, { ...settings, blurb: 'new' })).id);
+    // Two hours after the second failure, then four after the third.
+    expect(await passes(4, 10)).toEqual([4, 8]);
+    expect(mail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
+
 test('a site that is offline though paid for is rebuilt on every pass, and the email says it is offline', async () => {
   const { deploy, redeployIfStale, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('paidagain', { state: 'active', subscriptionId: 'sub_1' });
@@ -782,6 +820,43 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
     }
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
+
+test('the fake mailer, like Resend, delivers a build’s notice once', async () => {
+  const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
+  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/fixture' };
+  for (const build of ['dpl_once', 'dpl_once', 'dpl_other']) await fakeMailer.sendRebuildFailing('ada@example.com', { build, ...notice });
+  const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { build: string }[];
+  expect(notices.map((n) => n.build).filter((build) => /once|other/.test(build))).toEqual(['dpl_once', 'dpl_other']);
+});
+
+test('a rebuild asked for while the owner is being told doesn’t have them told twice', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const { syncAfterBilling } = await import('../src/server/billing');
+  const show = showFor('telling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  // Its last build failed, so a billing event has it built again.
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockImplementation(async () => ({ id: (await store.deploymentsOf('telling'))[0].id, state: 'failed' }));
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing').mockImplementation(() => syncAfterBilling('telling'));
+  const start = Date.parse('2027-05-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  try {
+    status.mockResolvedValueOnce({ state: 'ready', url: 'https://telling.example' });
+    await refreshDeployment((await deploy(show, settings)).id);
+    status.mockResolvedValue({ state: 'error', message: 'exit code 1' });
+    for (let hour = 1; hour <= 12; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      await redeployIfStale('telling', 'a newer episode');
+      for (const d of await store.deploymentsOf('telling')) if (d.state === 'building') await refreshDeployment(d.id);
+    }
+    expect(mail).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
     for (const spy of [status, production, mail]) spy.mockRestore();

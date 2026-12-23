@@ -199,9 +199,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   hours and once a day (`rebuilds.ts`), but a newer episode or address is
   always tried on the next pass and starts the waits over, and a site that
   is offline though its plan is active is tried on every pass. Each rebuild's
-  record carries on how many failed in a row before it, so old records can
-  go, and after the second the owner is emailed, once until a build works,
-  they publish or the site goes offline.
+  record carries on how many failed in a row before it, and after the second
+  the owner is emailed, once until a build works, they publish or the site
+  goes offline. That they were is saved on the build they heard about, and
+  looked for in every failure of the row, so a rebuild that began meanwhile
+  doesn't have them told again.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)

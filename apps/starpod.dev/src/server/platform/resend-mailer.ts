@@ -6,6 +6,7 @@ import { CONTACT } from '../../lib/product';
 import type { Mailer } from './types';
 
 const ATTEMPTS = 3;
+const ATTEMPT_MS = 20_000;
 
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */
 const isTransient = (status: number | null) => status === null || status === 429 || status >= 500;
@@ -16,7 +17,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
   /** `idempotencyKey` names the message, so a retry after a lost response can't send it twice. */
   async function send(email: { to: string; subject: string; text: string }, idempotencyKey: string) {
     for (let attempt = 1; ; attempt++) {
-      const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey });
+      const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
       if (!error) return;
       if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
         throw new Error(`Resend: ${error.message}`);
