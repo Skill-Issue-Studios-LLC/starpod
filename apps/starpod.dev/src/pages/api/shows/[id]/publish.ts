@@ -4,6 +4,7 @@ import { sameSettings } from '../../../../lib/same-settings';
 import { getShow } from '../../../../server/db/store';
 import { build, ownedShow, parseBody } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
+import { deploy } from '../../../../server/publish';
 import { canGoLive } from '../../../../server/plan';
 import { platform } from '../../../../server/platform';
 
@@ -20,6 +21,7 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
     const page = `${url.origin}/app/${show.slug}`;
     const checkout = await platform.billing.checkoutSubscription({
       showId: show.id,
+      ownerId: show.ownerId,
       email: locals.signedIn.user.email,
       successUrl: `${page}?subscribed=1`,
       cancelUrl: page
@@ -39,5 +41,5 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
       { status: 409 }
     );
   }
-  return build(show, 'production', settings);
+  return build(() => deploy(show, settings));
 };

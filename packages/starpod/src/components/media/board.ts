@@ -18,7 +18,8 @@
  */
 import { effect, signal, untracked } from '@preact/signals';
 
-import { flip, hold, nudge, type FlipProps } from '../../motion/propflip';
+import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip';
+import { trail, type Trail } from '../../motion/trail';
 import { formatDuration } from '../../utils/playable';
 import {
   currentEpisode,
@@ -40,6 +41,10 @@ const typedAttr = globalThis.CSS?.supports?.('width: attr(x type(<length>))') ??
 const MAX_NEXT = 6;
 const SHELF = 12;
 const STAGGER = 22;
+/** How long (ms) a finger rests on a cover before it lifts; moving sooner scrolls the card. */
+const LIFT = 400;
+/** How far (px) a press strays before it is no longer a tap: by mouse, and by finger. */
+const STRAY = { mouse: 5, finger: 10 };
 
 /** Episodes the board has met, by id. */
 const known = new Map<string, PlayableEpisode>();
@@ -135,7 +140,7 @@ export function mountBoard(host: HTMLElement): Board {
     </section>
     <section class="board-shelf min-w-0 rounded-tray bg-ink/5 p-3 [grid-area:shelf]" aria-labelledby="board-shelf-title">
       <h3 class="board-title mt-0 mr-0 mb-2.5 ml-1 font-ui text-md leading-tight font-demibold normal-nums text-ink" id="board-shelf-title">More episodes</h3>
-      <p class="-mt-1 mb-3 ml-1 max-w-lead text-xs leading-normal text-muted">Tap a cover to queue it · drag any cover onto any slot</p>
+      <p class="-mt-1 mb-3 ml-1 max-w-lead text-xs leading-normal text-muted">Tap a cover to queue it · <span class="pointer-coarse:hidden">drag any cover onto any slot</span><span class="hidden pointer-coarse:inline">hold one to drag it onto a slot</span></p>
       <p class="board-quiet absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]" id="board-hint">Enter queues a cover, or plays a queued one. Arrows move between covers, Alt with an arrow reorders Up next, Delete takes one out.</p>
       <div class="board-shelf-grid grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] lg:gap-3.5"></div>
     </section>
@@ -208,15 +213,18 @@ export function mountBoard(host: HTMLElement): Board {
     // image is not draggable: the browser's own drag of it would take the
     // pointer from the cover's at the first move. Covers barely float (only
     // a held one has real elevation, player.css), and off screen (scrolled
-    // out of the card) a cover costs nothing to render. The chip shows only
-    // on the shelf's covers, so it takes the shelf's size rather than the
+    // out of the card) a cover costs nothing to render: set on the face, not
+    // the tile, since it clips to its box all that is inside, and the face
+    // leaves the tile's box to fly or be dragged. The chip shows only on the
+    // shelf's covers, so it takes the shelf's size rather than the
     // cover's: a cover is not a size container, which would restyle every
-    // flying cover twice a frame.
+    // flying cover twice a frame. The button's focus ring is the face's too,
+    // which would clip one of the button's own.
     tile = document.createElement('div');
     tile.className =
-      'tile pointer-events-auto z-2 cursor-grab touch-none select-none content-visibility-auto contain-intrinsic-[auto_96px_auto_96px]';
+      'tile pointer-events-auto z-2 cursor-grab touch-pan-y select-none [-webkit-touch-callout:none]';
     tile.dataset.id = episode.id;
-    tile.innerHTML = `<div class="tile-face PropFLIP absolute inset-0 overflow-clip bg-media-ground shadow-[0_2px_8px_color-mix(in_oklch,var(--ink)_6%,transparent)] [--also:opacity_calc(0.15s*var(--slomo))_ease] [--r:var(--r-tile)]"><button aria-describedby="board-hint" class="tile-hit absolute inset-0 cursor-[inherit] rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" tabindex="-1" type="button"><img class="absolute inset-0 size-full object-cover" alt="" decoding="async" draggable="false" loading="lazy"><span class="tile-chip absolute top-1.5 left-1.5 rounded-full bg-media-shade/50 px-2 py-0.5 font-ui text-3xs leading-normal font-semibold text-on-media tabular-nums backdrop-blur-sm lg:top-2 lg:left-2 lg:text-3xs"></span></button><button class="tile-remove absolute top-[3px] right-[3px] hidden size-5.5 cursor-pointer place-items-center rounded-full border-0 bg-media-shade/60 p-0 text-on-media opacity-0 backdrop-blur-sm transition-[opacity,background-color] hover:bg-media-shade/85" tabindex="-1" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
+    tile.innerHTML = `<div class="tile-face PropFLIP content-visibility-auto absolute inset-0 overflow-clip bg-media-ground outline-offset-2 outline-accent has-[.tile-hit:focus-visible]:outline-2 shadow-[0_2px_8px_color-mix(in_oklch,var(--ink)_6%,transparent)] [--also:opacity_calc(0.15s*var(--slomo))_ease] [--r:var(--r-tile)]"><button aria-describedby="board-hint" class="tile-hit absolute inset-0 cursor-[inherit] rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-none" tabindex="-1" type="button"><img class="absolute inset-0 size-full object-cover" alt="" decoding="async" draggable="false" loading="lazy"><span class="tile-chip absolute top-1.5 left-1.5 rounded-full bg-media-shade/50 px-2 py-0.5 font-ui text-3xs leading-normal font-semibold text-on-media tabular-nums backdrop-blur-sm lg:top-2 lg:left-2 lg:text-3xs"></span></button><button class="tile-remove absolute top-[3px] right-[3px] hidden size-5.5 cursor-pointer place-items-center rounded-full border-0 bg-media-shade/60 p-0 text-on-media opacity-0 backdrop-blur-sm transition-[opacity,background-color] hover:bg-media-shade/85" tabindex="-1" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
     const img = tile.querySelector('img')!;
     if (episode.image) {
       img.src = episode.image;
@@ -518,8 +526,11 @@ export function mountBoard(host: HTMLElement): Board {
     x: number;
     y: number;
     p: FlipProps | null;
+    trail: Trail;
     moved: boolean;
     over: HTMLElement | null;
+    /** A finger's: its wait to lift the cover. */
+    lifting?: number;
   } | null = null;
 
   // The slots' rects, read once per drag before anything moves (reading them
@@ -541,8 +552,9 @@ export function mountBoard(host: HTMLElement): Board {
     if (!drag) {
       return null;
     }
-    const { tile, over } = drag;
+    const { tile, over, lifting } = drag;
     drag = null;
+    window.clearTimeout(lifting);
     over?.removeAttribute('data-hot');
     delete tile.dataset.held;
     forget();
@@ -559,6 +571,18 @@ export function mountBoard(host: HTMLElement): Board {
     }
   }
 
+  /** The press is a drag: the cover comes off its slot, exactly where it is (grabbed mid-flight, too). */
+  function take(tile: HTMLElement) {
+    if (!drag) {
+      return;
+    }
+    drag.moved = true;
+    addEventListener('scroll', forget, { capture: true, passive: true });
+    addEventListener('resize', forget, { passive: true });
+    tile.dataset.held = '';
+    drag.p = hold(face(tile));
+  }
+
   function wire(tile: HTMLElement) {
     tile.addEventListener('pointerdown', (event) => {
       // One cover at a time, held by one pointer.
@@ -566,35 +590,48 @@ export function mountBoard(host: HTMLElement): Board {
         return;
       }
       tile.setPointerCapture(event.pointerId);
+      // (A finger's drag ends in no click to take the mark away.)
+      delete tile.dataset.dragged;
       drag = {
         tile,
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         p: null,
+        trail: trail(event),
         moved: false,
-        over: null
+        over: null,
+        lifting: event.pointerType === 'touch' ? window.setTimeout(take, LIFT, tile) : undefined
       };
     });
+    // Once a finger has lifted the cover, its moves are the drag's, not the
+    // card's scroll, and its long press opens no menu. (A pen has no wait: where
+    // it would scroll the card, its moves are the drag's from the first.)
+    tile.addEventListener(
+      'touchmove',
+      (event) => drag?.tile === tile && (drag.moved || !drag.lifting) && event.preventDefault(),
+      { passive: false }
+    );
+    tile.addEventListener('contextmenu', (event) => drag?.tile === tile && drag.lifting && event.preventDefault());
     tile.addEventListener('pointermove', (event) => {
       if (drag?.tile !== tile || event.pointerId !== drag.pointerId) {
         return;
       }
+      drag.trail.add(event);
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (!drag.moved) {
-        if (Math.hypot(dx, dy) < 5) {
+        if (Math.hypot(dx, dy) < (drag.lifting ? STRAY.finger : STRAY.mouse)) {
           return;
         }
-        drag.moved = true;
-        addEventListener('scroll', forget, { capture: true, passive: true });
-        addEventListener('resize', forget, { passive: true });
+        if (drag.lifting) {
+          letGo();
+          return;
+        }
       }
       rects ??= [...host.querySelectorAll<HTMLElement>('.slot')].map((slot) => ({ slot, r: slot.getBoundingClientRect() }));
       if (!drag.p) {
-        tile.dataset.held = '';
-        // Grabbing mid-flight keeps it exactly where it is.
-        drag.p = hold(face(tile));
+        take(tile);
       }
       nudge(face(tile), { ...drag.p!, tx: drag.p!.tx + dx, ty: drag.p!.ty + dy });
       const over = slotAt(event.clientX, event.clientY);
@@ -609,6 +646,7 @@ export function mountBoard(host: HTMLElement): Board {
         return;
       }
       const { moved } = drag;
+      const speed = drag.trail.velocity(event.timeStamp);
       // The slot under the pointer as it lets go: the card may have scrolled
       // since the last move.
       const at = [...host.querySelectorAll<HTMLElement>('.slot')].find((slot) => {
@@ -622,8 +660,10 @@ export function mountBoard(host: HTMLElement): Board {
       });
       release();
       if (moved) {
-        // Its click is a drag's, not a tap; it flies on from where it is.
+        // Its click is a drag's, not a tap; it flies on from where it is, at
+        // the hand's speed, to the slot it was let go over.
         tile.dataset.dragged = '';
+        fling(face(tile), speed);
         drop(tile, at?.dataset.slot ?? null);
       }
     };
@@ -680,8 +720,24 @@ export function mountBoard(host: HTMLElement): Board {
       if (after) {
         hit(after).focus();
       }
-    } else if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
-      tap(tile);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      // Held down, it repeats, by then on the cover that has the focus next:
+      // only the first press counts, and the browser's click goes with it.
+      const { slot = '' } = tile.dataset;
+      if (!event.repeat) {
+        tap(tile);
+      }
+      if (!event.repeat && kindOf(slot) === 'shelf') {
+        // Focus stays on the shelf, on the cover that took this one's slot:
+        // following it into Up next, a second press would play it.
+        const covers = ordered().filter((item) => kindOf(item.dataset.slot ?? '') === 'shelf');
+        const next = covers[indexOf(slot)] ?? covers.at(-1);
+        if (next) {
+          // (Its face is still flying in; the tile is where it will land.)
+          hit(next).focus({ preventScroll: true });
+          next.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
     } else {
       return;
     }

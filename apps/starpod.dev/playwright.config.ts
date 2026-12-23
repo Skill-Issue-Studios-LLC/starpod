@@ -8,7 +8,11 @@ export default defineConfig({
   // One astro dev server serves every test; in parallel its compiles starve
   // the long flows past their timeout.
   workers: 1,
-  use: { baseURL: `http://localhost:${port}`, channel: 'chrome' },
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  // CI uploads playwright-report/ when the job fails.
+  reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
+  use: { baseURL: `http://localhost:${port}`, channel: 'chrome', trace: 'retain-on-failure' },
   webServer: {
     command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,
     url: `http://localhost:${port}/sign-in`,

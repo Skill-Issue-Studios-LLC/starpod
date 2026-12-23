@@ -30,6 +30,9 @@ jobs:
         run: pnpm lint
       - name: Run Astro check
         run: pnpm astro check
+      # Checked on its own: its content collections aren't the root site's.
+      - name: Run starpod.dev's Astro check
+        run: pnpm --filter starpod.dev exec astro check
 
   unit:
     timeout-minutes: 10
@@ -54,6 +57,40 @@ jobs:
         run: pnpm install
       - name: Run unit tests
         run: pnpm test:unit run
+
+  # starpod.dev's own tests, on the fake platform: no provider keys.
+  starpod-dev:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .tool-versions
+      - uses: pnpm/action-setup@v4
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v4
+        name: Setup pnpm cache
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies
+        run: pnpm install
+      - name: Run starpod.dev's unit tests
+        run: pnpm --filter starpod.dev test
+      # The specs use the runner's own Chrome (channel: 'chrome').
+      - name: Run starpod.dev's e2e tests
+        run: pnpm --filter starpod.dev test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: starpod-dev-playwright-report
+          path: apps/starpod.dev/playwright-report/
+          retention-days: 7
 
   # The e2e suite's site: tests/fixture-site, a made-up show whose feed and
   # media come from a host in the repo (tests/fixture-site/feed), with its

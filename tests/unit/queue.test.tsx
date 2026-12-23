@@ -338,6 +338,52 @@ describe('the Up next board', () => {
     expect(ids()).toEqual([]);
   });
 
+  it('lifts a cover for a finger that holds it, not for one that swipes', async () => {
+    await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
+    const tile = document.querySelector<HTMLElement>('.tile[data-id="ep-5"]')!;
+    tile.setPointerCapture = () => {};
+    const finger = { button: 0, pointerId: 1, pointerType: 'touch' };
+    const moveScrolls = () => fireEvent.touchMove(tile);
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(tile, { ...finger, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(tile, { ...finger, clientX: 10, clientY: 40 });
+      vi.advanceTimersByTime(1000);
+      expect(tile).not.toHaveAttribute('data-held');
+      expect(moveScrolls()).toBe(true);
+
+      fireEvent.pointerDown(tile, { ...finger, clientX: 10, clientY: 10 });
+      vi.advanceTimersByTime(1000);
+      expect(tile).toHaveAttribute('data-held');
+      expect(moveScrolls()).toBe(false);
+      fireEvent.pointerMove(tile, { ...finger, clientX: 10, clientY: 40 });
+      expect(tile.querySelector<HTMLElement>('.tile-face')!.style.getPropertyValue('--ty')).toBe('30');
+      fireEvent.pointerUp(tile, { ...finger, clientX: 10, clientY: 40 });
+    } finally {
+      vi.useRealTimers();
+    }
+    // That lift made no click; the next press is a tap.
+    fireEvent.pointerDown(tile, { ...finger, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(tile, { ...finger, clientX: 10, clientY: 10 });
+    fireEvent.click(tile);
+    expect(ids()[0]).toBe('ep-5');
+  });
+
+  it('drags a cover with a pen at once, and never taps it after', async () => {
+    await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
+    const tile = document.querySelector<HTMLElement>('.tile[data-id="ep-5"]')!;
+    tile.setPointerCapture = () => {};
+    const pen = { button: 0, pointerId: 1, pointerType: 'pen' };
+    fireEvent.pointerDown(tile, { ...pen, clientX: 10, clientY: 10 });
+    // (A pen that would scroll the card, where the browser scrolls with one.)
+    expect(fireEvent.touchMove(tile)).toBe(false);
+    fireEvent.pointerMove(tile, { ...pen, clientX: 10, clientY: 40 });
+    expect(tile).toHaveAttribute('data-held');
+    fireEvent.pointerUp(tile, { ...pen, clientX: 10, clientY: 40 });
+    fireEvent.click(tile);
+    expect(ids()).toEqual([]);
+  });
+
   it('reads the slots once per drag, not on every move', async () => {
     await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
     const tile = document.querySelector<HTMLElement>('.tile[data-id="ep-5"]')!;
@@ -365,6 +411,26 @@ describe('the Up next board', () => {
     fireEvent.keyDown(hit, { key: 'k' });
     expect(behind).toHaveBeenCalledTimes(1);
     document.removeEventListener('keydown', behind);
+  });
+
+  it('keeps focus on the shelf when Enter queues a cover', async () => {
+    await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
+    const at = (slot: string) => document.querySelector(`.tile[data-slot="${slot}"]:not([hidden]) .tile-hit`);
+    const shelf = () =>
+      [...document.querySelectorAll<HTMLElement>('.tile[data-slot^="--slot-s"]:not([hidden])')]
+        .sort((a, b) => Number(a.dataset.slot!.slice(8)) - Number(b.dataset.slot!.slice(8)))
+        .map((tile) => tile.querySelector<HTMLElement>('.tile-hit')!);
+    const [first, second] = shelf();
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Enter' });
+    expect(at('--slot-q0')).toBe(first);
+    expect(at('--slot-s0')).toBe(second);
+    expect(document.activeElement).toBe(second);
+    // From the last slot, the one before it.
+    const [beforeLast, last] = shelf().slice(-2);
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Enter' });
+    expect(document.activeElement).toBe(beforeLast);
   });
 
   it('labels each cover with where it is and what a tap does', async () => {

@@ -1,5 +1,7 @@
 ---
-import { Schema } from 'astro-seo-schema';
+import type { BreadcrumbList, WithContext } from 'schema-dts';
+
+import JsonLd from './JsonLd.astro';
 
 export interface Props {
   title: string;
@@ -28,7 +30,7 @@ const crumbs = [
   }))
 ];
 
-const breadcrumbSchema = {
+const breadcrumbSchema: WithContext<BreadcrumbList> = {
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
   itemListElement: crumbs.map((crumb, index) => ({
@@ -40,7 +42,7 @@ const breadcrumbSchema = {
 };
 ---
 
-<Schema item={breadcrumbSchema as any} />
+<JsonLd item={breadcrumbSchema} />
 
 <nav aria-label="Breadcrumb">
   <ol role="list" class="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0">

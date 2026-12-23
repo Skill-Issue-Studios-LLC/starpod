@@ -7,15 +7,16 @@ import type { Billing, BillingEvent } from './types';
 /**
  * Polar is the merchant of record: it sells Standard to the show, and
  * collects and files the sales tax and VAT. Standard is one product in the
- * Polar organization; checkout metadata names the show and is copied onto
- * the subscription, so each subscription event says whose plan it is.
+ * Polar organization; checkout metadata names the show and the owner who
+ * bought it, and is copied onto the subscription, so each subscription
+ * event says whose plan it is, and for which owner.
  *
  * The SDK checks the signature but not the payload's shape, so the fields
  * read here are parsed.
  */
 const SubscriptionEvent = v.object({
   type: v.picklist(['subscription.active', 'subscription.past_due', 'subscription.revoked']),
-  data: v.object({ id: v.string(), metadata: v.object({ showId: v.string() }) })
+  data: v.object({ id: v.string(), metadata: v.object({ showId: v.string(), ownerId: v.optional(v.string()) }) })
 });
 
 export function toBillingEvent(payload: unknown): BillingEvent | null {
@@ -31,7 +32,7 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
         : // Access ends: at the end of a canceled period, or when retries run out.
           // `subscription.canceled` only schedules that, so the site stays live until then.
           { type: 'ended', subscriptionId: data.id };
-  return { showId: data.metadata.showId, changes: [change] };
+  return { showId: data.metadata.showId, ownerId: data.metadata.ownerId, subscriptionId: data.id, changes: [change] };
 }
 
 /** Polar's subscription calls that the plan is read from. */
@@ -44,7 +45,13 @@ export type Subscriptions = {
     limit: number;
   }): Promise<{ items: PolarSubscription[] }>;
 };
-type PolarSubscription = { id: string; status: string; started_at: string | null; created_at: string };
+type PolarSubscription = {
+  id: string;
+  status: string;
+  started_at: string | null;
+  created_at: string;
+  metadata?: Record<string, unknown>;
+};
 
 /** Statuses that still give the show access. */
 const LIVE = ['active', 'trialing', 'past_due'] as const;
@@ -61,20 +68,27 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  * ended first, whatever else holds: ended ones never come back, so of two
  * deliveries read at different moments, the one committed last can't make
  * a revoked subscription current again.
+ *
+ * Only subscriptions bought by the event's owner count (and ones from
+ * before owners were recorded), so a former owner's subscription never
+ * becomes the plan of the show they handed over.
  */
 export async function currentChange(
   subscriptions: Subscriptions,
   productId: string,
   event: BillingEvent
 ): Promise<BillingEvent> {
-  const { showId } = event;
-  const { subscriptionId } = event.changes[0];
+  const { showId, ownerId, subscriptionId } = event;
+  const sameOwner = (s: PolarSubscription) => {
+    const bought = s.metadata?.ownerId;
+    return typeof bought !== 'string' || ownerId === undefined || bought === ownerId;
+  };
   const [own, { items }] = await Promise.all([
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
   ]);
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
-  const newest = [own, ...items.filter((s) => s.id !== own.id)]
+  const newest = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))]
     .filter((s) => isLive(s.status))
     .sort((a, b) => since(b) - since(a))[0];
   const changes: PlanEvent[] = isLive(own.status) ? [] : [{ type: 'ended', subscriptionId }];
@@ -82,7 +96,8 @@ export async function currentChange(
     changes.push({ type: 'subscribed', subscriptionId: newest.id });
     if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
   }
-  return { showId, changes };
+  const boughtBy = newest?.metadata?.ownerId;
+  return { ...event, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
 
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
@@ -105,13 +120,13 @@ export function polarBilling(options: {
   };
 
   return {
-    async checkoutSubscription({ showId, email, successUrl, cancelUrl }) {
+    async checkoutSubscription({ showId, ownerId, email, successUrl, cancelUrl }) {
       const checkout = await polar.checkouts.create({
         products: [STANDARD_PRODUCT[options.environment]],
         customer_email: email,
         success_url: successUrl,
         return_url: cancelUrl,
-        metadata: { showId }
+        metadata: { showId, ownerId }
       });
       return { id: checkout.id, url: checkout.url };
     },
@@ -133,9 +148,18 @@ export function polarBilling(options: {
       return parsed && currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed);
     },
 
-    async portalUrl(subscriptionId, returnUrl) {
-      const { customer_id } = await polar.subscriptions.get(subscriptionId);
+    async portalUrl(subscriptionId, email, returnUrl) {
+      // Only the customer gets a session: the portal shows all of their
+      // billing, not just this show's. metadata.ownerId doesn't prove who
+      // that is: Polar puts a checkout on any existing customer whose email
+      // is typed there, unverified. The sign-in email is verified.
+      const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
+      if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    },
+
+    async revokeSubscription(subscriptionId) {
+      await polar.subscriptions.revoke(subscriptionId, { timeout: 10 });
     }
   };
 }

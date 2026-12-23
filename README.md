@@ -116,7 +116,7 @@ Links to the platforms your show is available on.
 ```ts
 platforms: {
   apple:
-    'https://podcasts.apple.com/us/podcast/whiskey-web-and-whatnot/id1552776603?uo=4?mt=2&ls=1',
+    'https://podcasts.apple.com/us/podcast/whiskey-web-and-whatnot/id1552776603?uo=4&mt=2&ls=1',
   overcast: 'https://overcast.fm/itunes1552776603',
   spotify: 'https://open.spotify.com/show/19jiuHAqzeKnkleQUpZxDf',
   youtube: 'https://www.youtube.com/@WhiskeyWebAndWhatnot/'
@@ -267,6 +267,8 @@ ChatGPT, Claude, and others.
 
 - `/llms.txt` - Structured file following the llms.txt spec that provides an
   overview of your podcast and links to detailed content
+- `/llms-full.txt` - The llms.txt overview followed by every episode's show
+  notes, in the feed's order, with each transcript linked
 - `/for-llms` - Human-readable guide page specifically designed for AI
   assistants
 - Markdown versions of all pages (`.html.md` endpoints) for clean, LLM-friendly
@@ -307,6 +309,7 @@ your `starpod.config.ts` and RSS feed:
 
 - `/llms.txt` - Main discovery file, including "when to use this site" guidance
   for agents and a developer resources section
+- `/llms-full.txt` - Every episode's show notes in one plain-text file
 - `/for-llms` - Human-readable guide page
 - `/for-llms.html.md` - Markdown version of guide
 - `/index.html.md` - Markdown version of the homepage

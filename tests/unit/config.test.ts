@@ -7,6 +7,7 @@ import {
 } from 'starpod/src/utils/config';
 import { castFile } from 'starpod/cast';
 import starpod from 'starpod/src/index';
+import siteConfig from '../../starpod.config';
 
 const validConfig: StarpodConfig = {
   blurb: 'A test show.',
@@ -210,5 +211,16 @@ describe('starpod()', () => {
         head: [{ tag: 'link', attrs: { rel: 'canonical', href: 'https://x.test' } }]
       })
     ).toThrow(/head\.0: Starpod writes <link rel="canonical">/);
+  });
+});
+
+describe("the site's own config", () => {
+  it('links to Apple Podcasts with a well-formed query', () => {
+    const { pathname, search, searchParams } = new URL(
+      siteConfig.platforms.apple!
+    );
+    expect(pathname).toMatch(/\/id1552776603$/);
+    expect(search.lastIndexOf('?')).toBe(0);
+    expect(searchParams.get('mt')).toBe('2');
   });
 });

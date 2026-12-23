@@ -193,6 +193,18 @@
   }
 }
 
+/* On the desktop form the dock is all there is to clear, once an episode is
+   loaded, and the page's own controls do it by a margin: with padding on the
+   root, Chrome also scrolls the page for each Tab inside the fixed player. A
+   control with a margin of its own (the explorer's cards, the episode
+   page's body) keeps it. */
+@media (min-width: 1024px) {
+  :where(:root[data-episode]:not([data-episode=''], [data-island='rail']) .main)
+    :where(a[href], button, input, select, textarea, [tabindex]) {
+    scroll-margin-bottom: calc(var(--dock-h) + 8px);
+  }
+}
+
 /* Landscape phones, a short screen: the top bar scrolls away with the page
    instead of holding 60px of it, and the tab bar is one 48px line, each
    tab's icon beside its label. (The query every part of the site uses for

@@ -191,6 +191,12 @@ export function matchEach(names: Array<string>, candidates: Array<string>) {
   );
 }
 
+/** Whether any of `candidates` could be `name`, as `matchEach` scores them,
+ * sure or not. */
+export function couldBeAny(name: string, candidates: Array<string>) {
+  return candidates.some((candidate) => likeness(name, candidate, false) > 0);
+}
+
 /**
  * The show's first two configured hosts among `names`, matched as the About
  * page matches them (`matchNames`), each with the transcript voice they wear:

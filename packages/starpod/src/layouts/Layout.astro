@@ -1,7 +1,6 @@
 ---
 import { Font } from 'astro:assets';
 import { ClientRouter } from 'astro:transitions';
-import { Schema } from 'astro-seo-schema';
 
 import SpeedInsights from '@vercel/speed-insights/astro';
 import { getPublicationAtUri } from '@bryanguffey/astro-standard-site';
@@ -11,6 +10,7 @@ import Hosts from 'virtual:starpod/components/Hosts';
 import InfoCard from 'virtual:starpod/components/InfoCard';
 import Platforms from 'virtual:starpod/components/Platforms';
 import ShowArtwork from 'virtual:starpod/components/ShowArtwork';
+import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
@@ -25,6 +25,7 @@ import {
 
 import { hostVoices } from '../lib/cast';
 import { getShowInfo } from '../lib/rss';
+import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
 import '../styles/global.css';
@@ -55,14 +56,22 @@ export interface Props {
   canonicalURL?: URL;
   description?: string;
   imageUrl?: string;
+  /** The page's Open Graph type. */
+  ogType?: 'website' | 'article';
+  /** The page's own name; the document title adds the show's after it. */
   title: string;
+  /** The last breadcrumb, when it should be shorter than the title. */
+  crumb?: string;
 }
 
-const { imageUrl, title } = Astro.props;
+const { crumb, imageUrl, ogType = 'website' } = Astro.props;
+const title = pageTitle(Astro.props.title, show.title);
 
 const canonicalURL =
   Astro.props.canonicalURL ?? new URL(Astro.url.pathname, Astro.site);
-const description = Astro.props.description ?? starpodConfig.description;
+const description = metaDescription(
+  Astro.props.description ?? starpodConfig.description
+);
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isHome = path === '/';
 
@@ -113,10 +122,16 @@ const publicationLinkTag =
     />
     <meta name="generator" content={Astro.generator} />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={show.title}
+      href={starpodConfig.rssFeed}
+    />
 
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
-    <meta content="website" property="og:type" />
+    <meta content={ogType} property="og:type" />
     {
       starpodConfig.platforms.appleIdNumber && (
         <meta
@@ -159,34 +174,11 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <link rel="preload" as="image" href={show.image} />
     <Font cssVariable="--astro-font-familjen" preload />
-    <Font cssVariable="--astro-font-archivo" />
+    <Font cssVariable="--astro-font-archivo" preload />
     <Font cssVariable="--astro-font-young-serif" />
 
-    <Schema
-      slot="head"
-      item={{
-        '@context': 'https://schema.org',
-        '@type': 'PodcastSeries',
-        name: show.title,
-        about: starpodConfig.blurb,
-        description: show.description,
-        url: canonicalURL.toString(),
-        webFeed: starpodConfig.rssFeed,
-        author: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        publisher: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        image: show.image
-      }}
-    />
+    <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
 
     {publicationLinkTag && <Fragment set:html={publicationLinkTag} />}
 
@@ -245,7 +237,7 @@ const publicationLinkTag =
                 data-tip={show.title}
                 {...{ 'data-⚓️-to': '--slot', 'data-⚓️-fill': '' }}
               >
-                <ShowArtwork image={show.image} />
+                <ShowArtwork image={show.image} sizes="72px" srcset={show.imageSrcset} />
                 <!-- The now-playing ring holds the media clock itself: the art
                      is an anchored piece, and a write to it re-lays them all. -->
                 <i
@@ -381,7 +373,9 @@ const publicationLinkTag =
              keyboard and assistive tech it's the same link, so it stays out
              of their way. -->
         <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
-          <span class="w-9 flex-none"><ShowArtwork image={show.image} /></span>
+          <span class="w-9 flex-none"
+            ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
+          >
           <a aria-hidden="true" class="truncate no-underline" href="/" tabindex="-1"
             >{show.title}</a
           >
@@ -408,7 +402,7 @@ const publicationLinkTag =
         {
           !isHome && (
             <div class="crumbs mb-5 text-sm">
-              <Breadcrumbs title={title} />
+              <Breadcrumbs title={crumb ?? Astro.props.title} />
             </div>
           )
         }
@@ -566,6 +560,7 @@ const publicationLinkTag =
     />
     <script>
       import '../components/search-shortcut';
+      import '../components/transition-clicks';
     </script>
     {vercel && <SpeedInsights />}
 
@@ -667,6 +662,66 @@ const publicationLinkTag =
           delete hosts.dataset.open;
         }
       });
+
+      // The player is fixed to the screen, so the skip link to it only moves
+      // the focus: followed as a fragment, Chrome scrolls the page for it.
+      document.addEventListener(
+        'click',
+        (event) => {
+          const player =
+            (event.target as Element).closest('.skip-link[href="#player"]') &&
+            document.getElementById('player');
+          if (player) {
+            event.preventDefault();
+            player.focus({ preventScroll: true });
+          }
+        },
+        { capture: true }
+      );
+
+      // A sheet rises over the button that opened it, so a second tap there,
+      // made while it rises, meets whatever link has arrived under the finger.
+      // It closes the sheet, as a second tap on the button does.
+      let opened = 0;
+      document.addEventListener(
+        'toggle',
+        (event) => {
+          if (
+            (event.target as Element).matches('.sheet') &&
+            (event as ToggleEvent).newState === 'open'
+          ) {
+            opened = event.timeStamp;
+          }
+        },
+        { capture: true }
+      );
+      document.addEventListener(
+        'click',
+        (event) => {
+          const sheet = (event.target as Element).closest<HTMLElement>(
+            '.sheet:popover-open'
+          );
+          if (!sheet || event.timeStamp - opened > 600) {
+            return;
+          }
+          const button = document
+            .querySelector(`[popovertarget="${sheet.id}"]`)
+            ?.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (
+            button &&
+            x >= button.left &&
+            x <= button.right &&
+            y >= button.top &&
+            y <= button.bottom
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            sheet.hidePopover();
+          }
+        },
+        { capture: true }
+      );
 
       // "[" toggles the sidebar (the player owns K, J, L, M, W, F and space);
       // on the divider, the arrow keys (and Home/End) step between the stops

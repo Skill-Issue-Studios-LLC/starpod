@@ -4,10 +4,10 @@
   anchor. Both sides are anchored to the divider, so the
   only layout state is one number: where it is (--ep-x). Dragging writes that
   number and nothing animates; letting go projects the throw, picks the snap
-  stop it was heading for and flip()s the DIVIDER there. The sides ride the
-  gliding line because anchor() follows its anchor's transform, and the
-  picture, anchored to its slot on the near side, resizes for real. Grab it
-  mid-glide and the layout freezes on the pixels you caught.
+  stop it was heading for and flip()s the DIVIDER there at the hand's speed.
+  The sides ride the gliding line because anchor() follows its anchor's
+  transform, and the picture, anchored to its slot on the near side, resizes
+  for real. Grab it mid-glide and the layout freezes on the pixels you caught.
 
   A chosen preset is the state, not a fraction of the stage: as the window
   narrows or widens the divider keeps to that preset's stop, and the preset
@@ -18,7 +18,8 @@
   Desktop only, and only where anchored-auto-layout's typed attr() works;
   everywhere else the stage keeps its grid.
 */
-import { flip } from '../../motion/propflip';
+import { fling, flip } from '../../motion/propflip';
+import { coast, trail, type Trail } from '../../motion/trail';
 
 const A = 'data-⚓️-';
 const KEY = 'starpod:split';
@@ -74,6 +75,15 @@ function saveChoice(chosen: Preset | null, share: number) {
 }
 
 let stop: AbortController | undefined;
+
+/** How far down the page the router has just put the reader back, or 0. */
+function returnedTo(): number {
+  const place = Number(history.state?.scrollY) || 0;
+  const { scrollHeight } = document.documentElement;
+  const there =
+    Math.abs(scrollY - place) < 2 || scrollY + innerHeight > scrollHeight - 2;
+  return there ? place : 0;
+}
 
 function init() {
   stop?.abort();
@@ -232,13 +242,18 @@ function split(
   // the transition is in place when the anchor changes).
   const glide = (update = () => {}) => {
     const before = chosen;
-    flip([divider], () => {
-      update();
-      if (before && chosen && before !== chosen) {
-        slide();
-      }
-      apply();
-    });
+    flip(
+      [divider],
+      () => {
+        update();
+        if (before && chosen && before !== chosen) {
+          slide();
+        }
+        apply();
+      },
+      // On a narrow stage a stop can be at the very end of the range.
+      { room: () => Math.min(...range().map((end) => Math.abs(end - position()))) }
+    );
     saveChoice(chosen, share);
   };
 
@@ -270,7 +285,7 @@ function split(
     pointer: number;
     x0: number;
     from: number;
-    samples: Array<[number, number]>;
+    trail: Trail;
   } | null = null;
 
   divider.addEventListener(
@@ -287,7 +302,7 @@ function split(
         pointer: event.pointerId,
         x0: event.clientX,
         from: share * width(),
-        samples: [[event.timeStamp, event.clientX]]
+        trail: trail(event)
       };
     },
     { signal }
@@ -298,14 +313,8 @@ function split(
       if (drag?.pointer !== event.pointerId) {
         return;
       }
-      drag.samples.push([event.timeStamp, event.clientX]);
+      drag.trail.add(event);
       chosen = null;
-      while (
-        drag.samples.length > 2 &&
-        event.timeStamp - drag.samples[0][0] > 100
-      ) {
-        drag.samples.shift();
-      }
       share = clamp(drag.from + event.clientX - drag.x0, ...range()) / width();
       apply();
     },
@@ -315,17 +324,22 @@ function split(
     if (drag?.pointer !== event.pointerId) {
       return;
     }
-    const [[t0, x0], [t1, x1]] = [drag.samples[0], drag.samples.at(-1)!];
-    // A pointer that stopped before letting go threw nothing.
-    const velocity =
-      t1 > t0 && event.timeStamp - t1 < 80 ? (x1 - x0) / (t1 - t0) : 0;
-    const resting = share * width() + velocity * 220;
+    const { x } = drag.trail.velocity(event.timeStamp);
+    const at = share * width();
+    const resting = coast(at, x);
     drag = null;
     delete divider.dataset.held;
-    glide(() => {
-      const all = stops();
-      chosen = KEYS[all.indexOf(nearest(resting, all))];
-    });
+    const all = stops();
+    const stop = nearest(resting, all);
+    // Held against the end of its range, the divider had stopped; and thrown
+    // away from its stop, past the last one, it would leave that range.
+    if (
+      (stop - at) * x > 0 &&
+      !range().some((end) => Math.abs(end - at) < 1)
+    ) {
+      fling(divider, { x, y: 0 });
+    }
+    glide(() => (chosen = KEYS[all.indexOf(stop)]));
   };
   divider.addEventListener('pointerup', release, { signal });
   divider.addEventListener('pointercancel', release, { signal });
@@ -376,6 +390,7 @@ function split(
     { signal }
   );
 
+  apply();
   sizes.observe(gauge);
   signal.addEventListener('abort', () => {
     sizes.disconnect();
@@ -384,4 +399,15 @@ function split(
   });
 }
 
-document.addEventListener('astro:page-load', init);
+// As soon as the page is there, not once it has loaded: the reader may have
+// moved on by then.
+init();
+document.addEventListener('astro:after-swap', () => {
+  // Back returns to a place on the split stage, before it has split. Splitting
+  // moves what is under it, and the browser scrolls to follow: undone.
+  const place = returnedTo();
+  init();
+  if (place && document.querySelector('[data-stage][data-split]')) {
+    scrollTo({ top: place, behavior: 'instant' });
+  }
+});

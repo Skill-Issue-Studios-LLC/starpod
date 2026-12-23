@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { jsonError } from '../../lib/api-errors';
+import { CONTACT_LIMITS } from '../../lib/contact';
 
 export const prerender = false;
 
@@ -17,9 +18,15 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const name = data.get('name');
-  const email = data.get('email');
-  const message = data.get('message');
+  // A field of only spaces is an empty one. Form posts send line breaks as
+  // CRLF, which the form counts as one character.
+  const field = (key: string) =>
+    String(data.get(key) ?? '')
+      .replace(/\r\n?/g, '\n')
+      .trim();
+  const name = field('name');
+  const email = field('email');
+  const message = field('message');
 
   // Validate the data - you'll probably want to do more than this
   if (!name || !email || !message) {
@@ -33,6 +40,19 @@ export const POST: APIRoute = async ({ request }) => {
       'missing_fields',
       `Missing required fields: ${missing.join(', ')}`,
       'Provide name, email, and message form fields.'
+    );
+  }
+
+  const tooLong = (Object.keys(CONTACT_LIMITS) as (keyof typeof CONTACT_LIMITS)[]).find(
+    (key) => field(key).length > CONTACT_LIMITS[key]
+  );
+  if (tooLong) {
+    const limit = CONTACT_LIMITS[tooLong].toLocaleString('en-US');
+    return jsonError(
+      400,
+      'field_too_long',
+      `Your ${tooLong} is too long. Keep it to ${limit} characters.`,
+      `Send name, email, and message of at most ${CONTACT_LIMITS.name}, ${CONTACT_LIMITS.email}, and ${CONTACT_LIMITS.message} characters.`
     );
   }
 
@@ -56,21 +76,17 @@ export const POST: APIRoute = async ({ request }) => {
           {
             title: 'New Contact Form Submission',
             color: 0x5865f2,
+            description: message,
             fields: [
               {
                 name: 'Name',
-                value: String(name),
+                value: name,
                 inline: true
               },
               {
                 name: 'Email',
-                value: String(email),
+                value: email,
                 inline: true
-              },
-              {
-                name: 'Message',
-                value: String(message),
-                inline: false
               }
             ],
             timestamp: new Date().toISOString()

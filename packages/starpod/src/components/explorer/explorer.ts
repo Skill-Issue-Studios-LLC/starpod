@@ -23,7 +23,8 @@
  * - Everything is interruptible: a flip starts from the pixels on screen.
  *
  * State lives in the URL hash (see ./query.ts), so other pages can link
- * into a filtered archive and back/forward steps through the changes.
+ * into a filtered archive and back/forward steps through the changes. The
+ * close-up is a step of its own: Back closes it.
  */
 import { navigate } from 'astro:transitions/client';
 import {
@@ -48,6 +49,8 @@ import FullPlayButton from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
 import { effect, untracked } from '@preact/signals';
 import { h, render as mount } from 'preact';
+import { propsFor, register } from 'prop-for-that';
+import { imgColor } from 'prop-for-that/plugins';
 import {
   compare,
   DEFAULT_STATE,
@@ -56,6 +59,7 @@ import {
   isFiltered,
   isStateHash,
   matches,
+  parseOpen,
   parseState,
   toHash,
   type ExplorerEntry,
@@ -90,6 +94,17 @@ function playableOf(li: HTMLElement): PlayableEpisode {
       ? { src: data.video, type: data.videoType ?? 'application/x-mpegURL' }
       : undefined
   } as PlayableEpisode;
+}
+
+register(imgColor);
+
+/** The grid's sizes in one layout: a row's (or, across, a column's). */
+interface Grid {
+  across: boolean;
+  row: number;
+  span: number;
+  gap: number;
+  inset: number;
 }
 
 /** Milliseconds between one card and the next in a cascade, and its cap. */
@@ -135,10 +150,48 @@ const ANCHORED =
 const GLIDE_CLIP =
   typeof CSS !== 'undefined' && CSS.supports('overflow-clip-margin', '1px');
 
+/**
+ * The episodes stepped to whose history entry has yet to name them, by the
+ * mark (`steps`) in the entry's state. A Back made before the address is
+ * written leaves the entry for good; returning to it finds its episode here,
+ * on this page or come back to it from another.
+ */
+const unwritten = new Map<number, string>();
+
 /** The archive's sizes when it was last live, and what they depend on. */
 let lastSize: { key: string; width: string; bar: string } | undefined;
 const sizeKey = () =>
   `${innerWidth} ${document.documentElement.dataset.rail ?? ''}`;
+
+// Is the visitor coming back to this page (a reload, Back or Forward), with
+// its scroll restored, rather than arriving at it?
+let returning = false;
+// Where the page was scrolled to then. Taken as Back or Forward is heard: a
+// page left while still arriving can write its own scroll over it.
+let restored: number | undefined;
+if (typeof document !== 'undefined') {
+  const [loaded] = performance.getEntriesByType(
+    'navigation'
+  ) as Array<PerformanceNavigationTiming>;
+  restored = history.state?.scrollY;
+  // (First loaded by a move from another page: only one come back to has a
+  // scroll already.)
+  returning =
+    loaded !== undefined &&
+    (new URL(loaded.name).pathname === location.pathname
+      ? loaded.type !== 'navigate'
+      : Boolean(restored));
+  addEventListener('popstate', (event) => {
+    if (event.state) {
+      restored = event.state.scrollY;
+    }
+  });
+  document.addEventListener('astro:before-swap', (event) => {
+    returning =
+      (event as Event & { navigationType?: string }).navigationType ===
+      'traverse';
+  });
+}
 
 // Coming home as wide as the archive last was, it arrives sized: the router
 // lays the incoming page out once (to restore its scroll), and that is the
@@ -291,6 +344,8 @@ export function startExplorer() {
   let open: Card | null = null;
   // The stage's width, as last measured.
   let width = '';
+  /** The explorer's own width, unrounded: its container queries read it. */
+  let rootWidth = 0;
   const swapping = new Map<Card, number>();
   // While the explorer runs a flip of its own, its listener adds the cascade.
   let mine = false;
@@ -413,15 +468,60 @@ export function startExplorer() {
     }
   };
 
+  // Right after a change, reading them lays the page out (the grid answers to
+  // a container's width) with the cards of the window it had, only for the
+  // new window to lay it out again. So they are kept, for each layout at each
+  // size, and read ahead of time for the ones a click away.
+  const grids = new Map<string, Grid>();
+  const layoutKey = (view = list.dataset.view, opened = root.hasAttribute('data-open')) =>
+    [view, opened, rootWidth, innerWidth, innerHeight].join();
+
+  function gridOf(el: HTMLElement): Grid {
+    const style = getComputedStyle(el);
+    const across = style.gridAutoFlow.startsWith('column');
+    return {
+      across,
+      row: parseFloat(across ? style.gridAutoColumns : style.gridAutoRows),
+      span: parseInt(style.getPropertyValue('--xp-span'), 10) || 1,
+      gap: parseFloat(across ? style.columnGap : style.rowGap) || 0,
+      inset: parseFloat(across ? style.paddingLeft : style.paddingTop) || 0
+    };
+  }
+
   function metrics() {
-    const style = getComputedStyle(list);
-    across = style.gridAutoFlow.startsWith('column');
-    const row = parseFloat(across ? style.gridAutoColumns : style.gridAutoRows);
-    span = parseInt(style.getPropertyValue('--xp-span'), 10) || 1;
-    gap = parseFloat(across ? style.columnGap : style.rowGap) || 0;
-    pitch = row + gap;
-    inset = parseFloat(across ? style.paddingLeft : style.paddingTop) || 0;
-    return row > 0 && pitch > 0;
+    const key = layoutKey();
+    const grid = grids.get(key) ?? gridOf(list);
+    grids.set(key, grid);
+    ({ across, span, gap, inset } = grid);
+    pitch = grid.row + gap;
+    return grid.row > 0 && pitch > 0;
+  }
+
+  /** Read the grid's sizes in every layout it can change to, off an empty one
+   * that is gone again before anything paints. */
+  function foresee() {
+    const trial = root.cloneNode() as HTMLElement;
+    const ground = stage.cloneNode() as HTMLElement;
+    const grid = list.cloneNode() as HTMLElement;
+    trial.style.cssText += `position: absolute; visibility: hidden; width: ${rootWidth}px;`;
+    ground.append(grid);
+    trial.append(ground);
+    root.after(trial);
+    for (const opened of ANCHORED ? [false, true] : [false]) {
+      trial.toggleAttribute('data-open', opened);
+      for (const view of ['grid', 'list']) {
+        grid.dataset.view = view;
+        grids.set(layoutKey(view, opened), gridOf(grid));
+      }
+    }
+    trial.remove();
+  }
+  let foreseeing = 0;
+  function foreseeSoon() {
+    grids.clear();
+    clearTimeout(foreseeing);
+    // (Once a resize or a glide is over.)
+    foreseeing = window.setTimeout(foresee, 700);
   }
 
   /** How far the window looks: the viewport's height, or a strip's width. */
@@ -430,11 +530,12 @@ export function startExplorer() {
   /** Rows above and below the viewport the window keeps. */
   const margin = () => Math.max(2, Math.ceil(extent() / pitch));
 
-  /** The rows in the viewport now (one layout read). */
+  /** The rows in the viewport now, or once the list is `shift` further down
+   * it (one layout read). */
   // The first row whose top is in the viewport, and where: noted with every
   // read of the rows in view (no read of its own), so a resize can hold it.
   let seenRow: { row: number; y: number; span: number } | null = null;
-  function viewRows() {
+  function viewRows(shift = 0, at?: number) {
     if (across) {
       // The first cell's left edge, wherever the strip is scrolled.
       const left = list.getBoundingClientRect().left + inset - list.scrollLeft;
@@ -443,7 +544,7 @@ export function startExplorer() {
         Math.max(0, Math.floor((innerWidth - left) / pitch))
       ] as const;
     }
-    const top = list.getBoundingClientRect().top + inset;
+    const top = (at ?? list.getBoundingClientRect().top) + inset + shift;
     const row = Math.max(0, Math.ceil(-top / pitch));
     seenRow = { row, y: top + row * pitch, span };
     return [
@@ -700,10 +801,17 @@ export function startExplorer() {
    * Re-window after a change: around `card` (the one holding the reader's
    * place, or the close-up's), around the top of the results (`null`), or
    * around the viewport (left out). `y` is where that card's top will be in
-   * the viewport, if not centered. `linger` were on screen: those whose
+   * the viewport, if not centered; `shift` is how much further down the list
+   * will be than `listTop`, around the viewport. `linger` were on screen: those whose
    * place is now out of the window fade out where they stood.
    */
-  function reWindow(card?: Card | null, linger?: Set<Card>, y?: number) {
+  function reWindow(
+    card?: Card | null,
+    linger?: Set<Card>,
+    y?: number,
+    shift = 0,
+    listTop?: number
+  ) {
     if (!windowed || !metrics()) {
       return;
     }
@@ -724,7 +832,7 @@ export function startExplorer() {
       keep.add(anchor);
       partition(first, last, keep, linger);
     } else {
-      const [top, bottom] = viewRows();
+      const [top, bottom] = viewRows(shift, listTop);
       partition(top - margin(), bottom + margin(), keep, linger);
     }
   }
@@ -745,6 +853,12 @@ export function startExplorer() {
     clearTimeout(settling);
     settling = window.setTimeout(() => {
       for (const card of cards) {
+        // (Out of sight, its flight is over too. Kept in the window as one in
+        // flight, it would stretch the window to its new place, however far,
+        // and lay out again every card between, whose entrance starts over.)
+        if (card.li.dataset.away !== undefined) {
+          land(card);
+        }
         fade(card, false);
       }
       follow(true);
@@ -782,18 +896,24 @@ export function startExplorer() {
     texts: Array<[HTMLElement, number, FlipRect]>,
     view: string,
     s: number,
-    at?: DOMRect | null
+    frame: DOMRect
   ) {
     if (!texts.length || reducedMotion()) {
       return;
     }
-    const frame = at ?? stage.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.className = 'xp-fading-text pointer-events-none absolute inset-0';
     layer.dataset.view = view;
     layer.inert = true;
     layer.setAttribute('aria-hidden', 'true');
     for (const [el, , first] of texts) {
+      // Turned round while it was still fading in, it goes from there: text
+      // that had not shown yet leaves no copy. (Timing alone: no style read.)
+      const shown =
+        refitting.get(el)?.effect?.getComputedTiming().progress ?? 1;
+      if (!shown) {
+        continue;
+      }
       const li = document.createElement('div');
       li.className = 'xp-fading-card contents';
       li.toggleAttribute(
@@ -807,7 +927,7 @@ export function startExplorer() {
         node.removeAttribute('data-props-for');
         node.classList.remove('PropFLIP');
       }
-      copy.style.cssText = `position: absolute; left: ${first.left - frame.left}px; top: ${first.top - frame.top}px; width: ${first.width}px; height: ${first.height}px; margin: 0; transform: none;`;
+      copy.style.cssText = `position: absolute; left: ${first.left - frame.left}px; top: ${first.top - frame.top}px; width: ${first.width}px; height: ${first.height}px; margin: 0; transform: none; opacity: ${shown};`;
       li.append(copy);
       layer.append(li);
     }
@@ -852,21 +972,25 @@ export function startExplorer() {
       card.li,
       window.setTimeout(
         () => {
-          delete card.li.dataset.flying;
-          card.li.style.removeProperty('overflow-clip-margin');
-          flying.delete(card.li);
+          land(card);
           followSoon();
         },
         (900 + MAX_DELAY) * s
       )
     );
   }
+  function land(card: Card) {
+    clearTimeout(flying.get(card.li));
+    delete card.li.dataset.flying;
+    card.li.style.removeProperty('overflow-clip-margin');
+    flying.delete(card.li);
+  }
 
   // Hears every flip, including the shell's sidebar. Nothing in here may
   // read style or layout before every delay is written: a flush would start
   // the transitions without their place in the cascade.
   const stopHearing = onFlip((moves) => {
-    const s = mine ? scale : slomo();
+    const s = scale;
     const ranks = new Map<HTMLElement, number>();
     const refits: Array<[HTMLElement, number, FlipRect]> = [];
     // How far outside its box each card the shell glides must paint: as far
@@ -924,7 +1048,7 @@ export function startExplorer() {
       refits,
       mine ? fromView : (list.dataset.view ?? 'grid'),
       s,
-      mine ? stageAt : null
+      stageAt!
     );
     for (const [el, delay] of open ? [] : refits) {
       const detail = cardOf.get(el.closest<HTMLElement>('.xp-card')!)?.detail;
@@ -952,6 +1076,7 @@ export function startExplorer() {
   let held: { card: Card; y: number } | null = null;
   const unregister = registerFlipTargets(
     () => {
+      scale = slomo();
       const top = fold();
       held = null;
       carried = [...near].filter((card) => {
@@ -986,17 +1111,18 @@ export function startExplorer() {
         size();
         const place = held;
         held = null;
-        if (!place || place.card.li.hidden) {
-          return;
+        if (place && !place.card.li.hidden) {
+          if (windowed && metrics() && span !== columns) {
+            const [first, last] = rowsAround(place.card, place.y);
+            partition(first, last, new Set([...carried, place.card]));
+          }
+          const shift = place.card.li.getBoundingClientRect().top - place.y;
+          if (Math.abs(shift) > 0.5) {
+            window.scrollBy({ top: shift, behavior: 'instant' });
+          }
         }
-        if (windowed && metrics() && span !== columns) {
-          const [first, last] = rowsAround(place.card, place.y);
-          partition(first, last, new Set([...carried, place.card]));
-        }
-        const shift = place.card.li.getBoundingClientRect().top - place.y;
-        if (Math.abs(shift) > 0.5) {
-          window.scrollBy({ top: shift, behavior: 'instant' });
-        }
+        // (For the flip's listener, which reads nothing of its own.)
+        stageAt = stage.getBoundingClientRect();
       }
     }
   );
@@ -1023,6 +1149,13 @@ export function startExplorer() {
     );
   }
 
+  /** Where the page was last sent for the close-up: a glide takes a while. */
+  let bound = 0;
+  function bringUp(shift: number, smooth: boolean) {
+    bound = scrollY + shift;
+    window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+  }
+
   /**
    * On a phone (the strip one row under the close-up, which scrolls with
    * the page: explorer.css): the page brings the close-up under the
@@ -1046,7 +1179,7 @@ export function startExplorer() {
       if (need !== room) {
         stage.style.setProperty('--xp-room', `${need}px`);
       }
-      window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+      bringUp(shift, smooth);
     }
     const shown = order.filter((other) => !other.li.hidden);
     const at = shown.indexOf(card);
@@ -1109,8 +1242,25 @@ export function startExplorer() {
     const most = Math.max(least, box.bottom - top - view.height);
     shift = Math.min(Math.max(shift, least), most);
     if (Math.abs(shift) > 0.5) {
-      window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'instant' });
+      bringUp(shift, smooth);
     }
+  }
+
+  /** The results start too far down the window to be seen for what they are. */
+  const beneath = () => stage.getBoundingClientRect().top > innerHeight / 2;
+
+  /** Bring the toolbar to where it sticks, the results under it. The next key
+   * typed finds a smooth scroll on its way, and goes straight there: WebKit
+   * would add another to it, and end past the results. */
+  let revealed = -Infinity;
+  function reveal(smooth: boolean) {
+    const now = performance.now();
+    const going = now - revealed < 1000;
+    revealed = now;
+    window.scrollTo({
+      top: scrollY + stage.getBoundingClientRect().top - ceiling() - 8,
+      behavior: smooth && !going ? 'smooth' : 'instant'
+    });
   }
 
   /** The toolbar is stuck under the top of the page. */
@@ -1125,7 +1275,6 @@ export function startExplorer() {
    * the cards are carried through the scroll).
    */
   function placeHome(card: Card) {
-    stage.style.removeProperty('--xp-room');
     const top = ceiling();
     const bottom = floor();
     const box = card.li.getBoundingClientRect();
@@ -1144,21 +1293,27 @@ export function startExplorer() {
   /**
    * Run a layout change and carry the cards on screen through it.
    * `keep` is the card that should hold its place in the viewport. Left
-   * out, the first card on screen that stays does; `null` (a re-sort) keeps
-   * none. When there is nothing to hold and the visitor is down in the
+   * out, the first card on screen that stays does, once the visitor is down
+   * in the results; `null` (a re-sort) keeps none. When there is nothing to hold and the visitor is down in the
    * results, they start under the toolbar again. `place` replaces all of
-   * that (the close-up places the reader itself).
+   * that (the close-up places the reader itself), and so does `scroll`, where
+   * the page was on the step through history being returned to. `results`
+   * brings the results up into view when they are further down the page.
    */
   function change(
     mutate: () => void,
     {
       keep,
       place,
+      scroll,
+      results,
       anchor,
       now
     }: {
       keep?: Card | null;
       place?: () => void;
+      scroll?: number;
+      results?: boolean;
       /** The card the window must hold when `place` places the reader. */
       anchor?: Card | null;
       /** Called from a frame, before it paints. */
@@ -1187,13 +1342,28 @@ export function startExplorer() {
     // Every read before the change comes first, in one pass; the first write
     // (marking the cards as flying) waits until the flip has measured them.
     const top = fold();
-    // Where the reader is, unless the change places them itself.
-    const seen = (place ? [] : keep !== undefined ? [keep] : [...before])
+    // Where the reader is, unless the change places them itself. With the top
+    // of the results in view they are there, not at a card further down.
+    const listTop = list.getBoundingClientRect().top;
+    const within = listTop < top - 1;
+    const seen = (
+      place || scroll !== undefined
+        ? []
+        : keep !== undefined
+          ? [keep]
+          : within
+            ? [...before]
+            : []
+    )
       .filter((card): card is Card => Boolean(card && !card.li.hidden))
       .map((card) => ({ card, y: card.li.getBoundingClientRect().top }))
       .filter(({ y }) => keep || (y >= top - 1 && y < innerHeight))
       .sort((a, b) => a.y - b.y);
-    const listTop = list.getBoundingClientRect().top;
+    const rising = Boolean(
+      results &&
+      !open &&
+      (beneath() || (!within && performance.now() - revealed < 1000))
+    );
     const shownBefore = new Set(cards.filter((card) => !card.li.hidden));
 
     // Cards on screen that are about to leave fade out where they stand.
@@ -1223,10 +1393,10 @@ export function startExplorer() {
         // reads style, which would take them out at once (display: none,
         // no fade). A card whose new place is out of the window is pinned
         // once the window has moved (below).
-        const pin = (card: Card, i: number) => {
+        const pin = (card: Card, i: number, at = frame) => {
           const box = boxes[i]!;
-          card.li.style.setProperty('--xp-x', `${box.left - frame.left}px`);
-          card.li.style.setProperty('--xp-y', `${box.top - frame.top}px`);
+          card.li.style.setProperty('--xp-x', `${box.left - at.left}px`);
+          card.li.style.setProperty('--xp-y', `${box.top - at.top}px`);
           card.li.style.setProperty('--xp-w', `${box.width}px`);
           card.li.style.setProperty('--xp-h', `${box.height}px`);
         };
@@ -1241,12 +1411,17 @@ export function startExplorer() {
         // results (just under the toolbar).
         const held =
           place || open ? undefined : seen.find(({ card }) => !card.li.hidden);
-        const atTop = !place && !open && !held && listTop < top;
+        const atTop =
+          !place && scroll === undefined && !open && !held && within;
         if (windowed) {
           reWindow(
-            place ? anchor : (open ?? held?.card ?? (atTop ? null : undefined)),
+            place
+              ? anchor
+              : (open ?? held?.card ?? (atTop || rising ? null : undefined)),
             new Set(leaving),
-            held ? held.y : atTop ? top + 8 : undefined
+            held ? held.y : atTop || rising ? ceiling() + 8 : undefined,
+            scroll === undefined ? 0 : scrollY - scroll,
+            listTop
           );
         }
         leaving.forEach((card, i) => {
@@ -1254,6 +1429,13 @@ export function startExplorer() {
             pin(card, i);
           }
         });
+        // (Closing, `place` goes by where the page was; opening, it lays the
+        // strip out first.)
+        const restore = () =>
+          window.scrollTo({ top: scroll, behavior: 'instant' });
+        if (scroll !== undefined && !open) {
+          restore();
+        }
         if (place) {
           place();
         } else if (open) {
@@ -1264,11 +1446,16 @@ export function startExplorer() {
             top: held.card.li.getBoundingClientRect().top - held.y,
             behavior: 'instant'
           });
+        } else if (rising) {
+          reveal(!reducedMotion());
         } else if (atTop) {
           window.scrollBy({
             top: list.getBoundingClientRect().top - top - 8,
             behavior: 'instant'
           });
+        }
+        if (scroll !== undefined && open) {
+          restore();
         }
         // In the close-up, the strip's cells in view and the cards flying
         // into it are in depth; closing, none are.
@@ -1276,6 +1463,15 @@ export function startExplorer() {
         // Where the stage is now, for the copies of re-wrapped text (read
         // here, where the flip is about to lay the page out anyway).
         stageAt = stage.getBoundingClientRect();
+        // Where the page has scrolled, the cards fading out stay where they
+        // stood on screen, not on the stage.
+        if (Math.abs(stageAt.top - frame.top) > 0.5) {
+          leaving.forEach((card, i) => {
+            if (card.li.hidden || card.li.dataset.away !== undefined) {
+              pin(card, i, stageAt!);
+            }
+          });
+        }
       },
       // The cascade runs in the order the cards are shown.
       { order: (a, b) => rank(a) - rank(b) }
@@ -1362,7 +1558,7 @@ export function startExplorer() {
     if (joined.length) {
       later(
         () => joined.forEach((li) => delete li.dataset.join),
-        700 * slomo()
+        700 * scale
       );
     }
     if (next.sort !== sorted) {
@@ -1401,9 +1597,11 @@ export function startExplorer() {
       search.value = next.q;
     }
     for (const name of ['view', 'kind', 'sort', 'year', 'guest'] as const) {
-      const field = form.elements.namedItem(name) as RadioNodeList | null;
-      if (field) {
-        field.value = next[name];
+      // (Set through the list, '' checks nothing in Chromium and WebKit.)
+      for (const input of form.querySelectorAll<HTMLInputElement>(
+        `input[name="${name}"]`
+      )) {
+        input.checked = input.value === next[name];
       }
     }
     progressButton.setAttribute('aria-pressed', String(next.progress));
@@ -1465,16 +1663,24 @@ export function startExplorer() {
     }, 500);
   }
 
+  const path = location.pathname;
+  // The hash the page last followed or wrote.
+  let at = location.hash;
   let lastParam = '';
   let writing = 0;
-  function remember(next: ExplorerState, param: string) {
-    const hash = toHash(next) || ALL;
-    if (location.hash === hash || (!location.hash && hash === ALL)) {
-      return;
-    }
+  const slugOf = (card: Card) =>
+    card.title.querySelector('a')!.getAttribute('href')!.slice(1);
+  /** The address of what shows, or `''` when it is the address already. */
+  function address(next = state, card = open) {
+    const hash = toHash(next, card ? slugOf(card) : '') || ALL;
+    return location.hash === hash || (!location.hash && hash === ALL)
+      ? ''
+      : hash;
+  }
+
+  function go(hash: string, options: Parameters<typeof navigate>[1]) {
+    clearTimeout(stepping);
     // To the router, a change of hash alone is a move within the page.
-    // Consecutive changes to one control (typing, arrowing through a menu)
-    // are one step in history; switching controls starts a new one.
     // On its way to the new address the router rewrites the entry it is
     // leaving, which reads as a move back to the old cut: the address is
     // followed again only once the router has settled.
@@ -1483,10 +1689,52 @@ export function startExplorer() {
       writing--;
       fromAddress();
     };
-    navigate(location.pathname + location.search + hash, {
-      history: param === lastParam ? 'replace' : 'push'
-    }).then(settled, settled);
-    lastParam = param;
+    navigate(location.pathname + location.search + hash, options).then(
+      settled,
+      settled
+    );
+  }
+
+  /** Consecutive changes to one control (typing, arrowing through a menu)
+   * are one step in history; switching controls starts a new one. */
+  function remember(next: ExplorerState, param: string) {
+    const hash = address(next);
+    if (hash) {
+      go(hash, { history: param === lastParam ? 'replace' : 'push' });
+      lastParam = param;
+    }
+  }
+
+  /** Correct the address in place: the same step in history. */
+  let stepping = 0;
+  /** The mark of the entry that is for: another can have the same hash. */
+  let steppingOn: number | undefined;
+  function amendSoon() {
+    clearTimeout(stepping);
+    steppingOn = history.state?.steps;
+    // (Once the keys rest: Safari allows only so many changes a second.)
+    stepping = window.setTimeout(amend, 200);
+  }
+  function amend() {
+    clearTimeout(stepping);
+    stepping = 0;
+    // (Back may have left for another page meanwhile, whose address it is.)
+    if (location.pathname !== path) {
+      return;
+    }
+    unwritten.delete(history.state?.steps);
+    const hash = address();
+    if (hash) {
+      at = hash;
+      history.replaceState(history.state, '', hash);
+    }
+  }
+
+  /** Come back to an entry whose address was never written: write it now. */
+  function catchUp() {
+    if (unwritten.has(history.state?.steps)) {
+      amendSoon();
+    }
   }
 
   /**
@@ -1521,7 +1769,11 @@ export function startExplorer() {
 
   // Typing is one change a frame, however many keys land before it.
   let typing = 0;
-  function commit(next: ExplorerState, param: string | null, now = false) {
+  function commit(
+    next: ExplorerState,
+    param: string | null,
+    { now, scroll }: { now?: boolean; scroll?: number } = {}
+  ) {
     if (typing) {
       // A control changed before the typing's frame keeps what was typed;
       // a reset or an address replaces it.
@@ -1549,6 +1801,11 @@ export function startExplorer() {
     }
     change(() => render(next), {
       keep: next.sort === state.sort ? undefined : null,
+      scroll,
+      // Typed, or by a link from elsewhere on the page.
+      results:
+        isFiltered(next) &&
+        (param === 'q' || (param === null && scroll === undefined)),
       now
     });
     state = next;
@@ -1683,6 +1940,8 @@ export function startExplorer() {
     const img = front.cloneNode() as HTMLImageElement;
     img.loading = 'eager';
     img.sizes = '(min-width: 1024px) 560px, 40vw';
+    // The picture the front has already, until the larger one is here.
+    img.style.background = `center / cover url("${front.currentSrc}")`;
     const layer = (name: string, text = '') => {
       const span = document.createElement('span');
       span.className = name;
@@ -1716,20 +1975,63 @@ export function startExplorer() {
     }
   }
 
+  /** A detail's words, which scroll over its actions. */
+  const readOf = (detail: HTMLElement) =>
+    detail.querySelector<HTMLElement>('.xp-read')!;
+
+  // The open card's words, where there is no room for all of them, are a stop
+  // for the keyboard, whose Up and Down then scroll them.
+  const words = new ResizeObserver(() => {
+    if (open) {
+      const read = readOf(open.detail);
+      reach(
+        read,
+        read.scrollHeight > read.clientHeight + 1 &&
+          getComputedStyle(read).overflowY === 'auto'
+      );
+    }
+  });
+  function reach(read: HTMLElement, on: boolean) {
+    for (const [name, value] of [
+      ['tabindex', '0'],
+      ['role', 'group'],
+      ['aria-label', 'About this episode']
+    ] as const) {
+      if (on) {
+        read.setAttribute(name, value);
+      } else {
+        read.removeAttribute(name);
+      }
+    }
+  }
+
+  const glow = closeup.querySelector('.xp-cu-glow')!;
+  /** Put the close-up's light out. */
+  let dim = () => {};
+
   /**
    * Re-home one card's parts: into the close-up's slots, or back to its
    * cell. The slots are CSS anchors; this only flips the attribute.
    */
   function home(card: Card, on: boolean) {
+    const read = readOf(card.detail);
+    words.disconnect();
+    reach(read, false);
     card.li.toggleAttribute('data-on', on);
     card.art.setAttribute('aria-expanded', String(on));
     if (on) {
-      // The close-up takes its light from the artwork (prop-for-that).
-      card.li.dataset.propsTo = '.xp-stage';
-      card.li.dataset.propsFor = 'img-color';
+      // The close-up takes its light from the artwork (prop-for-that), told
+      // to the light alone: on the stage, it would restyle every card on it
+      // as they fly.
+      dim();
+      dim = propsFor(card.li, ['img-color'], { to: glow });
       card.title.style.setProperty('--xp-w', width);
       const cast = castOf(card);
-      card.detail.append(...(cast ? [cast] : []), resume, actions);
+      if (cast) {
+        read.append(cast);
+      }
+      [read, ...read.children].forEach((el) => words.observe(el));
+      card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
       closeLabel.textContent = `Close episode ${
         card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number
@@ -1744,8 +2046,7 @@ export function startExplorer() {
       ghostTitle.textContent = card.title.textContent?.trim() ?? '';
     } else {
       card.title.style.removeProperty('--xp-w');
-      delete card.li.dataset.propsFor;
-      delete card.li.dataset.propsTo;
+      dim();
     }
   }
 
@@ -1779,7 +2080,7 @@ export function startExplorer() {
     copy.style.cssText = `position: fixed; inset: auto; top: ${box.top}px; left: ${box.left}px; width: ${box.width}px; height: ${box.height}px; margin: 0;`;
     shell.append(copy);
     document.body.append(shell);
-    copy.scrollTop = card.detail.scrollTop;
+    readOf(copy).scrollTop = readOf(card.detail).scrollTop;
     copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 220 * s,
       easing: 'ease-out',
@@ -1819,15 +2120,19 @@ export function startExplorer() {
         list.scrollLeft = x;
       }
       deepen(true);
-    }, SWAP_MS * slomo());
+    }, SWAP_MS * scale);
   }
 
   /**
    * Show a card in the close-up, swap it for another (mid-flight too: the
    * old parts turn for home as the new ones leave), or close it (`null`).
-   * `still`: a cell pressed in the strip, which stays where it is.
+   * `still`: a cell pressed in the strip, which stays where it is. `scroll`:
+   * where the page was, on a step through history.
    */
-  function show(next: Card | null, still = false) {
+  function show(
+    next: Card | null,
+    { still, scroll }: { still?: boolean; scroll?: number } = {}
+  ) {
     if (next === open) {
       return;
     }
@@ -1838,7 +2143,23 @@ export function startExplorer() {
     // is thrown out of view in one frame. (Stuck, only the toolbar's empty
     // margin lies between it and the archive, and the cards are carried
     // through the scroll: it happens at once.)
-    const glide = Boolean(next && !prev && !reducedMotion() && !stuck());
+    const glide = Boolean(
+      next && !prev && !reducedMotion() && scroll === undefined && !stuck()
+    );
+    // Closed on the page, rather than by Back, it doesn't bring what is above
+    // the archive back into view; and an episode stepped to is brought into
+    // view, where the one that was opened is already.
+    if (closing && scroll !== undefined) {
+      scroll = Math.max(
+        scroll,
+        scrollY + stage.getBoundingClientRect().top - ceiling() - 8
+      );
+    }
+    const homing =
+      !next && (scroll === undefined || (closing && prev !== opened));
+    if (!prev) {
+      opened = scroll === undefined ? next : null;
+    }
     // The detail column it leaves fades where it stood.
     if (prev) {
       fadeOutDetail(prev);
@@ -1892,22 +2213,29 @@ export function startExplorer() {
         }
         open = next;
         root.toggleAttribute('data-open', ANCHORED && Boolean(next));
+        if (!next) {
+          stage.style.removeProperty('--xp-room');
+        }
         mendAnchors();
       },
       {
-        place: () => {
-          if (next && !(prev && still)) {
-            placeStrip(next, !prev, glide);
-          } else if (!next && prev) {
-            placeHome(prev);
-          }
-        },
+        place:
+          next || homing
+            ? () => {
+                if (next && !(prev && still)) {
+                  placeStrip(next, !prev, glide);
+                } else if (!next && prev) {
+                  placeHome(prev);
+                }
+              }
+            : undefined,
+        scroll,
         anchor: next ?? prev
       }
     );
     // Back in a list row, its description fades in as the title lands.
     if (prev && list.dataset.view === 'list' && !reducedMotion()) {
-      fadeIn(prev.detail, SWAP_ARRIVED_MS * slomo(), slomo());
+      fadeIn(prev.detail, SWAP_ARRIVED_MS * scale, scale);
     }
     if (next) {
       status.textContent = `Episode ${
@@ -1915,6 +2243,60 @@ export function startExplorer() {
         ''
       }: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
     }
+  }
+
+  // The card the visitor opened the close-up on.
+  let opened: Card | null = null;
+  // Closing from the page, by way of history.
+  let closing = false;
+
+  /** Open a card, or step to another: opening is a step in history, and the
+   * episodes stepped through stay in it. */
+  function visit(card: Card, still = false) {
+    if (open) {
+      show(card, { still });
+      if (history.state) {
+        if (!history.state.steps) {
+          const steps = Math.random();
+          history.replaceState({ ...history.state, steps }, '');
+        }
+        unwritten.set(history.state.steps, slugOf(card));
+      }
+      amendSoon();
+      return;
+    }
+    // Before the page moves: the router notes where it was on the step it
+    // leaves, for the way back.
+    lastParam = '';
+    const hash = address(state, card);
+    if (hash) {
+      go(hash, { history: 'push', state: { closeup: true } });
+    }
+    bound = scrollY;
+    show(card, { still });
+    // The router has the new entry at the top of the page until a scroll
+    // ends: left before the glide does, Forward would come back to that.
+    if (hash) {
+      history.replaceState({ ...history.state, scrollY: bound }, '');
+    }
+  }
+
+  /** Close it: a step back where it was opened on this page, so it leaves
+   * nothing behind in history. */
+  function leave() {
+    const card = open;
+    if (!card || closing) {
+      return;
+    }
+    amend();
+    if (history.state?.closeup) {
+      closing = true;
+      history.back();
+      return;
+    }
+    show(null);
+    amend();
+    card.art.focus({ preventScroll: true });
   }
 
   // The media clock (`--live-progress`, `--live-paused`) is written only
@@ -2001,6 +2383,7 @@ export function startExplorer() {
           countProgress();
           if (state.progress) {
             render(state);
+            amend();
           }
         }
       }, 250);
@@ -2030,6 +2413,7 @@ export function startExplorer() {
     const barHeight = `${bar.offsetHeight - cut}px`;
     const was = width;
     width = `${heading.clientWidth}px`;
+    rootWidth = root.getBoundingClientRect().width;
     const set = (el: HTMLElement | undefined, name: string, value: string) => {
       if (el && el.style.getPropertyValue(name) !== value) {
         el.style.setProperty(name, value);
@@ -2051,6 +2435,7 @@ export function startExplorer() {
     const place = seenRow;
     const columns = span;
     const resized = size();
+    foreseeSoon();
     // In the close-up the strip's cells change size; depth follows them on
     // the next frame (and is trimmed once the page next settles).
     if (open) {
@@ -2106,7 +2491,7 @@ export function startExplorer() {
       if (event.target === search && !typing) {
         typing = requestAnimationFrame(() => {
           typing = 0;
-          commit({ ...state, q: search.value.trim() }, 'q', true);
+          commit({ ...state, q: search.value.trim() }, 'q', { now: true });
         });
       }
     },
@@ -2126,13 +2511,34 @@ export function startExplorer() {
   );
 
   // Picking an option with a click or Space settles the menu; a set
-  // filter's × clears it.
+  // filter's × clears it. (An arrow key clicks the radio it moves to, from
+  // its keydown: the menu stays open to be walked. Space and Enter settle
+  // on the choice it came to rest on; not every browser clicks that one.)
+  let arrowing = false;
+  form.addEventListener(
+    'keydown',
+    (event) => {
+      arrowing = event.key.startsWith('Arrow');
+      const target = event.target as Element;
+      if (
+        (event.key === ' ' || event.key === 'Enter') &&
+        target.matches('.xp-menu input:checked')
+      ) {
+        event.preventDefault();
+        target.closest<HTMLElement>('[popover]')!.hidePopover();
+      }
+    },
+    { signal }
+  );
+  form.addEventListener('keyup', () => (arrowing = false), { signal });
   form.addEventListener(
     'click',
     (event) => {
       const target = event.target as Element;
       const input = target.closest('.xp-menu input');
-      input?.closest<HTMLElement>('[popover]')?.hidePopover();
+      if (input && !arrowing) {
+        input.closest<HTMLElement>('[popover]')?.hidePopover();
+      }
       const unset = target.closest<HTMLElement>('[data-xp-unset]');
       if (unset) {
         const name = unset.dataset.xpUnset as 'year' | 'guest';
@@ -2156,20 +2562,26 @@ export function startExplorer() {
     { signal }
   );
 
-  const clear = () =>
-    commit({ ...DEFAULT_STATE, sort: state.sort, view: state.view }, 'reset');
-
-  form.addEventListener(
-    'reset',
-    (event) => {
-      event.preventDefault();
-      clear();
-    },
-    { signal }
-  );
-  root
-    .querySelector('[data-xp-clear]')!
-    .addEventListener('click', clear, { signal });
+  // (The button goes with the filters: from the keyboard, the focus moves to
+  // the field. A press leaves it to the page, whose keys play.)
+  for (const button of root.querySelectorAll<HTMLElement>(
+    'button[type="reset"], [data-xp-clear]'
+  )) {
+    button.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        commit(
+          { ...DEFAULT_STATE, sort: state.sort, view: state.view },
+          'reset'
+        );
+        if (event.detail === 0) {
+          search.focus({ preventScroll: true });
+        }
+      },
+      { signal }
+    );
+  }
 
   // Opening a menu puts you on its current choice, and points its caret at
   // its chip, however far the menu was moved to fit (explorer.css).
@@ -2318,8 +2730,7 @@ export function startExplorer() {
         return;
       }
       if (target.closest('.xp-close')) {
-        show(null);
-        card.art.focus({ preventScroll: true });
+        leave();
       } else if (target.closest('.xp-play [data-static]')) {
         // A resting disc: play its episode (the card then gets the live one).
         playEpisode(playableOf(card.li));
@@ -2333,13 +2744,63 @@ export function startExplorer() {
           status.textContent = 'Added to Up next.';
         }
       } else if (target.closest('.xp-art')) {
-        show(open === card ? null : card, (event as MouseEvent).detail > 0);
+        if (open === card) {
+          leave();
+        } else {
+          visit(card, (event as MouseEvent).detail > 0);
+        }
       } else if (!target.closest('a, button, .xp-detail') && open !== card) {
         // The rest of a card (a filmstrip cell) opens it too.
-        show(card, (event as MouseEvent).detail > 0);
+        visit(card, (event as MouseEvent).detail > 0);
       }
     },
     { signal }
+  );
+
+  // Opening, the close-up's controls travel with the page, and can be gone
+  // from under a pointer that only pressed and let go: the click then lands
+  // beside them. It counts for the control it was pressed on; or for nothing,
+  // if an arrow key has taken that control to another episode meanwhile.
+  let press: {
+    on: HTMLElement;
+    card: Element;
+    x: number;
+    y: number;
+  } | null = null;
+  root.addEventListener(
+    'pointerdown',
+    ({ target, clientX: x, clientY: y }) => {
+      const on = (target as Element).closest<HTMLElement>(
+        '.xp-card[data-on] .xp-detail :is(a, button)'
+      );
+      press = on && { on, card: on.closest('.xp-card')!, x, y };
+    },
+    { capture: true, signal }
+  );
+  root.addEventListener(
+    'click',
+    (event) => {
+      const pressed = press;
+      press = null;
+      if (!pressed || !event.detail) {
+        return;
+      }
+      if (!pressed.card.contains(pressed.on)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (
+        pressed.on.contains(event.target as Element) ||
+        Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      pressed.on.dispatchEvent(new MouseEvent('click', event));
+    },
+    { capture: true, signal }
   );
 
   // In the close-up: Escape closes and the arrow keys step through the
@@ -2371,8 +2832,7 @@ export function startExplorer() {
       }
       const card = open;
       if (event.key === 'Escape') {
-        show(null);
-        card.art.focus({ preventScroll: true });
+        leave();
         return;
       }
       const step = (
@@ -2383,7 +2843,11 @@ export function startExplorer() {
           ArrowUp: -1
         } as Record<string, number>
       )[event.key];
-      if (!step || target.closest?.('[data-xp-bar]')) {
+      if (
+        !step ||
+        target.closest?.('[data-xp-bar]') ||
+        (/Up|Down/.test(event.key) && target.closest?.('.xp-read[tabindex]'))
+      ) {
         return;
       }
       event.preventDefault();
@@ -2391,7 +2855,7 @@ export function startExplorer() {
       const next =
         shown[(shown.indexOf(card) + step + shown.length) % shown.length]!;
       const followFocus = card.li.contains(document.activeElement);
-      show(next);
+      visit(next);
       if (followFocus) {
         next.art.focus({ preventScroll: true });
       }
@@ -2413,23 +2877,117 @@ export function startExplorer() {
   // keeps on the page, as a change of hash), or a link to another cut, like
   // a face in the close-up. The router announces neither; the browser does,
   // with the Navigation API, and with hashchange for a step through history.
-  const path = location.pathname;
-  function fromAddress() {
-    if (writing || location.pathname !== path || !isStateHash(location.hash)) {
+  /** The card the address opens, if it is the explorer's and its cut holds
+   * the card: the one last stepped to, where the address has yet to say so. */
+  function openIn(hash: string, next: ExplorerState) {
+    const slug =
+      isStateHash(hash) &&
+      (unwritten.get(history.state?.steps) ?? parseOpen(hash));
+    const card = slug && cards.find((other) => slugOf(other) === slug);
+    return card && matches(card.entry, next) ? card : null;
+  }
+  function fromAddress(event?: Event) {
+    // On a step through history the router puts the page back where it was,
+    // but only after this: the change goes there itself.
+    const { navigationType, state: entry } = (event ?? {}) as {
+      navigationType?: string;
+      state?: unknown;
+    };
+    // Two entries can have one address, where a step was not yet in it.
+    const { steps } = history.state ?? {};
+    const left = stepping !== 0 && steps !== steppingOn;
+    const stepped = unwritten.get(steps);
+    const to =
+      (navigationType === 'traverse' || entry) &&
+      stepped !== undefined &&
+      stepped !== (open && slugOf(open));
+    if (
+      writing ||
+      location.pathname !== path ||
+      (location.hash === at && !left && !to)
+    ) {
       return;
     }
-    const next = known(parseState(location.hash));
-    if (toHash(next) !== toHash(state)) {
-      lastParam = '';
-      commit(next, null);
+    const scroll: number | undefined =
+      navigationType === 'traverse' || entry
+        ? history.state?.scrollY
+        : undefined;
+    // (A skip link's hash leaves everything as it is; a step back to one
+    // still closes the close-up.)
+    const ours = isStateHash(location.hash);
+    if (!ours && scroll === undefined) {
+      return;
     }
+    at = location.hash;
+    clearTimeout(stepping);
+    stepping = 0;
+    const next = ours ? known(parseState(at)) : state;
+    // An episode may have been finished since, in another tab.
+    let finished = false;
+    if (next.progress) {
+      const were = cards.map((other) => inProgress(other.entry));
+      readProgress(next);
+      finished = cards.some((other, i) => inProgress(other.entry) !== were[i]);
+    }
+    const card = openIn(at, next);
+    const prev = open;
+    if (toHash(next) !== toHash(state) || card !== prev) {
+      lastParam = '';
+      if (prev && !card) {
+        const focused = document.activeElement;
+        show(null, { scroll });
+        if (focused === document.body || prev.li.contains(focused)) {
+          prev.art.focus({ preventScroll: true });
+        }
+      }
+      const same = toHash(next) === toHash(state);
+      commit(next, null, { scroll });
+      if (card) {
+        show(card, { scroll });
+      }
+      // (The same cut is not committed again, but its episodes have changed.)
+      if (finished && same) {
+        change(() => render(next), { scroll });
+      }
+      if (closing && scroll !== undefined) {
+        history.replaceState({ ...history.state, scrollX, scrollY }, '');
+      }
+      if (scroll !== undefined) {
+        // Chromium plays one more step of a glide this cut short.
+        const here = at;
+        const top: number = history.state?.scrollY ?? scroll;
+        const again = () => {
+          if (at === here) {
+            window.scrollTo({ top, behavior: 'instant' });
+          }
+        };
+        nextFrame(() => {
+          again();
+          nextFrame(again);
+        });
+      }
+    }
+    catchUp();
+    closing = false;
   }
-  addEventListener('hashchange', fromAddress, { signal });
+  // (The router hears popstate too, and scrolls: this goes first.)
+  addEventListener('popstate', fromAddress, { capture: true, signal });
+  addEventListener('hashchange', () => fromAddress(), { signal });
   // The Navigation API's, where the browser has one (TypeScript's DOM
   // types don't describe it yet).
   (window as { navigation?: EventTarget }).navigation?.addEventListener(
     'currententrychange',
     fromAddress,
+    { signal }
+  );
+  // Off to another page with a step not yet in the address.
+  document.addEventListener(
+    'astro:before-preparation',
+    () => {
+      if (stepping && location.pathname === path && location.hash === at) {
+        amend();
+      }
+    },
     { signal }
   );
 
@@ -2439,17 +2997,46 @@ export function startExplorer() {
   if (toHash(state)) {
     render(state);
   }
+  const arriving = openIn(at, state);
+  if (arriving) {
+    size();
+    backOf(arriving);
+    home(arriving, true);
+    open = arriving;
+    root.toggleAttribute('data-open', ANCHORED);
+    mendAnchors();
+    placeStrip(arriving, true);
+    // (Back to it, or reloaded: where its strip was.)
+    if (returning && restored !== undefined) {
+      window.scrollTo({ top: restored, behavior: 'instant' });
+    }
+    deepen(true);
+    catchUp();
+  }
   delete document.documentElement.dataset.xpPending;
 
   // Back from an episode (EpisodeList starts the explorer as the page is
   // swapped in, before the morph home is captured): the router restored the
-  // scroll the page had when it left, which in the close-up was the strip's.
-  // The card for the episode just left (named for the morph) goes back in
-  // view, under the toolbar, at its exact place.
+  // scroll the page had when it left, in the archive as it arrives; in this
+  // cut and view it may reach further. Home by another way, the card for the
+  // episode just left (named for the morph) is brought into view, under the
+  // toolbar, at its exact place.
+  // With a filter, it is the results that are.
   const back = list.querySelector<HTMLElement>('.xp-card[data-vt-named]');
-  if (back && !back.hidden && cardOf.has(back)) {
+  if (!returning && !open && isFiltered(state)) {
     size();
-    placeHome(cardOf.get(back)!);
+    if (beneath()) {
+      reveal(false);
+    }
+  } else if (back && !back.hidden && cardOf.has(back) && !open) {
+    size();
+    if (returning && restored) {
+      window.scrollTo({ top: restored, behavior: 'instant' });
+    }
+    const box = back.getBoundingClientRect();
+    if (box.bottom <= fold() || box.top >= floor()) {
+      placeHome(cardOf.get(back)!);
+    }
   }
 
   document.addEventListener(
@@ -2464,6 +3051,9 @@ export function startExplorer() {
       stopLive();
       stopProgress();
       clearTimeout(saved);
+      clearTimeout(stepping);
+      words.disconnect();
+      dim();
       if (live) {
         mount(null, live.play);
       }
@@ -2477,7 +3067,9 @@ export function startExplorer() {
       clearTimeout(announce);
       clearTimeout(folded);
       clearTimeout(settling);
+      clearTimeout(stepping);
       cancelAnimationFrame(following);
+      clearTimeout(foreseeing);
       starting?.();
     },
     { once: true, signal }

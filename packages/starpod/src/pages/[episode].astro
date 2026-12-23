@@ -1,6 +1,5 @@
 ---
 import { getEntry, render } from 'astro:content';
-import { Schema } from 'astro-seo-schema';
 
 import BarPlay from '../components/episode/BarPlay';
 import InteractiveTranscript from '../components/episode/InteractiveTranscript';
@@ -10,6 +9,7 @@ import SectionBar from '../components/episode/SectionBar.astro';
 import SponsorCards from '../components/episode/SponsorCards.astro';
 import RssTranscript from '../components/episode/Transcript';
 import EpisodeStage from '../components/EpisodeStage.astro';
+import JsonLd from '../components/JsonLd.astro';
 import ShowNotes from '../components/episode/ShowNotes';
 import UFOIllustration from '../components/illustrations/UFOIllustration.astro';
 import { generateDocumentLinkTag } from '@bryanguffey/astro-standard-site';
@@ -21,8 +21,14 @@ import '../styles/episode.css';
 import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
 import { getEpisodeCues, prefetchFeedTranscripts } from '../lib/episode-cues';
 import { optimizeImage } from '../lib/optimize-episode-image';
-import { faceOf, peopleBySlug } from '../lib/people';
+import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
+import {
+  episodeLabel,
+  isoDuration,
+  personOf,
+  seriesId
+} from '../lib/seo';
 import { episodeSponsors } from '../lib/sponsors';
 import {
   getRssTranscriptParagraphs,
@@ -109,6 +115,9 @@ const voiceCss = [...speakerVoices]
 const playerEpisode = toPlayable(episode, show);
 
 const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
+const artwork = episode.episodeImage || show.image;
+const duration = isoDuration(episode.duration);
+const episodeId = `${canonicalURL.href}#episode`;
 
 // Its hosts and guests: the cast's, else the feed's (src/lib/people.ts).
 const castBySlug = await peopleBySlug();
@@ -117,7 +126,7 @@ const hostsAndGuests = castBySlug.get(episode.episodeSlug) ?? [];
 const { bySlug: sponsorsBySlug, presented } = await episodeSponsors();
 const sponsors = sponsorsBySlug.get(episode.episodeSlug) ?? [];
 
-const title = `${episode.title} - ${show.title} - Episode ${episode.episodeNumber}`;
+const title = `${episode.title} - ${show.title} - ${episodeLabel(episode.episodeNumber)}`;
 
 // Onward: the episodes either side of this one in the feed, every episode
 // this episode's people are on, and how many episodes each sponsor presented.
@@ -154,6 +163,14 @@ const cast = sortCast(
   hostsAndGuests,
   starpodConfig.hosts.map((host) => host.name)
 );
+const hostPeople = await Promise.all(
+  cast
+    .filter((person) => person.isHost)
+    .map(async (host) => personOf(host.name, await configuredHost(host.name)))
+);
+const guestPeople = cast
+  .filter((person) => !person.isHost)
+  .map((guest) => personOf(guest.name));
 // Who in the cast is which of the transcript's speakers: one each, the
 // surest first, so a guest never takes a host's lines for sharing a surname.
 const speakerOf = matchNames(
@@ -281,37 +298,85 @@ const documentLinkTag =
 
 <Layout
   canonicalURL={canonicalURL}
+  crumb={episode.title}
   description={episode.description}
   imageUrl={episode.episodeImage}
+  ogType="article"
   title={title}
 >
-  <Schema
+  <JsonLd
     slot="head"
     item={{
       '@context': 'https://schema.org',
       '@type': 'PodcastEpisode',
+      '@id': episodeId,
       name: episode.title,
       datePublished: new Date(episode.published).toISOString(),
       description: episode.description,
       episodeNumber: episode.episodeNumber,
       url: canonicalURL.toString(),
-      image: episode.episodeImage || show.image,
-      duration: `PT${Math.floor(episode.duration / 60)}M${episode.duration % 60}S`,
+      image: artwork,
+      duration,
       associatedMedia: {
         '@type': 'MediaObject',
         contentUrl: episode.audio?.src,
         encodingFormat: episode.audio?.type || 'audio/mpeg'
       },
+      ...(hostPeople.length > 0 && { author: hostPeople }),
+      ...(guestPeople.length > 0 && { contributor: guestPeople }),
       partOfSeries: {
         '@type': 'PodcastSeries',
+        '@id': seriesId(Astro.site),
         name: show.title,
-        url: Astro.site?.toString()
+        url: new URL('/', Astro.site).href
       }
     }}
   />
+  {
+    episode.video && (
+      <JsonLd
+        slot="head"
+        item={{
+          '@context': 'https://schema.org',
+          '@type': 'VideoObject',
+          name: episode.title,
+          description: episode.description || episode.title,
+          thumbnailUrl: artwork,
+          uploadDate: new Date(episode.published).toISOString(),
+          duration,
+          contentUrl: episode.video.src,
+          encodingFormat: episode.video.type,
+          url: canonicalURL.toString()
+        }}
+      />
+    )
+  }
 
   {documentLinkTag && <Fragment slot="head" set:html={documentLinkTag} />}
   {voiceCss && <style is:inline slot="head" set:html={voiceCss} />}
+
+  {/* A reload returns the reader to a distance down the page, before its
+      fonts and the split stage (split.ts) have laid it out. Until they have,
+      the browser must not scroll to follow what they move. */}
+  <script is:inline slot="head">
+    (() => {
+      const root = document.documentElement;
+      const [visit] = performance.getEntriesByType('navigation');
+      if (visit?.type === 'navigate' || !history.state?.scrollY) {
+        return;
+      }
+      root.style.overflowAnchor = 'none';
+      const settle = () =>
+        document.fonts.ready.then(() =>
+          requestAnimationFrame(() => root.style.removeProperty('overflow-anchor'))
+        );
+      if (document.readyState === 'complete') {
+        settle();
+      } else {
+        addEventListener('load', settle, { once: true });
+      }
+    })();
+  </script>
 
   <!-- Enhanced Open Graph tags -->
   <meta slot="head" property="og:audio" content={episode.audio?.src} />
@@ -422,29 +487,16 @@ const documentLinkTag =
             class="ep-clamp-box relative"
             style={Transcript ? undefined : '--ep-gutter: 5.5rem'}
           >
-            <Schema
+            <JsonLd
               item={{
                 '@context': 'https://schema.org',
                 '@type': 'Article',
+                '@id': `${canonicalURL.href}#transcript`,
                 headline: `${episode.title} - Episode Transcript`,
                 datePublished: new Date(episode.published).toISOString(),
-                author: {
-                  '@type': 'Organization',
-                  name: show.title
-                },
-                publisher: {
-                  '@type': 'Organization',
-                  name: show.title
-                },
-                mainEntityOfPage: {
-                  '@type': 'WebPage',
-                  '@id': canonicalURL.toString()
-                },
-                about: {
-                  '@type': 'PodcastEpisode',
-                  name: episode.title,
-                  episodeNumber: episode.episodeNumber
-                }
+                mainEntityOfPage: canonicalURL.href,
+                about: { '@id': episodeId },
+                ...(hostPeople.length > 0 && { author: hostPeople })
               }}
             />
             <InteractiveTranscript

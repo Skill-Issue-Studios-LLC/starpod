@@ -1,4 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/cron/feeds", "schedule": "0 * * * *" }]
+  "buildCommand": "pnpm build:vercel",
+  "crons": [{ "path": "/api/cron/feeds", "schedule": "0 * * * *" }],
+  "headers": [
+    {
+      "source": "/media/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
 }

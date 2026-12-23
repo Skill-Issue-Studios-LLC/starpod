@@ -90,7 +90,9 @@
   position: relative;
   aspect-ratio: var(--demo-w, 1440) / var(--demo-h, 900);
   overflow: hidden;
-  background: var(--color-night) url('/media/whiskey-poster.jpg') center / cover;
+  background-color: var(--color-night);
+  background-position: center;
+  background-size: cover;
 }
 .demo-viewport iframe {
   position: absolute;
@@ -142,6 +144,87 @@
 .theme-shot[data-active] {
   z-index: 2;
   clip-path: inset(0 0 0 0);
+}
+
+/* A guide's body, rendered from markdown. */
+.guide {
+  color: var(--color-soft);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+
+  & > * + * {
+    margin-top: 1.25rem;
+  }
+  & h2 {
+    margin-top: 3rem;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 1.625rem;
+    font-weight: 620;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+  }
+  & ul,
+  & ol {
+    padding-left: 1.4rem;
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & li + li {
+    margin-top: 0.5rem;
+  }
+  & strong {
+    color: var(--color-ink);
+  }
+  & a {
+    color: var(--color-aqua);
+    text-underline-offset: 4px;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+  & pre {
+    overflow-x: auto;
+    padding: 1.25rem 1.5rem;
+    border-radius: var(--radius-frame);
+    box-shadow: 0 0 0 1px var(--color-hair-strong);
+  }
+  /* A wide table scrolls on its own, not the page. */
+  & table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  & th,
+  & td {
+    min-width: 9rem;
+    padding: 0.75rem 1rem 0.75rem 0;
+    border-bottom: 1px solid var(--color-hair);
+    text-align: left;
+    vertical-align: top;
+  }
+  @media (width >= 48rem) {
+    & table {
+      display: table;
+      width: 100%;
+    }
+    & th,
+    & td {
+      min-width: 0;
+    }
+  }
+  & th {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
 }
 
 /* The page's one entrance: the hero resolves out of a blur on load. */

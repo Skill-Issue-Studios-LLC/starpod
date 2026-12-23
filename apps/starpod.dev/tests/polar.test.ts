@@ -9,10 +9,10 @@ import { polarBilling, type Subscriptions } from '../src/server/platform/polar-b
 const secret = `whsec_${Buffer.from('a test signing key').toString('base64')}`;
 
 // Polar's subscriptions as they stand, which each event is read against.
-type Held = { id: string; status: string; started_at: string; created_at: string };
+type Held = { id: string; status: string; started_at: string; created_at: string; metadata?: Record<string, string> };
 let held: Held[] = [];
-const hold = (id: string, status: string, started: string) =>
-  held.push({ id, status, started_at: started, created_at: started });
+const hold = (id: string, status: string, started: string, metadata?: Record<string, string>) =>
+  held.push({ id, status, started_at: started, created_at: started, metadata });
 const subscriptions: Subscriptions = {
   get: async (id) => held.find((s) => s.id === id)!,
   list: async ({ status }) => ({ items: held.filter((s) => (status as string[]).includes(s.status)) })
@@ -43,11 +43,13 @@ test('a paid, failed or ended subscription moves that show’s plan', async () =
   hold('sub_1', 'active', '2026-12-01T00:00:00Z');
   expect(await billing.parseWebhook(delivery(subscription('subscription.active')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_1',
     changes: [{ type: 'subscribed', subscriptionId: 'sub_1' }]
   });
   held[0].status = 'past_due';
   expect(await billing.parseWebhook(delivery(subscription('subscription.past_due')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_1',
     changes: [
       { type: 'subscribed', subscriptionId: 'sub_1' },
       { type: 'payment_failed', subscriptionId: 'sub_1' }
@@ -56,6 +58,7 @@ test('a paid, failed or ended subscription moves that show’s plan', async () =
   held[0].status = 'canceled';
   expect(await billing.parseWebhook(delivery(subscription('subscription.revoked')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_1',
     changes: [{ type: 'ended', subscriptionId: 'sub_1' }]
   });
 });
@@ -67,6 +70,7 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   // The old subscription's activation, delivered late: the new one is the plan's.
   expect(await billing.parseWebhook(delivery(subscription('subscription.active', undefined, 'sub_old')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_old',
     changes: [
       { type: 'ended', subscriptionId: 'sub_old' },
       { type: 'subscribed', subscriptionId: 'sub_new' }
@@ -76,11 +80,13 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   held[0].status = 'active';
   expect(await billing.parseWebhook(delivery(subscription('subscription.active', undefined, 'sub_old')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_old',
     changes: [{ type: 'subscribed', subscriptionId: 'sub_new' }]
   });
   held[0].status = 'canceled';
   expect(await billing.parseWebhook(delivery(subscription('subscription.revoked', undefined, 'sub_old')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_old',
     changes: [
       { type: 'ended', subscriptionId: 'sub_old' },
       { type: 'subscribed', subscriptionId: 'sub_new' }
@@ -91,6 +97,7 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   hold('sub_gone', 'canceled', '2026-12-01T00:00:00Z');
   expect(await billing.parseWebhook(delivery(subscription('subscription.active', undefined, 'sub_gone')))).toEqual({
     showId: 's1',
+    subscriptionId: 'sub_gone',
     changes: [{ type: 'ended', subscriptionId: 'sub_gone' }]
   });
 });
@@ -125,4 +132,20 @@ test('two deliveries read at different moments leave a show canceled once both s
     const plan = order.flatMap((event) => event.changes).reduce(nextPlan, start);
     expect(plan.state).toBe('canceled');
   }
+});
+
+test('only the event owner’s subscriptions count toward the plan', async () => {
+  held = [];
+  // A former owner's subscription, still live, newer than the new owner's.
+  hold('sub_mine', 'active', '2026-12-01T00:00:00Z', { showId: 's1', ownerId: 'u2' });
+  hold('sub_theirs', 'active', '2026-12-05T00:00:00Z', { showId: 's1', ownerId: 'u1' });
+  expect(
+    await billing.parseWebhook(delivery(subscription('subscription.active', { showId: 's1', ownerId: 'u2' }, 'sub_mine')))
+  ).toEqual({
+    showId: 's1',
+    ownerId: 'u2',
+    subscriptionId: 'sub_mine',
+    boughtBy: 'u2',
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_mine' }]
+  });
 });

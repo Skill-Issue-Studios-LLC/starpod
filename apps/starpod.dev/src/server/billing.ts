@@ -1,5 +1,7 @@
-import { changePlan } from './db/store';
+import { changePlan, creatorOf, getShow } from './db/store';
+import type { Plan } from './model';
 import { nextPlan } from './plan';
+import { platform } from './platform';
 import type { BillingEvent } from './platform/types';
 import { syncWithPlan } from './publish';
 
@@ -8,12 +10,50 @@ import { syncWithPlan } from './publish';
  * to repeat: the plan machine ignores events that no longer apply. Then
  * takes the site offline or brings it back; if that fails, the hourly
  * pass does it (takeOffline, redeployIfStale).
+ *
+ * The plan changes only while the owner who bought the subscription still
+ * holds the show. A former owner's checkout that completes after a claim
+ * grants nothing: their subscription is revoked at once, so it never
+ * renews, and its events may only end what the plan already has, unless
+ * Polar read the current owner's own subscription as the show's. The first
+ * payment was taken by then: the log names it, to refund by hand in Polar.
+ * A checkout with no owner recorded counts as the show's creator's.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
-  await changePlan(event.showId, (plan) => event.changes.reduce(nextPlan, plan));
-  try {
-    await syncWithPlan(event.showId);
-  } catch (error) {
-    console.error(`[billing] could not bring ${event.showId}'s site in line with its plan`, error);
+  const { showId, subscriptionId } = event;
+  // A checkout from before owners were recorded was opened before any show
+  // could change hands, so by whoever made the show.
+  const ownerId = event.ownerId ?? (await creatorOf(showId));
+  const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
+  // A show that isn't here at all (another environment's, on the same Polar
+  // organization) is not ours to revoke.
+  const held = owned || ownerId === undefined ? undefined : await getShow(showId);
+  if (held) {
+    // The delivery may have found the current owner's own subscription live: it stays the plan.
+    const theirs =
+      event.boughtBy === held.ownerId &&
+      (await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), held.ownerId));
+    if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
+    const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
+    if (live) {
+      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} no longer owns ${showId}`);
+      await platform.billing.revokeSubscription(subscriptionId);
+    }
   }
+  try {
+    await syncWithPlan(showId);
+  } catch (error) {
+    console.error(`[billing] could not bring ${showId}'s site in line with its plan`, error);
+  }
+}
+
+/**
+ * A former owner's event: it ends subscriptions the plan holds, and grants
+ * nothing. A trial only records which ended, so a late event can't make one the plan.
+ */
+function endsOnly(plan: Plan, event: BillingEvent): Plan {
+  const ends = event.changes.filter((c) => c.type === 'ended');
+  if (plan.state !== 'trial') return ends.reduce(nextPlan, plan);
+  const ended = [...new Set([...(plan.ended ?? []), ...ends.map((c) => c.subscriptionId)])];
+  return ended.length ? { state: 'trial', ended } : plan;
 }

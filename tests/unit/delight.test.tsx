@@ -62,6 +62,25 @@ describe('keyboard shortcuts', () => {
     input.remove();
   });
 
+  it('works from a slider or a radio, leaving Space to a radio it would choose', () => {
+    const control = (type: string, checked = false) => {
+      const input = Object.assign(document.createElement('input'), { type, checked });
+      document.body.append(input);
+      return input;
+    };
+    const [slider, chosen, other] = [control('range'), control('radio', true), control('radio')];
+    for (const input of [slider, chosen, other]) {
+      isPlaying.value = false;
+      press('k', input);
+      expect(isPlaying.value).toBe(true);
+      press(' ', input);
+      expect(isPlaying.value).toBe(input === other);
+      press('ArrowRight', input);
+      expect(isPlaying.value).toBe(input === other);
+      input.remove();
+    }
+  });
+
   it('labels the transport with its keys', () => {
     expect(screen.getByRole('button', { name: 'Forward 30 seconds' })).toHaveAttribute(
       'aria-keyshortcuts',

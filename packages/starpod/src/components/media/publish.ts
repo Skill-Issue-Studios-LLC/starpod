@@ -30,7 +30,11 @@
  */
 import { propsFor, register, type Source } from 'prop-for-that';
 
+/** Fired on the element when `publish()`'s reading changes without an event of the media's own. */
+export const READING = 'starpod:reading';
+
 const CLOCK_EVENTS = [
+  READING,
   'timeupdate',
   'seeking',
   'seeked',
@@ -42,9 +46,13 @@ const CLOCK_EVENTS = [
   'emptied'
 ];
 
+type Reading = Pick<HTMLMediaElement, 'currentTime' | 'duration'>;
+/** The media element, and the place and length to publish for it. */
+type Player = { element: HTMLMediaElement; read: () => Reading };
+
 /** The bindings waiting for the media element, which is made on first play. */
-const waiting = new Set<(media: HTMLMediaElement) => void>();
-let current: HTMLMediaElement | undefined;
+const waiting = new Set<(player: Player) => void>();
+let current: Player | undefined;
 
 export const clock: Source = {
   key: 'media-clock',
@@ -52,19 +60,22 @@ export const clock: Source = {
   gate: false,
   start(ctx) {
     let media: HTMLMediaElement | undefined;
+    let read: () => Reading;
     const write = () => {
       if (!media) {
         return;
       }
-      const duration = Number.isFinite(media.duration) ? media.duration : 0;
-      ctx.write('progress', duration > 0 ? +(media.currentTime / duration).toFixed(4) : 0);
-      ctx.write('current-time', +media.currentTime.toFixed(2));
+      const { currentTime, duration: length } = read();
+      const duration = Number.isFinite(length) ? length : 0;
+      ctx.write('progress', duration > 0 ? +(currentTime / duration).toFixed(4) : 0);
+      ctx.write('current-time', +currentTime.toFixed(2));
       ctx.write('duration', Math.round(duration));
       ctx.write('paused', media.paused ? 1 : 0);
       ctx.write('volume', media.muted ? 0 : media.volume);
     };
-    const attach = (element: HTMLMediaElement) => {
+    const attach = ({ element, read: reading }: Player) => {
       media = element;
+      read = reading;
       write();
       CLOCK_EVENTS.forEach((type) => element.addEventListener(type, write));
     };
@@ -211,9 +222,10 @@ export function toneSource(media: HTMLVideoElement): Source {
   };
 }
 
-export function publish(media: HTMLVideoElement) {
-  current = media;
-  waiting.forEach((attach) => attach(media));
+/** `read` stands in for the element's own place and length (while it is between sources). */
+export function publish(media: HTMLVideoElement, read: () => Reading = () => media) {
+  const player = (current = { element: media, read });
+  waiting.forEach((attach) => attach(player));
   waiting.clear();
   register(toneSource(media));
   // The picture's color lights only the floating picture's glow.

@@ -542,6 +542,12 @@ test.describe('desktop rail', () => {
     await expect(
       followFly.getByRole('link', { name: /Spotify/ })
     ).toBeVisible();
+    // The rows' focus rings stay inside the list: nothing for it to scroll.
+    expect(
+      await followFly
+        .locator('.platforms')
+        .evaluate((ul) => [ul.scrollWidth - ul.clientWidth, ul.scrollHeight - ul.clientHeight])
+    ).toEqual([0, 0]);
     await page.keyboard.press('Escape');
     await expect(followFly).toBeHidden();
 
@@ -744,6 +750,31 @@ test.describe('rail popovers', () => {
   });
 });
 
+test('links out of the site open their own tab, so the player plays on', async ({
+  page
+}) => {
+  await page.goto('/about');
+  const links = await page
+    .locator('a[href^="http"]')
+    .evaluateAll((all) =>
+      (all as Array<HTMLAnchorElement>)
+        .filter((link) => link.origin !== location.origin)
+        .map(({ href, rel, target }) => ({ href, rel, target }))
+    );
+  for (const part of ['store', 'spotify', '/ada', 'show.xml']) {
+    expect(links.some((link) => link.href.includes(part))).toBe(true);
+  }
+  expect(
+    links.filter(
+      (link) => link.target !== '_blank' || !link.rel.includes('noopener')
+    )
+  ).toEqual([]);
+  // The site's own pages stay in this one.
+  await expect(
+    page.locator('.rail-nav').getByRole('link', { name: 'Contact' })
+  ).not.toHaveAttribute('target');
+});
+
 test.describe('skip links', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -784,6 +815,30 @@ test.describe('skip links', () => {
         page.evaluate(() => Boolean(document.activeElement?.closest('#player')))
       )
       .toBe(true);
+  });
+
+  test('reach the player without moving the page', async ({
+    page,
+    browserName
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+    await page
+      .locator('.xp-hero')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .click();
+    await expect(page.locator('#player')).toBeAttached();
+    await page.locator('.skip-link[href="#player"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#player')).toBeFocused();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    // Nor does moving about inside it.
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    }
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
   });
 
   test('jump in place after the explorer has pushed its state', async ({
@@ -828,6 +883,41 @@ test.describe('skip links', () => {
       page.getByRole('searchbox', { name: 'Filter episodes' })
     ).toHaveValue('css');
   });
+});
+
+test('a control the keyboard reaches scrolls clear of the player', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page
+    .locator('.xp-hero')
+    .getByRole('button', { name: 'Play episode', exact: true })
+    .click();
+  await expect(page.locator('#player')).toBeVisible();
+  await page.locator('.rail-nav').getByRole('link', { name: 'Contact' }).click();
+  await page.waitForURL('**/contact');
+  await page.waitForFunction(
+    () => !document.documentElement.hasAttribute('data-astro-transition')
+  );
+
+  // A control just on screen, but under the player: the browser counts it
+  // as in view, and scrolls only for the page's scroll padding.
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/about';
+    link.textContent = 'Under the player';
+    link.style.cssText = 'position: absolute; left: 400px';
+    const main = document.querySelector('main')!;
+    link.style.top = `${innerHeight - 50 - main.getBoundingClientRect().top}px`;
+    main.style.minHeight = '3000px';
+    main.append(link);
+    link.focus();
+  });
+  const below = await page.evaluate(
+    () =>
+      document.querySelector('#player')!.getBoundingClientRect().top -
+      document.activeElement!.getBoundingClientRect().bottom
+  );
+  expect(below).toBeGreaterThanOrEqual(0);
 });
 
 test.describe('search palette', () => {
@@ -1040,10 +1130,108 @@ test.describe('search palette', () => {
       await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)
     ).toBe(true);
   });
+
+  test('a new query starts its results at the top, with the best match', async ({ page }) => {
+    await page.goto('/');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const input = page.getByPlaceholder('Search episodes...');
+    await input.fill('part');
+    await expect(page.getByRole('option').nth(7)).toBeAttached();
+    const results = page.locator('.sp-results');
+    await results.evaluate((list) => (list.scrollTop = list.scrollHeight));
+    expect(await results.evaluate((list) => list.scrollTop)).toBeGreaterThan(50);
+    await input.fill('css');
+    await expect(page.getByRole('option').first()).toContainText(/css/i);
+    await expect.poll(() => results.evaluate((list) => list.scrollTop)).toBe(0);
+    await expect(page.getByRole('option').first()).toBeInViewport({ ratio: 1 });
+  });
+
+  test('show notes that match only the first letters of a word are not results', async ({ page }) => {
+    test.skip(Boolean(process.env.E2E_DEV), 'astro dev has no show-notes index');
+    await page.goto('/');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const input = page.getByPlaceholder('Search episodes...');
+    // Only in the show notes, and found there.
+    await input.fill('formatting');
+    await expect(page.getByRole('option').first()).toContainText(/formatting/i, { timeout: 10_000 });
+    // The show notes say "as".
+    await input.fill('asdfqwer');
+    await expect(page.getByText('Nothing found')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('option')).toHaveCount(0);
+  });
 });
 
 test.describe('phone shell', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const wait of [150, 300, 500]) {
+    test(`a second tap on More ${wait}ms after the first closes the sheet`, async ({
+      page
+    }) => {
+      await page.goto('/');
+      await page.addStyleTag({
+        content: 'astro-dev-toolbar { display: none !important; }'
+      });
+      // Whatever link the tap would have followed is noted, not followed.
+      await page.evaluate(() => {
+        const notes = window as unknown as { followed: Array<string> };
+        notes.followed = [];
+        document.addEventListener('click', (event) => {
+          const link = (event.target as Element).closest('a');
+          if (link && !event.defaultPrevented) {
+            notes.followed.push(link.href);
+            event.preventDefault();
+          }
+        });
+      });
+      const more = page.locator('.tabbar').getByRole('button', { name: 'More' });
+      const box = (await more.boundingBox())!;
+      const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      // Timed in the page, from the sheet's opening, so a busy machine can't
+      // make the second tap a late one.
+      const second = page.evaluate(
+        ([x, y, after]) =>
+          new Promise<void>((done) => {
+            document.addEventListener(
+              'toggle',
+              () =>
+                setTimeout(() => {
+                  document.elementFromPoint(x, y)!.dispatchEvent(
+                    new PointerEvent('click', {
+                      bubbles: true,
+                      cancelable: true,
+                      clientX: x,
+                      clientY: y
+                    })
+                  );
+                  done();
+                }, after),
+              { capture: true, once: true }
+            );
+          }),
+        [...at, wait] as const
+      );
+      await page.mouse.click(...at);
+      await second;
+      await expect(page.locator('#more-sheet')).toBeHidden();
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { followed: Array<string> }).followed
+        )
+      ).toEqual([]);
+
+      // It opens again, and once it is up its links are links.
+      await page.mouse.click(...at);
+      await page.waitForTimeout(700);
+      await page
+        .locator('#more-sheet')
+        .getByRole('link', { name: 'About' })
+        .click();
+      await page.waitForURL('**/about');
+    });
+  }
 
   test('searches from the tab bar and keeps the top bar', async ({ page }) => {
     await page.goto('/');

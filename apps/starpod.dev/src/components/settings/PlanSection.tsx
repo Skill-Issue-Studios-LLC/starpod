@@ -1,5 +1,8 @@
+import { useState } from 'preact/hooks';
+
+import CopyButton from '../domain/CopyButton';
 import type { Plan } from '../../server/model';
-import { quietButton, Section } from './ui';
+import { inputClass, quietButton, Section, textButton } from './ui';
 
 const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
@@ -14,6 +17,8 @@ export default function PlanSection(props: {
   /** Standard's checkout, which publishes on the way back. */
   onSubscribe: () => void;
   busy: boolean;
+  /** The show's claim link, while one is out. */
+  claimUrl: string | null;
 }) {
   const subscribed = props.plan === 'active' || props.plan === 'past_due';
   return (
@@ -33,6 +38,73 @@ export default function PlanSection(props: {
           </button>
         )}
       </div>
+      {props.plan === 'trial' && <HandOver showId={props.showId} claimUrl={props.claimUrl} />}
     </Section>
+  );
+}
+
+/** A claim link: whoever opens it and signs in takes the show over. */
+function HandOver(props: { showId: string; claimUrl: string | null }) {
+  const [url, setUrl] = useState(props.claimUrl);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const endpoint = `/api/shows/${encodeURIComponent(props.showId)}/claim`;
+
+  const call = async (method: 'POST' | 'DELETE') => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await fetch(endpoint, { method });
+      const body = response.status === 204 ? null : ((await response.json().catch(() => null)) as { url?: string; error?: string } | null);
+      if (!response.ok) throw new Error(body?.error ?? 'Something went wrong on our side. Try again in a moment.');
+      setUrl(body?.url ?? null);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="space-y-4 rounded-2xl bg-panel p-5 ring-1 ring-hair">
+      <div>
+        <h3 class="text-[15px] font-semibold text-ink">Hand this site over</h3>
+        <p class="mt-1 max-w-prose text-[14px] text-muted">
+          Whoever opens the link and signs in becomes the site’s owner, and can subscribe.
+        </p>
+      </div>
+      {url ? (
+        <div class="space-y-3">
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={url}
+              aria-label="Claim link"
+              class={`${inputClass} font-mono text-[13px]`}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <CopyButton value={url} label="claim link" />
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <button type="button" class={textButton} disabled={busy} onClick={() => call('POST')}>
+              Make a new link
+            </button>
+            <button type="button" class={textButton} disabled={busy} onClick={() => call('DELETE')}>
+              Withdraw
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" class={quietButton} disabled={busy} onClick={() => call('POST')}>
+          Create link
+        </button>
+      )}
+      {problem && (
+        <p class="text-[14px] text-iris" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }

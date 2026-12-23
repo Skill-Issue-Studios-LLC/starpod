@@ -12,13 +12,22 @@ import config from 'virtual:starpod/config';
 
 // The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
+import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
-import { matchEach, type CastPerson } from './cast';
+import { couldBeAny, matchEach, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
 let people: Promise<Map<string, Array<CastPerson>>> | undefined;
+// A configured host by the name an episode gives them; null for a name more
+// than one person goes by, which links no one's profiles.
+const hostByName = new Map<string, Host | null>();
+
+function nameHost(name: string, host: Host | null) {
+  const known = hostByName.get(name);
+  hostByName.set(name, known === undefined || known === host ? host : null);
+}
 
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
@@ -55,6 +64,29 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       everyone.map((person) => person.name)
     );
     const byName = new Map(everyone.map((person) => [person.name, person]));
+    const shared = new Set(
+      everyone
+        .map((person) => person.name)
+        .filter((name, index, names) => names.indexOf(name) !== index)
+    );
+    // A feed host no one in the cast could be goes by the configured host
+    // their name surely is, as `matchEach` matches names, unless two
+    // configured hosts share that name.
+    const castNames = everyone.map((person) => person.name);
+    const hostNames = config.hosts.map((host) => host.name);
+    const soleHost = (name: string | undefined) =>
+      name && hostNames.indexOf(name) === hostNames.lastIndexOf(name)
+        ? config.hosts[hostNames.indexOf(name)]
+        : undefined;
+    const hostOf = matchEach(
+      episodes.flatMap(
+        (episode) =>
+          episode.people
+            ?.filter((person) => person.role === 'host')
+            .map((person) => person.name) ?? []
+      ),
+      hostNames
+    );
     for (const episode of episodes) {
       if (!episode.people || bySlug.has(episode.episodeSlug)) {
         continue;
@@ -63,6 +95,14 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         episode.episodeSlug,
         episode.people.map((person) => {
           const record = byName.get(recordOf.get(person.name) ?? '');
+          const host = soleHost(hostOf.get(person.name));
+          if (
+            host &&
+            person.role === 'host' &&
+            !couldBeAny(person.name, castNames)
+          ) {
+            nameHost(person.name, host);
+          }
           return {
             id: record?.id ?? dasherize(person.name),
             img: record?.img ?? person.img ?? null,
@@ -75,6 +115,10 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map((host) => {
       const record = byName.get(recordOf.get(host.name) ?? '');
+      nameHost(
+        record?.name ?? host.name,
+        record && shared.has(record.name) ? null : host
+      );
       return {
         id: record?.id ?? dasherize(host.name),
         img: record?.img ?? host.img ?? null,
@@ -90,6 +134,23 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     return bySlug;
   })();
   return people;
+}
+
+/** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
+export async function guestNames(episodeSlug: string): Promise<Array<string>> {
+  return ((await peopleBySlug()).get(episodeSlug) ?? [])
+    .filter((person) => !person.isHost)
+    .map((person) => person.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The configured host a cast person is, by the name `peopleBySlug()` gives
+ * them, for their profile links.
+ */
+export async function configuredHost(name: string): Promise<Host | undefined> {
+  await peopleBySlug();
+  return hostByName.get(name) ?? undefined;
 }
 
 const photos = import.meta.glob<{ default: ImageMetadata }>(
@@ -144,7 +205,8 @@ export function faceOf(
               src,
               width: size,
               height: size,
-              format: 'webp'
+              format: 'webp',
+              quality: 75
             })
           ).src;
         } catch {

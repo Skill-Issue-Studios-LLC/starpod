@@ -1,9 +1,10 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { getShowBySlug, saveShow } from './db/store';
+import { getShowBySlug } from './db/store';
 import { draftFromFeed, forgetStale, readFeed } from './feed';
+import { addShow, startPreview, type Account, type Refusal } from './limits';
 import type { FeedSnapshot, Show } from './model';
-import { deploy } from './publish';
+import { deployPreview } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
 
 /** Podcast apps' own schemes and a bare domain both mean https. */
@@ -46,27 +47,36 @@ export async function suggestSlug(title: string): Promise<string> {
   }
 }
 
-/** Creates the show on a trial with its settings drafted from the feed. */
-export async function createShow(ownerId: string, slug: string, feed: FeedSnapshot): Promise<Show> {
+/** Creates the show on a trial with its settings drafted from the feed, unless the account has its limit. */
+export async function createShow(account: Account, slug: string, feed: FeedSnapshot): Promise<Show | Refusal> {
   const show: Show = {
     id: crypto.randomUUID(),
-    ownerId,
+    ownerId: account.id,
     slug,
     feed,
     draft: draftFromFeed(feed),
     published: null,
     publication: null,
     projectId: null,
+    claimToken: null,
     plan: { state: 'trial' }
   };
-  await saveShow(show);
-  return show;
+  const added = await addShow(account, show);
+  return added.ok ? show : added;
 }
 
-/** The first preview build. Its failure is not the onboarding's: the settings page offers to retry. */
-export async function firstPreview(show: Show): Promise<void> {
+/**
+ * The first preview build. Its failure, or a limit's refusal, is not the
+ * onboarding's: the show is made, and the settings page offers to retry.
+ */
+export async function firstPreview(account: Account, show: Show): Promise<void> {
   try {
-    await deploy(show, 'preview');
+    const started = await startPreview(account, show);
+    if (!started.ok) {
+      console.warn(`First preview of ${show.slug} refused: ${started.message}`);
+      return;
+    }
+    await deployPreview(show, show.draft, started.reserved);
   } catch (error) {
     console.error(`First preview of ${show.slug} failed`, error);
   }

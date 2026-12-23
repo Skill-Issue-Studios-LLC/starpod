@@ -17,6 +17,7 @@ upload itself, so there is no build worker of ours.
 starpod.dev (this app, Astro on Vercel)
   landing page            static
   /sign-in, /app/**       on demand; Better Auth sessions
+  /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
   /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
@@ -36,7 +37,10 @@ in the same team could be adopted and stripped of its domains.
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
 needs a Vercel account), so auth is **Better Auth** with magic links, on the
-same libSQL/Turso database through Drizzle.
+same libSQL/Turso database through Drizzle. A production deploy applies
+`drizzle/` migrations before it builds (`build:vercel`), and a failed one
+stops the deploy. The version still live runs on the new schema meanwhile, so
+a migration only adds; drop a column a release after the code stops using it.
 
 ## Data
 
@@ -65,6 +69,7 @@ type Show = {
   publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
   projectId: string | null                       // Vercel project
   plan: Plan
+  claimToken: string | null                      // the claim link's secret, while one is out
 }
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
@@ -118,8 +123,27 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   transition, and its deploy, once.
 - **Billing.** Skill Issue Studios LLC sells Standard through Polar, the
   merchant of record, so Polar collects and files sales tax and VAT.
-  Checkout carries `showId` in its metadata, which Polar copies onto the
-  subscription. `subscription.active` (start, or a late payment recovered)
+  Checkout carries `showId` and the buying owner's `ownerId` in its
+  metadata, which Polar copies onto the subscription. An event changes the
+  plan only while that owner holds the show: `changePlan` takes the owner
+  in its write, and an event reads only that owner's subscriptions from
+  Polar. A former owner's checkout that completes after a claim grants
+  nothing; `handleBillingEvent` logs it and revokes that subscription at
+  Polar at once, so it never renews (the first payment has been taken by
+  then, and is refunded by hand in Polar: the log names it), and
+  their events may only end what the plan already has: on a trial, it
+  only records which ended, so a late event can't make one the plan. One
+  that Polar read with the current owner's own subscription as the show's
+  (`boughtBy`) still applies, under that owner, so their plan survives.
+  A subscription with no `ownerId` (from before it was recorded) counts
+  as the show's creator's (`show.created_by`, which a claim fills in if it
+  was empty), since it was opened before any show could change hands.
+  Manage billing opens Polar's portal only when the subscription's
+  customer has the owner's sign-in email, since the portal shows all of
+  that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
+  any existing customer whose email is typed there, without verifying it.
+  Someone who paid with another email is told to use the portal link in
+  Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out. Once the plan
@@ -153,6 +177,54 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
   a build that fails is retried on the next pass.
+- **Claim links.** The owner of a trial show can hand it to someone else,
+  such as Studio building a site for a show's hosts: from the Plan section
+  they create a link, `/claim/<token>`, which shows the latest ready preview
+  to anyone who has it. Whoever opens it and signs in becomes the owner,
+  through `claimShow`, one conditional write (owner and token change only
+  where the token still matches and the plan is still `trial`), so of two
+  claims at once one wins, and a show that subscribed meanwhile can't be
+  taken. Only a trial show gets a link, since a paid one carries someone's
+  subscription: a plan that leaves trial spends the link, and the link's
+  page finds only trial shows. The token is 32 random bytes, stored plain so the owner can
+  copy the link again; it has no expiry. A new link replaces the old one,
+  withdrawing it clears it, and a claim spends it. The claim page sends a
+  signed-out visitor to `/sign-in?next=/claim/<token>`; the emailed link
+  returns to `next` only if it is a path on this site (`returnPath`).
+  Signing in only brings the host back to the claim page: the show changes
+  hands when they press Claim this site. Writes on the owner's behalf
+  carry the owner they were authorized for and land only while that owner
+  holds the show (an owner predicate in the write, read back by affected
+  rows): the claim link (issuing it also needs a trial), the draft
+  autosave and a preview's record, so a request the former owner sent
+  before a claim changes nothing after it. A claim takes the show's domain
+  lock (`handOver`), and connecting or removing a domain checks the owner
+  once it holds that lock. A domain that was never live is dropped by the
+  claim, since its DNS is the former owner's to finish; one that
+  is or was live goes with the show. `claimShow` requires that lock and deletes the domain in
+  the same transaction, and a claim refused at that point puts the domain
+  back on Vercel. The checkout return's Publish
+  is kept with the owner who pressed it, and is ignored for anyone else.
+- **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
+  every cap, and only it: an account creates at most 2 shows that are still
+  on a trial (claiming one is exempt), and previews of shows that can't go
+  live at most 20 a day for each show and 10 an hour in all; all accounts
+  together get 200 an hour. Every show builds one preview at a time; one
+  building for ten minutes counts as stuck, and the host is asked before a
+  build nobody watched holds up the next. A preview whose submission
+  failed unclearly stays building too, since the host may have taken it:
+  it is looked for under its reservation, and frees the next once found
+  settled or stale. One the host refused outright, with a 4xx other than
+  408 or 429, is marked `error` at once. Shows that `canGoLive` skip the
+  counts, staff (`STAFF_EMAILS`, comma separated) skip everything, and
+  production builds are never limited. A refusal is a 429 with
+  `Retry-After` and a message that says when to try again. A show and a
+  preview are recorded by one write that checks the counts itself
+  (`createShowWithin`, `reservePreview`), before anything is built, so
+  requests at once can't all pass. They count for the account that asked
+  (`show.created_by`, `deployment.counted_for`), whoever owns the show
+  since, so a claim neither gives an account a fresh start nor hands a
+  host someone else's count.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
@@ -194,10 +266,10 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | System | In staging | Specs |
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
-| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | preview, go-live, domain |
-| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | go-live |
-| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | domain |
-| Storage, database | a staging Blob store and Turso database | go-live, all |
+| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | show |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, no portal for another customer's subscription. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | show |
+| DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | show |
+| Storage, database | a staging Blob store and Turso database | show, all |
 
 Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
 the runner passes the token), a token for Skill Issue Studios' Polar
@@ -214,11 +286,13 @@ because the sweep deletes anything there that's more than a day old.
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
-to run on a later commit). Each run spends about a dozen Vercel builds. Its
+to run on a later commit). Each run makes four Vercel deployments. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
 
-Cost: Polar's sandbox is free. Each run makes about six Vercel builds
-(build minutes on the staging team's plan). Resend's free tier covers the
+Cost: Polar's sandbox is free. `show.spec.ts` takes one show
+through its whole life, so a run makes four Vercel deployments: two site
+builds (the preview and production) and two static pages (the new project's
+placeholder and the offline page). A new check goes on that show where it can. Resend's free tier covers the
 handful of emails.

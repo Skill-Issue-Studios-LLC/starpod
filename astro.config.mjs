@@ -11,7 +11,8 @@ export default defineConfig({
     imageService: true,
     imagesConfig: {
       formats: ['image/avif'],
-      minimumCacheTTL: 3600,
+      // Episode art doesn't change once published: 30 days.
+      minimumCacheTTL: 2_592_000,
       remotePatterns: [
         {
           protocol: 'https'
@@ -20,7 +21,7 @@ export default defineConfig({
           protocol: 'http'
         }
       ],
-      sizes: [160, 320, 640, 960, 1280, 1920]
+      sizes: [160, 320, 480, 640, 960, 1280, 1920]
     },
     webAnalytics: {
       enabled: true

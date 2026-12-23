@@ -296,14 +296,15 @@
         visibility 300ms allow-discrete;
     }
 
-    /* (Not in the close-up, which sits under the whole toolbar.) */
+    /* (Not in the close-up, which sits under the whole toolbar, nor while
+       the toolbar is in use.) */
     @container xp-page scroll-state(scrolled: bottom) {
       @container xp-bar scroll-state(stuck: top) {
-        .xp:not([data-open]) .xp-bar-in {
+        .xp:not([data-open]) .xp-bar-in:not(:focus-within) {
           clip-path: inset(0 0 calc(100% - 64px) 0);
         }
 
-        .xp:not([data-open]) .xp-chips {
+        .xp:not([data-open]) .xp-bar-in:not(:focus-within) .xp-chips {
           visibility: hidden;
           opacity: 0;
         }
@@ -454,6 +455,11 @@
 .xp-pick svg {
   flex: none;
   color: var(--muted);
+}
+
+/* (With the pill's own colors, or they are dark on dark until it has turned.) */
+.xp-pick :is(b, svg) {
+  transition: color var(--quick);
 }
 
 /* A filter with a value set turns solid; its chevron gives way to a ×
@@ -1216,6 +1222,18 @@
   --xp-r: calc(var(--r) / var(--sx));
 }
 
+/* The focus comes back to a card as it turns over on its way home: its ring
+   waits for it to land, rather than fly flat around the turning picture. */
+.xp-card[data-swap]:not([data-on]) .xp-art:focus-visible {
+  animation: xp-ring-waits calc(var(--flip-ds) * var(--slomo)) step-end;
+}
+
+@keyframes xp-ring-waits {
+  from {
+    outline-color: transparent;
+  }
+}
+
 /* In depth the face is what its layers sit on. */
 :is(.xp .xp-card[data-depth], .xp-card:is([data-on], [data-swap])) .xp-face {
   position: relative;
@@ -1859,7 +1877,7 @@
   .xp-list[data-view='list']
     .xp-card:not([data-on])
     .xp-detail
-    > :not(.xp-desc, .xp-more) {
+    > :not(.xp-read) {
     display: none;
   }
 }
@@ -2224,16 +2242,41 @@
   position-anchor: --xp-d-col;
   top: calc(anchor(top) + var(--xp-cu-fix, 0px));
   left: anchor(left);
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: anchor-size(width);
   height: anchor-size(height);
+}
+
+/* The description and the cast scroll when there is no room for them; where
+   to resume and the actions always show under them. The space below the
+   words is a fade, so what runs on past it shows that it does. */
+:is(.xp-card[data-on], .xp-fading-detail) .xp-read {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding-bottom: 1.1rem;
   overflow: auto;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(to top, transparent, var(--ink) 1.1rem);
+}
+
+/* (The ring inside, where the fade would hide it and the box clip it.) */
+.xp-card[data-on] .xp-read:focus-visible {
+  outline-offset: -2px;
+  mask-image: none;
+}
+
+/* (The focus clears the fade; the toolbar and the dock are nowhere near.) */
+.xp-card[data-on] .xp-read :is(a, button) {
+  scroll-margin-block: 4px 1.4rem;
+}
+
+:is(.xp-card[data-on], .xp-fading-detail) .xp-detail > :not(.xp-read) {
+  flex: none;
 }
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
   max-width: var(--container-lead);
-  margin-bottom: 1.1rem;
   -webkit-line-clamp: unset;
 }
 
@@ -2243,6 +2286,7 @@
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-people {
   display: flex;
+  margin: 1.1rem 0 0;
 }
 
 :is(.xp-card[data-on], .xp-fading-detail) .xp-resume:not([hidden]) {
@@ -2286,7 +2330,7 @@
 }
 
 /* The detail column rises in, line after line, from the tree. */
-.xp-card[data-on] .xp-detail > * {
+.xp-card[data-on] :is(.xp-detail > :not(.xp-read), .xp-read > *) {
   animation: xp-rise calc(600ms * var(--slomo)) cubic-bezier(0.2, 0.8, 0.2, 1)
     backwards;
   animation-delay: calc(400ms * var(--slomo));
@@ -2353,7 +2397,6 @@
   position: absolute;
   bottom: 6px;
   left: 8px;
-  width: calc(var(--xp-strip) - 16px);
   opacity: 0;
   pointer-events: none;
 }
@@ -2361,6 +2404,7 @@
 /* The text, re-wrapped to the strip's width, goes at once: a copy of it as
    it was fades out where it stood (explorer.ts). */
 .xp[data-open] .xp-card:not([data-on]) .xp-text {
+  width: calc(var(--xp-strip) - 16px);
   --also: visibility 0s;
 }
 
@@ -2564,8 +2608,14 @@
     pointer-events: auto;
   }
 
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
+  :is(.xp-card[data-on], .xp-fading-detail) .xp-read {
     flex: none;
+    padding-bottom: 0;
+    overflow: visible;
+    mask-image: none;
+  }
+
+  :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
     max-width: none;
     min-height: 3lh;
     margin: 0 0 12px;

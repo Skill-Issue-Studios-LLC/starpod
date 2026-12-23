@@ -2,10 +2,13 @@
 import * as v from 'valibot';
 
 import Plain from '../layouts/Plain.astro';
-import { auth } from '../server/auth';
-import { sendSignInLink } from '../server/sign-in-link';
+import { returnPath, sendSignInLink } from '../server/sign-in-link';
 
 export const prerender = false;
+
+// Where the link returns to, such as the claim page that sent them here.
+const next = returnPath(Astro.url.searchParams.get('next'));
+const again = next === '/app' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(next)}`;
 
 let sentTo: string | undefined;
 let problem: string | undefined;
@@ -14,7 +17,10 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), form.get('email'));
   if (email.success) {
-    if (await sendSignInLink(auth, Astro.request, email.output)) {
+    // Loaded for the POST alone: the form's GET stays clear of the auth
+    // and database clients, which a cold start would otherwise load first.
+    const { auth } = await import('../server/auth');
+    if (await sendSignInLink(auth, Astro.request, email.output, next)) {
       sentTo = email.output;
     } else {
       Astro.response.status = 429;
@@ -36,7 +42,7 @@ if (Astro.request.method === 'POST') {
             We sent a sign-in link to <span class="text-ink">{sentTo}</span>. It works once and
             expires in five minutes.
           </p>
-          <a href="/sign-in" class="inline-block text-[15px] text-aqua underline-offset-4 hover:underline">
+          <a href={again} class="inline-block text-[15px] text-aqua underline-offset-4 hover:underline">
             Use a different address
           </a>
         </div>

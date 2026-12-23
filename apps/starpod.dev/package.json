@@ -6,6 +6,7 @@
   "scripts": {
     "astro": "astro",
     "build": "astro build",
+    "build:vercel": "if [ \"$VERCEL_ENV\" = production ]; then pnpm db:migrate; fi && astro build",
     "dev": "pnpm db:migrate && astro dev --port 4322",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "mkdir -p .data && drizzle-kit migrate",

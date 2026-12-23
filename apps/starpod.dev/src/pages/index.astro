@@ -1,45 +1,10 @@
 ---
-import '../styles/global.css';
+import type { ImageMetadata } from 'astro';
+import { getImage, Picture } from 'astro:assets';
 
-// Custom work is quoted by email; Standard signs up through /app.
-const CONTACT = 'hello@starpod.dev';
-const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
-const PRICE = 19;
-
-const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
-
-const features = [
-  {
-    clip: 'watch',
-    title: 'Watch or listen',
-    body: 'If your feed carries video, every episode opens on a stage with the video playing. Listeners who would rather not watch switch to audio with one tap.'
-  },
-  {
-    clip: 'transcript',
-    title: 'A transcript that follows along',
-    body: 'The line being spoken lights up as the episode plays, large enough to read from across the room.'
-  },
-  {
-    clip: 'seek',
-    title: 'Every line is a timestamp',
-    body: 'Click anywhere in the transcript and the player jumps straight to that moment.'
-  },
-  {
-    clip: 'search',
-    title: 'Search the whole back catalog',
-    body: 'Press ⌘K on any page to find an episode or a guest as you type.'
-  },
-  {
-    clip: 'follow',
-    title: 'Playback that never stops',
-    body: 'Listeners can keep browsing. The player comes with them and the video tucks into a corner.'
-  },
-  {
-    clip: 'phone',
-    title: 'Just as good on a phone',
-    body: 'The same site, the same player, laid out for a thumb.'
-  }
-];
+import Site from '../layouts/Site.astro';
+import { landingSchema } from '../lib/json-ld';
+import { DESCRIPTION, faqs, features, GITHUB, mail, PRICE, steps, TITLE } from '../lib/product';
 
 const themes = [
   { id: 'mint', label: 'Mint' },
@@ -47,91 +12,36 @@ const themes = [
   { id: 'amber', label: 'Amber' }
 ];
 
-const steps = [
-  { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
-  { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
-  { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
-];
+const images = import.meta.glob<ImageMetadata>('../assets/landing/*.jpg', { eager: true, import: 'default' });
+const videos = import.meta.glob<string>('../assets/landing/*.mp4', { eager: true, import: 'default' });
+const image = (name: string) => images[`../assets/landing/${name}.jpg`];
 
-const faqs = [
-  {
-    q: 'Do I have to switch podcast hosts?',
-    a: 'No. Starpod reads the RSS feed you already publish, so your host, your downloads and your subscribers stay exactly where they are.'
-  },
-  {
-    q: 'How do new episodes get onto my site?',
-    a: 'On their own. Starpod checks your feed every hour and updates your site when a new episode appears.'
-  },
-  {
-    q: 'My show is audio only. Is Starpod still for me?',
-    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
-  },
-  {
-    q: 'Where do transcripts come from?',
-    a: 'From your feed. If your host publishes a transcript with each episode, Starpod shows it and highlights each line as it is spoken.'
-  },
-  {
-    q: 'Can I use my own domain?',
-    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
-  },
-  {
-    q: 'How does billing work?',
-    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
-  },
-  {
-    q: 'What happens if I cancel?',
-    a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
-  },
-  {
-    q: 'Can I host Starpod myself?',
-    a: 'Yes. Starpod is open source under the MIT license, so you can run it on your own hosting whenever you want.'
-  },
-  {
-    q: 'How is custom work priced?',
-    a: 'By scope. Tell us what you have in mind, from your brand’s colors and type to new pages or a layout of your own, and we will send you a quote.'
-  }
-];
+const clipOf = async (name: string) => {
+  const poster = image(name);
+  const width = Math.min(poster.width, 1440);
+  const [avif, webp] = await Promise.all(
+    (['avif', 'webp'] as const).map((format) => getImage({ src: poster, format, width }))
+  );
+  return {
+    src: videos[`../assets/landing/${name}.mp4`],
+    poster: avif.src,
+    posterWebp: webp.src,
+    width: poster.width,
+    height: poster.height
+  };
+};
+const clips = Object.fromEntries(
+  await Promise.all([...features.map((f) => f.clip), 'film'].map(async (name) => [name, await clipOf(name)]))
+);
+
+const [demoAvif, demoWebp] = await Promise.all(
+  (['avif', 'webp'] as const).map((format) => getImage({ src: image('whiskey-poster'), format, width: 1440 }))
+);
+const demoPoster = `background-image: url(${demoWebp.src}); background-image: image-set(url(${demoAvif.src}) type('image/avif'), url(${demoWebp.src}) type('image/webp'))`;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Starpod: a website as good as your podcast</title>
-    <meta
-      name="description"
-      content="Starpod turns your podcast feed into a fast, video-first website with live transcripts, search and a player that keeps playing. Hosted for $19 a month."
-    />
-    <meta property="og:title" content="Starpod: a website as good as your podcast" />
-    <meta property="og:image" content="https://starpod.dev/media/film.jpg" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://whiskey.fm" />
-  </head>
-  <body class="overflow-x-clip">
-    <header class="sticky top-0 z-30 border-b border-hair bg-deep/75 backdrop-blur-xl">
-      <nav class="mx-auto flex h-16 max-w-7xl items-center gap-8 px-6" aria-label="Main">
-        <a href="/" class="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
-          <svg viewBox="0 0 32 32" class="size-5 fill-aqua" aria-hidden="true">
-            <path d="M16 1.5c1.3 8.9 5.9 13.5 14.5 14.5C21.9 17 17.3 21.6 16 30.5 14.7 21.6 10.1 17 1.5 16 10.1 15 14.7 10.4 16 1.5Z"></path>
-          </svg>
-          Starpod
-        </a>
-        <div class="hidden gap-7 text-[15px] text-muted md:flex">
-          <a class="transition-colors hover:text-ink" href="#features">Features</a>
-          <a class="transition-colors hover:text-ink" href="#pricing">Pricing</a>
-          <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
-        </div>
-        <a href="/app" class="ml-auto text-[15px] text-muted transition-colors hover:text-ink">Sign in</a>
-        <a
-          href="#pricing"
-          class="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
-        >
-          Get started
-        </a>
-      </nav>
-    </header>
-
+<Site title={TITLE} description={DESCRIPTION} markdown="/index.html.md" schema={landingSchema(Astro.site!)}>
+  <link slot="head" rel="preconnect" href="https://whiskey.fm" />
     <main>
       <!-- Hero: the product itself, live. -->
       <section class="relative px-6 pt-20 pb-24 md:pt-28">
@@ -177,8 +87,12 @@ const faqs = [
               </span>
               <span class="w-12"></span>
             </div>
-            <div class="demo-viewport" data-demo>
-              <iframe src="https://whiskey.fm/" title="whiskey.fm, a podcast site built with Starpod" loading="eager"></iframe>
+            <div class="demo-viewport" style={demoPoster} data-demo>
+              <iframe
+                class="opacity-0 transition-opacity duration-500 data-ready:opacity-100 motion-reduce:transition-none"
+                data-src="https://whiskey.fm/"
+                title="whiskey.fm, a podcast site built with Starpod"
+              ></iframe>
             </div>
           </div>
           <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
@@ -216,9 +130,12 @@ const faqs = [
                       <p class="mt-3 max-w-sm leading-relaxed text-muted">{f.body}</p>
                       <div class="frame mt-6 lg:hidden">
                         <video
-                          class="block w-full"
-                          src={`/media/${f.clip}.mp4`}
-                          poster={`/media/${f.clip}.jpg`}
+                          class="block h-auto w-full"
+                          src={clips[f.clip].src}
+                          data-poster={clips[f.clip].poster}
+                          data-poster-webp={clips[f.clip].posterWebp}
+                          width={clips[f.clip].width}
+                          height={clips[f.clip].height}
                           muted
                           loop
                           playsinline
@@ -247,8 +164,11 @@ const faqs = [
                           <div class="stage-clip flex items-center justify-center bg-night" data-stage={i}>
                             <video
                               class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
-                              src={`/media/${f.clip}.mp4`}
-                              poster={`/media/${f.clip}.jpg`}
+                              src={clips[f.clip].src}
+                              data-poster={clips[f.clip].poster}
+                              data-poster-webp={clips[f.clip].posterWebp}
+                              width={clips[f.clip].width}
+                              height={clips[f.clip].height}
                               muted
                               loop
                               playsinline
@@ -259,8 +179,11 @@ const faqs = [
                           <video
                             class="stage-clip h-full w-full object-cover object-top"
                             data-stage={i}
-                            src={`/media/${f.clip}.mp4`}
-                            poster={`/media/${f.clip}.jpg`}
+                            src={clips[f.clip].src}
+                            data-poster={clips[f.clip].poster}
+                            data-poster-webp={clips[f.clip].posterWebp}
+                            width={clips[f.clip].width}
+                            height={clips[f.clip].height}
                             muted
                             loop
                             playsinline
@@ -304,9 +227,12 @@ const faqs = [
           <div class="frame relative isolate aspect-[1440/900]" data-themes>
             {
               themes.map((t, i) => (
-                <img
+                <Picture
                   class="theme-shot"
-                  src={`/media/theme-${t.id}.jpg`}
+                  src={image(`theme-${t.id}`)}
+                  formats={['avif', 'webp']}
+                  widths={[720, 1440]}
+                  sizes="(min-width: 80rem) 768px, (min-width: 64rem) 60vw, 100vw"
                   alt={`whiskey.fm in the ${t.label} theme`}
                   data-shot={t.id}
                   data-active={i === 0 ? '' : undefined}
@@ -355,7 +281,16 @@ Hosted by: RobbieTheWagner, Adam Argyle
         <div class="mx-auto max-w-6xl">
           <h2 class="display text-center text-section">See it in a minute.</h2>
           <div class="frame mt-14">
-            <video class="block w-full" src="/media/film.mp4" poster="/media/film.jpg" controls preload="none" playsinline
+            <video
+              class="block h-auto w-full"
+              src={clips.film.src}
+              data-poster={clips.film.poster}
+              data-poster-webp={clips.film.posterWebp}
+              width={clips.film.width}
+              height={clips.film.height}
+              controls
+              preload="none"
+              playsinline
             ></video>
           </div>
         </div>
@@ -507,33 +442,50 @@ Hosted by: RobbieTheWagner, Adam Argyle
       </section>
     </main>
 
-    <footer class="border-t border-hair px-6 py-10 text-[14px] text-faint">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <span>© {new Date().getFullYear()} Skill Issue Studios. Starpod is open source under the MIT license.</span>
-        <div class="flex gap-6">
-          <a class="hover:text-ink" href={GITHUB}>GitHub</a>
-          <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
-          <a class="hover:text-ink" href={`mailto:${CONTACT}`}>{CONTACT}</a>
-        </div>
-      </div>
-    </footer>
-
     <script>
+      import { fitDemo } from '../lib/fit-demo';
+
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // The live demo renders whiskey.fm at desktop size (a phone's on narrow
-      // screens) and scales it to the frame.
+      // The live demo renders whiskey.fm scaled to the frame.
+      // It loads once the page has, so it never competes with the page's own
+      // first paint; its poster stands in until whiskey.fm has drawn.
       const demo = document.querySelector<HTMLElement>('[data-demo]');
-      if (demo) {
-        const fit = () => {
-          const width = demo.clientWidth;
-          const [w, h] = width < 640 ? [390, 760] : [1440, 900];
-          demo.style.setProperty('--demo-w', String(w));
-          demo.style.setProperty('--demo-h', String(h));
-          demo.style.setProperty('--demo-scale', String(width / w));
+      if (demo) fitDemo(demo);
+      const frame = demo?.querySelector('iframe');
+      if (frame?.dataset.src) {
+        const start = () => {
+          frame.addEventListener('load', () => frame.toggleAttribute('data-ready', true), { once: true });
+          frame.src = frame.dataset.src!;
         };
-        new ResizeObserver(fit).observe(demo);
+        const idle = () => (window.requestIdleCallback ?? setTimeout)(start);
+        if (document.readyState === 'complete') idle();
+        else addEventListener('load', idle, { once: true });
       }
+
+      // A clip's poster loads as the clip nears the screen, as AVIF where
+      // the browser decodes it and WebP elsewhere.
+      const avif = new Promise<boolean>((resolve) => {
+        const probe = new Image();
+        probe.onload = () => resolve(probe.width > 0);
+        probe.onerror = () => resolve(false);
+        probe.src =
+          'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=';
+      });
+      const posters = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            const v = e.target as HTMLVideoElement;
+            posters.unobserve(v);
+            avif.then((ok) => {
+              v.poster = ok ? v.dataset.poster! : v.dataset.posterWebp!;
+            });
+          }
+        },
+        { rootMargin: '100% 0px' }
+      );
+      document.querySelectorAll<HTMLVideoElement>('video[data-poster]').forEach((v) => posters.observe(v));
 
       // Feature tour: the feature nearest the middle of the screen owns the
       // stage, and only its clip plays, while the stage is on screen. The
@@ -623,5 +575,4 @@ Hosted by: RobbieTheWagner, Adam Argyle
         })
       );
     </script>
-  </body>
-</html>
+</Site>

@@ -6,6 +6,7 @@ import {
   isStateHash,
   matches,
   matchesWords,
+  parseOpen,
   parseState,
   queryTerms,
   searchWords,
@@ -59,6 +60,7 @@ describe('explorer query', () => {
     expect(isStateHash('')).toBe(true);
     expect(isStateHash('#all')).toBe(true);
     expect(isStateHash('#guest=argyleink&sort=oldest')).toBe(true);
+    expect(isStateHash('#kind=video&open=some-episode')).toBe(true);
     expect(isStateHash('#main')).toBe(false);
     expect(isStateHash('#guest=argyleink&utm=x')).toBe(false);
   });
@@ -66,6 +68,10 @@ describe('explorer query', () => {
   it('round-trips through the URL', () => {
     const state = parseState('#q=ai&guest=argyleink&sort=oldest');
     expect(parseState(toHash(state))).toEqual(state);
+    const open = toHash(state, 'some-episode');
+    expect(parseState(open)).toEqual(state);
+    expect(parseOpen(open)).toBe('some-episode');
+    expect(parseOpen(toHash(state))).toBe('');
   });
 
   it('knows sort and view only rearrange', () => {

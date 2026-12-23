@@ -1,0 +1,82 @@
+name: whiskey.fm preview
+# Builds the real whiskey.fm site (the www-starpod repo) with this pull
+# request's packages, deploys it as a Vercel preview, and posts the link.
+on:
+  pull_request:
+    paths:
+      - packages/**
+      - .github/workflows/whiskey-preview.yml
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: whiskey-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # Forks get no secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Skill-Issue-Studios-LLC/www-starpod
+          path: www-starpod
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .tool-versions
+      - uses: pnpm/action-setup@v4
+      - name: Install the packages
+        run: pnpm install --frozen-lockfile --filter starpod --filter @starpod/turso
+      - name: Pack this pull request's packages
+        run: |
+          mkdir -p www-starpod/vendor
+          pnpm --filter starpod --filter @starpod/turso exec pnpm pack --pack-destination "$GITHUB_WORKSPACE/www-starpod/vendor"
+          ls www-starpod/vendor
+      - name: Put them in whiskey.fm
+        working-directory: www-starpod
+        run: |
+          # It sits inside this repo's workspace, but has its own lockfile.
+          pnpm add --ignore-workspace "./vendor/$(cd vendor && ls starpod-[0-9]*.tgz)" "./vendor/$(cd vendor && ls starpod-turso-*.tgz)"
+          grep -E 'specifier: file:vendor/starpod-' pnpm-lock.yaml
+      - name: Deploy a preview
+        id: deploy
+        working-directory: www-starpod
+        env:
+          VERCEL_TOKEN: ${{ secrets.WHISKEY_PREVIEW_VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Set the WHISKEY_PREVIEW_VERCEL_TOKEN secret: a Vercel token for the www-starpod project."
+            exit 1
+          fi
+          # Progress goes to stderr; stdout is the deployment's URL.
+          url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" --scope shipshapecode --project www-starpod \
+            --meta starpodPr=${{ github.event.pull_request.number }} --meta starpodSha=${{ github.event.pull_request.head.sha }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Post the link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.deploy.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          body="<!-- whiskey-preview -->
+          **whiskey.fm preview:** $URL
+
+          The current www-starpod site, built with this pull request's packages at ${SHA:0:9}. Sign in to Vercel to open it."
+          # Assigned on its own, so a failed lookup stops the step (a pipe would report head's status).
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate -q '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- whiskey-preview -->"))) | .id')
+          id=${ids%%$'\n'*}
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --body "$body"
+          fi

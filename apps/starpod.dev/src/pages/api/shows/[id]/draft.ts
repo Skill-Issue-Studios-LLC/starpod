@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
-import { updateShow } from '../../../../server/db/store';
-import { ownedShow, parseBody } from '../../../../server/http';
+import { saveDraft } from '../../../../server/db/store';
+import { noSuchShow, ownedShow, parseBody } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
 
 export const prerender = false;
@@ -12,8 +12,9 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   if (show instanceof Response) return show;
   const draft = await parseBody(request, ShowSettingsSchema);
   if (draft instanceof Response) return draft;
-  // Only the draft: a plan change billing saved meanwhile stays.
-  await updateShow(show.id, { draft });
+  // Only the draft, so a plan change billing saved meanwhile stays; and only
+  // while the show is still this owner's, so it can't land after a claim.
+  if (!(await saveDraft(show.id, show.ownerId, draft))) return noSuchShow();
   return new Response(null, { status: 204 });
 };
 

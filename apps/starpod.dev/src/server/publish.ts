@@ -1,5 +1,5 @@
-// The one way a show's site gets built: Publish, the preview button, a
-// domain going live and the feed cron all call deploy().
+// The one way a show's site gets built: Publish, a domain going live and
+// the feed cron call deploy(), and a preview deployPreview().
 import {
   buildingDeploymentIds,
   deleteDeployment,
@@ -17,10 +17,12 @@ import {
 import { nextDeployment, startDeployment } from './deployment';
 import { readEpisodes } from './feed';
 import { releaseLock, waitForLock } from './lock';
-import type { Deployment, Publication, Show, ShowSettings, Target } from './model';
+import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
+import { loaded } from './platform/on-first-call';
 import { siteFiles } from './site/files';
+import type { SiteFile } from './platform/types';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
 export async function siteUrl(show: Show): Promise<string> {
@@ -37,6 +39,8 @@ export async function siteUrl(show: Show): Promise<string> {
  */
 export async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
+  // Load the host's SDK before the lease starts, so loading can't outlast it.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, 30_000))) {
     throw new Busy('Your site is being set up. Try again in a moment.');
@@ -58,42 +62,83 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
+/** The show was claimed while a preview of it was being sent. */
+export class NotOwned extends Error {}
+
 /** A rebuild of the published settings that a newer publish overtook. */
 export class Superseded extends Error {}
 
 /**
- * Builds the show. A preview builds the given settings, the draft by
- * default. A production build either publishes new settings, or, given
+ * Builds the settings as a preview, under the row limits.ts reserved for it
+ * (`reserved`). If the show is claimed meanwhile, the build is not recorded
+ * for its new owner (recordSubmitted).
+ */
+/** The host answered and turned the build down, so it never started. */
+const refused = (error: unknown) => {
+  const status = (error as { statusCode?: number } | null)?.statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
+
+export async function deployPreview(show: Show, settings: ShowSettings, reserved: string): Promise<Deployment> {
+  let projectId: string;
+  let files: SiteFile[];
+  try {
+    projectId = await projectOf(show);
+    const { episodes } = await readEpisodes(settings.rssFeed);
+    // It counts no visitors: the owner may not have seen the switch yet.
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+  } catch (error) {
+    // Nothing was sent, so nothing counts.
+    await deleteDeployment(reserved);
+    throw error;
+  }
+  let id: string;
+  try {
+    ({ id } = await platform.hosting.deploy(projectId, files, 'preview', reserved));
+  } catch (error) {
+    // Any other failure may have reached the host, so the reserved row stays
+    // building and holds the next preview until refreshDeployment finds it on
+    // the host or ages it into a failure.
+    if (refused(error)) {
+      await saveDeployment(show.id, {
+        state: 'error',
+        id: reserved,
+        target: 'preview',
+        message: 'The build could not be started. Try again.'
+      });
+    }
+    throw error;
+  }
+  const deployment = startDeployment(id, 'preview', new Date());
+  if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
+  return deployment;
+}
+
+/**
+ * Publishes the show: the given settings, the draft by default, or, given
  * `rebuilds` (the publication they came from, null for none recorded),
- * rebuilds the published ones for a new episode or address. Production
- * needs a plan that may go live, and publishes once the build is ready:
- * see refreshDeployment.
+ * the published ones again for a new episode or address. It needs a plan
+ * that may go live, and publishes once the build is ready: see
+ * refreshDeployment.
  */
 export async function deploy(
   show: Show,
-  target: Target,
   settings: ShowSettings = show.draft,
   rebuilds?: Publication | null
 ): Promise<Deployment> {
+  const target = 'production';
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
-  if (target === 'production' && !canGoLive(show.plan)) throw refuse();
+  if (!canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
   const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
   let url = await siteUrl(show);
-  // A preview counts no visitors: the owner may not have seen the switch yet.
-  const built = target === 'preview' ? { ...settings, analytics: false } : settings;
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
-  if (target === 'preview') {
-    const { id } = await platform.hosting.deploy(projectId, files, target);
-    const deployment = startDeployment(id, target, new Date());
-    await saveDeployment(show.id, deployment);
-    return deployment;
-  }
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
 
   // Production is checked and recorded under the show's submit lock, and
   // recorded as pending before the host hears of it, so a rebuild's check
   // sees every Publish that may have gone out before it, recorded or not.
   // A Publish waits its turn; a rebuild yields, and the cron tries again.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, rebuilds === undefined ? 30_000 : 0))) {
     if (rebuilds !== undefined) throw new Superseded();
@@ -122,7 +167,7 @@ export async function deploy(
     }
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, built, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
@@ -163,8 +208,8 @@ export async function deploy(
 const PENDING = 'pending:';
 /** A build recorded before it was submitted, whose host ID never came back. */
 export const unrecorded = (id: string) => id.startsWith(PENDING);
-const pendingId = (token: string) => `${PENDING}${token}`;
-/** How long a pending production build holds off rebuilds before it counts as failed. */
+export const pendingId = (token: string) => `${PENDING}${token}`;
+/** How long a pending build holds off rebuilds before it counts as failed. */
 const PENDING_MS = 10 * 60_000;
 /** When a pending build's lost answer is looked for on the host: its upload is over by then. */
 const LOOKUP_AFTER_MS = 2 * 60_000;
@@ -179,7 +224,7 @@ export class Busy extends Error {}
 export async function rebuildPublished(show: Show): Promise<Deployment | null> {
   if (!show.published) return null;
   try {
-    return await deploy(show, 'production', show.published, show.publication);
+    return await deploy(show, show.published, show.publication);
   } catch (error) {
     if (error instanceof Superseded) return null;
     throw error;
@@ -206,14 +251,14 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
       ? await platform.hosting.findDeployment(projectId, id, Date.parse(deployment.startedAt) - 60_000)
       : null;
     if (found) {
-      await recordSubmitted(showId, id, { ...deployment, id: found.id });
-      return refreshDeployment(found.id);
+      const recorded = await recordSubmitted(showId, id, { ...deployment, id: found.id });
+      return refreshDeployment(recorded ? found.id : id);
     }
     if (age < PENDING_MS) return deployment;
   }
   const status = unrecorded(id)
     ? // Not on the host ten minutes on: it never took the build.
-      ({ state: 'error', message: 'This build never started. Publish again.' } as const)
+      ({ state: 'error', message: 'This build never started. Try again.' } as const)
     : await platform.hosting.deploymentStatus(id);
   const next = nextDeployment(deployment, status);
   if (next === deployment) return next;

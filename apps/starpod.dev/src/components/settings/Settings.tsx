@@ -26,7 +26,7 @@ import SponsorsSection from './SponsorsSection';
 import { CheckIcon, Section, Spinner } from './ui';
 
 export type SettingsProps = {
-  show: { id: string; slug: string; title: string; artwork?: string };
+  show: { id: string; ownerId: string; slug: string; title: string; artwork?: string };
   draft: ShowSettings;
   published: ShowSettings | null;
   /** The settings the feed suggests, for "from your feed" and reset. */
@@ -47,6 +47,8 @@ export type SettingsProps = {
   episodes: EpisodeOption[];
   /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
   view: string;
+  /** The show's claim link, while one is out. */
+  claimUrl: string | null;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -141,7 +143,7 @@ export default function Settings(props: SettingsProps) {
   // published when it is, so a build resumed after a reload updates it too.
   const onScreen = useRef(draft);
   onScreen.current = draft;
-  const builds = useBuilds(show.id, props.building, {
+  const builds = useBuilds(show.id, show.ownerId, props.building, {
     beforeStart: save.flush,
     current: () => onScreen.current,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
@@ -163,7 +165,7 @@ export default function Settings(props: SettingsProps) {
     if (props.subscribed === 'paid') {
       // Published only if what is saved when the build starts is exactly
       // the draft Publish was pressed on, every field of it.
-      const intended = takeCheckoutIntent(show.id);
+      const intended = takeCheckoutIntent(show.id, show.ownerId);
       if (intended) {
         setReturnPublish('started');
         void builds.start('production', intended).then((started) => {
@@ -326,6 +328,7 @@ export default function Settings(props: SettingsProps) {
           plan={props.plan}
           busy={building || builds.build.state === 'checkout'}
           onSubscribe={() => builds.start('production')}
+          claimUrl={props.claimUrl}
         />
         </div>
 

@@ -2,7 +2,7 @@
 import { matchNames, sortCast, voiceFor, type CastPerson } from '../lib/cast';
 import { getEpisodeCues } from '../lib/episode-cues';
 import { faceOf } from '../lib/people';
-import { optimizeImage } from '../lib/optimize-episode-image';
+import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
 import { formatDuration, toPlayable } from '../utils/playable';
@@ -37,9 +37,13 @@ export interface Props {
 const { episode, people = [], show, sponsors = [], split = false, variant } = Astro.props;
 const playable = toPlayable(episode, show);
 const Heading = variant === 'page' ? 'h1' : 'h2';
-const art =
-  (await optimizeImage(episode.episodeImage ?? show.image, { width: 960, height: 960 })) ??
-  show.image;
+const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
+  width: 960,
+  height: 960,
+  widths: [320, 480, 640, 960, 1280]
+})) ?? { src: show.image };
+// The blurred light and backdrop need no detail.
+const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
@@ -60,6 +64,7 @@ const cast = await Promise.all(
   sortCast(people, starpodConfig.hosts.map((host) => host.name)).map(async (person) => {
     return {
       guest: !person.isHost,
+      id: person.id,
       name: person.name,
       speaksAs: speakerOf.get(person.name),
       src: await faceOf(person.img, 112),
@@ -81,7 +86,7 @@ const cast = await Promise.all(
 >
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
-  <div aria-hidden="true" class="stage-light" style={`--art: url("${art}")`}>
+  <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>
     <canvas
       class="stage-light-canvas"
       data-episode-id={episode.id}
@@ -96,14 +101,16 @@ const cast = await Promise.all(
     <div
       aria-hidden="true"
       class="absolute inset-[-12%] bg-(image:--art) bg-cover bg-center [filter:blur(48px)_saturate(1.35)_brightness(0.55)] [transform:scale(1.1)]"
-      style={`--art: url("${art}")`}></div>
+      style={`--art: url("${backdrop}")`}></div>
     <img
       alt={`${episode.title} - episode art`}
       class="stage-art absolute top-1/2 left-1/2 aspect-square h-[74%] w-auto rounded-[calc(var(--radius-frame)-2px)] object-cover shadow-float -translate-1/2 [transition:scale_700ms_var(--ease-out),opacity_500ms_var(--ease-out)]"
       decoding="async"
       fetchpriority="high"
       height="960"
-      src={art}
+      sizes={ART_SIZES}
+      src={art.src}
+      srcset={art.srcset}
       style={`view-transition-name: vt-art-${dasherize(episode.title)}`}
       width="960"
     />
@@ -138,17 +145,22 @@ const cast = await Promise.all(
         <ul aria-label="Creators and guests" class="cast mb-5 hidden flex-wrap gap-x-5.5 gap-y-2.5">
           {cast.map((person) => (
             <li
-              class="cast-member flex items-center gap-2.5"
+              class="cast-member"
               data-speaks-as={person.speaksAs}
               data-voice={person.voice ?? 'none'}
             >
-              <PersonFace src={person.src} />
-              <span class="flex flex-col leading-snug">
-                <span class="cast-name text-ink font-semibold">{person.name}</span>
-                <span class="text-muted text-xs leading-4 font-semibold">
-                  {person.guest ? 'Guest' : 'Host'}
+              <a
+                class="group flex items-center gap-2.5 no-underline"
+                href={`/#guest=${encodeURIComponent(person.id)}`}
+              >
+                <PersonFace src={person.src} />
+                <span class="flex flex-col leading-snug">
+                  <span class="cast-name text-ink font-semibold transition-colors group-hover:text-accent-ink!">{person.name}</span>
+                  <span class="text-muted text-xs leading-4 font-semibold">
+                    {person.guest ? 'Guest' : 'Host'}
+                  </span>
                 </span>
-              </span>
+              </a>
             </li>
           ))}
         </ul>

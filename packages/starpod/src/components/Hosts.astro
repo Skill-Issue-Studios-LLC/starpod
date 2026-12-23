@@ -75,6 +75,8 @@ const credit =
             data-speaks-as={host.name}
             data-voice={index < 2 ? index : undefined}
             href={href}
+            rel={href && 'noopener'}
+            target={href && '_blank'}
             {...{ 'data-⚓️-name': slot, 'data-⚓️-scope-name': slot }}
           >
             <span

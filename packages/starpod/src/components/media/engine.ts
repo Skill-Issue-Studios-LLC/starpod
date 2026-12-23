@@ -44,7 +44,7 @@ import {
 } from '../state';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
-import { publish } from './publish';
+import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
 import { startStageLight } from './stage-light';
 
@@ -165,10 +165,20 @@ function createElement(): HTMLVideoElement {
   video.setAttribute('playsinline', '');
   video.setAttribute('aria-label', 'Episode video');
   // Playback as --live-* custom properties, for CSS to follow (publish.ts).
-  publish(video);
+  // Between sources the element reads 0: the clock says where the next starts.
+  publish(video, () =>
+    loading()
+      ? { currentTime: startAt, duration: mediaDuration.peek() || currentEpisode.peek()?.duration || 0 }
+      : video
+  );
+  const showTime = () => {
+    if (!loading()) {
+      currentTime.value = video.currentTime;
+    }
+  };
 
   video.addEventListener('timeupdate', () => {
-    currentTime.value = video.currentTime;
+    showTime();
     if (Math.abs(video.currentTime - lastSaved) > 5) {
       saveProgress();
     }
@@ -181,14 +191,16 @@ function createElement(): HTMLVideoElement {
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
   // the visitor, not the network.
-  video.addEventListener('seeking', () => {
-    currentTime.value = video.currentTime;
-  });
+  video.addEventListener('seeking', showTime);
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
   video.addEventListener('durationchange', () => {
-    mediaDuration.value = Number.isFinite(video.duration) ? video.duration : 0;
+    if (Number.isFinite(video.duration)) {
+      mediaDuration.value = video.duration;
+    } else if (!loading()) {
+      mediaDuration.value = 0;
+    }
   });
   video.addEventListener('play', () => (isPlaying.value = true));
   video.addEventListener('pause', () => {
@@ -284,6 +296,10 @@ async function loadSource(
   hls = null;
   loaded = { id: episode.id, medium };
   playhead = null;
+  if (!sameEpisode) {
+    mediaDuration.value = 0;
+  }
+  waitAt(startAt);
   delete video.dataset.ready;
   if (video.currentSrc) {
     // The old source's pause on the way out is not the visitor's. Paused
@@ -403,8 +419,18 @@ export function skip(seconds: number) {
   if (!element) {
     return;
   }
-  const max = Number.isFinite(element.duration) ? element.duration : Infinity;
+  // Until the source says how long it is, the length the player shows.
+  const max = Number.isFinite(element.duration)
+    ? element.duration
+    : mediaDuration.peek() || currentEpisode.peek()?.duration || Infinity;
   seek(Math.max(0, Math.min(max, (loading() ? startAt : element.currentTime) + seconds)));
+}
+
+/** The source still loading will start here, and the clock says so meanwhile. */
+function waitAt(seconds: number) {
+  startAt = seconds;
+  currentTime.value = seconds;
+  element?.dispatchEvent(new Event(READING));
 }
 
 /** Seek without changing play/pause (the scrubber). */
@@ -413,10 +439,10 @@ export function seek(seconds: number) {
     return;
   }
   if (loading()) {
-    startAt = seconds;
-  } else {
-    element.currentTime = seconds;
+    waitAt(seconds);
+    return;
   }
+  element.currentTime = seconds;
   currentTime.value = seconds;
 }
 
@@ -573,7 +599,9 @@ export function placeMedia(mode?: 'again') {
   // before anything moves. Another episode's picture is not where this one
   // comes from: a new episode starts from its row's artwork, or else from
   // nowhere (played from its own stage, say), and goes straight home.
-  const from = departure ?? (own && element.isConnected ? element.getBoundingClientRect() : launch);
+  // (In its box it is the box that flies: the picture inside may be leaning.)
+  const seen = element.parentElement === holder ? flyer(outer) : element;
+  const from = departure ?? (own && element.isConnected ? seen.getBoundingClientRect() : launch);
   if (from && from === launch) {
     // Start the box at the artwork's size, so its size tweens from there.
     outer.style.width = `${from.width}px`;
