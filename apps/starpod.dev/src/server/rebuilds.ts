@@ -1,7 +1,6 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
-import { deploymentsOf, emailOf, saveDeployment } from './db/store';
-import { releaseLock, waitForLock } from './lock';
+import { emailOf, saveDeployment } from './db/store';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -21,13 +20,20 @@ export type FailedRebuild = FailedBuild & { failed: NonNullable<FailedBuild['fai
  * has a version of its own, so one that failed says nothing about these. An
  * offline page ends the streak: its owner heard at most that the site wasn't
  * updating, not that it can't come back.
+ *
+ * It counts as told if any failure in its row was: that is saved once the
+ * email is out, and by then the next build may have begun.
  */
 export function failedRebuild(newestFirst: Deployment[], seq: number): FailedRebuild | undefined {
+  let newest: FailedRebuild | undefined;
   for (const d of newestFirst) {
-    if (d.state === 'error' && d.failed?.seq === seq) return { ...d, failed: d.failed };
-    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) return undefined;
+    if (d.state === 'error' && d.failed?.seq === seq) {
+      newest ??= { ...d, failed: d.failed };
+      if (d.failed.told) return { ...newest, failed: { ...newest.failed, told: true } };
+    }
+    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) break;
   }
-  return undefined;
+  return newest;
 }
 
 type Inputs = { fingerprint: string; siteUrl: string };
@@ -48,20 +54,12 @@ export function retryDue(
 
 /**
  * Emails the owner that the site isn't updating, once for the failures in a
- * row. Under the show's submit lock, since the next build copies whether the
- * owner was told: none may start between the email and that. Never throws:
- * one that isn't sent is tried on the next pass.
+ * row. Never throws: one that isn't sent is tried on the next pass.
  */
 export async function tellOwner(show: Show, last: FailedRebuild, offline: boolean): Promise<void> {
   const { failed } = last;
   if (failed.told || failed.count < TELL_AFTER) return;
-  const token = crypto.randomUUID();
   try {
-    if (!(await waitForLock('submit', show.id, token, 0))) return;
-    // A build that started before the lock was taken has the count now.
-    const deployments = await deploymentsOf(show.id);
-    const building = deployments.some((d) => d.target === 'production' && d.state === 'building');
-    if (building || failedRebuild(deployments, failed.seq)?.id !== last.id) return;
     const email = await emailOf(show.ownerId);
     if (!email) return;
     await platform.mailer.sendRebuildFailing(email, {
@@ -74,7 +72,5 @@ export async function tellOwner(show: Show, last: FailedRebuild, offline: boolea
     await saveDeployment(show.id, { ...last, failed: { ...failed, told: true } });
   } catch (error) {
     console.error(`[rebuilds] could not tell the owner of ${show.slug} that its builds fail`, error);
-  } finally {
-    await releaseLock('submit', show.id, token);
   }
 }

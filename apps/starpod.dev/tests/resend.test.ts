@@ -23,6 +23,22 @@ test('a brief Resend outage is retried with the same idempotency key, so the lin
   expect(keys[1]).toBe(keys[0]);
 });
 
+test('a request Resend never answers is given up, and tried again with the same idempotency key', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+  const fetch = vi.fn().mockImplementation((_url, { signal }: RequestInit) =>
+    signal?.aborted ? Promise.reject(signal.reason) : new Promise(() => {})
+  );
+  vi.stubGlobal('fetch', fetch);
+
+  await expect(mailer.sendSignInLink('host@example.com', 'https://starpod.dev/verify?token=d')).rejects.toThrow('Resend: Unable to fetch');
+
+  expect(new Set(fetch.mock.calls.map(([, init]) => new Headers(init.headers).get('idempotency-key'))).size).toBe(1);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  // The hourly pass has five minutes for everything.
+  expect(timeout.mock.calls.reduce((sum, [ms]) => sum + ms, 0)).toBeLessThanOrEqual(60_000);
+  timeout.mockRestore();
+});
+
 test('the notice that a site is not updating is one message per failed build, with a one-line subject', async () => {
   const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
   vi.stubGlobal('fetch', fetch);

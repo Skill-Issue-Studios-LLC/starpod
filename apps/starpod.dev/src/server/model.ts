@@ -131,7 +131,7 @@ const PublishesSchema = v.object({
   siteUrl: v.string(),
   fingerprint: v.string(),
   /** Builds of these settings that failed in a row before this one; see rebuilds.ts. */
-  failedBefore: v.optional(v.object({ count: v.number(), told: v.boolean() }))
+  failedBefore: v.optional(v.object({ count: v.number() }))
 });
 
 export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
@@ -164,8 +164,8 @@ export const DeploymentSchema = v.variant('state', [
     /**
      * For a site's production build: what it was built from, how many builds
      * of those settings have now failed in a row, and whether the owner was
-     * told. The next build of the same episodes and address carries the
-     * count on.
+     * told of this one. The next build of the same episodes and address
+     * carries the count on.
      */
     failed: v.optional(
       v.object({

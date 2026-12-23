@@ -863,38 +863,6 @@ test('a rebuild asked for while the owner is being told doesn’t have them told
   }
 });
 
-test('no build can start while Resend leaves the notice to an owner unanswered', async () => {
-  const { failedRebuild, tellOwner } = await import('../src/server/rebuilds');
-  const { resendMailer } = await import('../src/server/platform/resend-mailer');
-  const show = showFor('unanswered', { state: 'active', subscriptionId: 'sub_1' });
-  await store.saveShow(show);
-  const failed = { seq: 1, siteUrl: 'https://unanswered.example', fingerprint: 'g:1', startedAt: '2027-06-01T00:00:00Z', count: 2, told: false };
-  await store.saveDeployment(show.id, { id: 'dpl_unanswered', target: 'production', state: 'error', message: 'exit code 1', failed });
-  const mail = vi
-    .spyOn(platform.platform.mailer, 'sendRebuildFailing')
-    .mockImplementation(resendMailer('re_test', 'Starpod <signin@mail.starpod.dev>').sendRebuildFailing);
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.useFakeTimers({ toFake: ['Date'] });
-  // Each try takes all the time it is given.
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-    vi.setSystemTime(Date.now() + ms);
-    return AbortSignal.abort();
-  });
-  const buildStarts: boolean[] = [];
-  const resend = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-    if (!init?.signal) vi.setSystemTime(Date.now() + 5 * 60_000);
-    buildStarts.push(await store.takeLock('submit', show.id, 'a build'));
-    throw new Error('no answer');
-  });
-  try {
-    await tellOwner(show, failedRebuild(await store.deploymentsOf(show.id), 1)!, false);
-    expect(buildStarts).toEqual([false, false, false]);
-  } finally {
-    vi.useRealTimers();
-    for (const spy of [mail, log, timeout, resend]) spy.mockRestore();
-  }
-});
-
 test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
   const { deploy, refreshDeployment } = await import('../src/server/publish');
   const show = { ...showFor('ordered', { state: 'active', subscriptionId: 'sub_1' }), published: null };

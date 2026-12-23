@@ -137,12 +137,12 @@ describe('deployment', () => {
 
   test('a rebuild that fails carries on the count of failures in a row', () => {
     const publishes = { seq: 3, build: 9, settings: {} as ShowSettings, siteUrl: 'https://a.example', fingerprint: 'g:1' };
-    const failing = (failedBefore?: { count: number; told: boolean }) =>
+    const failing = (failedBefore?: { count: number }) =>
       nextDeployment(
         { ...startDeployment('d9', 'production', new Date('2026-12-08T00:00:00Z')), publishes: { ...publishes, failedBefore } },
         { state: 'error', message: 'm' }
       );
     expect(failing()).toMatchObject({ failed: { seq: 3, count: 1, told: false, startedAt: '2026-12-08T00:00:00.000Z' } });
-    expect(failing({ count: 4, told: true })).toMatchObject({ failed: { count: 5, told: true } });
+    expect(failing({ count: 4 })).toMatchObject({ failed: { count: 5 } });
   });
 });

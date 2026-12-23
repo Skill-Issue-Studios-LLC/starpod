@@ -176,12 +176,8 @@ export async function deploy(
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
     const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
-    // A new episode or address may be what fixes it, so its waits start over;
-    // `told` stays, since the owner has heard the site isn't updating.
-    const failedBefore = failed && {
-      count: sameInputs(failed, { fingerprint, siteUrl: url }) ? failed.count : 0,
-      told: failed.told
-    };
+    // A new episode or address may be what fixes it, so its waits start over.
+    const failedBefore = failed && { count: sameInputs(failed, { fingerprint, siteUrl: url }) ? failed.count : 0 };
     const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);

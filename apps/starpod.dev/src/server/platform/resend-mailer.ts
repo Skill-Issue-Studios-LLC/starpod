@@ -6,7 +6,6 @@ import { CONTACT } from '../../lib/product';
 import type { Mailer } from './types';
 
 const ATTEMPTS = 3;
-/** With the waits between them, all attempts end well within the two minutes a show's lock lasts: tellOwner holds one. */
 const ATTEMPT_MS = 20_000;
 
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */

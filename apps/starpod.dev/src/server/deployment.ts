@@ -38,7 +38,7 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
         fingerprint,
         startedAt,
         count: (failedBefore?.count ?? 0) + 1,
-        told: failedBefore?.told ?? false
+        told: false
       };
       return { state: 'error', id, target, message: status.message, ...kept, failed };
     }
