@@ -1162,12 +1162,12 @@ test.describe('the stage on phones', () => {
         );
       };
       await page.route('**/_astro/*.js', (route) => route.abort());
-      await page.goto(byNumber(split));
+      await page.goto(split.path);
       const before = await layout();
 
       await page.unroute('**/_astro/*.js');
       const lines = page.waitForResponse('**/api/cues/*.json');
-      await page.goto(byNumber(split));
+      await page.goto(split.path);
       await (await lines).finished();
       await expect(page.locator('astro-island[ssr]:has(.script)')).toHaveCount(0);
       expect(await layout()).toEqual(before);
