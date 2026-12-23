@@ -38,6 +38,7 @@ import {
   playbackRate,
   playerExpanded,
   playNext,
+  savedPlace,
   seekTo,
   type Medium,
   type PlayableEpisode
@@ -134,11 +135,14 @@ function recover(source = generation) {
 }
 
 function savePosition(id: string, seconds: number) {
+  const place = Math.floor(seconds);
   try {
-    localStorage.setItem(POSITION_PREFIX + id, String(Math.floor(seconds)));
+    localStorage.setItem(POSITION_PREFIX + id, String(place));
   } catch {
     // Storage unavailable: resuming is a nicety, never a requirement.
+    return;
   }
+  savedPlace.value = { id, seconds: place };
 }
 
 

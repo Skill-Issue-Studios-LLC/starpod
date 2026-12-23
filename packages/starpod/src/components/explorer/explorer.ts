@@ -43,8 +43,10 @@ import {
   isPlaying,
   playEpisode,
   queue,
+  savedPlace,
   type PlayableEpisode
 } from '../state';
+import { pageTransition } from '../transition-clicks';
 import FullPlayButton from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
 import { effect, untracked } from '@preact/signals';
@@ -460,13 +462,6 @@ export function startExplorer() {
   let across = false;
 
   const inGrid = (card: Card) => card.li.parentElement === list;
-  const activeTransition = () => {
-    try {
-      return document.documentElement.matches(':active-view-transition');
-    } catch {
-      return false;
-    }
-  };
 
   // Right after a change, reading them lays the page out (the grid answers to
   // a container's width) with the cards of the window it had, only for the
@@ -783,9 +778,12 @@ export function startExplorer() {
       follow(true);
     };
     const wait = () => {
-      if (activeTransition()) {
-        const timer = window.setTimeout(wait, 100);
-        starting = () => clearTimeout(timer);
+      const transition = pageTransition();
+      if (transition) {
+        let stopped = false;
+        starting = () => (stopped = true);
+        const ended = () => stopped || wait();
+        transition.finished.then(ended, ended);
       } else if (typeof requestIdleCallback === 'function') {
         const idle = requestIdleCallback(begin, { timeout: 1000 });
         starting = () => cancelIdleCallback(idle);
@@ -2367,28 +2365,30 @@ export function startExplorer() {
 
   // A pause saves the place (the engine: where it stopped, or 0 at the
   // end), and the loaded card's progress follows: its bar, the In progress
-  // count, and the cut when that filter is on. Only on a pause, never on a
-  // tick; read just after, once the engine's own save has landed.
-  let wasPlaying = isPlaying.peek();
-  let saved = 0;
+  // count, and the cut when that filter is on. Never on a tick: a place
+  // saved while it plays waits for the pause.
+  let shown = savedPlace.peek();
   const stopProgress = effect(() => {
-    const playing = isPlaying.value;
-    if (wasPlaying && !playing && live) {
-      const card = live;
-      clearTimeout(saved);
-      saved = window.setTimeout(() => {
-        const was = inProgress(card.entry);
-        showProgress(card, readPosition(card.li.dataset.id!));
-        if (inProgress(card.entry) !== was) {
-          countProgress();
-          if (state.progress) {
-            render(state);
-            amend();
-          }
-        }
-      }, 250);
+    const place = savedPlace.value;
+    if (isPlaying.value || !place || place === shown) {
+      return;
     }
-    wasPlaying = playing;
+    shown = place;
+    untracked(() => {
+      const card = byId.get(place.id);
+      if (!card) {
+        return;
+      }
+      const was = inProgress(card.entry);
+      showProgress(card, place.seconds);
+      if (inProgress(card.entry) !== was) {
+        countProgress();
+        if (state.progress) {
+          render(state);
+          amend();
+        }
+      }
+    });
   });
 
   const stopQueue = effect(() => {
@@ -3050,7 +3050,6 @@ export function startExplorer() {
       stopClock();
       stopLive();
       stopProgress();
-      clearTimeout(saved);
       clearTimeout(stepping);
       words.disconnect();
       dim();

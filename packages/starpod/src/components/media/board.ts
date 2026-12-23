@@ -27,6 +27,7 @@ import {
   dequeue,
   enqueue,
   islandAt,
+  islandMoving,
   moveInQueue,
   playEpisode,
   queue,
@@ -771,17 +772,13 @@ export function mountBoard(host: HTMLElement): Board {
   // the card open, it waits for the island to land, then its covers fade in
   // one after another.
   let stopped = false;
-  function arrive() {
-    if (stopped) {
-      return;
+  const arrived = signal(false);
+  const stopArriving = effect(() => {
+    if (arrived.value && !(open() && islandMoving.value)) {
+      arrived.value = false;
+      untracked(() => commit(() => {}));
     }
-    const island = document.getElementById('player');
-    if (open() && island?.hasAttribute('data-moving')) {
-      window.setTimeout(arrive, 100);
-      return;
-    }
-    commit(() => {});
-  }
+  });
   const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 200));
   const lean = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   // A shelf that failed to load is asked for again each time the card
@@ -812,7 +809,7 @@ export function mountBoard(host: HTMLElement): Board {
           return;
         }
         if (ok) {
-          arrive();
+          arrived.value = true;
           stopAsking();
         } else {
           failed.value = true;
@@ -829,6 +826,7 @@ export function mountBoard(host: HTMLElement): Board {
       stopClosing();
       stopState();
       stopAsking();
+      stopArriving();
     }
   };
 }
