@@ -47,7 +47,7 @@ const episode = (n: number, title: string) => ({
 const episodes = [episode(1, 'Ember Octane'), episode(2, 'Svelte Runes')];
 
 async function type(query: string) {
-  fireEvent.input(screen.getByPlaceholderText('Search episodes...'), {
+  fireEvent.input(screen.getByPlaceholderText('Search episodes'), {
     target: { value: query }
   });
   await waitFor(() => expect(asked.has(query)).toBe(true));
@@ -130,7 +130,8 @@ describe('SearchDialog with transcripts', () => {
   it('keeps the last moments while the query goes on, and drops them for another', async () => {
     const { answer } = await type('zz');
     await act(async () => answer({ hits: [hit(0, 75)] }));
-    const input = screen.getByPlaceholderText('Search episodes...');
+    await screen.findByRole('group', { name: 'Said in episodes' });
+    const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'zzz' } });
     expect(screen.getAllByRole('option')).toHaveLength(1);
 

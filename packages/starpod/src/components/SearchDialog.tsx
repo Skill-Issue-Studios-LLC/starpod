@@ -19,11 +19,7 @@ import {
   type ExcerptPart,
   type NotesHit
 } from './notes-search';
-import {
-  searchTranscripts,
-  type SpokenAnswer,
-  type SpokenHit
-} from './transcript-search';
+import type { SpokenAnswer, SpokenHit } from './transcript-search';
 import { formatClock } from '../utils/playable';
 
 /** A host or guest, as the explorer's With filter lists them. */
@@ -83,6 +79,9 @@ const NOTES_DELAY = 150;
 /** The same for the transcripts, which take more to search: a few episodes'
  * cue files. */
 const SPOKEN_DELAY = 300;
+
+/** The transcripts' search, on no page until the palette opens. */
+const loadTranscriptSearch = () => import('./transcript-search');
 
 /** A row's element id, stable across re-filters, for the input's
  * aria-activedescendant. */
@@ -181,6 +180,9 @@ export default function SearchDialog({
       void loadNotesSearch().then((notesSearch) =>
         setNotesReady(notesSearch !== null)
       );
+      // Here before the first query has been still for SPOKEN_DELAY. If it
+      // fails, the search that wants it answers with nothing.
+      loadTranscriptSearch().catch(() => {});
     }
   }, [open]);
 
@@ -252,7 +254,10 @@ export default function SearchDialog({
     }
     const stale = new AbortController();
     const timer = setTimeout(() => {
-      searchTranscripts(typed, episodes, stale.signal)
+      loadTranscriptSearch()
+        .then(({ searchTranscripts }) =>
+          searchTranscripts(typed, episodes, stale.signal)
+        )
         .catch((): SpokenAnswer => ({ hits: [] }))
         .then(
           (answer) =>

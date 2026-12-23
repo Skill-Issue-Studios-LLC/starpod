@@ -24,7 +24,7 @@ async function openPalette(page: Page) {
   );
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByRole('option').first()).toBeVisible();
-  return { read, input: page.getByPlaceholder('Search episodes...') };
+  return { read, input: page.getByPlaceholder('Search episodes') };
 }
 
 const said = (page: Page) =>
