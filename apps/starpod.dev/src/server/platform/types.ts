@@ -128,6 +128,10 @@ export interface Mailer {
 
 export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
+  /** The URLs of the pictures whose name starts with `prefix`. */
+  listImages(prefix: string): Promise<string[]>;
+  /** Deletes the pictures at these URLs; ones already gone are fine. */
+  deleteImages(urls: string[]): Promise<void>;
 }
 
 export type Platform = {

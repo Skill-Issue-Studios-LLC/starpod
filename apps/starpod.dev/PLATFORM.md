@@ -233,6 +233,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
      where plan_state = 'canceled' and json_extract(plan, '$.paused');
      ```
+- **Photos and logos.** Sites link to them in Blob, so they stay. A show can upload 500 (`limits.ts`), counted by listing
+  its folders. An upload is at most 4 MB, because Vercel refuses a request
+  over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
