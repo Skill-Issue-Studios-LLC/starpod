@@ -65,7 +65,8 @@ let everyone: Promise<Array<ArchiveChoice>> | undefined;
 /**
  * Everyone in the archive and how many episodes they are on, most first: the
  * With filter's choices without the card art, for the search palette (every
- * page). Gathered once; empty when no episode names anyone.
+ * page). Gathered once; empty when no episode names anyone. A cast source or
+ * feed that fails to load rejects, as it does for every page with people.
  */
 export function loadPeople(): Promise<Array<ArchiveChoice>> {
   everyone ??= (async () => {
@@ -97,7 +98,7 @@ export function loadPeople(): Promise<Array<ArchiveChoice>> {
     return choices.sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label)
     );
-  })().catch(() => []);
+  })();
   return everyone;
 }
 
@@ -128,18 +129,8 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
   );
 
   const years = new Map<string, number>();
-  const everyone = new Map<string, ArchiveChoice>();
   for (const card of cards) {
     years.set(card.year, (years.get(card.year) ?? 0) + 1);
-    for (const person of card.people) {
-      const choice = everyone.get(person.id);
-      everyone.set(person.id, {
-        value: person.id,
-        label: person.name,
-        count: (choice?.count ?? 0) + 1,
-        avatar: person.avatar
-      });
-    }
   }
 
   return {
@@ -149,8 +140,6 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
       .map(
         ([year, count]): ArchiveChoice => ({ value: year, label: year, count })
       ),
-    people: [...everyone.values()].sort(
-      (a, b) => b.count - a.count || a.label.localeCompare(b.label)
-    )
+    people: await loadPeople()
   };
 }

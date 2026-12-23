@@ -72,6 +72,28 @@ export function htmlToMarkdown(html: string): string {
 }
 
 /**
+ * The show's page on each platform it has one on, as a markdown list; with
+ * `verbs`, each says what to do there ("Listen on Spotify").
+ */
+function platformList(
+  { platforms }: StarpodConfig,
+  { verbs = false } = {}
+): string {
+  return (
+    [
+      ['Listen on ', 'Apple Podcasts', platforms.apple],
+      ['Listen on ', 'Spotify', platforms.spotify],
+      ['Watch on ', 'YouTube', platforms.youtube],
+      ['Listen on ', 'Overcast', platforms.overcast],
+      ['Listen on ', 'Pocket Casts', platforms.pocketCasts]
+    ] as const
+  )
+    .filter(([, , url]) => url)
+    .map(([verb, name, url]) => `- [${verbs ? verb : ''}${name}](${url})\n`)
+    .join('');
+}
+
+/**
  * Generate the "When To Use This Site" guidance section shared by llms.txt and
  * the for-llms page. Tells agents which jobs this site is the right source for
  * and how to fetch machine-readable content.
@@ -164,21 +186,7 @@ export function generateLlmsTxt(
   content += `## Optional\n\n`;
   content += `- [RSS Feed](${config.rssFeed}): Direct access to podcast RSS\n`;
 
-  if (config.platforms.apple) {
-    content += `- [Listen on Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    content += `- [Listen on Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    content += `- [Watch on YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    content += `- [Listen on Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    content += `- [Listen on Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  content += platformList(config, { verbs: true });
 
   return content;
 }
@@ -195,14 +203,12 @@ function literalLine(text: string) {
     .replace(/^[-+=]/, '\\$&')
     .replace(/^(\d+)([.)])/, '$1\\$2');
 }
-/**
- * Generate markdown for a single episode
- */
-export function generateEpisodeMarkdown(
+
+/** A single episode's markdown up to its transcript. */
+function episodeIntro(
   episode: Episode,
   show: Show,
   config: StarpodConfig,
-  transcriptContent?: string,
   guests: Array<string> = []
 ): string {
   const hostNames = config.hosts.map((h) => h.name).join(', ');
@@ -224,13 +230,22 @@ export function generateEpisodeMarkdown(
 
   markdown += `## Audio\n\n[Download or listen to episode](${episode.audio.src})\n\n`;
 
-  if (transcriptContent) {
-    markdown += `## Transcript\n\n${transcriptContent}\n`;
-  } else {
-    markdown += `## Transcript\n\nTranscript not available for this episode.\n`;
-  }
-
   return markdown;
+}
+
+const NO_TRANSCRIPT = 'Transcript not available for this episode.';
+
+/**
+ * Generate markdown for a single episode
+ */
+export function generateEpisodeMarkdown(
+  episode: Episode,
+  show: Show,
+  config: StarpodConfig,
+  transcriptContent?: string,
+  guests?: Array<string>
+): string {
+  return `${episodeIntro(episode, show, config, guests)}## Transcript\n\n${transcriptContent || NO_TRANSCRIPT}\n`;
 }
 
 /**
@@ -321,21 +336,7 @@ export function generateForLlmsMarkdown(
   markdown += `Access any episode at \`/{episode-slug}.html.md\` to view the full transcript if available.\n\n`;
 
   markdown += `## How to Listen\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   markdown += `\n## RSS Feed\n\n`;
   markdown += `Direct RSS feed access: ${config.rssFeed}\n\n`;
@@ -371,21 +372,7 @@ export function generateAboutMarkdown(
   }
 
   markdown += `## Listen to the Show\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   return markdown;
 }
@@ -426,21 +413,7 @@ export function generateHomeMarkdown(
   markdown += `- [OpenAPI Specification](${baseUrl}/openapi.json)\n\n`;
 
   markdown += `## Listen\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
   markdown += `- [RSS Feed](${config.rssFeed})\n`;
 
   return markdown;
@@ -476,21 +449,7 @@ export function generateContactMarkdown(
   }
 
   markdown += `## Follow the Show\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   return markdown;
 }
@@ -513,17 +472,11 @@ export function generateLlmsFullTxt(
   let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
   for (const episode of episodes) {
-    const markdown = generateEpisodeMarkdown(
-      episode,
-      show,
-      config,
-      undefined,
-      guestsBySlug.get(episode.episodeSlug)
-    );
-    content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
-    content += transcriptSlugs.has(episode.episodeSlug)
-      ? `## Transcript\n\n[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)\n\n`
-      : `## Transcript\n\nTranscript not available for this episode.\n\n`;
+    const transcript = transcriptSlugs.has(episode.episodeSlug)
+      ? `[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)`
+      : NO_TRANSCRIPT;
+    content += `---\n\n${episodeIntro(episode, show, config, guestsBySlug.get(episode.episodeSlug))}`;
+    content += `## Transcript\n\n${transcript}\n\n`;
   }
 
   return content;
