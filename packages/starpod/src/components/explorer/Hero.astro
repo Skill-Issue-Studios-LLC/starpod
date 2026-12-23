@@ -91,19 +91,47 @@ const number = episodeLabel(episode.episodeNumber);
   </div>
 
   <div class="xp-hero-meta [grid-area:meta]">
-    <p class="mb-[0.6rem] text-sm font-demibold text-accent-ink">
-      <span
-        aria-hidden="true"
-        class="xp-onair mr-[0.4rem] hidden h-[0.7rem] items-end gap-0.5 align-[-1px]"
-        ><span class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span><span
-          class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span><span
-          class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span></span
-      >
-      Latest episode
-    </p>
+    <div class="mb-[0.6rem] flex gap-x-4 text-sm font-demibold whitespace-nowrap">
+      <p class="text-accent-ink">
+        <span
+          aria-hidden="true"
+          class="xp-onair mr-[0.4rem] hidden h-[0.7rem] items-end gap-0.5 align-[-1px]"
+          ><span class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span><span
+            class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span><span
+            class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span></span
+        >
+        Latest episode
+      </p>
+      {
+        trailer && (
+          <Fragment>
+          <div data-xp-trailer>
+            <TrailerButton
+              client:load
+              trailer={{
+                ...toPlayable(trailer, show),
+                episodeNumber: undefined,
+                slug: undefined
+              }}
+            />
+          </div>
+          {/* Before first paint, so it never flashes at a returning visitor. */}
+          <script is:inline data-astro-rerun define:vars={{ prefix: POSITION_PREFIX }}>
+            try {
+              document.querySelector('[data-xp-trailer]').hidden = Object.keys(
+                localStorage
+              ).some((key) => key.startsWith(prefix));
+            } catch {
+              // No storage: everyone is new.
+            }
+          </script>
+          </Fragment>
+        )
+      }
+    </div>
     <h2
       class="xp-hero-title m-0 mb-[0.85rem] font-display max-w-headline text-[clamp(2rem,1.2rem+2.6vw,3.6rem)] leading-none font-extrabold tracking-snug uppercase font-stretch-[72%]"
       id="xp-hero-title"
@@ -159,32 +187,6 @@ const number = episodeLabel(episode.episodeNumber);
         Show notes and transcript
         <ArrowOutIcon size={16} />
       </a>
-      {
-        trailer && (
-          <Fragment>
-          <div data-xp-trailer>
-            <TrailerButton
-              client:load
-              trailer={{
-                ...toPlayable(trailer, show),
-                episodeNumber: undefined,
-                slug: undefined
-              }}
-            />
-          </div>
-          {/* Before first paint, so it never flashes at a returning visitor. */}
-          <script is:inline data-astro-rerun define:vars={{ prefix: POSITION_PREFIX }}>
-            try {
-              document.querySelector('[data-xp-trailer]').hidden = Object.keys(
-                localStorage
-              ).some((key) => key.startsWith(prefix));
-            } catch {
-              // No storage: everyone is new.
-            }
-          </script>
-          </Fragment>
-        )
-      }
     </div>
   </div>
 </section>

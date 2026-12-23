@@ -40,3 +40,28 @@ test('someone who has played an episode is not offered the trailer', async ({ pa
   await expect(page.getByRole('button', { name: /^Play episode$/ })).toBeVisible();
   await expect(start(page)).toBeHidden();
 });
+
+test('the offer takes no room of its own, at any width', async ({ page }) => {
+  await page.goto('/');
+  const places = async () => {
+    const tops: Array<number> = [];
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      tops.push(
+        await page
+          .locator('[data-explorer]')
+          .evaluate((el) => el.getBoundingClientRect().top + scrollY)
+      );
+    }
+    return tops;
+  };
+  await expect(start(page)).toBeVisible();
+  const offered = await places();
+  await page.evaluate(
+    (id) => localStorage.setItem(`starpod:pos:${id}`, '900'),
+    episodes[3]!.guid
+  );
+  await page.reload();
+  await expect(start(page)).toBeHidden();
+  expect(await places()).toEqual(offered);
+});
