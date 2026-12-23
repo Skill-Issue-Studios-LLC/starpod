@@ -100,6 +100,15 @@ describe('prefetchFeedTranscripts', () => {
 });
 
 describe('getEpisodeCues', () => {
+  it('leaves the failure to the lookups when the collection cannot be read', async () => {
+    vi.mocked(getCollection).mockRejectedValueOnce(new Error('unreadable'));
+    vi.stubGlobal('fetch', vi.fn());
+
+    await expect(
+      prefetchFeedTranscripts([{ episodeNumber: '7' } as Episode])
+    ).resolves.toBeUndefined();
+  });
+
   it('fails, rather than drop the transcript, when the collection cannot be read', async () => {
     vi.mocked(getCollection).mockRejectedValueOnce(new Error('unreadable'));
 
