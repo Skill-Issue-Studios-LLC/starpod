@@ -8,7 +8,7 @@ import { dasherize } from '../utils/dasherize';
 import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
-import LiveScript from './media/LiveScript';
+import LiveScript, { OPENING } from './media/LiveScript';
 import PersonFace from './PersonFace.astro';
 import StageControls from './media/StageControls';
 
@@ -55,7 +55,8 @@ const presets = [
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
-const cues = people.length ? await getEpisodeCues(episode) : null;
+const cues = await getEpisodeCues(episode);
+const opening = [...(cues ?? [])].sort((a, b) => a.s - b.s).slice(0, OPENING);
 const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
@@ -218,7 +219,7 @@ const cast = await Promise.all(
         </div>
       )
     }
-    <LiveScript client:only="preact" episode={playable} />
+    <LiveScript client:load episode={playable} opening={opening} />
   </div>
 
 </section>
