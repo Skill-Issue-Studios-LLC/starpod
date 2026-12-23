@@ -2,7 +2,7 @@ import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';
-import type { Billing, BillingEvent } from './types';
+import { BadSignature, type Billing, type BillingEvent } from './types';
 
 /**
  * Polar is the merchant of record: it sells Standard to the show, and
@@ -15,25 +15,25 @@ import type { Billing, BillingEvent } from './types';
  * read here are parsed.
  */
 const SubscriptionEvent = v.object({
-  type: v.picklist(['subscription.active', 'subscription.past_due', 'subscription.revoked']),
-  data: v.object({ id: v.string(), metadata: v.object({ showId: v.string(), ownerId: v.optional(v.string()) }) })
+  // Not `subscription.canceled`: it only schedules the end, so the site stays
+  // live until `subscription.revoked`.
+  type: v.picklist([
+    'subscription.active',
+    'subscription.past_due',
+    'subscription.paused',
+    'subscription.resumed',
+    'subscription.revoked'
+  ]),
+  // The subscription as it was when Polar made the event.
+  data: v.object({
+    id: v.string(),
+    status: v.string(),
+    created_at: v.string(),
+    modified_at: v.nullable(v.string()),
+    metadata: v.object({ showId: v.string(), ownerId: v.optional(v.string()) })
+  })
 });
-
-export function toBillingEvent(payload: unknown): BillingEvent | null {
-  const parsed = v.safeParse(SubscriptionEvent, payload);
-  if (!parsed.success) return null;
-  const { type, data } = parsed.output;
-  const change: PlanEvent =
-    // Sent when a subscription starts, and again when a late payment recovers it.
-    type === 'subscription.active'
-      ? { type: 'subscribed', subscriptionId: data.id }
-      : type === 'subscription.past_due'
-        ? { type: 'payment_failed', subscriptionId: data.id }
-        : // Access ends: at the end of a canceled period, or when retries run out.
-          // `subscription.canceled` only schedules that, so the site stays live until then.
-          { type: 'ended', subscriptionId: data.id };
-  return { showId: data.metadata.showId, ownerId: data.metadata.ownerId, subscriptionId: data.id, changes: [change] };
-}
+type EventSubscription = v.InferOutput<typeof SubscriptionEvent>['data'];
 
 /** Polar's subscription calls that the plan is read from. */
 export type Subscriptions = {
@@ -50,6 +50,7 @@ type PolarSubscription = {
   status: string;
   started_at: string | null;
   created_at: string;
+  modified_at: string | null;
   metadata?: Record<string, unknown>;
 };
 
@@ -64,40 +65,51 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  * read from Polar's subscriptions as they stand now. The newest one that
  * still gives access is the plan's; with none, the event's has ended.
  *
+ * Polar answers from a replica, which can lag behind the event, and it can
+ * send an old event again. So the event's own subscription is read from
+ * whichever copy Polar changed last, the event's or the lookup's. Each
+ * change carries when that was, so that one saved late can't undo a newer.
+ *
  * An event's own subscription that no longer gives access is recorded as
  * ended first, whatever else holds: ended ones never come back, so of two
  * deliveries read at different moments, the one committed last can't make
- * a revoked subscription current again.
+ * a revoked subscription current again. A paused one can come back, so it
+ * is recorded as paused.
  *
  * Only subscriptions bought by the event's owner count (and ones from
  * before owners were recorded), so a former owner's subscription never
  * becomes the plan of the show they handed over.
  */
-export async function currentChange(
+async function currentChange(
   subscriptions: Subscriptions,
   productId: string,
-  event: BillingEvent
+  event: EventSubscription
 ): Promise<BillingEvent> {
-  const { showId, ownerId, subscriptionId } = event;
+  const { id: subscriptionId, metadata: { showId, ownerId } } = event;
   const sameOwner = (s: PolarSubscription) => {
     const bought = s.metadata?.ownerId;
     return typeof bought !== 'string' || ownerId === undefined || bought === ownerId;
   };
-  const [own, { items }] = await Promise.all([
+  const [found, { items }] = await Promise.all([
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
   ]);
+  const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
+  const own = changed(found) > changed(event) ? found : { ...found, status: event.status, modified_at: event.modified_at };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
   const newest = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))]
     .filter((s) => isLive(s.status))
     .sort((a, b) => since(b) - since(a))[0];
-  const changes: PlanEvent[] = isLive(own.status) ? [] : [{ type: 'ended', subscriptionId }];
+  const changes: PlanEvent[] = isLive(own.status)
+    ? []
+    : [own.status === 'paused' ? { type: 'paused', subscriptionId, at: changed(own) } : { type: 'ended', subscriptionId }];
   if (newest) {
-    changes.push({ type: 'subscribed', subscriptionId: newest.id });
-    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
+    const seen = { subscriptionId: newest.id, at: changed(newest) };
+    changes.push({ type: 'subscribed', ...seen });
+    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', ...seen });
   }
   const boughtBy = newest?.metadata?.ownerId;
-  return { ...event, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
+  return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
 
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
@@ -142,10 +154,13 @@ export function polarBilling(options: {
       } catch (error) {
         // A signed event of a type this SDK does not know yet is not ours to handle.
         if (error instanceof webhooks.PolarWebhookUnknownTypeError) return null;
+        if (error instanceof webhooks.PolarWebhookVerificationError) throw new BadSignature(error.message);
         throw error;
       }
-      const parsed = toBillingEvent(event);
-      return parsed && currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed);
+      const parsed = v.safeParse(SubscriptionEvent, event);
+      return parsed.success
+        ? currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed.output.data)
+        : null;
     },
 
     async portalUrl(subscriptionId, email, returnUrl) {

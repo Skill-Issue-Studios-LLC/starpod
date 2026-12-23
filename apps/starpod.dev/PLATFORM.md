@@ -73,9 +73,11 @@ type Show = {
 }
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
+                                                 // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
+  | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
@@ -146,7 +148,24 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
-  the end, so the site stays live until the period runs out. Once the plan
+  the end, so the site stays live until the period runs out.
+  `subscription.paused` takes the site offline, since Polar bills nothing and
+  revokes access until `subscription.resumed` brings it back. The endpoint in
+  Polar's dashboard must send all five. Each event has a copy of its
+  subscription, and Studio looks the subscription up as well. The lookup can
+  lag behind the event, and Polar can send an old event again, so the copy
+  with the later `modified_at` decides. That time is saved with the plan
+  (`seen`), and a copy older than the saved one changes nothing: of two
+  deliveries handled at once, either may be saved last. Polar is told all is
+  well even then, so no event uses up its tries for being early or late. A
+  pause counts even if Studio never heard the subscription start, so the show
+  can't be bought again meanwhile. The webhook
+  answers once the plan is saved and brings the site in line afterward
+  (`waitUntil`, within the function's 300 seconds, set in
+  `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
+  turns the endpoint off after 10 events in a row fail. Only a bad
+  signature gets a 400; anything else that fails is logged and gets a 503.
+  Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings, earlier
@@ -183,6 +202,35 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   record carries on how many failed in a row before it, so old records can
   go, and after the second the owner is emailed, once until a build works,
   they publish or the site goes offline.
+- **Rolling back by hand.** If you roll a show's project back in Vercel,
+  promote a build afterward. A rollback
+  [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
+  of new production builds, and promoting one turns it on again. Until then
+  visitors get none of the builds Studio sends. Each hourly pass rebuilds the
+  site again, and if the plan ends, the site stays online, because the offline
+  page is a build too.
+- **Rolling the app back.** Vercel's rollback restores old code, not old data.
+  A version from before paused plans can't read one, and one paused show with a
+  site stops its whole hourly pass. So fix forward if you can. To roll back
+  past them:
+  1. In Polar, keep subscription pausing off in the customer portal, and
+     pause none by hand.
+  2. Give paused plans a state the old version knows, which also keeps their
+     sites offline. Then roll back at once.
+     ```sql
+     update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
+     where plan_state = 'paused';
+     ```
+  3. While rolled back, a subscription that resumes doesn't bring its site
+     back, and its owner is offered a second one. Watch Polar for both.
+  4. After going forward again, restore the paused plans. The old version drops
+     the mark from a plan if it handles an event for it, so compare with the
+     paused subscriptions in Polar. Then have Polar send again the last event
+     of each that has resumed or ended since.
+     ```sql
+     update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
+     where plan_state = 'canceled' and json_extract(plan, '$.paused');
+     ```
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

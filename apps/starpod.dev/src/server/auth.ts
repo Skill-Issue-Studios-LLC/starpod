@@ -19,6 +19,7 @@ export const auth = betterAuth({
   rateLimit: { storage: 'database' },
   plugins: [
     magicLink({
+      expiresIn: 60 * 30,
       sendMagicLink: ({ email, url }) => platform.mailer.sendSignInLink(email, url)
     })
   ]

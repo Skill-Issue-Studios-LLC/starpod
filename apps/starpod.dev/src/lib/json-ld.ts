@@ -1,4 +1,4 @@
-import { DESCRIPTION, features, GITHUB, PRICE } from './product';
+import { DESCRIPTION, faqs, features, GITHUB, PRICE } from './product';
 
 /** Items as the text of a JSON-LD script. Only `<` could end it early. */
 export function jsonLd(items: object[]): string {
@@ -13,7 +13,7 @@ const organization = (site: URL) => ({
   sameAs: ['https://github.com/Skill-Issue-Studios-LLC']
 });
 
-/** The landing page: who makes Starpod, and what it is and costs. */
+/** The landing page: who makes Starpod, what it is and costs, and its questions. */
 export function landingSchema(site: URL): object[] {
   const publisher = { '@id': new URL('/#organization', site).href };
   return [
@@ -48,6 +48,11 @@ export function landingSchema(site: URL): object[] {
           }
         }
       ]
+    },
+    {
+      '@type': 'FAQPage',
+      '@id': new URL('/#faq', site).href,
+      mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } }))
     }
   ];
 }

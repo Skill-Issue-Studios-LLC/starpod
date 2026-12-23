@@ -7,9 +7,8 @@ import { syncWithPlan } from './publish';
 
 /**
  * Applies a payment event, from Polar's webhook or the fake checkout. Safe
- * to repeat: the plan machine ignores events that no longer apply. Then
- * takes the site offline or brings it back; if that fails, the hourly
- * pass does it (takeOffline, redeployIfStale).
+ * to repeat: the plan machine ignores events that no longer apply. The
+ * site follows with syncAfterBilling.
  *
  * The plan changes only while the owner who bought the subscription still
  * holds the show. A former owner's checkout that completes after a claim
@@ -30,9 +29,10 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const held = owned || ownerId === undefined ? undefined : await getShow(showId);
   if (held) {
     // The delivery may have found the current owner's own subscription live: it stays the plan.
+    // The former owner's never becomes it, not even paused: it is revoked below.
+    const changes = event.changes.filter((c) => c.type !== 'paused');
     const theirs =
-      event.boughtBy === held.ownerId &&
-      (await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), held.ownerId));
+      event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
     if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
     const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
     if (live) {
@@ -40,6 +40,15 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
       await platform.billing.revokeSubscription(subscriptionId);
     }
   }
+}
+
+/**
+ * Takes the site offline or brings it back, as the saved plan now has it. It
+ * may send a whole build, which takes longer than Polar waits for an answer.
+ * Never throws: if it fails, the hourly pass does it (takeOffline,
+ * redeployIfStale).
+ */
+export async function syncAfterBilling(showId: string): Promise<void> {
   try {
     await syncWithPlan(showId);
   } catch (error) {
