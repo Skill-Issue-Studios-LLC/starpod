@@ -28,6 +28,7 @@ import {
   main as applyVercelMarkdownNegotiation,
   pagesToMarkdownPaths
 } from './vercel-md-negotiation.mjs';
+import { numberRedirectRoutes } from './vercel-number-redirects.mjs';
 
 /**
  * Built-in components a site may replace via the `components` option. Each
@@ -143,6 +144,8 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/[...notFound]', entrypoint: '[...notFound].astro' },
   { pattern: '/[episode]', entrypoint: '[episode].astro' },
   { pattern: '/[episode].html.md', entrypoint: '[episode].html.md.ts' },
+  { pattern: '/[number]', entrypoint: '[number].astro' },
+  { pattern: '/[number].html.md', entrypoint: '[number].html.md.ts' },
   { pattern: '/about', entrypoint: 'about.astro' },
   { pattern: '/about.html.md', entrypoint: 'about.html.md.ts' },
   { pattern: '/contact', entrypoint: 'contact.astro' },
@@ -339,12 +342,14 @@ export default function starpod(
   // Each episode page's publish date, by path, from the build's search
   // records: read in astro:build:done before the sitemap is written.
   const published = new Map<string, string>();
+  // Each episode's short path (/42, /Bonus) and the page it redirects to,
+  // from the same records.
+  const aliases = new Map<string, string>();
   // Known once astro:config:done runs.
   let base = '/';
   const sitemapHooks = sitemap({
-    // Episodes by slug only: their number aliases (/42, /Bonus) are not
-    // canonical.
-    filter: (page) => !/^\/(?:\d+|Bonus)$/.test(sitemapPage(page, base)),
+    // Episodes by slug only: their short paths redirect.
+    filter: (page) => !aliases.has(sitemapPage(page, base).slice(1)),
     serialize: (item) => {
       const lastmod = published.get(sitemapPage(item.url, base));
       return lastmod ? { ...item, lastmod } : item;
@@ -473,6 +478,9 @@ export default function starpod(
           if (record.published !== undefined) {
             published.set(record.url, new Date(record.published).toISOString());
           }
+          if (record.alias !== undefined) {
+            aliases.set(record.alias, record.url);
+          }
         }
         await sitemapHooks['astro:build:done']?.(options);
         // Before the Vercel adapter copies `dir` to .vercel/output/static.
@@ -480,8 +488,9 @@ export default function starpod(
         if (!onVercel) {
           return;
         }
-        // Injects `Accept: text/markdown` content-negotiation routes into the
-        // Vercel build output. The adapter runs
+        // Injects redirects from episode numbers, and `Accept: text/markdown`
+        // content-negotiation routes, into the Vercel build output. The
+        // adapter runs
         // first in astro:build:done (Astro unshifts it), so config.json exists
         // here — but the static dir is only copied afterwards, so the markdown
         // twin paths are derived from the build's generated assets, not the
@@ -492,7 +501,10 @@ export default function starpod(
           .map((url) => fileURLToPath(url).slice(outputBase.length));
         applyVercelMarkdownNegotiation(
           fileURLToPath(new URL('./.vercel/output', projectRoot)),
-          pagesToMarkdownPaths(generated)
+          pagesToMarkdownPaths(generated).filter(
+            (path) => !aliases.has(path.slice(1))
+          ),
+          numberRedirectRoutes(aliases)
         );
       }
     }

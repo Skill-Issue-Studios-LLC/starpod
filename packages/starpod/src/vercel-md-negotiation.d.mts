@@ -1,4 +1,4 @@
-interface VercelRoute {
+export interface VercelRoute {
   src?: string;
   dest?: string;
   headers?: Record<string, string>;
@@ -17,11 +17,17 @@ interface VercelOutputConfig {
   [key: string]: unknown;
 }
 
+export const escapeRegex: (value: string) => string;
 export function collectMarkdownPaths(staticDir: string): string[];
 export function pagesToMarkdownPaths(pathnames: string[]): string[];
 export function buildNegotiationRoutes(mdPaths: string[]): NegotiationRoute[];
 export function patchConfig(
   config: VercelOutputConfig,
-  mdPaths: string[]
+  mdPaths: string[],
+  redirects?: VercelRoute[]
 ): { config: VercelOutputConfig; inserted: number };
-export function main(outputDir?: string, mdPaths?: string[] | null): void;
+export function main(
+  outputDir?: string,
+  mdPaths?: string[] | null,
+  redirects?: VercelRoute[]
+): void;

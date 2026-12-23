@@ -296,8 +296,7 @@ If you provide episode transcripts in
 included in the LLM-accessible content. Transcripts are cleaned (timestamps
 removed) and formatted for optimal LLM consumption.
 
-All transcript content is available at `/{episode-slug}.html.md` or
-`/{episode-number}.html.md`.
+All transcript content is available at `/{episode-slug}.html.md`.
 
 **Note:** Transcripts are optional. The LLM discovery features work perfectly
 fine without them, using episode descriptions and metadata from your RSS feed.
@@ -317,7 +316,8 @@ your `starpod.config.ts` and RSS feed:
 - `/contact.html.md` - Markdown version of the contact page
 - `/episodes-index.html.md` - Complete episode listing
 - `/{episode-slug}.html.md` - Individual episode with transcript
-- `/{episode-number}.html.md` - Alternative episode URL
+- `/{episode-number}.html.md` - A summary that points to the episode's
+  markdown; on Vercel, a redirect to it
 - `/openapi.json` - OpenAPI 3.1 spec describing the JSON API endpoints
   (episode search, episode pagination, contact form)
 

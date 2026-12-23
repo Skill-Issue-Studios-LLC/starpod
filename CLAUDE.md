@@ -105,7 +105,10 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
 ### Source Structure
 
 - `src/pages/` — Astro pages and API routes. Dynamic episode pages use
-  `[episode].astro`. LLM-friendly `.html.md.ts` endpoints generate markdown
+  `[episode].astro`. `[number].astro` sends an episode's number (`/42`, or
+  `/Bonus` for the feed's oldest bonus; `src/lib/number-aliases.ts`) on to its slug:
+  a script redirect, or on Vercel a real one the build hook adds to the
+  output's routes (`src/vercel-number-redirects.mjs`). LLM-friendly `.html.md.ts` endpoints generate markdown
   versions. `openapi.json.ts` publishes an OpenAPI spec for the JSON API.
   `[...notFound].astro` is an on-demand (prerender=false) catch-all that
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
