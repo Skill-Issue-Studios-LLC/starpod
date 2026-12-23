@@ -28,6 +28,7 @@ const RESERVED = new Set([
   '_starpod',
   'about',
   'api',
+  'collections',
   'contact',
   'episodes-index',
   'for-llms',
@@ -35,7 +36,7 @@ const RESERVED = new Set([
   'pagefind'
 ]);
 
-const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));
+export const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));
 
 /** http(s), mail and phone links, and links within the site. */
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?![/\\\t\r\n])|#)/i;

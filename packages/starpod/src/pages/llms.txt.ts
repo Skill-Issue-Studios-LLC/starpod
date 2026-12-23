@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 
+import { collectionPages } from '../lib/collections';
 import { generateLlmsTxt } from '../lib/llms';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
@@ -18,7 +19,7 @@ export const GET: APIRoute = async ({ site }) => {
     recentEpisodes,
     starpodConfig,
     site,
-    pages
+    [...pages, ...(await collectionPages())]
   );
 
   return new Response(content, {

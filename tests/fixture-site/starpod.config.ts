@@ -1,6 +1,7 @@
 import { castFile } from 'starpod/cast';
 import { defineStarpodConfig } from 'starpod/config';
 
+import { collections } from './episode-collections';
 import { hosts, ORIGINS, show } from './feed/episodes';
 import { pages } from './pages';
 
@@ -40,6 +41,7 @@ export default defineStarpodConfig({
     { label: 'Sponsor', href: '/sponsor', icon: 'sponsor' }
   ],
   pages,
+  collections,
   cast: castFile('./cast.json'),
   head: [
     { tag: 'meta', attrs: { name: 'fixture-head', content: 'from the head option' } },

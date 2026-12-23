@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 
+import { collectionPages } from '../lib/collections';
 import {
   getEpisodeTranscriptText,
   prefetchFeedTranscripts
@@ -35,7 +36,7 @@ export const GET: APIRoute = async ({ site }) => {
     transcriptSlugs,
     site,
     guestsBySlug,
-    pages
+    [...pages, ...(await collectionPages())]
   );
 
   return new Response(content, {

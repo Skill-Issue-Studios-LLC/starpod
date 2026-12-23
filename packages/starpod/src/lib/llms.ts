@@ -1,10 +1,11 @@
 import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
+import type { EpisodeCollection } from './collections';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
-import type { CustomPage } from '../utils/pages';
+import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
 
 /**
@@ -141,6 +142,9 @@ export function generateDeveloperResourcesSection(
   return content;
 }
 
+/** A page llms.txt lists by its markdown twin. */
+type ListedPage = { path: string; title: string; description?: string };
+
 /**
  * Generate llms.txt content following the specification
  */
@@ -149,7 +153,7 @@ export function generateLlmsTxt(
   recentEpisodes: Episode[],
   config: StarpodConfig,
   siteUrl?: URL,
-  pages: Array<CustomPage> = []
+  pages: Array<ListedPage> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
   const hostNames = config.hosts.map((h) => h.name).join(', ');
@@ -275,15 +279,43 @@ export function generateEpisodesIndex(
   markdown += `---\n\n`;
 
   for (const episode of episodes) {
-    markdown += `## ${labeledTitle(episode)}\n\n`;
-    markdown += `**Published**: ${formatDate(episode.published)}\n`;
-    markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-    markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
-    markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
-    markdown += `---\n\n`;
+    markdown += episodeEntry(episode, baseUrl);
   }
 
   return markdown;
+}
+
+/** An episode in a list of episodes. */
+function episodeEntry(episode: Episode, baseUrl: string): string {
+  let markdown = `## ${labeledTitle(episode)}\n\n`;
+  markdown += `**Published**: ${formatDate(episode.published)}\n`;
+  markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
+  markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
+  markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
+  markdown += `---\n\n`;
+  return markdown;
+}
+
+/** One collection: its intro and its episodes in order. */
+export function generateCollectionMarkdown(
+  { title, intro, episodes }: EpisodeCollection,
+  siteUrl?: URL
+): string {
+  const opening = [`# ${literalLine(title)}`, intro, '---'].filter(Boolean).join('\n\n');
+  return `${opening}\n\n${episodes.map((episode) => episodeEntry(episode, siteUrl?.origin || '')).join('')}`;
+}
+
+/** Every collection, with a link to its own markdown. */
+export function generateCollectionsMarkdown(
+  show: Show,
+  collections: Array<EpisodeCollection>,
+  siteUrl?: URL
+): string {
+  const lines = collections.map(
+    ({ slug, title, description, episodes }) =>
+      `- [${literalLine(title)}](${siteUrl?.origin || ''}/collections/${slug}.html.md) (${countEpisodes(episodes.length)})${description ? `: ${literalLine(description)}` : ''}`
+  );
+  return `# ${show.title} - Collections\n\n${lines.join('\n')}\n`;
 }
 
 /**
@@ -479,7 +511,7 @@ export function generateLlmsFullTxt(
   transcriptSlugs: Set<string>,
   siteUrl?: URL,
   guestsBySlug = new Map<string, Array<string>>(),
-  pages: Array<CustomPage> = []
+  pages: Array<ListedPage> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
 

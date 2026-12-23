@@ -1,0 +1,22 @@
+import type { StarpodConfig } from 'starpod/config';
+
+import { featured } from './feed/episodes';
+
+const { firstTimer, hero, sections } = featured;
+
+/**
+ * One listed by hand, one matched by words, one that no episode is in. (Not
+ * collections.ts: Vite's dev server would answer /collections with it.)
+ */
+export const collections = [
+  {
+    slug: 'start-here',
+    title: 'Start here',
+    intro: 'New to the show? **Three episodes** to begin with, and [who we are](/about).',
+    description: 'Three episodes to begin with.',
+    // By slug and by feed id, oldest first; the third names no episode.
+    episodes: [firstTimer.slug, sections.guid, 'no-such-episode', hero.guid]
+  },
+  { slug: 'css', title: 'CSS', match: ['css', 'design tokens'] },
+  { slug: 'zebras', title: 'Zebras', match: ['zebra'] }
+] satisfies StarpodConfig['collections'];

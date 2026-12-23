@@ -1,0 +1,30 @@
+---
+/** The collections an episode is in, in one line; nothing when it is in none. */
+import { getCollections } from '../../lib/collections';
+import type { Episode } from '../../lib/rss';
+
+export interface Props {
+  episode: Episode;
+}
+
+const { episode } = Astro.props;
+const collections = (await getCollections()).filter(({ episodes }) =>
+  episodes.some(({ id }) => id === episode.id)
+);
+---
+
+{
+  collections.length > 0 && (
+    <p class="text-muted text-md -mt-2 mb-6">
+      In {collections.length === 1 ? 'the collection' : 'collections'}{' '}
+      {collections.map(({ slug, title }, index) => (
+        <Fragment>
+          <a
+            class="text-ink hover:text-accent-ink font-semibold underline decoration-line-strong underline-offset-4 transition-colors"
+            href={`/collections/${slug}`}
+          >{title}</a>{index < collections.length - 1 && ', '}
+        </Fragment>
+      ))}
+    </p>
+  )
+}

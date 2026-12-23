@@ -43,11 +43,10 @@ import {
   isPlaying,
   playEpisode,
   queue,
-  savedPlace,
-  type PlayableEpisode
+  savedPlace
 } from '../state';
 import { pageTransition } from '../transition-clicks';
-import FullPlayButton from '../FullPlayButton';
+import { keepLiveDisc, playableOf } from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
 import {
   episodeLabel,
@@ -55,7 +54,6 @@ import {
   spokenEpisodeLabel
 } from '../../utils/episode-label';
 import { effect, untracked } from '@preact/signals';
-import { h, render as mount } from 'preact';
 import { propsFor, register } from 'prop-for-that';
 import { imgColor } from 'prop-for-that/plugins';
 import {
@@ -83,24 +81,6 @@ interface Card {
   title: HTMLElement;
   play: HTMLElement;
   detail: HTMLElement;
-}
-
-/** The episode's playable slice, from its card (Card.astro writes it once). */
-function playableOf(li: HTMLElement): PlayableEpisode {
-  const data = li.dataset;
-  const title = li.querySelector('.xp-title a')!;
-  return {
-    audio: { src: data.audio!, type: data.audioType ?? 'audio/mpeg' },
-    duration: Number(data.duration),
-    episodeNumber: data.number,
-    id: data.id!,
-    image: data.thumb,
-    slug: title.getAttribute('href')!.slice(1),
-    title: title.textContent!.trim(),
-    video: data.video
-      ? { src: data.video, type: data.videoType ?? 'application/x-mpegURL' }
-      : undefined
-  } as PlayableEpisode;
 }
 
 register(imgColor);
@@ -2321,45 +2301,16 @@ export function startExplorer() {
     clocked.forEach((el) => (el.dataset.propsFor = 'media-clock'));
   });
 
-  // The card whose episode is loaded gets the live play control (pause, the
-  // on-air levels, buffering; it marks its card current and playing). Every
-  // other card's disc is plain markup until it is pressed.
   let live: Card | null = null;
-  const resting = new Map<Card, Element>();
-  const stopLive = effect(() => {
-    const id = currentEpisode.value?.id;
-    const card = (id && byId.get(id)) || null;
-    if (card === live) {
-      return;
-    }
-    untracked(() => {
-      if (live) {
-        mount(null, live.play);
-        live.play.append(resting.get(live)!);
-        live.li.removeAttribute('data-current');
-        live.li.removeAttribute('data-playing');
-      }
-      live = card;
+  const stopLive = keepLiveDisc(
+    cards.map((card) => card.li),
+    (li) => {
+      live = li && cardOf.get(li)!;
       if (open) {
         fillResume(open);
       }
-      if (card) {
-        const disc = card.play.querySelector('[data-static]');
-        const focused = Boolean(disc) && disc === document.activeElement;
-        if (disc) {
-          resting.set(card, disc);
-          disc.remove();
-        }
-        mount(
-          h(FullPlayButton, { episode: playableOf(card.li), look: 'row' }),
-          card.play
-        );
-        if (focused) {
-          card.play.querySelector('button')?.focus({ preventScroll: true });
-        }
-      }
-    });
-  });
+    }
+  );
 
   // A pause saves the place (the engine: where it stopped, or 0 at the
   // end), and the loaded card's progress follows: its bar, the In progress
@@ -3051,9 +3002,6 @@ export function startExplorer() {
       clearTimeout(stepping);
       words.disconnect();
       dim();
-      if (live) {
-        mount(null, live.play);
-      }
       clocked.forEach((el) => delete el.dataset.propsFor);
       unregister();
       swapping.forEach((timer) => clearTimeout(timer));
