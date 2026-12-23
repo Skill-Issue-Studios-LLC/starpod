@@ -38,6 +38,10 @@ describe('the collections option', () => {
     expect(() => withCollections([collection(over)])).toThrow(message);
   });
 
+  it('names a key it does not know', () => {
+    expect(() => withCollections([collection({ episode: ['one'] })])).toThrow(/episode"/);
+  });
+
   it('refuses two collections with one slug', () => {
     expect(() => withCollections([collection({}), collection({})])).toThrow(/its own slug/);
   });
