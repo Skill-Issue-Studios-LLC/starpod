@@ -6,8 +6,9 @@ describe('readEmbedQuery', () => {
   it.each([
     ['?episode=a-talk', { slug: 'a-talk' }],
     ['?episode=a-talk&t=754', { slug: 'a-talk', start: 754 }],
-    ['?episode=a-talk&t=754&end=790.5', { slug: 'a-talk', start: 754, end: 790.5 }],
-    ['?episode=a-talk&end=30', { slug: 'a-talk', start: 0, end: 30 }],
+    ['?episode=a-talk&t=12:34&end=13m10s', { slug: 'a-talk', start: 754, end: 790 }],
+    // An end alone is no clip, as on the episode's page.
+    ['?episode=a-talk&end=30', { slug: 'a-talk' }],
     // An end that isn't after the start leaves the moment.
     ['?episode=a-talk&t=754&end=754', { slug: 'a-talk', start: 754 }],
     ['?episode=a-talk&t=754&end=20', { slug: 'a-talk', start: 754 }]
