@@ -63,6 +63,19 @@ test('a press let go just after a page has arrived is followed', async ({ page }
   expect(await swaps(page)).toEqual(['/contact', '/about']);
 });
 
+test('a press held until another page has arrived follows nothing', async ({ page }) => {
+  const { about } = await midway(page);
+  await page.mouse.move(...about);
+  await page.mouse.down();
+  await page.evaluate(() => history.back());
+  await expect.poll(async () => (await swaps(page)).length).toBe(2);
+  await played(page);
+  const back = new URL(page.url()).pathname;
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await swaps(page)).toEqual(['/contact', back]);
+});
+
 test('a ⌘-click made while a page arrives still opens its own tab', async ({
   page,
   context

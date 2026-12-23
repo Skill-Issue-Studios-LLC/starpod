@@ -102,23 +102,30 @@ window.addEventListener(
 
 // A press on the overlay can be let go after it has gone. The two halves then
 // have different targets, and the browser makes no click on what is there.
+// Held until yet another page has come in, it was meant for neither.
 // (Mouse events: after a touch they come together, and need no help.)
-let straddles = false;
+/** The page such a press was made on, by its `loaded`. */
+let pressedOn: Promise<void> | null = null;
 window.addEventListener(
   'mousedown',
   (event) => {
-    straddles = overlaid(event) && event.button === 0;
+    pressedOn = overlaid(event) && event.button === 0 ? loaded : null;
   },
   { capture: true }
 );
 window.addEventListener(
   'mouseup',
   (event) => {
-    if (straddles && !playing && clicks(event)) {
+    const page = pressedOn;
+    pressedOn = null;
+    if (page && !playing && clicks(event)) {
       // (After the click some browsers then aim at <html>.)
-      setTimeout(follow, 0, event);
+      setTimeout(() => {
+        if (page === loaded) {
+          follow(event);
+        }
+      });
     }
-    straddles = false;
   },
   { capture: true }
 );
