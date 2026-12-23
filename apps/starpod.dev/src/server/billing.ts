@@ -1,4 +1,4 @@
-import { changePlan, creatorOf, getShow } from './db/store';
+import { changePlan, creatorOf, getShow, userExists } from './db/store';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
 import { platform } from './platform';
@@ -16,7 +16,8 @@ import { syncWithPlan } from './publish';
  * renews, and its events may only end what the plan already has, unless
  * Polar read the current owner's own subscription as the show's. The first
  * payment was taken by then: the log names it, to refund by hand in Polar.
- * A checkout with no owner recorded counts as the show's creator's.
+ * A checkout with no owner recorded counts as the show's creator's. One for a
+ * show its owner has deleted since is revoked the same way.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, subscriptionId } = event;
@@ -24,18 +25,21 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   // could change hands, so by whoever made the show.
   const ownerId = event.ownerId ?? (await creatorOf(showId));
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
-  // A show that isn't here at all (another environment's, on the same Polar
-  // organization) is not ours to revoke.
-  const held = owned || ownerId === undefined ? undefined : await getShow(showId);
-  if (held) {
-    // The delivery may have found the current owner's own subscription live: it stays the plan.
-    const theirs =
-      event.boughtBy === held.ownerId &&
-      (await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), held.ownerId));
-    if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
+  if (!owned && ownerId !== undefined) {
+    const held = await getShow(showId);
+    if (held) {
+      // The delivery may have found the current owner's own subscription live: it stays the plan.
+      const theirs =
+        event.boughtBy === held.ownerId &&
+        (await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), held.ownerId));
+      if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
+    }
     const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
-    if (live) {
-      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} no longer owns ${showId}`);
+    // A buyer who is ours and a show that isn't here: it was deleted with the
+    // checkout open. With neither here, it is another environment's, on the
+    // same Polar organization, and not ours to revoke.
+    if (live && (held || (await userExists(ownerId)))) {
+      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} ${held ? 'no longer owns' : 'deleted'} ${showId}`);
       await platform.billing.revokeSubscription(subscriptionId);
     }
   }

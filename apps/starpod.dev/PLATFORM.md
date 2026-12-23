@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds, finish deleting shows
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -70,7 +70,7 @@ type Show = {
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
-}
+}                                                // a deleted show's row (deleting_at) reads as no show at all
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
   | { state: 'trial' }                           // can preview, not go live
@@ -215,6 +215,28 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   about as long as it had existed, at least a day and at most 30.
   All of this assumes that the project's `targets.production` names the build
   visitors get, also after a rollback: [Staging](#staging) has the check.
+- **Deleting a show.** The owner types the show's address in settings.
+  `markDeleted`, one conditional write, refuses while the plan is `active` or
+  `past_due`, so of a deletion and a subscription at once one wins. From then
+  on every read but `deletedShows` finds no show, and nobody else can take
+  its locks. `deleteShow` then waits for both locks and removes the Vercel
+  project, which takes its builds and domains with it, then the photos and
+  logos, then the records. Each step works from what is still there and takes
+  "already gone" for an answer, so the hourly pass (`finishDeletions`)
+  finishes one that failed or crashed. The row, and with it the address,
+  stays while a limit still counts one of its previews, for up to a day. The
+  owner is told so. A checkout paid after the show was deleted is revoked
+  like a former owner's, if the buyer is in this database.
+- **Whose project.** A show's project is found by its name until its ID is
+  recorded, so one that is linked to a repository or older than the show is
+  not the show's. `ensureProject` refuses to use it, and `deleteProject` to
+  delete it even if its ID is recorded. A show with such a project stays
+  hidden with its address taken, and the log says so each hour, but its
+  owner's domain is let go of.
+- **Photos and logos.** Sites link to them in Blob, so they stay until their
+  show is deleted. A show can upload 500 (`limits.ts`), counted by listing
+  its folders. An upload is at most 4 MB, because Vercel refuses a request
+  over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

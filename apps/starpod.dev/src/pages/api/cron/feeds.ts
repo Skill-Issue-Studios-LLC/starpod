@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 
 import { DELETES_PER_HOUR, deleteOldBuilds } from '../../../server/cleanup';
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
+import { finishDeletions } from '../../../server/delete-show';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
@@ -17,7 +18,8 @@ export const prerender = false;
  * project any domain Studio has no record of, puts back any recorded one
  * that is missing, and releases any never verified in a week, and
  * deleteOldBuilds deletes the builds nothing needs that are still there: a
- * deletion that failed, or an ended plan's site. Vercel sends
+ * deletion that failed, or an ended plan's site. Last, finishDeletions
+ * removes what is left of shows their owners deleted. Vercel sends
  * CRON_SECRET as a bearer token. Without one set, only `astro dev`
  * answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -59,6 +61,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
   await Promise.all(hosted.map((show) => deleteOldBuilds(show.id, budget)));
+  await finishDeletions();
   return Response.json({
     shows,
     domains: reconciled.flatMap((result) =>

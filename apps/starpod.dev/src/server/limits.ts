@@ -22,6 +22,9 @@ export const TRIAL_PREVIEWS_PER_HOUR = 200;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
+/** Photos and logos one show may upload: each stays until the show is deleted. */
+export const IMAGES_PER_SHOW = 500;
+
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 

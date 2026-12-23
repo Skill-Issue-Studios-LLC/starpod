@@ -17,7 +17,7 @@ export const DELETES_PER_HOUR = 100;
 /** Deletions left to the passes that share it. */
 export type Budget = { left: number };
 /** The longest window limits.ts counts previews over. */
-const COUNTED_MS = 24 * 60 * 60_000;
+export const COUNTED_MS = 24 * 60 * 60_000;
 
 type Target = { id: string; state: HostBuild['state'] } | null;
 

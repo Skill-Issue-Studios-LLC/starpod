@@ -112,6 +112,8 @@ export const show = sqliteTable(
      * and signs in takes the show over. Only a trial show has one.
      */
     claimToken: text('claim_token'),
+    /** When its owner deleted it: nothing shows it from then on, and delete-show.ts removes what is left. */
+    deletingAt: integer('deleting_at', { mode: 'timestamp_ms' }),
     ...timestamps
   },
   (table) => [
