@@ -50,6 +50,8 @@ const COMPONENT_PATHS: Record<OverridableComponent, string> = {
 
 const VIRTUAL_CONFIG_ID = 'virtual:starpod/config';
 const RESOLVED_VIRTUAL_CONFIG_ID = '\0' + VIRTUAL_CONFIG_ID;
+const VIRTUAL_PAGES_ID = 'virtual:starpod/pages';
+const RESOLVED_VIRTUAL_PAGES_ID = '\0' + VIRTUAL_PAGES_ID;
 const VIRTUAL_CAST_ID = 'virtual:starpod/cast';
 const RESOLVED_VIRTUAL_CAST_ID = '\0' + VIRTUAL_CAST_ID;
 const VIRTUAL_ON_DEMAND_ID = 'virtual:starpod/on-demand';
@@ -75,6 +77,9 @@ function starpodVitePlugin(
     resolveId(id) {
       if (id === VIRTUAL_CONFIG_ID) {
         return RESOLVED_VIRTUAL_CONFIG_ID;
+      }
+      if (id === VIRTUAL_PAGES_ID) {
+        return RESOLVED_VIRTUAL_PAGES_ID;
       }
       if (id === VIRTUAL_CAST_ID) {
         return RESOLVED_VIRTUAL_CAST_ID;
@@ -109,6 +114,7 @@ function starpodVitePlugin(
           components: _components,
           customCss: _customCss,
           head,
+          pages: _pages,
           ...show
         } = config;
         return [
@@ -116,6 +122,9 @@ function starpodVitePlugin(
           `export const vercel = ${onVercel()};`,
           `export const head = ${JSON.stringify(head ?? [])};`
         ].join('\n');
+      }
+      if (id === RESOLVED_VIRTUAL_PAGES_ID) {
+        return `export default ${JSON.stringify(config.pages ?? [])};`;
       }
       if (id === RESOLVED_VIRTUAL_CAST_ID) {
         // The source's options may hold secrets; the dev server must never
@@ -395,6 +404,18 @@ export default function starpod(
           injectRoute({
             pattern: route.pattern,
             entrypoint: new URL(`./pages/${route.entrypoint}`, import.meta.url)
+          });
+        }
+        // A route of its own for each page of the config, rather than one
+        // that matches any path: that would contend with /[episode].
+        for (const { path } of starpodConfig.pages ?? []) {
+          injectRoute({
+            pattern: `/${path}`,
+            entrypoint: new URL('./pages/_page.astro', import.meta.url)
+          });
+          injectRoute({
+            pattern: `/${path}.html.md`,
+            entrypoint: new URL('./pages/_page.html.md.ts', import.meta.url)
           });
         }
         if (command === 'build') {

@@ -51,8 +51,8 @@ spoken.
 
 Starpod ships as the `starpod` Astro integration in `packages/starpod/`.
 `packages/turso/` is `@starpod/turso`, the Turso cast source. The repo root is the whiskey.fm reference site that consumes it: its config files,
-`db/seed.ts` and `db/data/`, and a `src/` holding only the sponsor page,
-images and transcripts. Below, `src/...` means `packages/starpod/src/...`
+`db/seed.ts` and `db/data/`, and a `src/` holding only images and
+transcripts. Below, `src/...` means `packages/starpod/src/...`
 unless it says the site's `src/`.
 
 ### Framework Stack
@@ -70,7 +70,9 @@ unless it says the site's `src/`.
 
 - `starpod.config.ts` — the one object `starpod()` takes: podcast metadata
   (hosts, platforms, RSS feed URL, description, links) and the site's options
-  (`cast`, `components`, `customCss`, `head`). Uses
+  (`pages`, `cast`, `components`, `customCss`, `head`). `pages` are extra
+  pages as lists of typed sections (`src/utils/pages.ts`), drawn by
+  `src/pages/_page.astro`. Uses
   `defineStarpodConfig()` from `src/utils/config.ts` for type safety and
   validation. `starpod()` refuses a second argument.
 - `astro.config.mjs` — Astro config. It picks the Vercel adapter when

@@ -1,0 +1,72 @@
+---
+/** A page of the config's `pages`; the integration gives each its route. */
+import type { FAQPage, WithContext } from 'schema-dts';
+import pages from 'virtual:starpod/pages';
+
+import '../styles/episode.css';
+import JsonLd from '../components/JsonLd.astro';
+import PageHeader from '../components/PageHeader.astro';
+import Section from '../components/page/Section.astro';
+import Layout from '../layouts/Layout.astro';
+import { getAllEpisodes } from '../lib/rss';
+import { markdownText, renderMarkdown } from '../lib/page-markdown';
+
+const page = pages.find(({ path }) => `/${path}` === Astro.routePattern)!;
+
+// The page would take the episode's address, and Astro would only warn.
+const taken = (await getAllEpisodes()).find(
+  ({ episodeSlug }) => episodeSlug === page.path
+);
+if (taken) {
+  throw new Error(
+    `The page at "${page.path}" has the same address as the episode "${taken.title}". Give the page another path in your Starpod config.`
+  );
+}
+
+const intro = page.intro && (await renderMarkdown(page.intro));
+const description =
+  page.description?.trim() ||
+  (page.intro && (await markdownText(page.intro))) ||
+  undefined;
+
+const questions = page.sections.flatMap((section) =>
+  section.type === 'questions' ? section.items : []
+);
+const faq: WithContext<FAQPage> | undefined = questions.length
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: await Promise.all(
+        questions.map(async ({ question, answer }) => ({
+          '@type': 'Question' as const,
+          name: question,
+          acceptedAnswer: {
+            '@type': 'Answer' as const,
+            text: await markdownText(answer)
+          }
+        }))
+      )
+    }
+  : undefined;
+---
+
+<Layout description={description} title={page.title}>
+  {faq && <JsonLd item={faq} slot="head" />}
+  <div class="relative z-10">
+    {
+      intro ? (
+        <PageHeader title={page.title}>
+          <div
+            class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
+            set:html={intro}
+          />
+        </PageHeader>
+      ) : (
+        <PageHeader title={page.title} />
+      )
+    }
+    <div>
+      {page.sections.map((section) => <Section section={section} />)}
+    </div>
+  </div>
+</Layout>
