@@ -147,6 +147,11 @@ describe('remote artwork', () => {
     expect(getImage).not.toHaveBeenCalled();
   });
 
+  it("is left alone when it is the site's own copy already", async () => {
+    expect(await optimize('/_astro/show.webp')).toBe('/_astro/show.webp');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('is optimized when a slow host takes a whole archive in turn', async () => {
     const urls = Array.from(
       { length: 260 },
