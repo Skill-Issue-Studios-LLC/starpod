@@ -109,7 +109,10 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   versions. `openapi.json.ts` publishes an OpenAPI spec for the JSON API.
   `[...notFound].astro` is an on-demand (prerender=false) catch-all that
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
-  `Accept: text/markdown` clients, and the styled 404 page otherwise. API
+  `Accept: text/markdown` clients, and the styled 404 page otherwise. It
+  never reads the feed: `src/on-demand.ts` reads what the layout needs during
+  the build, and `virtual:starpod/on-demand` bundles it into the on-demand
+  pages (the e2e server runs with the feed's host down to hold that). API
   routes return structured JSON errors via `src/lib/api-errors.ts`.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are

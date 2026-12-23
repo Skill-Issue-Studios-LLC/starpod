@@ -171,8 +171,19 @@ const Text = pipe(
   transform((text) => `${text}`)
 );
 
+/** The show as the feed has it, its artwork not optimized. */
+export async function readShow(config?: StarpodConfig): Promise<Show> {
+  const { title, description, image, link } = (await readFeed(
+    await resolveRssFeed(config)
+  )) as Show;
+  return { title, description, image, link };
+}
+
 export const getShowInfo = once(async (config?: StarpodConfig) => {
-  const showInfo = (await readFeed(await resolveRssFeed(config))) as Show;
+  const onDemand = config
+    ? null
+    : (await import('virtual:starpod/on-demand')).default;
+  const showInfo = onDemand ? { ...onDemand.show } : await readShow(config);
   const art = await optimizeImageSet(showInfo.image, {
     height: 640,
     width: 640,
