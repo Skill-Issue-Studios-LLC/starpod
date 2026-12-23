@@ -9,11 +9,24 @@
  * redirect, so it would go to the network. The build still meets every
  * redirect as a real one (feed/msw.mjs).
  */
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 import { respond } from '../fixture-site/feed/routes.mjs';
 
 export { expect };
+
+/**
+ * Once the page has drawn what it was last asked for. Smooth scrolls, the
+ * scroll of a focused control (WebKit) and intersection observers all wait
+ * for the next frame, and CI's WebKit draws only a few a second.
+ */
+export const rendered = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      )
+  );
 
 export const test = base.extend({
   context: async ({ context, baseURL }, use) => {

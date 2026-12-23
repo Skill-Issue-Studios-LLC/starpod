@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 
 import { episodes } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 /*
   The home page's explorer: everything happens in the page (no reload), and
@@ -33,23 +33,31 @@ const shown = (page: Page) =>
   );
 
 /** Where the page is scrolled to, once it has come to rest and the router has
-    noted it in history (for the way back). */
-async function rested(page: Page) {
-  let last = -1;
-  await expect
-    .poll(async () => {
-      const [now, noted] = await page.evaluate(() => [
-        Math.round(scrollY),
-        Math.round(history.state?.scrollY ?? scrollY)
-      ]);
-      // (Give or take a pixel's rounding.)
-      const still = now === last && Math.abs(now! - noted!) <= 1;
-      last = now;
-      return still;
-    })
-    .toBe(true);
-  return last;
-}
+    noted it in history (for the way back). Read in the page's own frames: a
+    smooth scroll only sets off with the next one, and CI's WebKit draws only
+    a few a second. */
+const rested = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let last = NaN;
+        let since = 0;
+        const look = (now: number) => {
+          const at = Math.round(scrollY);
+          const noted = Math.round(history.state?.scrollY ?? scrollY);
+          if (at !== last) {
+            last = at;
+            since = now;
+            // (Give or take a pixel's rounding.)
+          } else if (now - since >= 100 && Math.abs(at - noted) <= 1) {
+            resolve(at);
+            return;
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      })
+  );
 
 /** The back catalog's oldest year, a year menu choice. */
 const oldestYear = episodes
@@ -450,6 +458,8 @@ test('cards leaving a cut fade where they stood, however far the page goes', asy
       )
     )
     .toBe(true);
+  // The explorer has seen which cards are on screen.
+  await rendered(page);
   // How far each leaving card's picture is from where it was, as it fades.
   const drift = await page.evaluate(
     () =>
