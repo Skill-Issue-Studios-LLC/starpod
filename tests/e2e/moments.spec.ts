@@ -229,12 +229,14 @@ test('Share copies the link, the link at this time or a player for it, and opens
   await menu.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect(menu.getByRole('button', { name: 'Copied' })).toBeVisible();
   await menu.getByRole('button', { name: 'Copy link at 1:35' }).click();
+  await menu.getByRole('button', { name: 'Copy embed code', exact: true }).click();
   await menu.getByRole('button', { name: 'Copy embed code at 1:35' }).click();
   await menu.getByRole('button', { name: 'Share with an app' }).click();
   const { origin } = new URL(page.url());
   expect(await copied(page)).toEqual([
     origin + markdownAndFeed.path,
     `${origin}${markdownAndFeed.path}?t=95`,
+    expect.stringContaining(`src="${origin}/embed?episode=${markdownAndFeed.slug}"`),
     expect.stringContaining(`src="${origin}/embed?episode=${markdownAndFeed.slug}&amp;t=95"`)
   ]);
   expect(await page.evaluate(() => (window as unknown as { shared: unknown }).shared)).toEqual([

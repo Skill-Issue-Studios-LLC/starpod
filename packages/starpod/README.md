@@ -571,7 +571,8 @@ episode filter searches instantly only.
 ## Embedding an episode
 
 Anyone can put an episode, or one moment of it, on their own site. The Share
-button beside the play button copies the code:
+button beside the play button copies the code for the whole episode, and for
+the time it is at:
 
 ```html
 <iframe

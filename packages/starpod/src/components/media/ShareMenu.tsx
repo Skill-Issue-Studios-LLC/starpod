@@ -30,8 +30,8 @@ const showTitle = () =>
   document.querySelector('meta[property="og:site_name"]')?.getAttribute('content');
 
 /**
- * Share the episode: its link, its link at the time it is at, a player for
- * another site, or the system's share sheet.
+ * Share the episode: its link, a player for another site, either of them at
+ * the time it is at, or the system's share sheet.
  */
 export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
   const open = useSignal(false);
@@ -60,6 +60,15 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
     const text = (await copyText(copied)) ? 'Copied' : 'Could not copy';
     said.value = { row, text };
   };
+  const embed = (row: string, start?: number) =>
+    void copy(
+      row,
+      embedCode(
+        location.origin,
+        { slug: episode.slug!, start },
+        [episode.title, showTitle()].filter(Boolean).join(' - ')
+      )
+    );
 
   const row = (
     name: string,
@@ -104,19 +113,14 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
               void copy('time', url(at))
             )}
           {episode.slug &&
+            row('embed', 'Copy embed code', <CodeIcon size={18} />, () => embed('embed'))}
+          {episode.slug &&
+            at > 0 &&
             row(
-              'embed',
-              at > 0 ? `Copy embed code at ${formatClock(at)}` : 'Copy embed code',
+              'embed-time',
+              `Copy embed code at ${formatClock(at)}`,
               <CodeIcon size={18} />,
-              () =>
-                void copy(
-                  'embed',
-                  embedCode(
-                    location.origin,
-                    { slug: episode.slug!, start: at },
-                    [episode.title, showTitle()].filter(Boolean).join(' - ')
-                  )
-                )
+              () => embed('embed-time', at)
             )}
           {sheet.value &&
             row('sheet', 'Share with an app', <ShareIcon size={18} />, () =>
@@ -125,7 +129,7 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
         </div>
         <span class="sr-only" role="status">
           {said.value?.text === 'Copied'
-            ? `${said.value.row === 'embed' ? 'Embed code' : 'Link'} copied`
+            ? `${said.value.row.startsWith('embed') ? 'Embed code' : 'Link'} copied`
             : said.value?.text}
         </span>
       </div>
