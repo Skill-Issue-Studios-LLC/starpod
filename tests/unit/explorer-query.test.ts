@@ -23,6 +23,7 @@ const entry = (overrides: Partial<ExplorerEntry> = {}): ExplorerEntry => ({
   text: 'css container queries with chris coyier',
   video: true,
   year: '2024',
+  season: '2',
   ...overrides
 });
 
@@ -30,13 +31,14 @@ describe('explorer query', () => {
   it('reads every documented parameter', () => {
     expect(
       parseState(
-        '#q=%20css%20&kind=audio&guest=chriscoyier&year=2023&progress=1&sort=longest&view=list'
+        '#q=%20css%20&kind=audio&guest=chriscoyier&year=2023&season=3&progress=1&sort=longest&view=list'
       )
     ).toEqual({
       q: 'css',
       kind: 'audio',
       guest: 'chriscoyier',
       year: '2023',
+      season: '3',
       progress: true,
       sort: 'longest',
       view: 'list'
@@ -44,7 +46,7 @@ describe('explorer query', () => {
   });
 
   it('falls back to defaults for missing or unknown values', () => {
-    expect(parseState('#kind=vinyl&sort=random&view=table&year=next')).toEqual(
+    expect(parseState('#kind=vinyl&sort=random&view=table&year=next&season=one')).toEqual(
       DEFAULT_STATE
     );
   });
@@ -63,6 +65,14 @@ describe('explorer query', () => {
     expect(isStateHash('#kind=video&open=some-episode')).toBe(true);
     expect(isStateHash('#main')).toBe(false);
     expect(isStateHash('#guest=argyleink&utm=x')).toBe(false);
+  });
+
+  it('narrows to a season', () => {
+    const state = { ...DEFAULT_STATE, season: '2' };
+    expect(isFiltered(state)).toBe(true);
+    expect(matches(entry(), state)).toBe(true);
+    expect(matches(entry({ season: '1' }), state)).toBe(false);
+    expect(matches(entry({ season: '' }), state)).toBe(false);
   });
 
   it('round-trips through the URL', () => {

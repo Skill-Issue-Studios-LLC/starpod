@@ -99,6 +99,9 @@ export interface Episode {
   episodeNumber?: string;
   episodeSlug: string;
   episodeThumbnail?: string;
+  season?: number;
+  /** The show's trailer: played from the home page, never in the archive. */
+  trailer?: true;
   audio: {
     src: string;
     type: string;
@@ -192,7 +195,7 @@ export const getShowInfo = once(async (config?: StarpodConfig) => {
   return showInfo;
 });
 
-export const getAllEpisodes = once(async (config?: StarpodConfig) => {
+const getFeedItems = once(async (config?: StarpodConfig) => {
   let FeedSchema = object({
     items: array(
       object({
@@ -223,6 +226,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
         ),
         itunes_episode: optional(number()),
         itunes_episodeType: optional(string(), 'full'),
+        itunes_season: optional(pipe(string(), transform(Number))),
         itunes_image: optional(object({ href: optional(string()) })),
         // A feed may list several enclosures (e.g. the audio file plus a
         // generated cover image); the image enclosure has no `type`.
@@ -241,7 +245,6 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
 
   let episodes: Array<Episode> = await Promise.all(
     items
-      .filter((item) => item.itunes_episodeType !== 'trailer')
       .map(
         async ({
           description: feedDescription,
@@ -257,6 +260,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_duration,
           itunes_episode,
           itunes_episodeType,
+          itunes_season,
           itunes_image
         }) => {
           const episodeNumber =
@@ -281,6 +285,10 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             episodeNumber,
             episodeSlug,
             episodeThumbnail: await optimizeImage(itunes_image?.href),
+            ...(Number.isInteger(itunes_season) && itunes_season! > 0
+              ? { season: itunes_season }
+              : {}),
+            ...(itunes_episodeType === 'trailer' ? { trailer: true as const } : {}),
             published: Number.isNaN(published) ? 0 : (published ?? Date.now()),
             ...(published === undefined || Number.isNaN(published)
               ? { undated: true as const }
@@ -300,3 +308,14 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
 
   return episodes;
 });
+
+export const getAllEpisodes = once(async (config?: StarpodConfig) =>
+  (await getFeedItems(config)).filter((episode) => !episode.trailer)
+);
+
+/** The newest trailer in the feed, if it has one. */
+export async function getTrailer(config?: StarpodConfig): Promise<Episode | undefined> {
+  return (await getFeedItems(config))
+    .filter((episode) => episode.trailer)
+    .sort((a, b) => b.published - a.published)[0];
+}

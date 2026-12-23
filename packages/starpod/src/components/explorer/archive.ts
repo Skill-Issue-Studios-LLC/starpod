@@ -2,7 +2,7 @@
  * Everything the home page's explorer renders, gathered once at build time:
  * each episode's artwork at card sizes, its hosts and guests (the cast
  * source's or the feed's: src/lib/people.ts), and the menus' choices
- * (years, people).
+ * (years, seasons, people).
  *
  * Server-only.
  */
@@ -129,8 +129,13 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
   );
 
   const years = new Map<string, number>();
+  const seasons = new Map<number, number>();
   for (const card of cards) {
     years.set(card.year, (years.get(card.year) ?? 0) + 1);
+    const { season } = card.episode;
+    if (season) {
+      seasons.set(season, (seasons.get(season) ?? 0) + 1);
+    }
   }
 
   return {
@@ -140,6 +145,19 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
       .map(
         ([year, count]): ArchiveChoice => ({ value: year, label: year, count })
       ),
+    // One season is no choice.
+    seasons:
+      seasons.size > 1
+        ? [...seasons]
+            .sort(([a], [b]) => b - a)
+            .map(
+              ([season, count]): ArchiveChoice => ({
+                value: `${season}`,
+                label: `${season}`,
+                count
+              })
+            )
+        : [],
     people: await loadPeople()
   };
 }

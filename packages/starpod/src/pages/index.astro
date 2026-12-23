@@ -4,20 +4,22 @@ import '../styles/explorer.css';
 import EpisodeList from 'virtual:starpod/components/EpisodeList';
 import { loadArchive } from '../components/explorer/archive';
 import Hero from '../components/explorer/Hero.astro';
-import { getAllEpisodes, getShowInfo } from '../lib/rss';
+import { getAllEpisodes, getShowInfo, getTrailer } from '../lib/rss';
 
 const episodes = await getAllEpisodes();
 const show = await getShowInfo();
-const { cards, people, years } = await loadArchive(episodes, show);
+const trailer = await getTrailer();
+const { cards, people, seasons, years } = await loadArchive(episodes, show);
 ---
 
 <Layout title={show.title}>
   <h1 class="sr-only">{show.title}</h1>
-  {cards[0] && <Hero card={cards[0]} show={show} />}
+  {cards[0] && <Hero card={cards[0]} show={show} trailer={trailer} />}
   <EpisodeList
     cards={cards}
     episodes={episodes}
     people={people}
+    seasons={seasons}
     show={show}
     years={years}
   />

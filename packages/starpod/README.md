@@ -131,6 +131,16 @@ remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
 
+## Trailers and seasons
+
+Both come from the feed, with nothing to set:
+
+- An item with `<itunes:episodeType>trailer</itunes:episodeType>` stays out of
+  the episode list and gets no page. Until a visitor has played something, the
+  home page offers the newest one as "Start with the trailer".
+- When episodes carry more than one `<itunes:season>` number, the home page's
+  episodes can be filtered by season, and `/#season=2` links to one.
+
 ## Newsletter
 
 Give Starpod the address your provider's embed form posts to, and the About
