@@ -134,7 +134,7 @@ export default function StageControls({ episode, part }: Props) {
   const other = !moment
     ? null
     : moment.phase === 'playing'
-      ? { note: `Stops at ${formatClock(moment.end)}`, label: 'Keep playing', go: leave }
+      ? { note: `Stops at ${formatClock(moment.end)}`, label: 'Keep playing after', go: leave }
       : moment.phase === 'over'
         ? {
             label: 'Replay the clip',

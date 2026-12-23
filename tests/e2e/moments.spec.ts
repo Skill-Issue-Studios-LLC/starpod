@@ -91,7 +91,7 @@ test('a clip stops at its end, and then replays or goes on', async ({ page }) =>
   await page.goto(`${feedOnly.path}?t=95&end=98`);
   await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
   await expect(stage(page).getByText('Stops at 1:38')).toBeVisible();
-  const on = stage(page).getByRole('button', { name: 'Keep playing' });
+  const on = stage(page).getByRole('button', { name: 'Keep playing', exact: true });
   const replay = stage(page).getByRole('button', { name: 'Replay the clip' });
   await expect(replay).toBeVisible({ timeout: 20_000 });
   expect(await playing(page)).toBe(false);
@@ -104,6 +104,15 @@ test('a clip stops at its end, and then replays or goes on', async ({ page }) =>
 
   await on.click();
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(100);
+  expect(await playing(page)).toBe(true);
+});
+
+test('a clip can be let run past its end', async ({ page }) => {
+  await page.goto(`${feedOnly.path}?t=95&end=100`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await stage(page).getByRole('button', { name: 'Keep playing after' }).click();
+  await expect(stage(page).getByText('Stops at')).toBeHidden();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(101);
   expect(await playing(page)).toBe(true);
 });
 
