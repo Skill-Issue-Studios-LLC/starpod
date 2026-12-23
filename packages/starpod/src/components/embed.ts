@@ -28,8 +28,7 @@ async function read<T>(kind: 'cues' | 'embed', slug: string): Promise<T> {
 }
 
 function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof stretchOf>) {
-  const { from, clip } = stretch;
-  let { at, to } = stretch;
+  let { from, clip, at, to } = stretch;
   let cues: Array<TranscriptCue> = [];
 
   const draw = () => {
@@ -95,6 +94,11 @@ function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof s
   });
 
   audio.addEventListener('loadedmetadata', () => {
+    if (from >= audio.duration) {
+      // The file ends before the clip starts: play the whole episode.
+      from = at = 0;
+      clip = false;
+    }
     if (!clip && Number.isFinite(audio.duration)) {
       to = audio.duration;
     }

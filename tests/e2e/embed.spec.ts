@@ -93,6 +93,20 @@ test('a clip that ends after the audio does starts again from its own start', as
   expect(await audioTime(page)).toBeGreaterThanOrEqual(297);
 });
 
+test('a clip that starts after the audio ends plays the episode instead', async ({
+  page,
+  browserName
+}) => {
+  await page.goto(embed(ethics.slug, '&t=600&end=660'));
+  const { play, pause, seek } = player(page);
+  await expect(play).toBeEnabled();
+  needsAudio(browserName);
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect(seek).toHaveAttribute('aria-valuetext', /^0:0\d of 5:00$/);
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(0.1);
+});
+
 test('the scrubber works by keyboard before and after Play', async ({ page, browserName }) => {
   await page.goto(embed(ethics.slug));
   const { play, pause, seek, link, words } = player(page);
