@@ -65,3 +65,12 @@ test('a mistake on our side fails at once instead of retrying', async () => {
   );
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test('the email says how long the link lasts', async () => {
+  const fetch = vi.fn().mockResolvedValue(respond(200, { id: 'email_2' }));
+  vi.stubGlobal('fetch', fetch);
+
+  await mailer.sendSignInLink('host@example.com', 'https://starpod.dev/verify?token=c');
+
+  expect(JSON.parse(fetch.mock.calls[0][1].body).text).toContain('expires in 30 minutes');
+});

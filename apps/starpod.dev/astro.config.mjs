@@ -19,6 +19,13 @@ export default defineConfig({
   // show's lock and its pending build until those lapse.
   adapter: vercel({ maxDuration: 300 }),
   site: 'https://starpod.dev',
+  // One address per page, as the canonical links and sitemap name it; the
+  // adapter has Vercel redirect the slashed form.
+  trailingSlash: 'never',
+  redirects: {
+    '/pricing': '/#pricing',
+    '/docs': 'https://github.com/Skill-Issue-Studios-LLC/starpod#readme'
+  },
   integrations: [preact()],
   vite: {
     plugins: [tailwindcss()],

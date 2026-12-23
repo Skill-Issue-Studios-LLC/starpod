@@ -5,12 +5,13 @@ import { render } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 import { getGuides } from '../../lib/guides';
 import { guideSchema } from '../../lib/json-ld';
-import { PRICE } from '../../lib/product';
+import { GO_LIVE, PREVIEW_CTA } from '../../lib/product';
 
 export const getStaticPaths = (async () =>
   (await getGuides()).map((guide) => ({ params: { guide: guide.id }, props: { guide } }))) satisfies GetStaticPaths;
 
 const { guide } = Astro.props;
+const related = (await getGuides()).filter(({ id }) => id !== guide.id).slice(0, 3);
 const { title, description, published, updated } = guide.data;
 const { Content } = await render(guide);
 const url = new URL(`/guides/${guide.id}`, Astro.site).href;
@@ -35,15 +36,36 @@ const date = updated ?? published;
       </p>
       <div class="guide mt-10"><Content /></div>
     </article>
-    <div class="mt-16 flex flex-wrap gap-3 border-t border-hair pt-10">
-      <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
-        >Start for ${PRICE} a month</a
-      >
-      <a
-        href="https://whiskey.fm"
-        class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
-        >See a live site</a
-      >
-    </div>
+    <section class="mt-16 border-t border-hair pt-10" aria-labelledby="try">
+      <h2 id="try" class="display text-2xl">Try it on your own show</h2>
+      <p class="mt-3 leading-relaxed text-muted">
+        Paste your feed and see your site with its synced transcript in a few minutes. Previewing is free; {GO_LIVE}.
+      </p>
+      <div class="mt-7 flex flex-wrap gap-3">
+        <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+          >{PREVIEW_CTA}</a
+        >
+        <a
+          href="https://whiskey.fm"
+          class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
+          >See a live site</a
+        >
+      </div>
+    </section>
+    <nav class="mt-16 border-t border-hair pt-10" aria-labelledby="related">
+      <h2 id="related" class="display text-2xl">More guides</h2>
+      <ul class="mt-6 divide-y divide-hair">
+        {
+          related.map(({ id, data }) => (
+            <li>
+              <a href={`/guides/${id}`} class="group block py-5">
+                <span class="font-semibold transition-colors group-hover:text-aqua">{data.title}</span>
+                <span class="mt-1 block leading-relaxed text-muted">{data.description}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
   </main>
 </Site>
