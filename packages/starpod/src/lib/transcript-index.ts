@@ -20,9 +20,8 @@
 import { splitWords } from '../components/explorer/query';
 
 export interface TranscriptManifest {
-  /** How many episodes `/api/palette.json` listed: an episode's number in
-   * the index is its place there. */
-  episodes: number;
+  /** Every episode's slug: its number in the index is its place here. */
+  episodes: Array<string>;
   /** How many of them have a transcript. */
   transcribed: number;
   /** Each shard's first word and file name, in order. */
@@ -93,7 +92,7 @@ function sharedLetters(word: string, previous: string): number {
 
 /**
  * The shards for a list of transcripts, each the lines of the episode at
- * that place in `/api/palette.json` (empty when it has none).
+ * that place in the manifest (empty when it has none).
  */
 export function writeShards(
   transcripts: Array<Array<string>>

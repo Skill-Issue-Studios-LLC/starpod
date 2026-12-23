@@ -293,7 +293,7 @@ async function writeTranscriptIndex(dir: URL, logger: AstroIntegrationLogger) {
   const out = new URL('transcript-index/', dir);
   await mkdir(out, { recursive: true });
   const manifest: TranscriptManifest = {
-    episodes: episodes.length,
+    episodes: episodes.map(({ episodeSlug }) => episodeSlug),
     transcribed: transcripts.filter((lines) => lines.length).length,
     shards: await Promise.all(
       writeShards(transcripts).map(

@@ -361,7 +361,7 @@ For the transcripts, `astro build` writes `transcript-index/`: the words
 said, and which eighths of which episodes say them, but no text. For 265
 hour-long episodes it is 46 files, 0.7 MB (0.5 MB gzipped). A search loads
 the manifest and the files that cover its words, then reads the lines from at
-most eight episodes' `/api/cues/<slug>.json`, about 170 KB gzipped in all for
+most eight episodes' `/api/cues/<slug>.json`, about 180 KB gzipped in all for
 a typical search of that archive. It starts once typing pauses, and stops if
 the query changes. When most episodes say a word, the palette lists none
 of them and asks for another word. Only the eight likeliest episodes are

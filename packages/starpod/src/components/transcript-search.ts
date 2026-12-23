@@ -46,11 +46,11 @@ const TOO_MANY: SpokenAnswer = { hits: [], tooMany: true };
 
 const INDEX = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}transcript-index/`;
 
-let manifest: Promise<TranscriptManifest> | undefined;
+let manifest: TranscriptManifest | undefined;
 const shards = new Map<string, string>();
 const cues = new Map<string, Array<TranscriptCue>>();
 
-async function get(file: string, signal?: AbortSignal): Promise<Response> {
+async function get(file: string, signal: AbortSignal): Promise<Response> {
   const response = await fetch(`${INDEX}${file}`, { signal });
   if (!response.ok) {
     // A deploy since the manifest loaded renames the shards.
@@ -58,16 +58,6 @@ async function get(file: string, signal?: AbortSignal): Promise<Response> {
     throw new Error(`transcript-index/${file}: ${response.status}`);
   }
   return response;
-}
-
-function loadManifest(): Promise<TranscriptManifest> {
-  manifest ??= get('index.json')
-    .then((response) => response.json() as Promise<TranscriptManifest>)
-    .catch((error: unknown) => {
-      manifest = undefined;
-      throw error;
-    });
-  return manifest;
 }
 
 /** Kept only once it lands, so a search that is canceled leaves nothing
@@ -91,9 +81,9 @@ async function kept<T>(
  * an episode's transcript. The index `astro build` writes to
  * `/transcript-index/` names the episodes that say every word near the
  * others; the lines come from the cue files of those that do so most.
- * `episodes` is the whole of `/api/palette.json`, which the index numbers
- * episodes by. Finds nothing, without a request, under `astro dev`, which
- * builds no index.
+ * One that is not among `episodes`, because the site was deployed since they
+ * loaded, is left out. Finds nothing, without a request, under `astro dev`,
+ * which builds no index.
  */
 export async function searchTranscripts(
   query: string,
@@ -108,10 +98,9 @@ export async function searchTranscripts(
     return NONE;
   }
 
-  const index = await loadManifest();
-  if (index.episodes !== episodes.length) {
-    return NONE; // The site was deployed between the two files.
-  }
+  const index: TranscriptManifest = (manifest ??= await (
+    await get('index.json', signal)
+  ).json());
   // One word that most episodes say is no answer; with another, it narrows.
   const most =
     indexed.length === 1
@@ -141,15 +130,22 @@ export async function searchTranscripts(
     return TOO_MANY;
   }
   // Those that say them in the most places first, then the newest.
-  const candidates = [...together]
-    .sort(([a, inA], [b, inB]) => inB - inA || a - b)
-    .map(([episode]) => episode);
+  const bySlug = new Map(
+    episodes.map((episode) => [episode.episodeSlug, episode])
+  );
+  // (Episodes with one title can share a slug, and so a page.)
+  const candidates = [
+    ...new Set(
+      [...together]
+        .sort(([a, inA], [b, inB]) => inB - inA || a - b)
+        .flatMap(([number]) => bySlug.get(index.episodes[number]!) ?? [])
+    )
+  ];
 
   const found: Array<{ hit: SpokenHit; closeness: number }> = [];
-  const read = async (numbers: Array<number>) => {
+  const read = async (some: Array<PaletteEpisode>) => {
     const lines = await Promise.all(
-      numbers.map(async (number) => {
-        const episode = episodes[number]!;
+      some.map(async (episode) => {
         const slug = episode.episodeSlug;
         // One episode's failure is not the others'.
         const lines = await kept(cues, slug, () =>

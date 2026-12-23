@@ -12,7 +12,7 @@ import {
 function indexOf(transcripts: Array<Array<string>>) {
   const shards = writeShards(transcripts);
   const manifest = {
-    episodes: transcripts.length,
+    episodes: transcripts.map((_, i) => `episode-${i}`),
     transcribed: transcripts.length,
     shards: shards.map(({ first }, i): [string, string] => [first, `${i}`])
   };

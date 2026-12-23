@@ -11,7 +11,7 @@ function site(transcripts: Array<Array<TranscriptCue>>) {
     [
       '/transcript-index/index.json',
       {
-        episodes: transcripts.length,
+        episodes: transcripts.map((_, i) => `episode-${i}`),
         transcribed: transcripts.filter((cues) => cues.length).length,
         shards: shards.map(({ first }, i) => [first, `${i}.txt`])
       }
@@ -194,6 +194,60 @@ describe('searchTranscripts', () => {
     expect(slugs(await search('rye', episodes))).toEqual(['episode-0']);
   });
 
+  it('cancels a stalled download of the manifest, and asks again', async () => {
+    const { episodes, asked } = site([[say('rye')]]);
+    const answer = fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_, reject) =>
+            init?.signal?.addEventListener('abort', () =>
+              reject(init.signal!.reason)
+            )
+          )
+      )
+    );
+    const search = await load();
+    const typing = new AbortController();
+    const stalled = search('ry', episodes, typing.signal);
+    typing.abort();
+    await expect(stalled).rejects.toThrow('abort');
+    vi.stubGlobal('fetch', answer);
+    expect(slugs(await search('rye', episodes))).toEqual(['episode-0']);
+    expect(asked(/index\.json/)).toHaveLength(1);
+  });
+
+  it('finds the episode in a list from before a deploy that moved it', async () => {
+    const { episodes } = site([
+      [say('A new one says rye.')],
+      [say('corn')],
+      [say('This one says rye.')]
+    ]);
+    const search = await load();
+    const [, corn, rye] = episodes;
+    const gone = { id: 'gone', episodeSlug: 'gone' } as PaletteEpisode;
+    // As many as the site has now, one of them since replaced.
+    expect(slugs(await search('rye', [gone, rye!, corn!]))).toEqual([
+      'episode-2'
+    ]);
+  });
+
+  it('lists episodes that share a page once', async () => {
+    const { files, episodes } = site([[say('rye')], [say('rye')]]);
+    const index = files.get('/transcript-index/index.json') as object;
+    files.set('/transcript-index/index.json', {
+      ...index,
+      episodes: ['episode-0', 'episode-0']
+    });
+    const twins = episodes.map((episode) => ({
+      ...episode,
+      episodeSlug: 'episode-0'
+    }));
+    const search = await load();
+    expect((await search('rye', twins)).hits).toHaveLength(1);
+  });
+
   it('loads the manifest again after a deploy renames the shards', async () => {
     const { files, episodes } = site([[say('rye')]]);
     const text = files.get('/transcript-index/0.txt');
@@ -202,7 +256,7 @@ describe('searchTranscripts', () => {
     await expect(search('rye', episodes)).rejects.toThrow('404');
     files.set('/transcript-index/new.txt', text);
     files.set('/transcript-index/index.json', {
-      episodes: 1,
+      episodes: ['episode-0'],
       transcribed: 1,
       shards: [['rye', 'new.txt']]
     });
