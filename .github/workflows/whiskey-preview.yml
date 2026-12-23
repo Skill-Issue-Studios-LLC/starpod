@@ -1,11 +1,14 @@
 name: whiskey.fm preview
 # Builds the real whiskey.fm site (the www-starpod repo) with this pull
-# request's packages, deploys it as a Vercel preview, and posts the link.
+# request's packages, deploys it as a Vercel preview, posts the link, and
+# deletes the previews from earlier pushes. whiskey-preview-cleanup.yml
+# deletes the last one when the pull request closes.
 on:
   pull_request:
     paths:
       - packages/**
       - .github/workflows/whiskey-preview.yml
+      - .github/scripts/delete-whiskey-previews.mjs
 
 permissions:
   contents: read
@@ -58,7 +61,7 @@ jobs:
             exit 1
           fi
           # Progress goes to stderr; stdout is the deployment's URL.
-          url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN" --scope shipshapecode --project www-starpod \
+          url=$(npx --yes vercel@69.8.0 deploy --yes --token "$VERCEL_TOKEN" --scope shipshapecode --project www-starpod \
             --meta starpodPr=${{ github.event.pull_request.number }} --meta starpodSha=${{ github.event.pull_request.head.sha }})
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Post the link
@@ -80,3 +83,12 @@ jobs:
           else
             gh pr comment "$PR" --body "$body"
           fi
+      # `vercel deploy` returns once the new one is ready. If this fails, the
+      # next push or the close deletes what is left.
+      - name: Delete the earlier previews
+        continue-on-error: true
+        env:
+          VERCEL_TOKEN: ${{ secrets.WHISKEY_PREVIEW_VERCEL_TOKEN }}
+          URL: ${{ steps.deploy.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node .github/scripts/delete-whiskey-previews.mjs --pr "$PR" --keep "$URL"

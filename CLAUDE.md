@@ -41,8 +41,9 @@ spoken.
 - **whiskey.fm preview:** a pull request that changes `packages/` gets a
   Vercel preview of the real whiskey.fm site (the `www-starpod` repo) built
   with its packages, linked in a comment
-  (`.github/workflows/whiskey-preview.yml`). The repo's own Vercel project
-  previews starpod.dev only.
+  (`.github/workflows/whiskey-preview.yml`). A new push's preview replaces the
+  last one, and closing the pull request deletes them all. The repo's own
+  Vercel project previews starpod.dev only.
 - **Seed remote DB:** `pnpm db:seed`
 - **Push schema to DB:** `pnpm db:push`
 - **Drizzle Studio:** `pnpm db:studio`
