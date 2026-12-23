@@ -504,7 +504,8 @@ export async function buildingDeploymentIds(): Promise<string[]> {
     columns: { id: true },
     where: and(
       eq(t.deployment.state, 'building'),
-      inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(present))
+      // Looked up by key, a build at a time: a list of the shows would read them all.
+      exists(db.select({ id: t.show.id }).from(t.show).where(and(eq(t.show.id, t.deployment.showId), present)))
     ),
     orderBy: t.deployment.createdAt
   });
