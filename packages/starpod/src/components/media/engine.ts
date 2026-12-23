@@ -45,7 +45,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { chapters } from './chapters';
-import { clipEnds, leaveMoment, takeMoment } from './linked';
+import { clipEnds, inClip, leaveMoment, takeMoment } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { landSeeks } from './seeks';
@@ -115,17 +115,18 @@ function recover(source = generation) {
   if (!video || !episode || source !== generation) {
     return;
   }
+  // One that never got ready goes on from where it was to start.
+  const at = video.currentTime || (loading() ? startAt : readPosition(episode.id));
   const now = Date.now();
   if (recovered?.id === episode.id && now - recovered.at < RETRY_WINDOW_MS) {
     // Stopped, and the failed source forgotten: the next Play loads it
     // again (a failed element refuses play() until a new load).
     swapping = false;
     loaded = null;
-    stoppedAt = video.currentTime > 0 ? video.currentTime : readPosition(episode.id);
+    stoppedAt = at;
     isPlaying.value = false;
     return;
   }
-  const at = video.currentTime > 0 ? video.currentTime : readPosition(episode.id);
   // The failure's own pause or refused play is not the visitor's choice.
   const resume = isPlaying.value;
   loaded = null;
@@ -252,11 +253,17 @@ function createElement(): HTMLVideoElement {
   });
   video.addEventListener('ended', () => {
     const id = currentEpisode.value?.id;
+    const sleeps = sleepsAtEnd();
+    isPlaying.value = false;
+    // A clip that runs to the end of the episode stops there, like any other.
+    if (inClip(id)) {
+      clipEnds(id, Infinity);
+      return;
+    }
     if (id) {
       keepPlace(id, 0);
     }
-    isPlaying.value = false;
-    if (!sleepsAtEnd()) {
+    if (!sleeps) {
       playNext();
     }
   });
@@ -267,11 +274,11 @@ function createElement(): HTMLVideoElement {
 /**
  * Save the playhead as the current episode's resume point. Only the episode
  * whose source is ready owns the playhead: a source being reset reads 0,
- * which is no one's progress.
+ * which is no one's progress. Nor is a clip someone sent.
  */
 function saveProgress() {
   const id = currentEpisode.value?.id;
-  if (element && id && id === playhead) {
+  if (element && id && id === playhead && !inClip(id)) {
     lastSaved = element.currentTime;
     keepPlace(id, element.currentTime);
   }

@@ -12,6 +12,7 @@
 import { signal } from '@preact/signals';
 
 import type { Moment } from '../../lib/moment';
+import { currentEpisode, isPlaying } from '../state';
 
 /** `id` is the episode it is in. Only a clip has anywhere to go after `ready`. */
 export type LinkedMoment = { id: string } & (
@@ -22,19 +23,27 @@ export type LinkedMoment = { id: string } & (
 export const linked = signal<LinkedMoment | null>(null);
 
 /**
- * The history entries whose moment has been played. Going back to one, with
- * the episode long past that moment, doesn't offer it again.
+ * The addresses whose moment has been played, without their hash, which a
+ * section link changes. Going back to one, with the episode long past that
+ * moment, doesn't offer it again.
  */
 const played = new Set<string>();
-let entry = '';
+let address = '';
+
+/** The page was reached by Back or Forward, not by following a link. */
+let returned = false;
+globalThis.document?.addEventListener('astro:before-swap', ({ navigationType }) => {
+  returned = navigationType === 'traverse';
+});
 
 /** Offer a link's moment on its episode's page. Returns the way to withdraw it. */
 export function offerMoment(id: string, moment: Moment) {
-  const here = `${history.state?.index}:${location.href}`;
-  if (played.has(here)) {
+  const here = location.pathname + location.search;
+  const listening = isPlaying.peek() && currentEpisode.peek()?.id === id;
+  if (returned && (listening || played.has(here))) {
     return;
   }
-  entry = here;
+  address = here;
   const offer: LinkedMoment = { ...moment, id, phase: 'ready' };
   linked.value = offer;
   return () => {
@@ -60,7 +69,7 @@ export function takeMoment(id: string): number | undefined {
   if (moment.id !== id) {
     return undefined;
   }
-  played.add(entry);
+  played.add(address);
   const { end, start } = moment;
   linked.value = end === undefined ? null : { id, start, end, phase: 'playing' };
   return start;
@@ -86,4 +95,10 @@ export function clipEnds(id: string | undefined, time: number): boolean {
   }
   linked.value = { ...moment, phase: 'over' };
   return true;
+}
+
+/** Is `id` in its clip, or stopped at its end? The listener's own place is elsewhere. */
+export function inClip(id: string | undefined): boolean {
+  const moment = linked.peek();
+  return moment !== null && moment.id === id && moment.phase !== 'ready';
 }
