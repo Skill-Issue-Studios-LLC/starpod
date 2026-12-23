@@ -196,6 +196,35 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
   a build that fails is retried on the next pass.
+- **Rolling back by hand.** If you roll a show's project back in Vercel,
+  promote a build afterward. A rollback
+  [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
+  of new production builds, and promoting one turns it on again. Until then
+  visitors get none of the builds Studio sends. Each hourly pass rebuilds the
+  site again, and if the plan ends, the site stays online, because the offline
+  page is a build too.
+- **Rolling the app back.** Vercel's rollback restores old code, not old data.
+  A version from before paused plans can't read one, and one paused show with a
+  site stops its whole hourly pass. So fix forward if you can. To roll back
+  past them:
+  1. In Polar, keep subscription pausing off in the customer portal, and
+     pause none by hand.
+  2. Give paused plans a state the old version knows, which also keeps their
+     sites offline. Then roll back at once.
+     ```sql
+     update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
+     where plan_state = 'paused';
+     ```
+  3. While rolled back, a subscription that resumes doesn't bring its site
+     back, and its owner is offered a second one. Watch Polar for both.
+  4. After going forward again, restore the paused plans. The old version drops
+     the mark from a plan if it handles an event for it, so compare with the
+     paused subscriptions in Polar. Then have Polar send again the last event
+     of each that has resumed or ended since.
+     ```sql
+     update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
+     where plan_state = 'canceled' and json_extract(plan, '$.paused');
+     ```
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
