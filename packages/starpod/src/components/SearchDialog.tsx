@@ -11,7 +11,11 @@ import { flipFrom, flyTo, layoutRect, reducedMotion } from '../motion/propflip';
 import { isSearchOpen } from './state';
 import { personFact } from '../lib/cast';
 import { shortEpisodeLabel } from '../utils/episode-label';
-import { loadPaletteEpisodes, type PaletteEpisode } from './palette-episodes';
+import {
+  loadPaletteEpisodes,
+  loadPalettePeople,
+  type PaletteEpisode
+} from './palette-episodes';
 import { matchesWords, searchWords, termRanges } from './explorer/query';
 import {
   loadNotesSearch,
@@ -113,19 +117,19 @@ function findTrigger() {
  * scaled. Results glide to their new places as the list re-filters, and the
  * selection is an anchored highlight that slides from row to row.
  */
-export default function SearchDialog({
-  people = []
-}: {
-  people?: Array<PalettePerson>;
-}) {
+export default function SearchDialog() {
   const [query, setQuery] = useState('');
   const [episodes, setEpisodes] = useState<PaletteEpisode[]>();
+  // Undefined until they land; empty if the show names no one, or they
+  // failed to load, and the episodes stand in.
+  const [people, setPeople] = useState<PalettePerson[]>();
   // The show-notes search: undefined while it loads, false if this visit
   // has none (`astro dev`, or the index failed to load).
   const [notesReady, setNotesReady] = useState<boolean>();
   // The latest show-notes answer, and the query it answers.
   const [notes, setNotes] = useState<{ query: string; hits: NotesHit[] }>();
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  // The highlighted row, by key, so it stays put as rows land around it.
+  const [selectedKey, setSelectedKey] = useState<string>();
   // Mounted from opening until the panel has flown back into its trigger.
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -136,10 +140,17 @@ export default function SearchDialog({
   const leaving = useRef(false);
   const open = isSearchOpen.value;
 
-  // Load episodes when the palette first opens. Whatever was typed by the
-  // time they land is matched against them then.
+  // Load the people and episodes when the palette first opens, unless a
+  // trigger already has. Whatever was typed by the time they land is matched
+  // against them then.
   useLayoutEffect(() => {
     if (open) {
+      loadPalettePeople()
+        .then(setPeople)
+        .catch((error: unknown) => {
+          console.error(error);
+          setPeople([]);
+        });
       loadPaletteEpisodes().then(setEpisodes).catch(console.error);
       void loadNotesSearch().then((notesSearch) =>
         setNotesReady(notesSearch !== null)
@@ -227,12 +238,15 @@ export default function SearchDialog({
       episode
     });
     if (!typed) {
+      if (!people) {
+        return [];
+      }
       return people.length
         ? people.slice(0, 6).map(asPerson)
         : (episodes ?? []).slice(0, 8).map(asEpisode);
     }
     return [
-      ...people
+      ...(people ?? [])
         .filter((person) => matchesWords(person.label, typed))
         .slice(0, 3)
         .map(asPerson),
@@ -250,17 +264,22 @@ export default function SearchDialog({
     ];
   }, [typed, episodes, found, people, notes, bySlug]);
   const shown = new Set(items.map((item) => item.kind));
-  // An empty list says "Nothing found" only once the show notes have
-  // answered this query too, or there are none to ask.
+  // An empty list says "Nothing found" only once the people and episodes are
+  // here and the show notes have answered this query too, or there are none
+  // to ask.
   const searching =
-    !episodes || (notesReady !== false && notes?.query !== typed);
+    !people || !episodes || (notesReady !== false && notes?.query !== typed);
 
-  // Keep the selection on the list when it shrinks.
+  const keyIndex = items.findIndex((item) => item.key === selectedKey);
+  const selectedIndex = Math.max(keyIndex, 0);
+
+  // Hold on to the first row once it shows, or when the highlighted one
+  // leaves the list.
   useLayoutEffect(() => {
-    if (selectedIndex > 0 && selectedIndex >= items.length) {
-      setSelectedIndex(Math.max(items.length - 1, 0));
+    if (keyIndex < 0 && items[0]) {
+      setSelectedKey(items[0].key);
     }
-  }, [items, selectedIndex]);
+  }, [items, keyIndex]);
 
   // Opening mounts the panel in the same commit (a layout effect): a passive
   // effect waits for a painted frame, and on an idle page in WebKit that
@@ -268,7 +287,7 @@ export default function SearchDialog({
   useLayoutEffect(() => {
     if (open) {
       setQuery('');
-      setSelectedIndex(0);
+      setSelectedKey(undefined);
       setMounted(true);
     }
   }, [open]);
@@ -356,7 +375,7 @@ export default function SearchDialog({
       ].map((row) => [row.dataset.id!, row.getBoundingClientRect()])
     );
     setQuery(e.currentTarget.value);
-    setSelectedIndex(0);
+    setSelectedKey(undefined);
   };
 
   // Leaving for an episode, or for a person's episodes in the explorer:
@@ -391,10 +410,12 @@ export default function SearchDialog({
     ) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev < items.length - 1 ? prev + 1 : prev));
+        setSelectedKey(
+          items[Math.min(selectedIndex + 1, items.length - 1)]!.key
+        );
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : prev));
+        setSelectedKey(items[Math.max(selectedIndex - 1, 0)]!.key);
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const selected = items[selectedIndex];
@@ -508,7 +529,9 @@ export default function SearchDialog({
                   ? searching
                     ? 'Searching...'
                     : 'Nothing found'
-                  : 'Start typing to search episodes...'}
+                  : people
+                    ? 'Start typing to search episodes...'
+                    : 'Loading...'}
               </div>
             ) : (
               <>
@@ -565,7 +588,7 @@ export default function SearchDialog({
                               choose(item);
                             }}
                             onPointerMove={() =>
-                              !selected && setSelectedIndex(index)
+                              !selected && setSelectedKey(item.key)
                             }
                           >
                             {item.kind === 'person' ? (
