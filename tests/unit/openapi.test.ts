@@ -37,6 +37,7 @@ describe('generateOpenApiSpec', () => {
         '/api/episodes/{page}.json',
         '/api/contact',
         '/llms.txt',
+        '/llms-full.txt',
         '/episodes-index.html.md',
         '/{episodeSlug}.html.md',
         '/openapi.json'

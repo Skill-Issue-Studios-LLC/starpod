@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { getEntry } from 'astro:content';
+
 import {
   getEpisodeCues,
+  getEpisodeTranscriptText,
   prefetchFeedTranscripts
 } from 'starpod/src/lib/episode-cues';
 import type { Episode } from 'starpod/src/lib/rss';
@@ -75,5 +78,93 @@ describe('getEpisodeCues', () => {
     expect(await getEpisodeCues(episode)).toEqual([
       expect.objectContaining({ n: 'Bo', s: 3 })
     ]);
+  });
+});
+
+describe('getEpisodeTranscriptText', () => {
+  it('gives no transcript when the feed transcript cannot be parsed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () => 'null',
+        headers: { get: () => 'application/json' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '10',
+      transcriptUrl: 'https://example.com/unparseable-10.json',
+      transcriptType: 'application/json'
+    } as unknown as Episode;
+
+    expect(await getEpisodeTranscriptText(episode)).toBe('');
+  });
+
+  it('falls back to the feed transcript when the markdown one cleans to nothing', async () => {
+    vi.mocked(getEntry).mockResolvedValueOnce({
+      body: '[00:00:05]\n\n[00:01:00]\n'
+    } as never);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n',
+        headers: { get: () => 'text/vtt' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '12',
+      episodeSlug: 'empty-markdown-12',
+      transcriptUrl: 'https://example.com/fallback-12.vtt',
+      transcriptType: 'text/vtt'
+    } as unknown as Episode;
+
+    expect(await getEpisodeTranscriptText(episode)).toContain('From the feed.');
+  });
+
+  it('gives every page of one build the same answer, even after a failed download', async () => {
+    vi.stubEnv('DEV', false);
+    const fetchMock = vi.fn(async () => {
+      throw new Error('network down');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const episode = {
+      episodeNumber: '13',
+      episodeSlug: 'flaky-13',
+      transcriptUrl: 'https://example.com/flaky-13.vtt',
+      transcriptType: 'text/vtt'
+    } as unknown as Episode;
+
+    const first = await getEpisodeTranscriptText(episode);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nToo late.\n',
+        headers: { get: () => 'text/vtt' }
+      }))
+    );
+    expect(await getEpisodeTranscriptText(episode)).toBe(first);
+  });
+
+  it('gives the feed transcript when it parses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello there.\n',
+        headers: { get: () => 'text/vtt' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '11',
+      transcriptUrl: 'https://example.com/parsed-11.vtt',
+      transcriptType: 'text/vtt'
+    } as unknown as Episode;
+
+    expect(await getEpisodeTranscriptText(episode)).toContain('Hello there.');
   });
 });

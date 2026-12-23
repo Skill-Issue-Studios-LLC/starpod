@@ -152,6 +152,7 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/for-llms', entrypoint: 'for-llms.astro' },
   { pattern: '/for-llms.html.md', entrypoint: 'for-llms.html.md.ts' },
   { pattern: '/llms.txt', entrypoint: 'llms.txt.ts' },
+  { pattern: '/llms-full.txt', entrypoint: 'llms-full.txt.ts' },
   { pattern: '/openapi.json', entrypoint: 'openapi.json.ts' },
   { pattern: '/robots.txt', entrypoint: 'robots.txt.ts' },
   { pattern: '/api/contact', entrypoint: 'api/contact.ts' },
