@@ -67,10 +67,6 @@ const GROUPS = [
  * searched for it. */
 const NOTES_DELAY = 150;
 
-/** How long, in ms, the list before typing waits for the people before the
- * episodes stand in for them. */
-const PEOPLE_WAIT = 1000;
-
 /** A row's element id, stable across re-filters, for the input's
  * aria-activedescendant. */
 const optionId = (item: Item) => `sp-option-${item.key}`;
@@ -123,7 +119,8 @@ function findTrigger() {
 export default function SearchDialog() {
   const [query, setQuery] = useState('');
   const [episodes, setEpisodes] = useState<PaletteEpisode[]>();
-  // Undefined until they land; empty if the show names no one.
+  // Undefined until they land; empty if the show names no one, or they
+  // failed to load, and the episodes stand in.
   const [people, setPeople] = useState<PalettePerson[]>();
   // The show-notes search: undefined while it loads, false if this visit
   // has none (`astro dev`, or the index failed to load).
@@ -142,28 +139,17 @@ export default function SearchDialog() {
   const leaving = useRef(false);
   const open = isSearchOpen.value;
 
-  // The people, small and shown before anything is typed, load once the
-  // palette hydrates, so it opens with them. If they are slow, the episodes
-  // stand in after PEOPLE_WAIT, and the people take their place on landing.
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setPeople((landed) => landed ?? []),
-      PEOPLE_WAIT
-    );
-    loadPalettePeople()
-      .then(setPeople)
-      .catch((error: unknown) => {
-        console.error(error);
-        setPeople([]);
-      })
-      .finally(() => clearTimeout(timer));
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Load episodes when the palette first opens. Whatever was typed by the
-  // time they land is matched against them then.
+  // Load the people and episodes when the palette first opens, unless a
+  // trigger already has. Whatever was typed by the time they land is matched
+  // against them then.
   useLayoutEffect(() => {
     if (open) {
+      loadPalettePeople()
+        .then(setPeople)
+        .catch((error: unknown) => {
+          console.error(error);
+          setPeople([]);
+        });
       loadPaletteEpisodes().then(setEpisodes).catch(console.error);
       void loadNotesSearch().then((notesSearch) =>
         setNotesReady(notesSearch !== null)
@@ -277,10 +263,11 @@ export default function SearchDialog() {
     ];
   }, [typed, episodes, found, people, notes, bySlug]);
   const shown = new Set(items.map((item) => item.kind));
-  // An empty list says "Nothing found" only once the show notes have
-  // answered this query too, or there are none to ask.
+  // An empty list says "Nothing found" only once the people and episodes are
+  // here and the show notes have answered this query too, or there are none
+  // to ask.
   const searching =
-    !episodes || (notesReady !== false && notes?.query !== typed);
+    !people || !episodes || (notesReady !== false && notes?.query !== typed);
 
   const keyIndex = items.findIndex((item) => item.key === selectedKey);
   const selectedIndex = Math.max(keyIndex, 0);
@@ -541,7 +528,9 @@ export default function SearchDialog() {
                   ? searching
                     ? 'Searching...'
                     : 'Nothing found'
-                  : 'Start typing to search episodes...'}
+                  : people
+                    ? 'Start typing to search episodes...'
+                    : 'Loading...'}
               </div>
             ) : (
               <>
