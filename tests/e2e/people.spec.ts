@@ -32,6 +32,14 @@ test('a guest’s name on an episode leads to their page and their episodes', as
 });
 
 test('a row plays its episode, and its time plays from the guest’s first words', async ({ page }) => {
+  await page.goto(casey);
+  await page
+    .getByRole('button', { name: `Play episode ${ethics.number}: ${ethics.title}` })
+    .click();
+  await expect(page.locator('.dock-controls')).toContainText(ethics.title);
+
+  // The video last: a page left with its segments still loading can keep the
+  // next from finishing its own load in Playwright's Firefox.
   await page.goto(feedGuest);
   const row = page.locator('.xp-card');
   await expect(row).toHaveCount(1);
@@ -43,12 +51,6 @@ test('a row plays its episode, and its time plays from the guest’s first words
     .poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime))
     .toBeGreaterThanOrEqual(25);
   await expect(page).toHaveURL(new RegExp(`${feedGuest}$`));
-
-  await page.goto(casey);
-  await page
-    .getByRole('button', { name: `Play episode ${ethics.number}: ${ethics.title}` })
-    .click();
-  await expect(page.locator('.dock-controls')).toContainText(ethics.title);
 });
 
 test('a row’s time is easy to press on a phone', async ({ page }) => {
