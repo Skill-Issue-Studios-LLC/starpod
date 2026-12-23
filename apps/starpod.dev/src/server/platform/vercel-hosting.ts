@@ -70,6 +70,9 @@ const CLOCK_SKEW_MS = 60_000;
 
 const projectName = (slug: string) => `starpod-${slug}`;
 
+/** Vercel drops a rollback or promotion unfinished after three minutes, though it may read as pending from then on. */
+const MOVE_MS = 10 * 60_000;
+
 /** The deployment meta key a build's Studio reference goes under. */
 const STUDIO_REF = 'studioRef';
 
@@ -207,10 +210,16 @@ export function vercelHosting(
 
     async productionDeployment(projectId) {
       // Bounded: billing's sync and the takedown's lock wait on it.
-      const project = await vercel.projects.getProject({ idOrName: projectId, teamId }, { timeoutMs: 10_000 });
+      const project = await vercel.projects.getProject(
+        { idOrName: projectId, teamId, rollbackInfo: true },
+        { timeoutMs: 10_000 }
+      );
       const production = project.targets?.production;
       if (!production) return null;
-      return { id: production.id, state: stateOf(production.readyState) };
+      const move = project.lastAliasRequest;
+      const moving =
+        (move?.jobStatus === 'pending' || move?.jobStatus === 'in-progress') && Date.now() - move.requestedAt < MOVE_MS;
+      return { id: production.id, state: moving ? 'building' : stateOf(production.readyState) };
     },
 
     async listDeployments(projectId) {

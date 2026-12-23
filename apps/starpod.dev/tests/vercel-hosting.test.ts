@@ -97,6 +97,24 @@ test.each([
   });
 });
 
+test.each([
+  ['pending', 0, 'building'],
+  ['in-progress', 60_000, 'building'],
+  ['succeeded', 0, 'ready'],
+  ['failed', 0, 'ready'],
+  ['skipped', 0, 'ready'],
+  // Vercel has given up on it, and may never say so.
+  ['in-progress', 60 * 60_000, 'ready']
+])('production is %s to move, asked %i ms ago: it reads as %s', async (jobStatus, ago, state) => {
+  const getProject = vi.fn().mockImplementation(async ({ rollbackInfo }) => ({
+    targets: { production: { id: 'dpl_1', readyState: 'READY' } },
+    // Null unless it is asked for.
+    lastAliasRequest: rollbackInfo ? { jobStatus, requestedAt: Date.now() - ago, toDeploymentId: 'dpl_0' } : null
+  }));
+  const vercel = { projects: { getProject } } as unknown as Vercel;
+  expect(await vercelHosting(vercel, 'team_1', 'sites.example').productionDeployment('prj_1')).toEqual({ id: 'dpl_1', state });
+});
+
 test('every page of a project’s builds is listed, the ones already deleted left out', async () => {
   const getDeployments = vi
     .fn()
