@@ -183,15 +183,29 @@ function close(before: string, after: string): [string, string] {
 }
 
 const LONGEST_LABEL = 40;
+const LINK = /<\/?a\b|https?:|\bwww\./i;
+const KNOWN_LABEL = /^\W*(?:chapters|time\s?stamps|key takeaways|in this episode)\W*$/i;
 
-/** The notes without a run of lines, nor the label that introduced it. */
+/**
+ * The notes without a run of lines, nor the label that introduced it. A line
+ * over the list that may say something else (a guest, a sponsor) stays.
+ */
 function without(notes: string, from: number, to: number): string {
   let [head, tail] = close(notes.slice(0, from), notes.slice(to));
   // The nearest label goes, and an "In this episode:" above it.
-  for (const isLabel of [/[^.!?]$/, /:$/]) {
+  for (const nearest of [true, false]) {
     const label = linesOf(head).at(-1);
     const text = label ? plain(label.html) : '';
-    if (!label || text.length > LONGEST_LABEL || !isLabel.test(text)) {
+    if (
+      !label ||
+      text.length > LONGEST_LABEL ||
+      LINK.test(head.slice(label.from)) ||
+      !(
+        text.endsWith(':') ||
+        (nearest &&
+          (KNOWN_LABEL.test(text) || /<h[1-6]\b[^>]*>$/i.test(head.slice(0, label.from))))
+      )
+    ) {
       break;
     }
     // Anything but tags closing and paragraphs opening came between them.

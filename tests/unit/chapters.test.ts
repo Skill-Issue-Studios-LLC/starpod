@@ -84,6 +84,31 @@ describe('findNotesChapters', () => {
     );
   });
 
+  const timed = list('00:00 One', '10:00 Two', '40:00 Three');
+
+  test.each([
+    ['a sponsor', '<p>Thanks to Acme for sponsoring</p>'],
+    ['a guest', '<p>Guest: Ada Lovelace</p>'],
+    ['a bare address', '<p>https://example.com/ada</p>'],
+    ['a link', '<p><a href="https://example.com">Join our newsletter</a></p>'],
+    ['a linked heading', '<h3><a href="https://example.com">Sponsored by Acme</a></h3>'],
+    ['a link before a colon', '<p>Watch on <a href="https://example.com">video</a>:</p>'],
+    ['a link over a label', '<p><a href="https://example.com">Our sponsor</a>:</p><h3>Chapters</h3>', '<p><a href="https://example.com">Our sponsor</a>:</p>']
+  ])('keeps %s written just over the list', (_, over, kept = over) => {
+    const { chapters, notes } = findNotesChapters(`<p>Hello.</p>${over}${timed}`, HOUR);
+    expect(chapters).toHaveLength(3);
+    expect(notes).toBe(`<p>Hello.</p>${kept}`);
+  });
+
+  test.each([
+    ['a heading', '<h3>What we got into</h3>'],
+    ['words ending in a colon', '<p><strong>What we got into:</strong></p>'],
+    ['a known label', '<p><b>Key Takeaways</b></p>'],
+    ['a known label with a mark', '<p>⏱️ TIMESTAMPS</p>']
+  ])('takes out %s just over the list', (_, over) => {
+    expect(findNotesChapters(`<p>Hello.</p>${over}${timed}`, HOUR).notes).toBe('<p>Hello.</p>');
+  });
+
   test('keeps the words around a list in the same paragraph apart', () => {
     const { notes } = findNotesChapters(
       '<p>Hello there.<br><br>00:00 One<br>10:00 Two<br>40:00 Three<br>Follow us.</p>',
