@@ -6,7 +6,7 @@ import { expect, test } from './fixture';
 // The hero has video; the other is audio only.
 const { hero, markdownAndFeed: audioEpisode } = featured;
 const VIDEO_EPISODE = hero.path;
-const AUDIO_EPISODE = `/${audioEpisode.number}`;
+const AUDIO_EPISODE = audioEpisode.path;
 const playEpisode = (episode: typeof hero) =>
   new RegExp(`^Play episode ${episode.number}`);
 

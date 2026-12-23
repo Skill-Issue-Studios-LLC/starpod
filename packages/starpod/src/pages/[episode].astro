@@ -24,6 +24,7 @@ import { optimizeImage } from '../lib/optimize-episode-image';
 import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
+  episodeTitle,
   isoDuration,
   personOf,
   seriesId
@@ -34,7 +35,7 @@ import {
   type TranscriptParagraph
 } from '../lib/transcript';
 import { getDocumentRkeys } from '../lib/standardSite';
-import { episodeLabel, shortEpisodeLabel } from '../utils/episode-label';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import { toPlayable } from '../utils/playable';
 
 const show = await getShowInfo();
@@ -43,11 +44,10 @@ export async function getStaticPaths() {
   const allEpisodes = await getAllEpisodes();
   void prefetchFeedTranscripts(allEpisodes);
 
-  return allEpisodes.flatMap((episode) =>
-    [episode.episodeNumber, episode.episodeSlug]
-      .filter((path) => path !== undefined)
-      .map((path) => ({ params: { episode: path }, props: { episode } }))
-  );
+  return allEpisodes.map((episode) => ({
+    params: { episode: episode.episodeSlug },
+    props: { episode }
+  }));
 }
 
 const { episode } = Astro.props;
@@ -119,9 +119,7 @@ const hostsAndGuests = castBySlug.get(episode.episodeSlug) ?? [];
 const { bySlug: sponsorsBySlug, presented } = await episodeSponsors();
 const sponsors = sponsorsBySlug.get(episode.episodeSlug) ?? [];
 
-const title = [episode.title, show.title, episodeLabel(episode.episodeNumber)]
-  .filter(Boolean)
-  .join(' - ');
+const title = episodeTitle(episode, show.title);
 
 // Onward: the episodes either side of this one in the feed, every episode
 // this episode's people are on, and how many episodes each sponsor presented.
