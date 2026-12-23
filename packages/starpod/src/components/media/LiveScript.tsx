@@ -2,9 +2,13 @@ import { useComputed, useSignal } from '@preact/signals';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import type { TranscriptCue } from '../../lib/cues';
+import { leftOff } from '../../lib/left-off';
 import { formatClock } from '../../utils/playable';
 import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
+import LeftOff from './LeftOff';
+import { offered } from './linked';
+import { leftOffAt } from './position';
 
 type Props = { episode: PlayableEpisode };
 
@@ -128,10 +132,14 @@ export default function LiveScript({ episode }: Props) {
 
   const list = useRef<HTMLOListElement>(null);
   // Only the playing episode's stage reads the clock, and it re-renders only
-  // when the live line moves.
+  // when the live line moves. Under a link, Play starts somewhere else.
   const live = useComputed(() => {
     const lines = loaded.value;
-    if (!lines?.length || currentEpisode.value?.id !== episode.id) {
+    if (
+      !lines?.length ||
+      currentEpisode.value?.id !== episode.id ||
+      offered.value?.id === episode.id
+    ) {
       return -1;
     }
     return cueIndexAt(lines, currentTime.value + 0.25);
@@ -142,21 +150,61 @@ export default function LiveScript({ episode }: Props) {
     [cues]
   );
 
-  // Idle (not this episode, or not started): the opening line already holds
-  // the stage at full voice, with what follows waiting below it.
+  // A link to a moment says where to start; otherwise, back after a break,
+  // the script opens on what was being said when the visitor stopped.
+  const isCurrent = useComputed(() => currentEpisode.value?.id === episode.id).value;
+  const stopped = useMemo(
+    () =>
+      isCurrent || new URLSearchParams(location.search).has('t')
+        ? 0
+        : leftOffAt(episode.id, episode.duration),
+    [episode.id, episode.duration, isCurrent]
+  );
+  const stage = useRef<Element | null>(null);
+  const holdsPlace = stopped > 0 && cues?.length !== 0;
+  useLayoutEffect(() => {
+    stage.current?.toggleAttribute('data-left-off', holdsPlace);
+  }, [holdsPlace]);
+  const passage = useMemo(
+    () => (stopped && cues ? leftOff(cues, stopped) : null),
+    [cues, stopped]
+  );
+
+  // Idle (not this episode, or not started): the line it will start on (the
+  // opening one, or a link's) already holds the stage at full voice, with
+  // what follows waiting below it.
+  const opening = useComputed(() => {
+    const moment = offered.value;
+    return moment?.id === episode.id && loaded.value?.length
+      ? cueIndexAt(loaded.value, moment.start + 0.25)
+      : 0;
+  }).value;
   const idle = live === -1;
-  const anchor = idle ? 0 : live;
+  const anchor = idle ? opening : live;
   useFlip(list, idle ? -1 : anchor, cues);
 
   if (!cues) {
-    return <div aria-hidden="true" class="script" data-state="loading" />;
+    return (
+      <div
+        aria-hidden="true"
+        class="script"
+        data-state="loading"
+        ref={(element) => {
+          stage.current ??= element?.closest('[data-stage]') ?? null;
+        }}
+      />
+    );
   }
 
   if (cues.length === 0) {
     return <div class="script" data-state="empty" />;
   }
 
-  const start = idle ? 0 : Math.max(0, anchor - BEFORE);
+  if (passage) {
+    return <LeftOff episode={episode} passage={passage} />;
+  }
+
+  const start = idle ? anchor : Math.max(0, anchor - BEFORE);
   const end = Math.min(cues.length, anchor + (idle ? 4 : AFTER + 1));
   const visible = cues.slice(start, end);
 

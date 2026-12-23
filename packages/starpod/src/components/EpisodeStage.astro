@@ -9,6 +9,7 @@ import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
 import LiveScript from './media/LiveScript';
+import { HEARD_PREFIX, LEFT_OFF, POSITION_PREFIX } from './media/position';
 import PersonFace from './PersonFace.astro';
 import StageControls from './media/StageControls';
 
@@ -55,7 +56,7 @@ const presets = [
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
-const cues = people.length ? await getEpisodeCues(episode) : null;
+const cues = people.length || split ? await getEpisodeCues(episode) : null;
 const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
@@ -84,6 +85,41 @@ const cast = await Promise.all(
   data-stage
   data-variant={variant}
 >
+  {
+    split && cues?.length && (
+      <script
+        is:inline
+        data-duration={episode.duration}
+        data-left-off-id={episode.id}
+        define:vars={{
+          away: LEFT_OFF.away,
+          edge: LEFT_OFF.edge,
+          duration: episode.duration || Number.MAX_SAFE_INTEGER,
+          heardKey: HEARD_PREFIX + episode.id,
+          placeKey: POSITION_PREFIX + episode.id
+        }}
+      >
+        // leftOffAt() (media/position.ts), before first paint: a phone puts
+        // the script above the title for it, which must not move afterwards.
+        // Arriving by a link, this runs too late: Layout.astro asks instead.
+        try {
+          const place = Number(localStorage.getItem(placeKey));
+          const heard = Number(localStorage.getItem(heardKey));
+          if (
+            heard > 0 &&
+            Date.now() - heard >= away &&
+            place > edge &&
+            place < duration - edge &&
+            !new URLSearchParams(location.search).has('t')
+          ) {
+            document.currentScript.parentElement.dataset.leftOff = '';
+          }
+        } catch {
+          // No storage: nothing was saved.
+        }
+      </script>
+    )
+  }
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
   <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>

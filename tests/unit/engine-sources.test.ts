@@ -16,14 +16,20 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
 });
 
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
-import { POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { clip, offered, offerMoment } from 'starpod/src/components/media/linked';
+import { HEARD_PREFIX, POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { setSleep, sleepAt } from 'starpod/src/components/media/sleep';
 import {
   anchorPositioning,
   currentEpisode,
   currentTime,
+  dequeue,
+  enqueue,
   isPlaying,
   miniClosed,
+  playEpisode,
   seekTo,
+  seekToEpisode,
   setMedium
 } from 'starpod/src/components/state';
 
@@ -167,6 +173,21 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(true);
   });
 
+  it('loads a source that ran out of retries from where the listener scrubbed to', () => {
+    currentEpisode.value = episode('retry-scrub');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    fail();
+    arrive();
+    fail();
+    seek(300);
+    isPlaying.value = true;
+    time = 0;
+    arrive();
+    expect(time).toBe(300);
+  });
+
   it('holds a Pause made while the next source loads', () => {
     currentEpisode.value = episode('pause-a');
     isPlaying.value = true;
@@ -243,6 +264,38 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(true);
   });
 
+  // Safari refuses a play() that comes later than the tap that asked for it.
+  it('plays from a chosen moment within the tap, before the episode has loaded', () => {
+    localStorage.setItem(POSITION_PREFIX + 'tap', '754');
+    video.removeAttribute('src');
+    ready = 0;
+    const plays = play.mock.calls.length;
+    seekToEpisode(episode('tap'), 740);
+    expect(play.mock.calls.length).toBe(plays + 1);
+    expect(currentTime.value).toBe(740);
+    arrive();
+    expect(time).toBe(740);
+  });
+
+  it('loads a source that ran out of retries again where the listener chose to play from', () => {
+    currentEpisode.value = episode('retry-chosen');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    fail();
+    arrive();
+    fail();
+    expect(isPlaying.value).toBe(false);
+
+    const loads = load.mock.calls.length;
+    seekToEpisode(episode('retry-chosen'), 150);
+    expect(load.mock.calls.length).toBe(loads + 1);
+    time = 0;
+    arrive();
+    expect(time).toBe(150);
+    expect(isPlaying.value).toBe(true);
+  });
+
   it('plays a video from a host without CORS by asking again without it', () => {
     setMedium('watch');
     currentEpisode.value = episode('no-cors', 'mp4');
@@ -263,6 +316,7 @@ describe('the engine', () => {
     setRate(1.5);
     expect(video.defaultPlaybackRate).toBe(1.5);
     expect(video.playbackRate).toBe(1.5);
+    expect(localStorage.getItem('starpod:rate')).toBe('1.5');
     setRate(1);
   });
 
@@ -294,6 +348,16 @@ describe('the engine', () => {
     time = 103;
     video.dispatchEvent(new Event('pause'));
     expect(localStorage.getItem(POSITION_PREFIX + 'pause-save')).toBe('103');
+  });
+
+  it('marks an episode heard as soon as it plays, before its place moves', () => {
+    localStorage.setItem(POSITION_PREFIX + 'heard-a', '754');
+    localStorage.setItem(HEARD_PREFIX + 'heard-a', '1');
+    currentEpisode.value = episode('heard-a');
+    isPlaying.value = true;
+    arrive();
+    video.dispatchEvent(new Event('playing'));
+    expect(Date.now() - Number(localStorage.getItem(HEARD_PREFIX + 'heard-a'))).toBeLessThan(5000);
   });
 
   it('starts the video where the audio got to when Watch is chosen', async () => {
@@ -355,6 +419,257 @@ describe('the engine', () => {
     arrive();
     expect(time).toBe(600);
     expect(isPlaying.value).toBe(false);
+  });
+
+  describe("a link's moment", () => {
+    const saved = (id: string) => localStorage.getItem(POSITION_PREFIX + id);
+    const tick = (seconds: number) => {
+      time = seconds;
+      video.dispatchEvent(new Event('timeupdate'));
+    };
+    const go = (seconds: number) => {
+      time = seconds;
+      video.dispatchEvent(new Event('seeking'));
+    };
+    /** The router brings in the page at a moment's link, as the visitor went there. */
+    const link = (
+      id: string,
+      moment: { start: number; end?: number },
+      navigationType: 'push' | 'traverse' = 'push'
+    ) => {
+      document.dispatchEvent(Object.assign(new Event('astro:before-swap'), { navigationType }));
+      history.replaceState(null, '', `/${id}?t=${moment.start}`);
+      return offerMoment(id, moment);
+    };
+
+    it('is where Play starts, over the saved place, which waits until then', () => {
+      localStorage.setItem(POSITION_PREFIX + 'link-a', '200');
+      link('link-a', { start: 95 });
+      expect(saved('link-a')).toBe('200');
+      playEpisode(episode('link-a'));
+      arrive();
+      expect(time).toBe(95);
+      expect(offered.value).toBe(null);
+      tick(101);
+      expect(saved('link-a')).toBe('101');
+    });
+
+    it('is where a paused episode goes on Play from any control', () => {
+      currentEpisode.value = episode('link-paused');
+      arrive();
+      go(200);
+      link('link-paused', { start: 95 });
+      expect(time).toBe(200);
+      isPlaying.value = true;
+      expect(time).toBe(95);
+    });
+
+    it('plays a clip to its end and pauses; Play goes on past it', () => {
+      link('clip-a', { start: 95, end: 130 });
+      playEpisode(episode('clip-a'));
+      arrive();
+      tick(129.9);
+      expect(isPlaying.value).toBe(true);
+      tick(130.1);
+      expect(isPlaying.value).toBe(false);
+      expect(clip.value?.phase).toBe('over');
+      isPlaying.value = true;
+      tick(131);
+      expect(isPlaying.value).toBe(true);
+      expect(clip.value).toBe(null);
+    });
+
+    it('lets go of a clip once the listener seeks out of it, not within it', () => {
+      link('clip-b', { start: 95, end: 130 });
+      playEpisode(episode('clip-b'));
+      arrive();
+      go(110);
+      expect(clip.value?.phase).toBe('playing');
+      go(200);
+      expect(clip.value).toBe(null);
+      tick(201);
+      expect(isPlaying.value).toBe(true);
+    });
+
+    it('gives way to a transcript line chosen instead', () => {
+      link('clip-c', { start: 95, end: 130 });
+      currentEpisode.value = episode('clip-c');
+      seekTo.value = 10;
+      arrive();
+      expect(time).toBe(10);
+      expect(clip.value).toBe(null);
+    });
+
+    it('waits while another episode plays, and a clip ends with its episode', () => {
+      link('clip-d', { start: 95, end: 130 });
+      playEpisode(episode('other'));
+      expect(offered.value?.id).toBe('clip-d');
+      playEpisode(episode('clip-d'));
+      expect(clip.value?.phase).toBe('playing');
+      playEpisode(episode('other'));
+      expect(clip.value).toBe(null);
+    });
+
+    it('is not offered again on going back to a page that has played it', () => {
+      link('link-back', { start: 95 });
+      playEpisode(episode('link-back'));
+      playEpisode(episode('other'));
+      expect(link('link-back', { start: 95 }, 'traverse')).toBeUndefined();
+      expect(offered.value).toBe(null);
+      link('link-back', { start: 95 });
+      expect(offered.value?.id).toBe('link-back');
+    });
+
+    it('is offered on going back when it was never played, unless its episode is playing', () => {
+      link('link-unplayed', { start: 95 })!();
+      link('link-unplayed', { start: 95 }, 'traverse')!();
+      playEpisode(episode('link-unplayed'));
+      expect(link('link-unplayed', { start: 95 }, 'traverse')).toBeUndefined();
+      expect(link('link-unplayed', { start: 95 })).toBeDefined();
+    });
+
+    it('leaves the saved place alone for as long as its clip lasts', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-e', '754');
+      link('clip-e', { start: 95, end: 130 });
+      playEpisode(episode('clip-e'));
+      arrive();
+      video.dispatchEvent(new Event('playing'));
+      tick(110);
+      video.dispatchEvent(new Event('pause'));
+      go(100);
+      video.dispatchEvent(new Event('seeked'));
+      isPlaying.value = true;
+      tick(130.1);
+      video.dispatchEvent(new Event('pause'));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saved('clip-e')).toBe('754');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).toBe(null);
+
+      isPlaying.value = true;
+      tick(140);
+      expect(saved('clip-e')).toBe('140');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).not.toBe(null);
+    });
+
+    it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-f', '754');
+      enqueue(episode('after-clip-f'));
+      setSleep('episode');
+      link('clip-f', { start: 95, end: 130 });
+      playEpisode(episode('clip-f'));
+      arrive();
+      tick(129);
+      video.dispatchEvent(new Event('ended'));
+      expect(clip.value?.phase).toBe('over');
+      expect(isPlaying.value).toBe(false);
+      expect(currentEpisode.value?.id).toBe('clip-f');
+      expect(saved('clip-f')).toBe('754');
+      expect(sleepAt.value, 'the sleep timer has had its episode').toBe(null);
+      dequeue('after-clip-f');
+    });
+
+    it('keeps its clip, and the saved place, while the page of another link waits', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-g', '754');
+      link('clip-g', { start: 95, end: 130 });
+      playEpisode(episode('clip-g'));
+      arrive();
+      const withdraw = link('link-h', { start: 20 })!;
+      tick(110);
+      expect(saved('clip-g')).toBe('754');
+      withdraw();
+      link('link-h', { start: 20 });
+      tick(130.1);
+      expect(isPlaying.value).toBe(false);
+      expect(saved('clip-g')).toBe('754');
+
+      playEpisode(episode('link-h'));
+      arrive();
+      expect(time).toBe(20);
+      expect(saved('clip-g')).toBe('754');
+    });
+
+    it('lets go of a clip once the listener scrubs out of it while it loads', () => {
+      link('clip-i', { start: 95, end: 130 });
+      playEpisode(episode('clip-i'));
+      time = 0;
+      seek(0);
+      arrive();
+      expect(time).toBe(0);
+      tick(131);
+      expect(isPlaying.value).toBe(true);
+      expect(saved('clip-i')).toBe('131');
+    });
+
+    it('is where Play loads a source again that ran out of retries', () => {
+      currentEpisode.value = episode('link-failed');
+      isPlaying.value = true;
+      arrive();
+      tick(64);
+      fail();
+      arrive();
+      fail();
+      expect(isPlaying.value).toBe(false);
+      link('link-failed', { start: 95, end: 130 });
+      isPlaying.value = true;
+      arrive();
+      expect(time).toBe(95);
+      tick(130.1);
+      expect(isPlaying.value).toBe(false);
+      expect(saved('link-failed')).toBe('64');
+    });
+
+    it("gives way to a seek with the browser's own controls", () => {
+      currentEpisode.value = episode('link-native');
+      arrive();
+      link('link-native', { start: 95 });
+      go(200);
+      isPlaying.value = true;
+      expect(time).toBe(200);
+    });
+
+    it('still waits after Watch or Listen is chosen', () => {
+      currentEpisode.value = episode('link-medium', 'mp4');
+      isPlaying.value = true;
+      arrive();
+      tick(200);
+      isPlaying.value = false;
+      link('link-medium', { start: 95 });
+      // (A new src empties the element at once.)
+      ready = 0;
+      setMedium('watch');
+      time = 0;
+      arrive();
+      go(time);
+      expect(time).toBe(200);
+      isPlaying.value = true;
+      expect(time).toBe(95);
+    });
+
+    it('ends like any episode once the clip is let run on, its place saved from there', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-j', '754');
+      enqueue(episode('after-clip-j'));
+      link('clip-j', { start: 95, end: 130 });
+      playEpisode(episode('clip-j'));
+      arrive();
+      clip.value = { ...clip.value!, phase: 'through' };
+      tick(110);
+      expect(saved('clip-j')).toBe('754');
+      tick(129);
+      video.dispatchEvent(new Event('ended'));
+      expect(saved('clip-j')).toBe('0');
+      expect(currentEpisode.value?.id).toBe('after-clip-j');
+    });
+
+    it('is where a video starts whose host has to be asked again without CORS', () => {
+      setMedium('watch');
+      localStorage.setItem(POSITION_PREFIX + 'link-cors', '754');
+      link('link-cors', { start: 95 });
+      playEpisode(episode('link-cors', 'mp4'));
+      time = 0;
+      fail();
+      arrive();
+      expect(time).toBe(95);
+    });
   });
 
   it('places the picture without a flight where the player has no anchor positioning', () => {

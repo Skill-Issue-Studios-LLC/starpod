@@ -4,6 +4,34 @@
  * use it without loading the engine.
  */
 export const POSITION_PREFIX = 'starpod:pos:';
+/** When the visitor last listened to each episode, in epoch milliseconds. */
+export const HEARD_PREFIX = 'starpod:heard:';
+
+/** The visitor is listening to this episode now. */
+export function markHeard(id: string) {
+  try {
+    localStorage.setItem(HEARD_PREFIX + id, String(Date.now()));
+  } catch {
+    // Storage unavailable: resuming is a nicety, never a requirement.
+  }
+}
+
+/**
+ * Save where the visitor is in an episode, and that they are there now. A
+ * place saved again unchanged (a paused page reloading or closing) is not
+ * listening, so it keeps its time.
+ */
+export function savePosition(id: string, seconds: number) {
+  const place = String(Math.floor(seconds));
+  try {
+    if (localStorage.getItem(POSITION_PREFIX + id) !== place) {
+      localStorage.setItem(POSITION_PREFIX + id, place);
+      markHeard(id);
+    }
+  } catch {
+    // As above.
+  }
+}
 
 /** Where the visitor left this episode, in seconds (0 if never played). */
 export function readPosition(id: string): number {
@@ -26,4 +54,33 @@ export const RESUME_MIN_SECONDS = 30;
 export function resumePoint(id: string): number {
   const seconds = readPosition(id);
   return seconds > RESUME_MIN_SECONDS ? seconds : 0;
+}
+
+/**
+ * When an episode counts as left off: stopped more than `edge` seconds from
+ * either end, and not heard for `away` milliseconds. Three hours is longer
+ * than a meal, a meeting or a movie, which a listener comes back from with
+ * the thread still in hand, and shorter than a workday between two commutes.
+ */
+export const LEFT_OFF = { edge: 60, away: 3 * 60 * 60 * 1000 };
+
+/**
+ * Where the visitor left this episode off, or 0. A place saved with no time
+ * (by an older version) is never one: it may be from a minute ago.
+ * EpisodeStage.astro asks the same before first paint, on a full load.
+ */
+export function leftOffAt(id: string, duration = Infinity): number {
+  const seconds = readPosition(id);
+  let heard = 0;
+  try {
+    heard = Number(localStorage.getItem(HEARD_PREFIX + id));
+  } catch {
+    // No storage: nothing was saved either.
+  }
+  return heard > 0 &&
+    Date.now() - heard >= LEFT_OFF.away &&
+    seconds > LEFT_OFF.edge &&
+    seconds < (duration || Infinity) - LEFT_OFF.edge
+    ? seconds
+    : 0;
 }

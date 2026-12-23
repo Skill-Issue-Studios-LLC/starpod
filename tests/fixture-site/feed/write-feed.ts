@@ -207,7 +207,7 @@ function transcriptFiles(): Record<string, string> {
         ? [[`feed/files/transcripts/${transcriptFile(episode)}`, feedTranscript(episode.feedTranscript)]]
         : []),
       ...(episode.markdown
-        ? [[`src/content/transcripts/${episode.number}.md`, markdownTranscript(episode.markdown)]]
+        ? [[`src/content/transcripts/${episode.number ?? episode.slug}.md`, markdownTranscript(episode.markdown)]]
         : [])
     ])
   );

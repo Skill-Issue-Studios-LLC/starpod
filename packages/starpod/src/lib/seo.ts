@@ -3,6 +3,7 @@ import type { Clip, Person, PodcastSeries, WithContext } from 'schema-dts';
 import type { Host, StarpodConfig } from '../utils/config';
 import { truncate } from '../utils/truncate';
 import type { Chapter } from './chapters';
+import { momentUrl } from './moment';
 import type { Show } from './rss';
 
 /** How long a search result's description may run before it is cut. */
@@ -33,10 +34,6 @@ export function isoDuration(seconds: number): string | undefined {
   return `PT${Math.floor(whole / 60)}M${whole % 60}S`;
 }
 
-/** Where on an episode's page a moment is: `/episode?t=90`. */
-export const momentUrl = (page: URL | string, seconds: number) =>
-  `${page}?t=${Math.floor(seconds)}`;
-
 /** An episode's chapters as the key moments of its video or audio. */
 export function chapterClips(
   chapters: Array<Chapter>,
@@ -48,7 +45,7 @@ export function chapterClips(
     name: title,
     startOffset: Math.floor(start),
     endOffset: Math.floor(chapters[i + 1]?.start ?? duration) || undefined,
-    url: momentUrl(page, start)
+    url: momentUrl(page, { start })
   }));
 }
 

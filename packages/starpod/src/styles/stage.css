@@ -100,6 +100,29 @@
   visibility: hidden;
 }
 
+/* Up next and Share are only icons, their labels kept for screen readers,
+   where labels would give the row a line more in some states than in others:
+   Play, Pause and Resume differ in width, and the page would move with them. */
+@container actions (width < 28rem) {
+  .stage-actions > .button-secondary {
+    padding: calc(0.9rem - 1px);
+
+    > span {
+      @apply sr-only;
+    }
+  }
+}
+
+@container actions (width < 42rem) {
+  .medium-switch ~ .button-secondary {
+    padding: calc(0.9rem - 1px);
+
+    > span {
+      @apply sr-only;
+    }
+  }
+}
+
 /* The color stays here: the global `a { color: inherit }` would beat a utility. */
 .link-on {
   color: var(--accent-ink);

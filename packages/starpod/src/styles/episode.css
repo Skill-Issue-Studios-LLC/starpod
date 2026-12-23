@@ -636,7 +636,8 @@ button.ep-person-who:focus-visible::after {
   padding: 8px;
   border-radius: 50%;
   background: var(--on-media);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--media-shade) 10%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--media-shade) 10%, transparent);
 }
 
 .ep-logo > svg {
@@ -854,7 +855,74 @@ button.ep-person-who:focus-visible::after {
   color: var(--on-ink);
 }
 
+/* The line a shared link quotes. */
+.transcript [data-quoted] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.transcript [data-quoted] .seek-chip:not(:hover, :focus-visible) {
+  --tw-gradient-from: var(--surface);
+  --tw-gradient-to: var(--surface);
+}
+
+::highlight(ep-quote) {
+  background-color: color-mix(in oklch, var(--accent) 30%, transparent);
+}
+
+/* A continuing paragraph has no padding of its own to hold the wash. */
+.transcript p[data-quoted]:not(.ep-turn) {
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 6px var(--accent-soft),
+    0 0 0 7px var(--accent);
+}
+
+/* Share this line (QuoteShare): one button, in the gutter of whichever line
+   the reader is on, out of the flow so that nothing moves for it. */
+.transcript [data-shareable] {
+  position: relative;
+}
+
+.icon-button.ep-share {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  justify-self: end;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: -12px;
+}
+
+.icon-button.ep-share[hidden] {
+  display: none;
+}
+
+p:not(.ep-turn) > .ep-share {
+  top: 0;
+  right: 100%;
+  margin-inline-end: 4px;
+}
+
+@media (pointer: coarse) {
+  .ep-share::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 @media (max-width: 639px) {
+  .icon-button.ep-share {
+    margin-block-start: -2px;
+    margin-inline-end: 0;
+  }
+
+  /* No gutter to stand in: there, selecting the words offers the same. */
+  p:not(.ep-turn) > .icon-button.ep-share {
+    display: none;
+  }
+
   .transcript .ep-turn {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 4px;
@@ -1180,6 +1248,15 @@ button.ep-person-who:focus-visible::after {
    would have shown the same ones. */
 .ab-host .ep-pill {
   margin: 0;
+}
+
+/* On touch screens, a 44px tap area around the 32px pill (inset from inside its border). */
+@media (pointer: coarse) {
+  .ab-host .ep-pill::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
 }
 
 /* ---------- Contact ---------- */

@@ -417,7 +417,12 @@ const featuredEpisodes = {
     duration: 2200,
     summary:
       '<p>In this crossover episode, the hosts join another made-up show. A bonus has no number.</p>',
-    art: art('episode-amber.jpg')
+    art: art('episode-amber.jpg'),
+    // Named by its slug, as a bonus episode's markdown transcript must be.
+    markdown: {
+      style: 'timed',
+      lines: talk([hosts.ada.speaksAs, hosts.grace.speaksAs], 20)
+    }
   }
 } satisfies Record<string, FixtureEpisode>;
 
