@@ -1160,6 +1160,15 @@ button.ep-person-who:focus-visible::after {
   margin: 0;
 }
 
+/* On touch screens, a 44px tap area around the 32px pill (inset from inside its border). */
+@media (pointer: coarse) {
+  .ab-host .ep-pill::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+}
+
 /* ---------- Contact ---------- */
 
 /* The form reports itself (prop-for-that `field` on each field, `form-state`
