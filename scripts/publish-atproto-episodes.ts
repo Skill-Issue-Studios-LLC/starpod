@@ -19,7 +19,16 @@
 import { pathToFileURL } from 'node:url';
 
 import { htmlToText } from 'html-to-text';
-import { array, number, object, optional, parse, string } from 'valibot';
+import {
+  array,
+  nan,
+  number,
+  object,
+  optional,
+  parse,
+  string,
+  union
+} from 'valibot';
 
 import {
   StandardSitePublisher,
@@ -71,8 +80,9 @@ export const FeedSchema = object({
   items: array(
     object({
       title: string(),
-      // An episode without a pubDate is dated when it's published.
-      published: optional(number(), () => Date.now()),
+      // An episode without a pubDate is dated when it's published; one
+      // whose pubDate doesn't parse (NaN) fails alone, below.
+      published: optional(union([number(), nan()]), () => Date.now()),
       description: string(),
       content_encoded: optional(string()),
       itunes_episodeType: optional(string())
@@ -181,6 +191,12 @@ async function main() {
     const textContent = episode.content_encoded
       ? htmlToText(episode.content_encoded, { wordwrap: false })
       : description;
+
+    if (!Number.isFinite(episode.published)) {
+      console.error(`  ❌ ${episode.title}: its pubDate doesn't parse`);
+      failed++;
+      continue;
+    }
 
     const input: PublishDocumentInput = {
       site: siteUrl,

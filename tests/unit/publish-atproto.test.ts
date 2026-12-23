@@ -38,4 +38,12 @@ describe('the ATProto publisher’s feed', () => {
     expect(items[0].published).toBeGreaterThanOrEqual(before);
     expect(items[0].published).toBeLessThanOrEqual(Date.now());
   });
+
+  it('keeps an episode whose pubDate does not parse, so only it fails', () => {
+    const { items } = parse(
+      FeedSchema,
+      parseFeed(feed('<pubDate>not a date</pubDate>'))
+    );
+    expect(items[0].published).toBeNaN();
+  });
 });

@@ -14,7 +14,7 @@ import config from 'virtual:starpod/config';
 import avatar from '../assets/avatar.svg?url';
 import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
-import { matchEach, type CastPerson } from './cast';
+import { couldBeAny, matchEach, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
@@ -69,9 +69,15 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         .map((person) => person.name)
         .filter((name, index, names) => names.indexOf(name) !== index)
     );
-    // Without a cast record, a feed host goes by the configured host their
-    // name surely is, as `matchEach` matches names.
+    // A feed host no one in the cast could be goes by the configured host
+    // their name surely is, as `matchEach` matches names, unless two
+    // configured hosts share that name.
+    const castNames = everyone.map((person) => person.name);
     const hostNames = config.hosts.map((host) => host.name);
+    const soleHost = (name: string | undefined) =>
+      name && hostNames.indexOf(name) === hostNames.lastIndexOf(name)
+        ? config.hosts[hostNames.indexOf(name)]
+        : undefined;
     const hostOf = matchEach(
       episodes.flatMap(
         (episode) =>
@@ -89,9 +95,12 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         episode.episodeSlug,
         episode.people.map((person) => {
           const record = byName.get(recordOf.get(person.name) ?? '');
-          const host =
-            config.hosts[hostNames.indexOf(hostOf.get(person.name) ?? '')];
-          if (!record && host && person.role === 'host') {
+          const host = soleHost(hostOf.get(person.name));
+          if (
+            host &&
+            person.role === 'host' &&
+            !couldBeAny(person.name, castNames)
+          ) {
             nameHost(person.name, host);
           }
           return {
