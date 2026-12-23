@@ -1,9 +1,59 @@
-import { getCollection, getEntry } from 'astro:content';
+import { getCollection, type CollectionEntry } from 'astro:content';
 
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
 import { cleanTranscript } from './llms';
 import type { Episode } from './rss';
 import { getRssTranscriptText, prefetchTranscripts } from './transcript';
+
+type TranscriptEntry = CollectionEntry<'transcripts'>;
+
+/** The number an episode's transcript can be named by: none for a bonus. */
+const numberOf = ({ episodeNumber }: Episode) =>
+  episodeNumber && episodeNumber !== 'Bonus' ? episodeNumber : undefined;
+
+/** The transcript named by an episode's slug, directly in the transcripts
+ * folder (not in a subfolder), by its file name without the extension. */
+const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
+  slug
+    ? entries.find(
+        (entry) =>
+          !entry.id.includes('/') &&
+          entry.filePath?.replace(/^.*\//, '').replace(/\.mdx?$/, '') === slug
+      )
+    : undefined;
+
+/** An episode's transcript among the site's: number first, else slug. */
+const pick = (entries: Array<TranscriptEntry>, episode: Episode) => {
+  const number = numberOf(episode);
+  return (
+    (number && entries.find((entry) => entry.id === number)) ||
+    bySlug(entries, episode.episodeSlug)
+  );
+};
+
+let transcripts: Promise<Array<TranscriptEntry>> | undefined;
+
+/** The site's markdown transcripts, read once per build: Astro copies the
+ * whole collection on every call, and for a site without one, returns none
+ * and logs a warning. In dev each request reads afresh. */
+const loadTranscripts = () =>
+  import.meta.env.DEV
+    ? getCollection('transcripts')
+    : (transcripts ??= getCollection('transcripts'));
+
+/**
+ * An episode's markdown transcript in the site's `transcripts` collection:
+ * the file named by its episode number (`42.md`), else the one named by its
+ * URL slug (`my-bonus-episode.md`). A bonus episode only has the slug: the
+ * number a feed gives one is often that of the episode it goes with.
+ * Undefined when there is none, or the site has no such collection.
+ * Server-only.
+ */
+export async function getTranscriptEntry(
+  episode: Episode
+): Promise<TranscriptEntry | undefined> {
+  return pick(await loadTranscripts(), episode);
+}
 
 /**
  * Timed lines for an episode: a markdown transcript in the site's content
@@ -12,18 +62,11 @@ import { getRssTranscriptText, prefetchTranscripts } from './transcript';
 export async function getEpisodeCues(
   episode: Episode
 ): Promise<Array<TranscriptCue> | null> {
-  if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
-    let entry;
-    try {
-      entry = await getEntry('transcripts', episode.episodeNumber);
-    } catch {
-      entry = undefined;
-    }
-    if (entry?.body) {
-      const cues = parseMarkdownCues(entry.body);
-      if (cues.length) {
-        return cues;
-      }
+  const entry = await getTranscriptEntry(episode);
+  if (entry?.body) {
+    const cues = parseMarkdownCues(entry.body);
+    if (cues.length) {
+      return cues;
     }
   }
   return getRssCues(episode);
@@ -52,14 +95,9 @@ export function getEpisodeTranscriptText(episode: Episode): Promise<string> {
 }
 
 async function readTranscriptText(episode: Episode): Promise<string> {
-  if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
-    const transcript = await getEntry('transcripts', episode.episodeNumber);
-    const cleaned = transcript?.body ? cleanTranscript(transcript.body) : '';
-    if (cleaned) {
-      return cleaned;
-    }
-  }
-  return (await getRssTranscriptText(episode)) || '';
+  const transcript = await getTranscriptEntry(episode);
+  const cleaned = transcript?.body ? cleanTranscript(transcript.body) : '';
+  return cleaned || (await getRssTranscriptText(episode)) || '';
 }
 
 /**
@@ -70,21 +108,11 @@ async function readTranscriptText(episode: Episode): Promise<string> {
 export async function prefetchFeedTranscripts(
   episodes: Array<Episode>
 ): Promise<void> {
-  let timed: Set<string>;
-  try {
-    const entries = await getCollection('transcripts');
-    timed = new Set(
-      entries
-        .filter((entry) => entry.body && parseMarkdownCues(entry.body).length)
-        .map((entry) => entry.id)
-    );
-  } catch {
-    timed = new Set();
-  }
+  const entries = await loadTranscripts();
   prefetchTranscripts(
-    episodes.filter(
-      ({ episodeNumber }) =>
-        !episodeNumber || episodeNumber === 'Bonus' || !timed.has(episodeNumber)
-    )
+    episodes.filter((episode) => {
+      const body = pick(entries, episode)?.body;
+      return !(body && parseMarkdownCues(body).length);
+    })
   );
 }
