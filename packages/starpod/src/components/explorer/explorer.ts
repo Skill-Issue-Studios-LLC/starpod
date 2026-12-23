@@ -44,7 +44,7 @@ import {
   playEpisode,
   queue
 } from '../state';
-import { keepLiveDisc, playableOf } from './cards';
+import { keepLiveDisc, playableOf } from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
 import { effect } from '@preact/signals';
 import { propsFor, register } from 'prop-for-that';

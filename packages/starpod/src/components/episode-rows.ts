@@ -1,5 +1,5 @@
 /** The episode rows on a person's page: play one, or go to it. Client-only. */
-import { keepLiveDisc, playableOf } from './explorer/cards';
+import { keepLiveDisc, playableOf } from './FullPlayButton';
 import { resumePoint } from './media/position';
 import { playEpisode, seekToEpisode } from './state';
 
