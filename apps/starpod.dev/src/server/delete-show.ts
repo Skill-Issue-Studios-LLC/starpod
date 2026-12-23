@@ -58,7 +58,7 @@ export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
 }
 
 /**
- * Deletes the show for its owner, unless a subscription is paying for it or
+ * Deletes the show for its owner, unless a subscription is paying for it, or paused, or
  * it is no longer theirs, and says whether it did. What can't be removed
  * right now, the hourly pass removes.
  */

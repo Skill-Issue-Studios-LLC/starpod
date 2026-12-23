@@ -17,7 +17,7 @@ export const DELETE: APIRoute = async ({ params, request, locals }) => {
   if (body instanceof Response) return body;
   if (body.confirm !== show.slug) return problem(`Type ${show.slug} to delete this show.`, 400);
   if (await deleteForOwner(show)) return new Response(null, { status: 204 });
-  // Not deleted: it is someone else's or gone by now, or a subscription pays for it.
+  // Not deleted: it is someone else's or gone by now, or it still has a subscription.
   const now = await getShow(show.id);
   return now?.ownerId === show.ownerId
     ? problem('Cancel Standard before you delete this show: the billing portal is under Plan. Once it has ended, you can delete the show.', 409)

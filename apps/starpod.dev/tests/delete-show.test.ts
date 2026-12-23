@@ -274,6 +274,79 @@ describe('deleting a show', () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  test('a paused show is not deleted, since its subscription can resume, until that ends', async () => {
+    const event = (type: 'paused' | 'ended') => ({
+      showId: 'paused',
+      ownerId: 'u1',
+      subscriptionId: 'sub_1',
+      changes: [{ type, subscriptionId: 'sub_1' }]
+    });
+    await makeShow('paused', { plan: active });
+    const site = await publishes('paused', settings());
+    await billing.handleBillingEvent(event('paused'));
+    await billing.syncAfterBilling('paused');
+    pass(60 * MINUTE);
+    await publish.refreshBuildingDeployments();
+    const show = await now('paused');
+    expect(show.plan.state).toBe('paused');
+    expect(await deletion.deleteForOwner(show)).toBe(false);
+    await deletion.finishDeletions();
+    expect(await now('paused')).toEqual(show);
+    expect((await platform.hosting.listDeployments(show.projectId!)).map((b) => b.id)).toContain(site);
+
+    await billing.handleBillingEvent(event('ended'));
+    expect(await deletion.deleteForOwner(show)).toBe(true);
+    expect(await leftOf(show)).toEqual(nothing);
+  });
+
+  test('a site still going offline after its plan ended is waited for, then deleted with the show', async () => {
+    await makeShow('leaving', { plan: active });
+    await publishes('leaving', settings());
+    await store.updateShow('leaving', { plan: canceled });
+    const show = await now('leaving');
+    // Polar was answered already; the offline page is on its way to the host.
+    let arrive = () => {};
+    const sent = new Promise<void>((resolve) => (arrive = resolve));
+    const { takeOffline } = platform.hosting;
+    const sending = vi.spyOn(platform.hosting, 'takeOffline').mockImplementation(async (projectId) => {
+      await sent;
+      return takeOffline(projectId);
+    });
+    const synced = billing.syncAfterBilling('leaving');
+    await vi.waitFor(() => expect(sending).toHaveBeenCalled());
+    const deleted = deletion.deleteForOwner(show);
+    await vi.waitFor(async () => expect(await store.getShow('leaving')).toBeUndefined());
+    expect(await platform.hosting.listDeployments(show.projectId!)).not.toEqual([]);
+    arrive();
+    await synced;
+    expect(await deleted).toBe(true);
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  test('a rebuild for a resumed plan is not sent to a show deleted meanwhile', async () => {
+    await makeShow('resumed', { plan: active });
+    await publishes('resumed', settings());
+    await store.updateShow('resumed', { plan: canceled });
+    await publish.syncWithPlan('resumed');
+    pass(60 * MINUTE);
+    await publish.refreshBuildingDeployments();
+    // Bought again and deleted before the site followed: only one of the two lands.
+    const show = await now('resumed');
+    expect(await deletion.deleteForOwner(show)).toBe(true);
+    const sent = vi.spyOn(platform.hosting, 'deploy');
+    await billing.handleBillingEvent({
+      showId: 'resumed',
+      ownerId: 'u1',
+      subscriptionId: 'sub_2',
+      changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }]
+    });
+    await billing.syncAfterBilling('resumed');
+    expect(sent).not.toHaveBeenCalled();
+    expect(fakeControls.revokedSubscriptions!()).toContain('sub_2');
+    expect(await leftOf(show)).toEqual(nothing);
+  });
+
   test('is only for its owner, as of the moment it is deleted', async () => {
     const show = await makeShow('claimed', { claimToken: 'tok' });
     expect(await domains.handOver('claimed', 'tok', 'u2')).toBeDefined();
@@ -415,8 +488,8 @@ describe('the request to delete a show', () => {
     expect((await ask('typed', { confirm: 'typed' })).status).toBe(404);
   });
 
-  test('says how to cancel first while a subscription is active', async () => {
-    await makeShow('subscribed', { plan: active });
+  test.each(['active', 'past_due', 'paused'] as const)('says how to cancel first while a subscription is %s', async (state) => {
+    await makeShow('subscribed', { plan: { state, subscriptionId: 'sub_1' } });
     const response = await ask('subscribed', { confirm: 'subscribed' });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: expect.stringMatching(/Cancel Standard.*billing portal/) });

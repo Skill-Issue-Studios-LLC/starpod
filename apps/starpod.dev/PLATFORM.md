@@ -219,8 +219,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   All of this assumes that the project's `targets.production` names the build
   visitors get, also after a rollback: [Staging](#staging) has the check.
 - **Deleting a show.** The owner types the show's address in settings.
-  `markDeleted`, one conditional write, refuses while the plan is `active` or
-  `past_due`, so of a deletion and a subscription at once one wins. From then
+  `markDeleted`, one conditional write, refuses while the plan is `active`,
+  `past_due` or `paused` (it can resume and bill again), so of a deletion and a subscription at once one wins. From then
   on every read but `deletedShows` finds no show, and nobody else can take
   its locks. `deleteShow` then waits for both locks and removes the Vercel
   project, which takes its builds and domains with it, then the photos and

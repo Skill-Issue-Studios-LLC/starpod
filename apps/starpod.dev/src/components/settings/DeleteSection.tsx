@@ -2,6 +2,7 @@
 // by typing the show's address.
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
+import { CONTACT } from '../../lib/product';
 import type { Plan } from '../../server/model';
 import { inputClass, quietButton, Section } from './ui';
 
@@ -20,16 +21,19 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
   }, [confirming]);
   const matches = typed.trim() === props.slug;
 
-  if (props.plan === 'active' || props.plan === 'past_due') {
+  // The plans markDeleted refuses: a subscription that pays for the show, or can resume.
+  if (props.plan !== 'trial' && props.plan !== 'canceled') {
     return (
       <Section id="delete" title="Delete this show" lede="Cancel Standard first.">
         <p class="max-w-prose text-[15px] text-soft">
+          {props.plan === 'paused' && 'Your subscription is paused, so it could start again. '}
           Cancel the subscription in the{' '}
           <a class="text-aqua underline-offset-4 hover:underline" href={`/api/shows/${props.showId}/billing`}>
             billing portal
           </a>
-          . Your site stays up until the end of the time you’ve paid for. After that, you can
-          delete the show here.
+          {props.plan === 'paused'
+            ? `, or write to ${CONTACT}. Once it has ended, you can delete the show here.`
+            : '. Your site stays up until the end of the time you’ve paid for. After that, you can delete the show here.'}
         </p>
       </Section>
     );

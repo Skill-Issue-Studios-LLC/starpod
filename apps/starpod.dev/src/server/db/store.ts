@@ -603,7 +603,7 @@ export async function deleteDomain(showId: string, name: string, lock: string): 
 
 /**
  * Marks the show deleted, and says whether it did: only while `ownerId` owns
- * it and no subscription is paying for it. One write, so a subscription that
+ * it and no subscription is paying for it, or paused. One write, so a subscription that
  * starts at the same moment either keeps the show or finds it gone. Its
  * claim link goes with it.
  */
