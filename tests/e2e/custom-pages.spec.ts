@@ -66,6 +66,31 @@ test('a video loads when pressed, and takes turns with the player', async ({ pag
   await expect.poll(paused).toBe(true);
 });
 
+test('a pause key stops a video with an episode loaded', async ({ page }) => {
+  // The key itself is the system's: call what the page asks it to run.
+  await page.addInitScript(() => {
+    const keys: Record<string, MediaSessionActionHandler | null> = {};
+    Object.assign(window, { keys });
+    MediaSession.prototype.setActionHandler = (action, handler) => {
+      keys[action] = handler;
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sponsor' }).click();
+  await page.getByRole('button', { name: 'Play The campaign reel' }).click();
+  const video = page.getByLabel('The campaign reel', { exact: true });
+  const paused = () => video.evaluate((media: HTMLVideoElement) => media.paused);
+  await expect.poll(paused).toBe(false);
+  await expect(page.locator('html')).toHaveAttribute('data-playing', 'false');
+
+  await page.evaluate(() =>
+    (window as unknown as { keys: Record<string, MediaSessionActionHandler> }).keys.pause({ action: 'pause' })
+  );
+  await expect.poll(paused).toBe(true);
+});
+
 test('a video in picture-in-picture stops as its page is left', async ({ browserName, page }) => {
   test.skip(browserName !== 'chromium', 'Playwright opens picture-in-picture in Chromium alone');
   await page.goto('/sponsor');

@@ -397,7 +397,16 @@ function setMediaSession(episode: PlayableEpisode) {
   });
   const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
     ['play', () => (isPlaying.value = true)],
-    ['pause', () => (isPlaying.value = false)],
+    [
+      'pause',
+      () => {
+        isPlaying.value = false;
+        // A page's own video may be what plays, and has no handler of its own.
+        document
+          .querySelectorAll<HTMLVideoElement>('[data-page-video] video')
+          .forEach((video) => video.pause());
+      }
+    ],
     ['seekbackward', (d) => skip(-(d.seekOffset ?? 15))],
     ['seekforward', (d) => skip(d.seekOffset ?? 30)],
     // A scrub on the lock screen keeps play or pause as it is.
