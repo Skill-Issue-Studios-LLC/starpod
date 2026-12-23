@@ -1,10 +1,12 @@
 /**
  * A podcast feed's XML as plain objects: the show, and each item with the
  * fields Starpod reads, named as `rss-to-json` named them (`itunes:episode`
- * is `itunes_episode`), and its guid, video and people. The other fields are
- * not validated here; src/lib/rss.ts does that.
+ * is `itunes_episode`), and its guid, video, people and chapters. The other
+ * fields are not validated here; src/lib/rss.ts does that.
  */
 import { XMLParser, type ProcessEntitiesOptions } from 'fast-xml-parser';
+
+import type { Chapter } from './chapters';
 
 // Expansion limits count only the entities a feed declares in its own
 // DOCTYPE, which is where an entity bomb comes from. fast-xml-parser counts
@@ -59,6 +61,17 @@ export interface FeedPerson {
   href?: string;
 }
 
+export interface FeedChapters {
+  /** The `<podcast:chapters>` JSON file. */
+  url?: string;
+  /** Podlove Simple Chapters (`<psc:chapter>`). */
+  inline?: Array<Chapter>;
+}
+
+/** A link worth showing: one to the web. */
+export const webUrl = (url: unknown) =>
+  typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined;
+
 const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
 
 function isVideoType(type: string): boolean {
@@ -94,6 +107,32 @@ function peopleOf(item: Node): Array<FeedPerson> | undefined {
   return people.length ? people : undefined;
 }
 
+/**
+ * Where an item gives its chapters, if it does. A Podlove start is Normal
+ * Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not.
+ */
+function chaptersOf(item: Node): FeedChapters | undefined {
+  const url = list(item['podcast:chapters'])[0]?.url?.trim() || undefined;
+  const inline = list(item['psc:chapters'])
+    .flatMap((chapters) => list(chapters['psc:chapter']))
+    .flatMap(({ href, start = '', title = '' }): Array<Chapter> =>
+      title.trim() && /^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(start.trim())
+        ? [
+            {
+              start: start
+                .split(':')
+                .reduce((total: number, part: string) => total * 60 + Number(part), 0),
+              title: title.trim(),
+              url: webUrl(href)
+            }
+          ]
+        : []
+    );
+  return url || inline.length
+    ? { url, inline: inline.length ? inline : undefined }
+    : undefined;
+}
+
 export function parseFeed(xml: string) {
   const parsed = parser.parse(xml);
   const root = parsed.rss?.channel ?? parsed.feed;
@@ -122,6 +161,7 @@ export function parseFeed(xml: string) {
         guid: textIn(list(item.guid)[0])?.trim() || undefined,
         video: videoOf(item),
         people: peopleOf(item),
+        chapters: chaptersOf(item),
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.

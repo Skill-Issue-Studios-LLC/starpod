@@ -74,6 +74,12 @@ export const ForwardIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const MoonIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19.8 14.3A8.2 8.2 0 0 1 9.7 4.2a8.2 8.2 0 1 0 10.1 10.1Z" />
+  </Svg>
+);
+
 export const ListIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M9 6.5h11M9 12h11M9 17.5h11" />

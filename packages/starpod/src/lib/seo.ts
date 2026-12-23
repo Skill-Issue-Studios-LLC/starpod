@@ -1,8 +1,10 @@
-import type { Person, PodcastSeries, WithContext } from 'schema-dts';
+import type { Clip, Person, PodcastSeries, WithContext } from 'schema-dts';
 
 import type { Host, StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
 import { truncate } from '../utils/truncate';
+import type { Chapter } from './chapters';
+import { momentUrl } from './moment';
 import type { Episode, Show } from './rss';
 
 /** How long a search result's description may run before it is cut. */
@@ -34,6 +36,21 @@ export function isoDuration(seconds: number): string | undefined {
     return undefined;
   }
   return `PT${Math.floor(whole / 60)}M${whole % 60}S`;
+}
+
+/** An episode's chapters as the key moments of its video or audio. */
+export function chapterClips(
+  chapters: Array<Chapter>,
+  duration: number,
+  page: URL | string
+): Array<Clip> {
+  return chapters.map(({ start, title }, i) => ({
+    '@type': 'Clip',
+    name: title,
+    startOffset: Math.floor(start),
+    endOffset: Math.floor(chapters[i + 1]?.start ?? duration) || undefined,
+    url: momentUrl(page, { start })
+  }));
 }
 
 /** The one `@id` every page gives the show. */

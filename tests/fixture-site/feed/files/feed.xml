@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:psc="http://podlove.org/simple-chapters">
 <channel>
 <title>The Fixture Show</title>
 <link>https://fixture.starpod.dev</link>
@@ -498,10 +498,14 @@
   <guid isPermaLink="false">fixture-archive-28</guid>
   <pubDate>Fri, 11 Jul 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 28 of the back catalog, about Edge Rendering.</p>]]></description>
+  <content:encoded><![CDATA[<p>Six chapters from a file.</p><p>00:00 Welcome back<br>00:30 The news, briefly<br>01:00 An advertisement<br>01:15 How the color bars are made, one generated frame at a time<br>02:20 Letters from listeners<br>03:20 What we got wrong last time<br>04:15 Goodbye</p><p>And a line after them.</p>]]></content:encoded>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
-  <itunes:duration>2310</itunes:duration>
+  <itunes:duration>300</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
   <itunes:episode>28</itunes:episode>
+  <podcast:alternateEnclosure type="audio/mpeg" length="300429" title="Audio"><podcast:source uri="https://media.fixture.example/quiet-5min.mp3"/></podcast:alternateEnclosure>
+  <podcast:alternateEnclosure type="application/x-mpegURL" title="Video"><podcast:source uri="https://media.fixture.example/video/master.m3u8"/></podcast:alternateEnclosure>
+  <podcast:chapters url="https://feed.fixture.example/chapters/fixture-archive-28.json" type="application/json+chapters"/>
 </item>
 <item>
   <title>Design Tokens, Part 4</title>
@@ -509,17 +513,30 @@
   <pubDate>Fri, 27 Jun 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 27 of the back catalog, about Design Tokens.</p>]]></description>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
-  <itunes:duration>4531</itunes:duration>
+  <itunes:duration>301</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
   <itunes:episode>27</itunes:episode>
+  <psc:chapters version="1.2"><psc:chapter start="0" title="Podlove opens"/><psc:chapter start="01:30.500" title="Simple &amp; plain" href="https://example.com/podlove"/><psc:chapter start="00:03:20" title="Podlove closes"/></psc:chapters>
 </item>
 <item>
   <title>CSS Container Queries, Part 5</title>
   <guid isPermaLink="false">fixture-archive-26</guid>
   <pubDate>Fri, 13 Jun 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 26 of the back catalog, about CSS Container Queries.</p>]]></description>
+  <content:encoded><![CDATA[<p>An episode whose notes list its chapters.</p>
+<p>In this episode:</p>
+<h3>Chapters</h3>
+<ul>
+<li><strong>(00:00)</strong> - Intro</li>
+<li><strong>(00:45)</strong> - What a chapter is for</li>
+<li><strong>(01:30)</strong> - Reading &amp; writing timestamps</li>
+<li><strong>(02:30)</strong> - Hot take: is silence a codec?</li>
+<li><strong>(04:00)</strong> - Plugs</li>
+</ul>
+<p><strong>Quotes</strong></p>
+<p>[00:20] - “A quiet picture is worth a thousand color bars.” ~ Grace Byte<br>[01:40] - “I have never heard silence compressed this well.” ~ AdaTheHost<br>[04:10] - “Five minutes is a long time to say nothing.” ~ Grace Byte</p>]]></content:encoded>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
-  <itunes:duration>3272</itunes:duration>
+  <itunes:duration>302</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
   <itunes:episode>26</itunes:episode>
 </item>
@@ -529,17 +546,20 @@
   <pubDate>Fri, 30 May 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 25 of the back catalog, about JavaScript Signals.</p>]]></description>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
-  <itunes:duration>2013</itunes:duration>
+  <itunes:duration>303</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
   <itunes:episode>25</itunes:episode>
+  <podcast:chapters url="https://feed.fixture.example/chapters/fixture-archive-25.json" type="application/json+chapters"/>
 </item>
 <item>
   <title>AI Coding Tools, Part 5</title>
   <guid isPermaLink="false">fixture-archive-24</guid>
   <pubDate>Fri, 16 May 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 24 of the back catalog, about AI Coding Tools.</p>]]></description>
+  <content:encoded><![CDATA[<p>Nothing here is a chapter.</p><p><strong>Quotes</strong></p>
+<p>[00:20] - “A quiet picture is worth a thousand color bars.” ~ Grace Byte<br>[01:40] - “I have never heard silence compressed this well.” ~ AdaTheHost<br>[04:10] - “Five minutes is a long time to say nothing.” ~ Grace Byte</p>]]></content:encoded>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
-  <itunes:duration>4234</itunes:duration>
+  <itunes:duration>304</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
   <itunes:episode>24</itunes:episode>
 </item>

@@ -7,7 +7,9 @@ and it generates your whole site:
 - episode pages that play the video in your feed, with a switch to audio
 - a transcript that highlights the line being spoken, with timestamps that
   seek the player
-- a player that keeps playing as people move between pages
+- a player that keeps playing as people move between pages, with a sleep
+  timer
+- chapters, listed on the episode's page and marked on the player's timeline
 - search across episodes, people and show notes
 - markdown copies of every page, `llms.txt` and an OpenAPI-documented JSON
   API for AI assistants
@@ -495,6 +497,32 @@ transcript beside the player.
 A listener who comes back to an episode three hours or more after stopping
 partway sees "Where you left off" there: the last sentence or two they heard,
 with "Pick up here" and "Start over". This stays on their device.
+
+## Chapters
+
+Each episode's chapters come from the first of these that has two or more:
+
+1. the JSON file of the feed's `<podcast:chapters>` tag (chapters with
+   `"toc": false` are left out)
+2. Podlove Simple Chapters (`<psc:chapters>`) in the feed
+3. a list of timestamps in the show notes
+
+A list in the notes counts only when it is plainly a list of chapters: three
+or more lines in a row that open with a timestamp, in order, starting in the
+first five minutes and reaching the second half of the episode, each with a
+title of up to 100 characters. Quotes with timestamps stay notes, and so does
+a list when the feed gives no `<itunes:duration>`, or when two lists could be
+the one. An episode with no chapters shows none, and a chapters file that
+can't be fetched never fails a build.
+
+The episode's page shows the chapters in their own section, and leaves the
+same list out of the show notes there. They are also marked on the player's
+timeline, given to the system's media controls where the browser supports it,
+listed as key moments in the page's structured data, and served as
+`/api/chapters/<episode>.json` in the Podcasting 2.0 format.
+
+The player's sleep timer pauses after 15 to 60 minutes of listening (it waits
+while the episode is paused), or at the end of the chapter or episode.
 
 ## Search
 
