@@ -34,6 +34,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'starpod-build-'));
   const dist = join(root, 'dist');
   await mkdir(join(dist, '_starpod'), { recursive: true });
+  await mkdir(join(dist, 'api'));
   await mkdir(join(root, '.vercel/output'), { recursive: true });
 
   const records = Array.from({ length: EPISODES }, (_, index) => {
@@ -45,6 +46,8 @@ beforeAll(async () => {
     join(dist, '_starpod/search-records.json'),
     JSON.stringify(records)
   );
+  // The search palette's episodes, which a build always has.
+  await writeFile(join(dist, 'api/palette.json'), '[]');
   const config = join(root, '.vercel/output/config.json');
   await writeFile(config, '{"routes":[{"handle":"filesystem"}]}');
 
@@ -78,9 +81,9 @@ beforeAll(async () => {
     logger
   });
   const { load } = plugins.find(({ name }) => name === 'starpod')!;
-  virtualConfig = (load as (id: string) => string)(
-    '\0virtual:starpod/config'
-  );
+  virtualConfig = await (
+    load as (id: string) => string | Promise<string>
+  )('\0virtual:starpod/config');
   await hooks['astro:build:done']!({
     assets: new Map([
       [
