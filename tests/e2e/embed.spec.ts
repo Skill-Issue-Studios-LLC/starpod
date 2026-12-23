@@ -71,6 +71,28 @@ test("a clip plays inside another site's page", async ({ page, baseURL, browserN
   expect(await audioTime(frame)).toBeGreaterThanOrEqual(60);
 });
 
+test('a clip that ends after the audio does starts again from its own start', async ({
+  page,
+  browserName
+}) => {
+  // The file is five minutes long; the feed says more.
+  await page.goto(embed(ethics.slug, '&t=297&end=400'));
+  const { play, pause } = player(page);
+  await expect(play).toBeEnabled();
+  needsAudio(browserName);
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect
+    .poll(() => page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.ended), {
+      timeout: 20_000
+    })
+    .toBe(true);
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(0.1);
+  expect(await audioTime(page)).toBeGreaterThanOrEqual(297);
+});
+
 test('the scrubber works by keyboard before and after Play', async ({ page, browserName }) => {
   await page.goto(embed(ethics.slug));
   const { play, pause, seek, link, words } = player(page);
