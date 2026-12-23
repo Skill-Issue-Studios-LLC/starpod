@@ -22,7 +22,7 @@ export interface FeedItem {
   enclosures: Array<Enclosure>;
 }
 
-const IMAGE = /\.(?:avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp)(?:[?#]|$)/i;
+const IMAGE = /^[^?#]*\.(?:avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp)(?:[?#]|$)/i;
 
 /** An item's files to play. An enclosure can be a cover too, often with no type. */
 export const playable = (enclosures: Array<Enclosure>): Array<Enclosure> =>
@@ -38,7 +38,8 @@ export const episodeNumber = (
 
 /**
  * The items by date, each with its index. One without a date has its
- * neighbor's: feeds list the newest first, or a few the oldest.
+ * neighbor's: feeds list the newest first, or a few the oldest. Where dates
+ * tie, the lower number is older, whatever is added to the feed later.
  */
 function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedItem]> {
   const dates = items.flatMap(({ published }) => published || []);
@@ -48,8 +49,13 @@ function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedIt
   }
   let date = 0;
   return ordered
-    .map(([index, item]) => ({ index, item, date: (date = item.published || date) }))
-    .sort((a, b) => a.date - b.date)
+    .map(([index, item]) => ({
+      index,
+      item,
+      date: (date = item.published || date),
+      number: item.published ? (item.itunes_episode ?? 0) : Number.MAX_SAFE_INTEGER
+    }))
+    .sort((a, b) => a.date - b.date || a.number - b.number)
     .map(({ index, item }) => [index, item]);
 }
 
@@ -69,7 +75,8 @@ export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> 
     if (item.itunes_episodeType === 'trailer' || !playable(item.enclosures).length) {
       continue;
     }
-    const plain = dasherize(item.title);
+    // A title can be all punctuation.
+    const plain = dasherize(item.title) || 'episode';
     let slug = plain;
     if (taken.has(slug)) {
       slug = `${plain}-${episodeNumber(item)?.toLowerCase() ?? 2}`;

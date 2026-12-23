@@ -44,6 +44,24 @@ describe('episodeSlugs', () => {
     }
   });
 
+  it('keeps episodes of one date at their links when a newer one arrives', () => {
+    const published = Date.UTC(2024, 0, 1);
+    const [first, second] = [1, 2].map((n) => item('Mail', { itunes_episode: n, published }));
+    const newer = item('Other', { published: published + 1 });
+    expect(episodeSlugs([first!, second!])).toEqual(['mail', 'mail-2']);
+    expect(episodeSlugs([first!, second!, newer])).toEqual(['mail', 'mail-2', 'other']);
+    expect(episodeSlugs([newer, second!, first!])).toEqual(['other', 'mail-2', 'mail']);
+  });
+
+  it('has a slug for a title that is all punctuation', () => {
+    expect(slugs(['?!', 2], ['!!!', 1])).toEqual(['episode-2', 'episode']);
+  });
+
+  it('plays an untyped file whose address mentions an image', () => {
+    const url = 'https://show.example/1.mp3?art=https://show.example/cover.jpg';
+    expect(episodeSlugs([item('Hello', { enclosures: [{ url }] })])).toEqual(['hello']);
+  });
+
   it("moves a title off one of Starpod's own pages", () => {
     expect(
       episodeSlugs([
