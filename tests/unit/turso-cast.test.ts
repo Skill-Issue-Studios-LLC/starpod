@@ -78,18 +78,18 @@ describe('tursoCast()', () => {
     });
   });
 
-  it('warns and gives an empty cast when the database is out of reach', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('fails the build when the database is out of reach', async () => {
     vi.stubEnv('ASTRO_DB_REMOTE_URL', 'file:/nonexistent/dir/cast.db');
-    expect(await loadTursoCast(undefined, { root })).toEqual({
-      people: [],
-      appearances: [],
-      sponsors: [],
-      sponsorships: []
-    });
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(/out of reach/),
-      expect.anything()
+    await expect(loadTursoCast(undefined, { root })).rejects.toThrow(
+      /Could not read guests and sponsors from the Turso database/
+    );
+  });
+
+  it('fails the build, saying what is missing, when the tables are not there', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'starpod-turso-'));
+    vi.stubEnv('ASTRO_DB_REMOTE_URL', `file:${join(dir, 'empty.db')}`);
+    await expect(loadTursoCast(undefined, { root })).rejects.toThrow(
+      /no such table: Person/
     );
   });
 

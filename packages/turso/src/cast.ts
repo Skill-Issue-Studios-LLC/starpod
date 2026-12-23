@@ -1,7 +1,9 @@
 /**
  * `tursoCast()`'s entrypoint: the cast from the database's tables, where
- * episodes are keyed by slug. A database out of reach warns and gives an
- * empty cast, so the site still builds with the feed's people.
+ * episodes are keyed by slug. Without a database URL it warns and gives an
+ * empty cast. A database it can't read fails the build, so a rebuild during
+ * an outage can't replace the live site with one that has no guests or
+ * sponsors.
  */
 import type { Cast, CastLoader } from 'starpod/cast';
 
@@ -14,6 +16,13 @@ const EMPTY: Cast = {
   sponsors: [],
   sponsorships: []
 };
+
+/** The innermost message: Drizzle's own only repeats the query. */
+function reason(error: unknown): string {
+  let inner = error;
+  while (inner instanceof Error && inner.cause) inner = inner.cause;
+  return inner instanceof Error ? inner.message : String(inner);
+}
 
 const loadTursoCast: CastLoader = async () => {
   // Inside the build, Astro gives import.meta.env the site's .env.
@@ -60,11 +69,11 @@ const loadTursoCast: CastLoader = async () => {
     ]);
     return { people, appearances, sponsors, sponsorships };
   } catch (error) {
-    console.warn(
-      '[starpod] The Turso database is out of reach, so its cast is empty; people come from the feed alone.',
-      error
+    throw new Error(
+      `[starpod] Could not read guests and sponsors from the Turso database at ASTRO_DB_REMOTE_URL: ${reason(error)}\n` +
+        'The build stops here so your live site keeps them. Check the database, its token and its tables, then build again. To build without it, unset ASTRO_DB_REMOTE_URL.',
+      { cause: error }
     );
-    return EMPTY;
   }
 };
 
