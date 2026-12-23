@@ -1,6 +1,5 @@
 /** A collection's page: play it through, or play any one card. Client-only. */
-import { keepLiveDisc, playableOf } from './explorer/cards';
-import FullPlayButton from './FullPlayButton';
+import { keepLiveDisc, playableOf } from './FullPlayButton';
 import { resumePoint } from './media/position';
 import { playEpisode, playInOrder } from './state';
 
@@ -21,7 +20,7 @@ export function startCollection() {
   // The card that is live follows the media clock instead.
   const progressOf = (li: HTMLElement) => li.querySelector<HTMLElement>('.xp-progress')!;
   let live: HTMLElement | null = null;
-  const stop = keepLiveDisc(cards, FullPlayButton, (li) => {
+  const stop = keepLiveDisc(cards, (li) => {
     if (live) {
       delete progressOf(live).dataset.propsFor;
       showProgress(live);
