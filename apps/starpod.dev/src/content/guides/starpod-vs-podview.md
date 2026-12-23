@@ -21,7 +21,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 | Video on the site | HLS from your feed | HLS from your feed, and YouTube |
 | Build a site from a YouTube channel, without a feed | No | Yes |
 | Transcript on the site | Yes, from your feed | Yes, from your feed |
-| Creates transcripts for you | No | Yes, 8 a month on Creator ($9.99) and 25 on Producer ($19.99) |
+| Creates transcripts for you | No | Yes, 8 a month on Creator ($9.99, billed yearly) and 25 on Producer ($19.99, billed yearly) |
 | Click the transcript to seek | Yes | Yes |
 | Highlights the line being spoken | Yes | Not documented |
 | Player keeps playing across pages | Yes | Yes, on paid plans |
@@ -34,7 +34,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 **You can own it.** Starpod is an [Astro integration under the MIT license](https://github.com/Skill-Issue-Studios-LLC/starpod). You can run it on your own hosting for free, change any part of it, and keep running it if you stop paying us. We didn't find a self-hosted or open source version of PodView.
 
-**Listeners pick up where they left off.** Both players keep going as listeners move between pages; on Starpod the video tucks into a corner. PodView's help page says "a full page reload still starts fresh." Starpod remembers how far a listener got in each episode, so after a reload or on a return visit, play picks up there.
+**Listeners pick up where they left off.** Both players can keep going as listeners move between pages (PodView's on paid plans, once you turn it on); on Starpod the video tucks into a corner. PodView's help page says "a full page reload still starts fresh." Starpod remembers how far a listener got in each episode, so after a reload or on a return visit, play picks up there.
 
 ## Where PodView is better
 

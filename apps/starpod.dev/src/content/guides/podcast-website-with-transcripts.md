@@ -20,7 +20,7 @@ VTT and SRT files carry a time for every caption, and JSON transcripts carry a t
 ## Three levels of transcript
 
 1. **Text on the page.** Search engines and screen readers can read it. Most podcast website tools offer this.
-2. **Clickable timestamps.** A reader can jump the player to a passage. PodView, Beamly and Transistor document some form of this.
+2. **Clickable timestamps.** A reader can jump the player to a passage. PodView, Podpage, Beamly and Transistor document some form of this.
 3. **Follow-along.** The current line is highlighted during playback. We found it on Starpod and on Buzzsprout's podcast sites, and the Eleventy Podcaster plugin has a tutorial for building it.
 
 We checked those tools' own documentation and live customer sites in December 2026. Tools change, so check before you choose.
