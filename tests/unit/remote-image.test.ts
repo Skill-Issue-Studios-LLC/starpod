@@ -38,9 +38,49 @@ const ROUTES: Record<string, () => Response> = {
     })
 };
 
+// A host that answers a few requests at a time and queues the rest.
+const SLOW_AT_ONCE = 10;
+const SLOW_ANSWER_MS = 600;
+const slowQueue: Array<() => void> = [];
+let slowAnswering = 0;
+
+async function slowAnswer() {
+  if (slowAnswering === SLOW_AT_ONCE) {
+    await new Promise<void>((resolve) => slowQueue.push(resolve));
+  } else {
+    slowAnswering++;
+  }
+  await new Promise((resolve) => setTimeout(resolve, SLOW_ANSWER_MS));
+  const next = slowQueue.shift();
+  if (next) {
+    next();
+  } else {
+    slowAnswering--;
+  }
+}
+
+const refusals = new Map<string, number>();
+
 const fetchMock = vi.fn(async (request: Request) => {
-  if (request.url === 'https://art.example/stalled.png') {
+  const { host } = new URL(request.url);
+  if (host === 'stalled.example') {
     return new Promise<Response>(() => {});
+  }
+  if (host === 'slow.example') {
+    await slowAnswer();
+    return Object.defineProperty(new Response(PNG), 'url', {
+      value: request.url
+    });
+  }
+  if (host === 'flaky.example') {
+    const refused = refusals.get(request.url) ?? 0;
+    refusals.set(request.url, refused + 1);
+    if (refused < 2) {
+      throw new TypeError('fetch failed');
+    }
+    return Object.defineProperty(new Response(PNG), 'url', {
+      value: request.url
+    });
   }
   const response =
     ROUTES[request.url]?.() ?? new Response(null, { status: 404 });
@@ -54,17 +94,26 @@ async function optimize(url: string) {
   return optimizeImage(url);
 }
 
+const optimized = (url: string) =>
+  `/_image?href=${encodeURIComponent(url)}`;
+
 describe('remote artwork', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.resetModules();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 100 });
     getImage.mockClear();
     fetchMock.mockClear();
+    refusals.clear();
     vi.stubGlobal('fetch', fetchMock);
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    warn.mockRestore();
   });
 
   it('is optimized when Astro can load it, through redirects too', async () => {
@@ -90,12 +139,44 @@ describe('remote artwork', () => {
     expect(getImage).not.toHaveBeenCalled();
   });
 
-  it('falls back when its host stalls', async () => {
-    vi.useFakeTimers();
-    const optimized = optimize('https://art.example/stalled.png');
+  it('is optimized when a slow host takes a whole archive in turn', async () => {
+    const urls = Array.from(
+      { length: 260 },
+      (_, index) => `https://slow.example/${index}.png`
+    );
+    const art = Promise.all(urls.map(optimize));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await art).toEqual(urls.map(optimized));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is optimized when a read fails and a later one succeeds', async () => {
+    const url = 'https://flaky.example/ep.png';
+    const art = optimize(url);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(await optimized).toBe('https://art.example/stalled.png');
+    expect(await art).toBe(optimized(url));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('names an image it gave up on, once', async () => {
+    const url = 'https://art.example/missing.png';
+    const art = Promise.all([optimize(url), optimize(url)]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await art).toEqual([url, url]);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(url));
+  });
+
+  it('falls back within 30s when a host stalls for a whole archive', async () => {
+    const urls = Array.from(
+      { length: 260 },
+      (_, index) => `https://stalled.example/${index}.png`
+    );
+    const art = Promise.all(urls.map(optimize));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await art).toEqual(urls);
     expect(getImage).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(urls.length);
   });
 
   it('falls back to its own URL, never reaching Astro, when it is an SVG', async () => {
@@ -114,7 +195,9 @@ describe('remote artwork', () => {
       optimizeImage('https://art.example/missing.png'),
       optimizeImage('https://art.example/missing.png')
     ]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const reads = fetchMock.mock.calls.map(([request]) => request.url);
+    expect(reads.filter((url) => url.endsWith('/ep.png'))).toHaveLength(1);
+    expect(reads.filter((url) => url.endsWith('/missing.png'))).toHaveLength(3);
     expect(getImage).toHaveBeenCalledTimes(2);
   });
 
