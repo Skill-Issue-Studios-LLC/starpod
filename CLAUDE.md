@@ -115,7 +115,7 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.
 - `src/components/state.ts` — Preact signals for shared player state
-  (current episode, Watch/Listen preference, playback readouts).
+  (current episode, Watch/Listen preference, speed, playback readouts).
 - `src/components/media/engine.ts` — one persistent `<video>` element for the
   whole visit. It plays the episode's HLS video (hls.js outside Safari) or MP3,
   and physically moves between an episode stage's `[data-media-slot]` and the
@@ -123,6 +123,10 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `<html data-*>` attributes so CSS can react without islands; progress is
   the media clock's `--live-progress`, written on elements that opt in with
   `data-props-for="media-clock"` (`src/components/media/publish.ts`).
+- `src/lib/moment.ts` — reads and writes the times in episode links (`?t=`,
+  `?end=`). `src/components/media/linked.ts` follows a link's moment from
+  waiting to playing to over, and the engine starts and stops by it. Quotes
+  from the transcript are `src/components/episode/quote.ts`.
 - `src/motion/propflip.ts` and `propflip.css` — the FLIP motion layer, a port
   of PropFLIP: the invert goes to typed custom properties and plays as a CSS
   transition. An interrupted or thrown flight keeps its speed: `spring.ts`

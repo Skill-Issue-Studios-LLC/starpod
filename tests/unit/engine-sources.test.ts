@@ -16,6 +16,7 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
 });
 
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
+import { linked, offerMoment } from 'starpod/src/components/media/linked';
 import { POSITION_PREFIX } from 'starpod/src/components/media/position';
 import {
   anchorPositioning,
@@ -23,6 +24,7 @@ import {
   currentTime,
   isPlaying,
   miniClosed,
+  playEpisode,
   seekTo,
   setMedium
 } from 'starpod/src/components/state';
@@ -244,6 +246,7 @@ describe('the engine', () => {
     setRate(1.5);
     expect(video.defaultPlaybackRate).toBe(1.5);
     expect(video.playbackRate).toBe(1.5);
+    expect(localStorage.getItem('starpod:rate')).toBe('1.5');
     setRate(1);
   });
 
@@ -336,6 +339,100 @@ describe('the engine', () => {
     arrive();
     expect(time).toBe(600);
     expect(isPlaying.value).toBe(false);
+  });
+
+  describe("a link's moment", () => {
+    const saved = (id: string) => localStorage.getItem(POSITION_PREFIX + id);
+    const tick = (seconds: number) => {
+      time = seconds;
+      video.dispatchEvent(new Event('timeupdate'));
+    };
+    const go = (seconds: number) => {
+      time = seconds;
+      video.dispatchEvent(new Event('seeking'));
+    };
+    let visits = 0;
+    const link = (id: string, moment: { start: number; end?: number }) => {
+      history.replaceState({ index: ++visits }, '');
+      return offerMoment(id, moment);
+    };
+
+    it('is where Play starts, over the saved place, which waits until then', () => {
+      localStorage.setItem(POSITION_PREFIX + 'link-a', '200');
+      link('link-a', { start: 95 });
+      expect(saved('link-a')).toBe('200');
+      playEpisode(episode('link-a'));
+      arrive();
+      expect(time).toBe(95);
+      expect(linked.value).toBe(null);
+      tick(101);
+      expect(saved('link-a')).toBe('101');
+    });
+
+    it('is where a paused episode goes on Play from any control', () => {
+      currentEpisode.value = episode('link-paused');
+      arrive();
+      go(200);
+      link('link-paused', { start: 95 });
+      expect(time).toBe(200);
+      isPlaying.value = true;
+      expect(time).toBe(95);
+    });
+
+    it('plays a clip to its end and pauses; Play goes on past it', () => {
+      link('clip-a', { start: 95, end: 130 });
+      playEpisode(episode('clip-a'));
+      arrive();
+      tick(129.9);
+      expect(isPlaying.value).toBe(true);
+      tick(130.1);
+      expect(isPlaying.value).toBe(false);
+      expect(linked.value?.phase).toBe('over');
+      isPlaying.value = true;
+      tick(131);
+      expect(isPlaying.value).toBe(true);
+      expect(linked.value).toBe(null);
+    });
+
+    it('lets go of a clip once the listener seeks out of it, not within it', () => {
+      link('clip-b', { start: 95, end: 130 });
+      playEpisode(episode('clip-b'));
+      arrive();
+      go(110);
+      expect(linked.value?.phase).toBe('playing');
+      go(200);
+      expect(linked.value).toBe(null);
+      tick(201);
+      expect(isPlaying.value).toBe(true);
+    });
+
+    it('gives way to a transcript line chosen instead', () => {
+      link('clip-c', { start: 95, end: 130 });
+      currentEpisode.value = episode('clip-c');
+      seekTo.value = 10;
+      arrive();
+      expect(time).toBe(10);
+      expect(linked.value).toBe(null);
+    });
+
+    it('waits while another episode plays, and a clip ends with its episode', () => {
+      link('clip-d', { start: 95, end: 130 });
+      playEpisode(episode('other'));
+      expect(linked.value?.phase).toBe('ready');
+      playEpisode(episode('clip-d'));
+      expect(linked.value?.phase).toBe('playing');
+      playEpisode(episode('other'));
+      expect(linked.value).toBe(null);
+    });
+
+    it('is not offered again on going back to a visit that has played it', () => {
+      link('link-back', { start: 95 });
+      playEpisode(episode('link-back'));
+      expect(offerMoment('link-back', { start: 95 })).toBeUndefined();
+      expect(linked.value).toBe(null);
+      link('link-back', { start: 95 });
+      expect(linked.value?.phase).toBe('ready');
+    });
   });
 
   it('places the picture without a flight where the player has no anchor positioning', () => {

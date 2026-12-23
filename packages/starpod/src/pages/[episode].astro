@@ -543,45 +543,17 @@ const documentLinkTag =
 
 <script>
   import '../components/episode/split';
-  import { focusInto } from '../components/episode/focus';
+  import { openPreview } from '../components/episode/preview';
 
   // The clamped previews (notes, transcript) open from their button, from
   // keyboard focus landing on something they cut off, and from find in page
   // (a hidden="until-found" group's beforematch). Nothing they hide is in the
-  // tab order meanwhile, and opening from the button moves focus to the
-  // first control it reveals, or failing that the section's heading.
-  const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
-
-  function open(box: HTMLElement, moveFocus: boolean) {
-    const clamp = box.querySelector<HTMLElement>('[data-clamped]');
-    if (!clamp) {
-      return;
-    }
-    const fold = clamp.getBoundingClientRect().bottom;
-    clamp.removeAttribute('data-clamped');
-    // Only the preview's own groups: other things in it (the transcript's
-    // jump markers) keep the hidden they were given.
-    clamp
-      .querySelectorAll<HTMLElement>('[hidden="until-found"]')
-      .forEach((group) => group.removeAttribute('hidden'));
-    box.querySelector<HTMLElement>('[data-ep-expand]')?.setAttribute('hidden', '');
-    if (moveFocus) {
-      const revealed = Array.from(
-        clamp.querySelectorAll<HTMLElement>(FOCUSABLE)
-      ).find((control) => control.getBoundingClientRect().top >= fold - 1);
-      if (revealed) {
-        revealed.focus();
-      } else {
-        focusInto(box.closest('section'));
-      }
-    }
-  }
-
+  // tab order meanwhile.
   document.addEventListener('click', (event) => {
     const button = (event.target as Element).closest?.('[data-ep-expand]');
     const box = button?.closest<HTMLElement>('.ep-clamp-box');
     if (box) {
-      open(box, true);
+      openPreview(box, true);
     }
   });
   document.addEventListener('focusin', (event) => {
@@ -596,7 +568,7 @@ const documentLinkTag =
       target.matches(':focus-visible') &&
       target.getBoundingClientRect().bottom > clamp.getBoundingClientRect().bottom + 1
     ) {
-      open(box, false);
+      openPreview(box, false);
     }
   });
   document.addEventListener(
@@ -606,7 +578,7 @@ const documentLinkTag =
         '.ep-clamp-box'
       );
       if (box) {
-        open(box, false);
+        openPreview(box, false);
       }
     },
     true
