@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync, renameSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -19,7 +19,8 @@ const root = new URL('file:///site/');
 const scratch = () => mkdtempSync(join(tmpdir(), 'starpod-turso-'));
 
 /** A local database file with the schema's tables, seeded. */
-async function database(url = `file:${join(scratch(), 'cast.db')}`) {
+async function database() {
+  const url = `file:${join(scratch(), 'cast.db')}`;
   const db = createDb(url);
   await (await pushSQLiteSchema(schema, db)).apply();
   await db
@@ -53,7 +54,7 @@ async function listen() {
 }
 
 /** Loads the cast on a clock that runs fast between looks at real I/O. */
-async function loadFast(url: string, onRetry?: () => Promise<unknown>) {
+async function loadFast(url: string, onRetry?: () => void) {
   vi.stubEnv('ASTRO_DB_REMOTE_URL', url);
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -64,7 +65,7 @@ async function loadFast(url: string, onRetry?: () => Promise<unknown>) {
   load.catch(() => {});
   for (let seconds = 0; !settled && seconds < 120; seconds += 0.1) {
     if (warn.mock.calls.length > 0) {
-      await onRetry?.();
+      onRetry?.();
       onRetry = undefined;
     }
     await vi.advanceTimersByTimeAsync(100);
@@ -120,11 +121,12 @@ describe('tursoCast()', () => {
   });
 
   it('reads a database that comes back between tries', async () => {
-    const path = join(scratch(), 'later', 'cast.db');
-    const cast = await loadFast(`file:${path}`, () => {
-      mkdirSync(dirname(path));
-      return database(`file:${path}`);
-    });
+    const ready = dirname(fileURLToPath(await database()));
+    const away = `${ready}-away`;
+    renameSync(ready, away);
+    const cast = await loadFast(`file:${join(ready, 'cast.db')}`, () =>
+      renameSync(away, ready)
+    );
     expect(cast?.people).toHaveLength(2);
   });
 
