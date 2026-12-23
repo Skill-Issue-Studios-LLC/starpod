@@ -12,6 +12,17 @@ export type DeploymentStatus =
   | { state: 'ready'; url: string }
   | { state: 'error'; message: string };
 
+/** A build on a project, as the host lists it. Times are in milliseconds. */
+export type HostBuild = {
+  id: string;
+  target: Target;
+  state: 'building' | 'ready' | 'failed';
+  createdAt: number;
+  readyAt?: number;
+  /** What `deploy` tagged it with. */
+  ref?: string;
+};
+
 export type DomainStatus = {
   verified: boolean;
   misconfigured: boolean;
@@ -46,7 +57,11 @@ export interface Hosting {
   productionDeployment(
     projectId: string
   ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
-  /** Sends production a page saying the site is offline; earlier builds stay. */
+  /** Every build on the project, the pages sent by ensureProject and takeOffline included. */
+  listDeployments(projectId: string): Promise<HostBuild[]>;
+  /** Deletes a build and its address; one already gone is fine. */
+  deleteDeployment(id: string): Promise<void>;
+  /** Sends production a page saying the site is offline. */
   takeOffline(projectId: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;

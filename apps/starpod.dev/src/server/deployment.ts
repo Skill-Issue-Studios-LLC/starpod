@@ -1,6 +1,11 @@
 import type { Deployment, Target } from './model';
 import type { DeploymentStatus } from './platform/types';
 
+const PENDING = 'pending:';
+/** A build recorded before it was submitted, whose host ID never came back. */
+export const unrecorded = (id: string) => id.startsWith(PENDING);
+export const pendingId = (token: string) => `${PENDING}${token}`;
+
 export const startDeployment = (
   id: string,
   target: Target,

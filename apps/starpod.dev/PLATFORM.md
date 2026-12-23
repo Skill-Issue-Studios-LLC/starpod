@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -149,9 +149,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the end, so the site stays live until the period runs out. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
-  Vercel reports production serves it. The published settings, earlier
-  builds and domains stay, and once the plan may go live again, a site
-  whose production serves anything but its published build is rebuilt.
+  Vercel reports production serves it. The published settings and domains
+  stay, and once the plan may go live again, a site whose production serves
+  anything but its published build is rebuilt.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
   tell. Polar is
@@ -177,6 +177,21 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
   a build that fails is retried on the next pass.
+- **Old builds.** A build stores the whole site, so `cleanup.ts` deletes
+  what a ready build supersedes, on Vercel and here. A show keeps:
+  production's target as Vercel reports it, the site build before it to roll
+  back to, a ready production build newer than both, the newest ready
+  preview, the newest build of each target if it failed, and whatever is
+  still building. Studio's own records don't decide what production serves:
+  the target is read from Vercel, again right before each production build
+  is deleted, and while it is building or failed no ready production build
+  goes. A production build ready for less than ten minutes stays too, since
+  Vercel may be about to serve it. Once production serves the offline page,
+  an ended plan's site builds all go: until then each still answers at its
+  `*.vercel.app` address. Every pass works from what Vercel lists, deletes
+  at most ten builds, and logs a failure without failing the publish it runs
+  in; the hourly pass runs it for every show, which is the retry. A deleted
+  preview's record stays for a day if a limit counts it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

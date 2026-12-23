@@ -14,7 +14,8 @@ import {
   saveDeployment,
   updateShow
 } from './db/store';
-import { nextDeployment, startDeployment } from './deployment';
+import { deleteOldBuilds } from './cleanup';
+import { nextDeployment, pendingId, startDeployment, unrecorded } from './deployment';
 import { readEpisodes } from './feed';
 import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings } from './model';
@@ -205,10 +206,6 @@ export async function deploy(
   }
 }
 
-const PENDING = 'pending:';
-/** A build recorded before it was submitted, whose host ID never came back. */
-export const unrecorded = (id: string) => id.startsWith(PENDING);
-export const pendingId = (token: string) => `${PENDING}${token}`;
 /** How long a pending build holds off rebuilds before it counts as failed. */
 const PENDING_MS = 10 * 60_000;
 /** When a pending build's lost answer is looked for on the host: its upload is over by then. */
@@ -234,7 +231,8 @@ export async function rebuildPublished(show: Show): Promise<Deployment | null> {
 /**
  * Asks the host how a building deployment is doing and stores the answer.
  * A production build that turns ready publishes its settings, unless
- * newer settings are published already.
+ * newer settings are published already. A ready build then supersedes older
+ * ones, which are deleted.
  */
 export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
   const stored = await getDeployment(id);
@@ -266,6 +264,7 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
     await publishIfNewer(showId, deployment.publishes);
   }
   await saveDeployment(showId, next);
+  if (next.state === 'ready') await deleteOldBuilds(showId);
   return next;
 }
 
@@ -313,8 +312,9 @@ async function serving(show: Hosted, deployments: Deployment[]) {
 
 /**
  * Takes a published show whose plan ended offline: production gets the
- * offline page, recorded like any build, and the published settings and
- * earlier builds stay, so subscribing again rebuilds the site as it was.
+ * offline page, recorded like any build, and the published settings stay, so
+ * subscribing again rebuilds the site as it was. Once production serves the
+ * page, deleteOldBuilds deletes the site's builds.
  * Null when there is nothing to do, or production is still settling: the
  * hourly pass looks again, and sends it again until production serves it.
  */
