@@ -1,11 +1,12 @@
 import type { Plan } from './model';
 
+/** `at`: when Polar had last changed the copy of the subscription that says so, in ms. */
 export type PlanEvent =
   /** Paid: a new subscription, or a late payment that went through. */
-  | { type: 'subscribed'; subscriptionId: string }
-  | { type: 'payment_failed'; subscriptionId: string }
+  | { type: 'subscribed'; subscriptionId: string; at: number }
+  | { type: 'payment_failed'; subscriptionId: string; at: number }
   /** Not billed and without access until the same subscription is resumed, which is `subscribed` again. */
-  | { type: 'paused'; subscriptionId: string }
+  | { type: 'paused'; subscriptionId: string; at: number }
   /** The subscription ended: canceled at the end of its period, or unpaid. */
   | { type: 'ended'; subscriptionId: string };
 
@@ -15,33 +16,40 @@ const endedOf = (plan: Plan): string[] => [
   ...(plan.state === 'canceled' ? [plan.subscriptionId] : [])
 ];
 
-const withEnded = (ended: string[]) => (ended.length ? { ended } : {});
+const history = (ended: string[], seen: Record<string, number>) => ({
+  ended: ended.length ? ended : undefined,
+  seen: Object.keys(seen).length ? seen : undefined
+});
 
 /**
- * Webhooks repeat and arrive out of order, so an event that does not apply
- * leaves the plan as it is. An ended subscription never comes back, and an
- * event for a subscription other than the current one changes nothing but
- * the record of which have ended: only a new subscription makes the plan
- * active again.
+ * Webhooks repeat and arrive out of order, and two at once may be saved in
+ * either order, so an event that does not apply leaves the plan as it is.
+ * An ended subscription never comes back, and an event from an older copy
+ * of a subscription than the plan has seen changes nothing. A subscription
+ * other than the current one becomes the plan's by being paid for, or by
+ * being paused while no other pays or can resume.
  */
 export function nextPlan(plan: Plan, event: PlanEvent): Plan {
+  const { subscriptionId } = event;
   const ended = endedOf(plan);
-  const current = plan.state !== 'trial' && plan.subscriptionId === event.subscriptionId;
+  if (ended.includes(subscriptionId)) return plan;
+  const { [subscriptionId]: known = -Infinity, ...others } = (plan.state !== 'trial' && plan.seen) || {};
+  if (event.type === 'ended') {
+    if (plan.state !== 'trial' && plan.subscriptionId !== subscriptionId) {
+      return { ...plan, ...history([...(plan.ended ?? []), subscriptionId], others) };
+    }
+    return { state: 'canceled', subscriptionId, ...history(ended, others) };
+  }
+  if (event.at < known) return plan;
+  const seen = { ...others, [subscriptionId]: event.at };
   switch (event.type) {
     case 'subscribed':
-      if (ended.includes(event.subscriptionId)) return plan;
-      return { state: 'active', subscriptionId: event.subscriptionId, ...withEnded(ended) };
+      return { state: 'active', subscriptionId, ...history(ended, seen) };
     case 'payment_failed':
-      return plan.state === 'active' && current ? { ...plan, state: 'past_due' } : plan;
+      return plan.state === 'active' && plan.subscriptionId === subscriptionId ? { ...plan, state: 'past_due', seen } : plan;
     case 'paused':
-      return current && plan.state !== 'canceled' ? { ...plan, state: 'paused' } : plan;
-    case 'ended': {
-      if (ended.includes(event.subscriptionId)) return plan;
-      if (plan.state !== 'trial' && !current) {
-        return { ...plan, ended: [...(plan.ended ?? []), event.subscriptionId] };
-      }
-      return { state: 'canceled', subscriptionId: event.subscriptionId, ...withEnded(ended) };
-    }
+      if (plan.state !== 'trial' && plan.state !== 'canceled' && plan.subscriptionId !== subscriptionId) return { ...plan, seen };
+      return { state: 'paused', subscriptionId, ...history(ended, seen) };
   }
 }
 

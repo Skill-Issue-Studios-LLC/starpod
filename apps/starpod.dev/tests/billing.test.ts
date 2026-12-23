@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import type { APIContext } from 'astro';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
@@ -87,7 +87,7 @@ test('an event for a show that isn’t here revokes nothing', async () => {
     showId: 'elsewhere',
     ownerId: 'someone',
     subscriptionId: 'sub_elsewhere',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_elsewhere' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_elsewhere', at: 1 }]
   });
   expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_elsewhere');
 });
@@ -97,9 +97,9 @@ test('a subscription from before owners were recorded still activates', async ()
   await billing.handleBillingEvent({
     showId: 's3',
     subscriptionId: 'sub_legacy',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy', at: 1 }]
   });
-  expect((await store.getShow('s3'))!.plan).toEqual({ state: 'active', subscriptionId: 'sub_legacy' });
+  expect((await store.getShow('s3'))!.plan).toMatchObject({ state: 'active', subscriptionId: 'sub_legacy' });
   expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_legacy');
 });
 
@@ -111,7 +111,7 @@ test('a checkout from before owners were recorded grants nothing once the show i
   await billing.handleBillingEvent({
     showId: 's5',
     subscriptionId: 'sub_legacy_claimed',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_claimed' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_claimed', at: 1 }]
   });
   expect((await store.getShow('s5'))!.plan).toEqual({ state: 'trial' });
   expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_claimed');
@@ -130,14 +130,14 @@ test('a revoked legacy subscription leaves the new owner on their own live one',
     showId: 's6',
     ownerId: 'u2',
     subscriptionId: 'sub_u2',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_u2' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_u2', at: 1 }]
   });
   // A delivery for the new owner's subscription that read the newer legacy one as the show's.
   await billing.handleBillingEvent({
     showId: 's6',
     ownerId: 'u2',
     subscriptionId: 'sub_u2',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s6' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s6', at: 1 }]
   });
   await billing.handleBillingEvent({
     showId: 's6',
@@ -145,10 +145,10 @@ test('a revoked legacy subscription leaves the new owner on their own live one',
     boughtBy: 'u2',
     changes: [
       { type: 'ended', subscriptionId: 'sub_legacy_s6' },
-      { type: 'subscribed', subscriptionId: 'sub_u2' }
+      { type: 'subscribed', subscriptionId: 'sub_u2', at: 1 }
     ]
   });
-  expect((await store.getShow('s6'))!.plan).toEqual({
+  expect((await store.getShow('s6'))!.plan).toMatchObject({
     state: 'active',
     subscriptionId: 'sub_u2',
     ended: ['sub_legacy_s6']
@@ -169,9 +169,48 @@ test('a legacy subscription revoked on a claimed trial show can’t become the p
     showId: 's7',
     ownerId: 'u2',
     subscriptionId: 'sub_u2_s7',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s7' }]
+    changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_s7', at: 1 }]
   });
   expect((await store.getShow('s7'))!.plan.state).toBe('trial');
+});
+
+test('a former owner’s paused subscription doesn’t become the plan of the show they handed over', async () => {
+  await claimedShow('s8');
+  const canceled = { state: 'canceled', subscriptionId: 'sub_u2_s8' } as const;
+  await store.updateShow('s8', { plan: canceled });
+  // The lookup lags: it still has the new owner's own subscription, which has ended.
+  await billing.handleBillingEvent({
+    showId: 's8',
+    subscriptionId: 'sub_legacy_s8',
+    boughtBy: 'u2',
+    changes: [
+      { type: 'paused', subscriptionId: 'sub_legacy_s8', at: 2 },
+      { type: 'subscribed', subscriptionId: 'sub_u2_s8', at: 1 }
+    ]
+  });
+  expect((await store.getShow('s8'))!.plan).toEqual(canceled);
+  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_s8');
+});
+
+describe('two deliveries in flight at once', () => {
+  const says = (id: string, type: 'subscribed' | 'paused', at: number) => ({
+    showId: id,
+    ownerId: 'u1',
+    subscriptionId: 'sub_1',
+    changes: [{ type, subscriptionId: 'sub_1', at }]
+  });
+  test.each([
+    ['a pause', 'subscribed', 'paused'],
+    ['a resume', 'paused', 'subscribed']
+  ] as const)('%s holds when the copy from before it is saved last', async (what, before, now) => {
+    const id = `flight-${now}`;
+    await store.saveShow({ ...show, id, slug: id, plan: { state: 'active', subscriptionId: 'sub_1' } });
+    await billing.handleBillingEvent(says(id, now, 2));
+    const { plan } = (await store.getShow(id))!;
+    expect(plan.state, what).toBe(now === 'paused' ? 'paused' : 'active');
+    await billing.handleBillingEvent(says(id, before, 1));
+    expect((await store.getShow(id))!.plan).toEqual(plan);
+  });
 });
 
 test('Manage billing opens the portal only for the subscription’s own customer', async () => {

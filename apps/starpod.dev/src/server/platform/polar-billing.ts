@@ -67,7 +67,8 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  *
  * Polar answers from a replica, which can lag behind the event, and it can
  * send an old event again. So the event's own subscription is read from
- * whichever copy Polar changed last, the event's or the lookup's.
+ * whichever copy Polar changed last, the event's or the lookup's. Each
+ * change carries when that was, so that one saved late can't undo a newer.
  *
  * An event's own subscription that no longer gives access is recorded as
  * ended first, whatever else holds: ended ones never come back, so of two
@@ -94,17 +95,18 @@ async function currentChange(
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
   ]);
   const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
-  const own = changed(found) > changed(event) ? found : { ...found, status: event.status };
+  const own = changed(found) > changed(event) ? found : { ...found, status: event.status, modified_at: event.modified_at };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
   const newest = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))]
     .filter((s) => isLive(s.status))
     .sort((a, b) => since(b) - since(a))[0];
   const changes: PlanEvent[] = isLive(own.status)
     ? []
-    : [{ type: own.status === 'paused' ? 'paused' : 'ended', subscriptionId }];
+    : [own.status === 'paused' ? { type: 'paused', subscriptionId, at: changed(own) } : { type: 'ended', subscriptionId }];
   if (newest) {
-    changes.push({ type: 'subscribed', subscriptionId: newest.id });
-    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
+    const seen = { subscriptionId: newest.id, at: changed(newest) };
+    changes.push({ type: 'subscribed', ...seen });
+    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', ...seen });
   }
   const boughtBy = newest?.metadata?.ownerId;
   return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };

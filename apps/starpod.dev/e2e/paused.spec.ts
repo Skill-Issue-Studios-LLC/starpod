@@ -1,0 +1,42 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { expect, hydrated, signIn, test } from './fixture';
+
+const BILLING = '.data/fake-billing.json';
+type Billing = { sessions: Record<string, { event: { subscriptionId: string; changes: object[] }; successUrl: string }> };
+
+test('a paused show is told to resume, not to buy again, and comes back as it was', async ({ page, feedUrl }) => {
+  test.setTimeout(120_000);
+  const slug = `fixture-paused-${Date.now()}`;
+  await signIn(page, `paused-${Date.now()}@example.com`);
+  await hydrated(page);
+  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByRole('button', { name: 'Find my show' }).click();
+  await page.getByLabel('Your site’s address').fill(slug);
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create my site' }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 20_000 });
+  await hydrated(page);
+  await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+  /** Polar's next event for the subscription, by way of the fake checkout. */
+  const deliver = async (type: 'paused' | 'subscribed') => {
+    const state = JSON.parse(readFileSync(BILLING, 'utf8')) as Billing;
+    const [id, session] = Object.entries(state.sessions).find(([, { successUrl }]) => successUrl.includes(`/app/${slug}?`))!;
+    session.event.changes = [{ type, subscriptionId: session.event.subscriptionId, at: Date.now() }];
+    writeFileSync(BILLING, JSON.stringify(state));
+    await page.request.get(`/api/dev/checkout/${id}`, { maxRedirects: 0 });
+    await page.goto(`/app/${slug}`);
+    await hydrated(page);
+  };
+
+  await deliver('paused');
+  await expect(page.locator('#plan')).toContainText('Your subscription is paused, so your site is offline.');
+  await expect(page.getByText('Your site moves to it when you resume Standard.')).toBeVisible();
+  await expect(page.getByText('when you start Standard')).toHaveCount(0);
+
+  await deliver('subscribed');
+  await expect(page.locator('#plan')).toContainText('Standard, $19 a month.');
+});

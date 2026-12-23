@@ -820,7 +820,7 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   expect(offline).toHaveBeenCalledTimes(1);
   expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
-  await deliver({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
+  await deliver({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2', at: 1 }] });
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);
