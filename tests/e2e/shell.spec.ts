@@ -730,6 +730,10 @@ test.describe('rail popovers', () => {
       await stack.click();
       const box = page.locator(`${fly} .rail-fly-box`);
       await expect(box).toBeVisible();
+      // It grows as it opens; its place is where it comes to rest.
+      await box.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished))
+      );
       const s = (await stack.boundingBox())!;
       const f = (await box.boundingBox())!;
       // Beside its stack, level with it, on screen, and here flipped up:
