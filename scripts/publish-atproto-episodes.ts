@@ -16,8 +16,19 @@
  *   pnpm publish:atproto:backfill # publish all episodes (backfill)
  */
 
+import { pathToFileURL } from 'node:url';
+
 import { htmlToText } from 'html-to-text';
-import { array, number, object, optional, parse, string } from 'valibot';
+import {
+  array,
+  nan,
+  number,
+  object,
+  optional,
+  parse,
+  string,
+  union
+} from 'valibot';
 
 import {
   StandardSitePublisher,
@@ -65,11 +76,13 @@ async function waitForPage(url: string) {
 // Only validate the fields this script actually uses — requiring unused
 // fields makes publishing break whenever the feed host changes something
 // irrelevant (e.g. Flightcast's image enclosures have no `type`).
-const FeedSchema = object({
+export const FeedSchema = object({
   items: array(
     object({
       title: string(),
-      published: number(),
+      // An episode without a pubDate is dated when it's published; one
+      // whose pubDate doesn't parse (NaN) fails alone, below.
+      published: optional(union([number(), nan()]), () => Date.now()),
       description: string(),
       content_encoded: optional(string()),
       itunes_episodeType: optional(string())
@@ -179,6 +192,12 @@ async function main() {
       ? htmlToText(episode.content_encoded, { wordwrap: false })
       : description;
 
+    if (!Number.isFinite(episode.published)) {
+      console.error(`  ❌ ${episode.title}: its pubDate doesn't parse`);
+      failed++;
+      continue;
+    }
+
     const input: PublishDocumentInput = {
       site: siteUrl,
       path,
@@ -218,7 +237,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Fatal error:', err);
-  process.exit(1);
-});
+// Run when executed, not when a test imports the schema.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((err) => {
+    console.error('Fatal error:', err);
+    process.exit(1);
+  });
+}

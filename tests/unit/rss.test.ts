@@ -221,6 +221,35 @@ describe('the feed', () => {
         ['ep-1', Date.parse('Mon, 01 Jan 2024 00:00:00 GMT')],
         ['undated', 0]
       ]);
+      expect(episodes.map((episode) => episode.undated)).toEqual([
+        undefined,
+        true
+      ]);
+    });
+
+    it('dates an item without a pubDate at the build, marked undated', async () => {
+      const before = Date.now();
+      const episodes = await episodesOf(
+        item('no-date', (xml) => xml.replace(/<pubDate>.*<\/pubDate>/, ''))
+      );
+
+      expect(episodes[1].published).toBeGreaterThanOrEqual(before);
+      expect(episodes[1].published).toBeLessThanOrEqual(Date.now());
+      expect(episodes[1].undated).toBe(true);
+    });
+
+    it('keeps an item dated at the epoch dated', async () => {
+      const episodes = await episodesOf(
+        item('epoch', (xml) =>
+          xml.replace(
+            /<pubDate>.*<\/pubDate>/,
+            '<pubDate>Thu, 01 Jan 1970 00:00:00 GMT</pubDate>'
+          )
+        )
+      );
+
+      expect(episodes[1].published).toBe(0);
+      expect(episodes[1].undated).toBeUndefined();
     });
 
     it('decodes character references in titles before slugging them', async () => {

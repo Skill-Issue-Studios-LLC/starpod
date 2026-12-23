@@ -20,6 +20,7 @@ import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
+import { loaded } from './platform/on-first-call';
 import { siteFiles } from './site/files';
 import type { SiteFile } from './platform/types';
 
@@ -38,6 +39,8 @@ export async function siteUrl(show: Show): Promise<string> {
  */
 export async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
+  // Load the host's SDK before the lease starts, so loading can't outlast it.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, 30_000))) {
     throw new Busy('Your site is being set up. Try again in a moment.');
@@ -135,6 +138,7 @@ export async function deploy(
   // recorded as pending before the host hears of it, so a rebuild's check
   // sees every Publish that may have gone out before it, recorded or not.
   // A Publish waits its turn; a rebuild yields, and the cron tries again.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, rebuilds === undefined ? 30_000 : 0))) {
     if (rebuilds !== undefined) throw new Superseded();

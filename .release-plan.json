@@ -1,47 +1,29 @@
 {
   "solution": {
     "starpod": {
-      "impact": "major",
-      "oldVersion": "2.1.0",
-      "newVersion": "3.0.0",
+      "impact": "minor",
+      "oldVersion": "3.0.0",
+      "newVersion": "3.1.0",
       "tagName": "latest",
       "constraints": [
-        {
-          "impact": "major",
-          "reason": "Appears in changelog section :boom: Breaking Change"
-        },
         {
           "impact": "minor",
           "reason": "Appears in changelog section :rocket: Enhancement"
         },
         {
           "impact": "patch",
-          "reason": "Appears in changelog section :memo: Documentation"
+          "reason": "Appears in changelog section :bug: Bug Fix"
+        },
+        {
+          "impact": "patch",
+          "reason": "Appears in changelog section :house: Internal"
         }
       ],
       "pkgJSONPath": "./packages/starpod/package.json"
     },
     "@starpod/turso": {
-      "impact": "major",
-      "oldVersion": "0.0.0",
-      "newVersion": "1.0.0",
-      "tagName": "latest",
-      "constraints": [
-        {
-          "impact": "major",
-          "reason": "Has peer dependency `workspace:^` on starpod"
-        },
-        {
-          "impact": "major",
-          "reason": "Appears in changelog section :boom: Breaking Change"
-        },
-        {
-          "impact": "patch",
-          "reason": "Appears in changelog section :memo: Documentation"
-        }
-      ],
-      "pkgJSONPath": "./packages/turso/package.json"
+      "oldVersion": "1.0.0"
     }
   },
-  "description": "## Release (2026-12-13)\n\n* starpod 3.0.0 (major)\n* @starpod/turso 1.0.0 (major)\n\n#### :boom: Breaking Change\n* `starpod`\n  * [#149](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/149) Scaffold sites in the Starpod 3.0 shape, with @starpod/turso for the database ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#147](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/147) Let a host's photo be a URL, a .webp file, or left out ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#146](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/146) feat(starpod)!: take one config object in starpod() ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#141](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/141) Sponsor logos: square SVG or PNG, as a file or a URL ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n* `starpod`, `@starpod/turso`\n  * [#148](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/148) feat(cast)!: cast sources, castFile() and the @starpod/turso package ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :rocket: Enhancement\n* `starpod`\n  * [#145](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/145) Add a head option for extra tags in every page's <head> ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#144](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/144) Parse feeds with fast-xml-parser 5, without rss-to-json ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#140](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/140) Read guests and sponsors from a cast file, and give unnamed episodes the show's hosts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :memo: Documentation\n* `starpod`, `@starpod/turso`\n  * [#150](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/150) Add a README guide for upgrading from Starpod 2.x to 3.0 ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :house: Internal\n* [#143](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/143) Update release-plan setup to the current template ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### Committers: 1\n- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n"
+  "description": "## Release (2026-12-23)\n\n* starpod 3.1.0 (minor)\n\n#### :rocket: Enhancement\n* Other\n  * [#180](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/180) perf(starpod.dev): load SDKs on first use to cut cold starts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#174](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/174) perf(starpod.dev): cut landing-page weight ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#167](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/167) feat(starpod.dev): discovery files, structured data and guides ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#164](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/164) feat(starpod.dev): claim links to hand a trial show to its hosts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n* `starpod`\n  * [#178](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/178) feat(starpod): serve /llms-full.txt with every episode's show notes ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#176](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/176) perf(starpod): load art at its shown size and prefetch on hover ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#161](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/161) Motion that keeps its speed, and UX fixes from flow testing ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :bug: Bug Fix\n* `starpod`\n  * [#172](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/172) fix(starpod): titles, descriptions, linked structured data and sitemap dates ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#170](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/170) fix(starpod): deliver long contact messages and cap field lengths ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#166](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/166) fix(starpod): valid structured data and VideoObject for episodes ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#160](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/160) Use American spellings throughout ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n* Other\n  * [#171](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/171) fix(starpod.dev): settle lost preview submissions, legacy checkouts and the limits flake ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#165](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/165) feat(starpod.dev): cap trial shows and preview builds ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :memo: Documentation\n* [#163](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/163) Record the Starpod 3.0 plan and its decisions ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :house: Internal\n* `starpod`\n  * [#184](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/184) docs(starpod): fix file paths in DESIGN.md ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n* Other\n  * [#182](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/182) test(e2e): deflake the closing card's layer check ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#177](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/177) ci: run starpod.dev's unit and e2e tests ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#169](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/169) ci: preview whiskey.fm with a pull request's packages ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#159](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/159) Landing page: self-service sign-up, Skill Issue Studios footer, clearer FAQs ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#155](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/155) starpod.dev 4/4: staging suite and CI workflow ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#154](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/154) starpod.dev 3/4: onboarding, settings, publish and domains ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#153](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/153) starpod.dev 2/4: landing page and sign-in ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n  * [#152](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/152) starpod.dev 1/4: platform core (shows, services, site generation) ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### Committers: 1\n- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n"
 }
