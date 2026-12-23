@@ -906,10 +906,14 @@ for (const [width, height] of [
         )
         .toBe(true);
     }
-    // The words scroll, to the last of the people.
+    // The words scroll, to the last of the people. WebKit's first frame after
+    // the card opens puts back a scroll made before it, and on a slow machine
+    // that frame can come late.
     await landed(page);
-    await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    await expect(card.locator('.xp-people > li').last()).toBeInViewport();
+    await expect(async () => {
+      await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(card.locator('.xp-people > li').last()).toBeInViewport({ timeout: 1000 });
+    }).toPass();
     expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   });
 }
