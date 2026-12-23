@@ -1,6 +1,7 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
 import { emailOf, saveDeployment } from './db/store';
+import { sameFingerprint } from './fingerprint';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -38,10 +39,11 @@ export function failedRebuild(newestFirst: Deployment[], seq: number): FailedReb
 
 type Inputs = { fingerprint: string; siteUrl: string };
 
-/** Whether both are builds of the same episodes for the same address. */
-export const sameInputs = (a: Inputs, b: Inputs): boolean => a.fingerprint === b.fingerprint && a.siteUrl === b.siteUrl;
+/** Whether both are builds of the same feed for the same address. */
+export const sameInputs = (a: Inputs, b: Inputs): boolean =>
+  sameFingerprint(a.fingerprint, b.fingerprint) && a.siteUrl === b.siteUrl;
 
-/** Whether to build again after `failed`: at once for a newer episode or address, else after its wait. */
+/** Whether to build again after `failed`: at once for a changed feed or address, else after its wait. */
 export function retryDue(
   failed: FailedRebuild['failed'],
   wanted: Inputs,

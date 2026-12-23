@@ -17,6 +17,7 @@ import {
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
 import { readEpisodes } from './feed';
+import { episodesIn, sameFingerprint } from './fingerprint';
 import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
@@ -392,12 +393,14 @@ export async function syncWithPlan(showId: string): Promise<void> {
 
 /**
  * Rebuilds a live show whose site is out of date: its published feed has a
- * new episode, its address changed since its published build (a domain
- * went live or was removed, and that rebuild failed), or production serves
+ * new episode or an edit, its address changed since its published build (a
+ * domain went live or was removed, and that rebuild failed), or production serves
  * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
  * the build is ready, so a failed build is tried again on a later pass: each
- * failure in a row waits longer (retryDue), unless there is a newer episode
+ * failure in a row waits longer (retryDue), unless there is a changed feed
  * or address to build or the site is offline, and the owner is told once.
+ * An edit is built once two passes in a row read it: a feed that differs on
+ * every read, for a reason fingerprint.ts doesn't know, never is.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
@@ -408,7 +411,10 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   const url = await siteUrl(show);
   const { replaced, offline } = await outOfPlace(show, deployments);
   const moved = replaced || show.publication?.siteUrl !== url;
-  if (show.feed.fingerprint === fingerprint && !moved) return null;
+  const { feed } = show;
+  const newEpisode = episodesIn(feed.fingerprint) !== episodesIn(fingerprint);
+  const edited = !sameFingerprint(feed.fingerprint, fingerprint) && feed.read?.fingerprint === fingerprint;
+  if (!newEpisode && !edited && !moved) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
     await tellOwner(show, last, offline);

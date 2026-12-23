@@ -91,14 +91,14 @@ const NULL_BODY = new Set([204, 205, 304]);
  */
 export async function fetchPublic(
   input: string,
-  { timeout, maxBytes }: { timeout: number; maxBytes: number }
+  { timeout, maxBytes, headers }: { timeout: number; maxBytes: number; headers?: Record<string, string> }
 ): Promise<Response> {
   const signal = AbortSignal.timeout(timeout);
   const dispatcher = allowPrivate() ? undefined : publicOnly;
   let url = new URL(input);
   for (let hop = 0; ; hop++) {
     assertPublic(url);
-    const response = await fetch(url, { signal, redirect: 'manual', dispatcher } as RequestInit).catch(
+    const response = await fetch(url, { headers, signal, redirect: 'manual', dispatcher } as RequestInit).catch(
       (error: unknown) => {
         throw error instanceof Error && error.cause instanceof NotPublic ? error.cause : error;
       }

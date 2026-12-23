@@ -204,6 +204,19 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   goes offline. That they were is saved on the build they heard about, and
   looked for in every failure of the row, so a rebuild that began meanwhile
   doesn't have them told again.
+- **Watching feeds.** The hourly cron compares each published feed's
+  fingerprint (`fingerprint.ts`) with the one its site was built from: the
+  newest episode's guid, the episode count, and a hash of what the site shows
+  of the feed. The hash leaves out what hosts rewrite without an edit, such as
+  `lastBuildDate`, and signature, expiry and tracking parameters in links. A
+  new episode is built on the pass that finds it. An edit is built once two
+  passes in a row read the same one, so a feed that reads differently every
+  time is built only for new episodes. A fingerprint without a hash was saved
+  before edits counted: if its episodes match, the pass adds the hash and
+  builds nothing. Changing what the hash covers rebuilds every show. Four
+  feeds are read at once. While a site is built from the last read, the cron
+  sends that read's `ETag` and `Last-Modified`, and a 304 ends the check. A
+  transcript or picture replaced at the same address goes unnoticed.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

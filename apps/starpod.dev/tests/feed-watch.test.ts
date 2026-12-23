@@ -1,0 +1,252 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import type { APIContext } from 'astro';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+
+import { hue, type Plan, type Show } from '../src/server/model';
+
+// The hourly pass on real rows and the fake host: which feeds it reads, and
+// which changes to them build the site again.
+const migrations = resolve('drizzle');
+let store: typeof import('../src/server/db/store');
+let cron: typeof import('../src/pages/api/cron/feeds');
+let feeds: typeof import('../src/server/feed');
+let hosting: typeof import('../src/server/platform').platform.hosting;
+
+type Request304 = { etag: string | null; since: string | null };
+type Feed = { title: string; episodes: number; etag?: string; lastModified?: string; alwaysSame?: boolean; whileRead?: () => Promise<unknown> };
+/** Each show's feed as its host has it now, by address. */
+const hosted = new Map<string, Feed>();
+const reads: Array<{ url: string; status: number } & Request304> = [];
+let open = 0;
+let mostOpen = 0;
+
+const xmlOf = ({ title, episodes }: Feed) =>
+  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>${title}</title></item>`).join('')}</channel></rss>`;
+
+beforeAll(async () => {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
+  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-feed-watch-')));
+  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.CRON_SECRET = 'cron-secret';
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const feed = hosted.get(url);
+    if (!feed) throw new Error(`Unexpected request to ${url}`);
+    mostOpen = Math.max(mostOpen, ++open);
+    await new Promise((done) => setTimeout(done, 5));
+    await feed.whileRead?.();
+    open--;
+    const headers = new Headers(init?.headers);
+    const asked = { etag: headers.get('if-none-match'), since: headers.get('if-modified-since') };
+    const same =
+      (asked.etag !== null && (feed.alwaysSame || asked.etag === feed.etag)) ||
+      (asked.since !== null && asked.since === feed.lastModified);
+    reads.push({ url, status: same ? 304 : 200, ...asked });
+    return same
+      ? new Response(null, { status: 304 })
+      : new Response(xmlOf(feed), {
+          headers: { ...(feed.etag && { etag: feed.etag }), ...(feed.lastModified && { 'last-modified': feed.lastModified }) }
+        });
+  });
+  const { db } = await import('../src/server/db');
+  await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
+  const { user } = await import('../src/server/db/schema');
+  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  store = await import('../src/server/db/store');
+  cron = await import('../src/pages/api/cron/feeds');
+  feeds = await import('../src/server/feed');
+  ({ hosting } = (await import('../src/server/platform')).platform);
+});
+
+const HOUR = 60 * 60_000;
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2027-01-01T00:00:00Z'), toFake: ['Date'] });
+  for (const method of ['error', 'warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
+});
+afterEach(async () => {
+  for (const show of await store.publishedShows()) {
+    await store.updateShow(show.id, { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await (await import('../src/server/delete-show')).deleteForOwner((await store.getShow(show.id))!);
+  }
+  hosted.clear();
+  reads.length = 0;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+/** A published show whose site was built from its feed as it is now. */
+async function published(id: string, feed: Partial<Feed> = {}) {
+  const url = `https://feeds.example/${id}.xml`;
+  hosted.set(url, { title: 'One', episodes: 1, ...feed });
+  const settings: Show['draft'] = {
+    blurb: 'b',
+    description: 'd',
+    people: [{ id: 'ada', name: 'Ada', bio: '', photo: null, hosting: {}, exceptions: {} }],
+    sponsors: [],
+    platforms: {},
+    rssFeed: url,
+    theme: { accent: hue(292), mode: 'system' },
+    analytics: true
+  };
+  await store.saveShow({
+    id,
+    ownerId: 'u1',
+    slug: id,
+    feed: await feeds.fetchFeed(url),
+    draft: settings,
+    published: null,
+    publication: null,
+    projectId: null,
+    claimToken: null,
+    plan: { state: 'active', subscriptionId: 'sub_1' }
+  });
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { id: build } = await deploy((await store.getShow(id))!, settings);
+  vi.setSystemTime(Date.now() + 60_000);
+  expect(await refreshDeployment(build)).toMatchObject({ state: 'ready' });
+  reads.length = 0;
+  return {
+    host: hosted.get(url)!,
+    show: async () => (await store.getShow(id))!,
+    plan: (plan: Plan) => store.updateShow(id, { plan })
+  };
+}
+
+/** One hourly pass: the shows it sent a build for. */
+async function hourly(): Promise<string[]> {
+  vi.setSystemTime(Date.now() + HOUR);
+  const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
+  const response = await cron.GET({ request } as unknown as APIContext);
+  const { shows } = (await response.json()) as { shows: Array<{ slug: string; rebuilt?: boolean }> };
+  return shows.filter((show) => show.rebuilt).map((show) => show.slug);
+}
+
+test('a new episode is built on the next pass, an edit once two passes in a row read it, each of them once', async () => {
+  const { host } = await published('edited');
+  expect([await hourly(), await hourly()]).toEqual([[], []]);
+  host.title = 'Won';
+  expect([await hourly(), await hourly(), await hourly(), await hourly()]).toEqual([[], ['edited'], [], []]);
+  host.episodes = 2;
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([['edited'], [], []]);
+});
+
+test('a feed that reads differently every time is built for new episodes alone', async () => {
+  const { host } = await published('churning');
+  const built: string[] = [];
+  for (let hour = 0; hour < 24; hour++) {
+    host.title = `Read ${hour}`;
+    built.push(...(await hourly()));
+  }
+  expect(built).toEqual([]);
+  host.episodes = 2;
+  host.title = 'Another';
+  expect(await hourly()).toEqual(['churning']);
+});
+
+test('shows published before edits counted aren’t rebuilt for it, and their next edit is noticed', async () => {
+  const old = await published('old');
+  const behind = await published('behind');
+  for (const { show } of [old, behind]) {
+    const { id, feed } = await show();
+    await store.updateShow(id, { feed: { ...feed, fingerprint: 'ep-1:1' } });
+  }
+  behind.host.episodes = 2;
+  expect(await hourly()).toEqual(['behind']);
+  expect((await old.show()).feed.fingerprint).toMatch(/^ep-1:1:[0-9a-f]{64}$/);
+  expect(await hourly()).toEqual([]);
+  old.host.title = 'Won';
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([[], ['old'], []]);
+});
+
+test('a failing rebuild from before edits counted keeps its place in the waits', async () => {
+  const { show, host } = await published('waiting');
+  host.episodes = 2;
+  const status = vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'error', message: 'exit code 1' });
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([['waiting'], ['waiting'], []]);
+  const [failed] = await store.deploymentsOf('waiting');
+  if (failed.state !== 'error' || !failed.failed) throw new Error('not a failed rebuild');
+  await store.saveDeployment('waiting', { ...failed, failed: { ...failed.failed, fingerprint: 'ep-2:2' } });
+  const { feed } = await show();
+  await store.updateShow('waiting', { feed: { ...feed, fingerprint: 'ep-1:1' } });
+  expect([await hourly(), await hourly(), await hourly(), await hourly()]).toEqual([['waiting'], [], [], []]);
+  status.mockRestore();
+});
+
+test('an unchanged feed sends no body', async () => {
+  const { host } = await published('tagged', { etag: '"a"' });
+  const dated = await published('dated', { lastModified: 'Tue, 22 Dec 2026 10:00:00 GMT' });
+  await hourly();
+  expect(reads.map((read) => read.status)).toEqual([200, 200]);
+  reads.length = 0;
+  await hourly();
+  expect(reads).toEqual(
+    expect.arrayContaining([
+      { url: 'https://feeds.example/tagged.xml', status: 304, etag: '"a"', since: null },
+      { url: 'https://feeds.example/dated.xml', status: 304, etag: null, since: dated.host.lastModified }
+    ])
+  );
+  Object.assign(host, { etag: '"b"', title: 'Won' });
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([[], ['tagged'], []]);
+});
+
+test('a host that always says "unchanged" can’t keep a site building', async () => {
+  const { host, show } = await published('stuck', { etag: '"a"' });
+  await hourly();
+  Object.assign(host, { alwaysSame: true, title: 'Won' });
+  // The owner publishes the edit the host won't admit to.
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { id } = await deploy(await show(), (await show()).draft);
+  vi.setSystemTime(Date.now() + 60_000);
+  await refreshDeployment(id);
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([[], [], []]);
+});
+
+test('another feed is never asked about with the last one’s tag', async () => {
+  const { show } = await published('moved', { etag: '"a"' });
+  await hourly();
+  const elsewhere = 'https://feeds.example/elsewhere.xml';
+  hosted.set(elsewhere, { title: 'One', episodes: 1, etag: '"a"' });
+  const { published: settings, feed } = await show();
+  reads.length = 0;
+  await feeds.checkFeed(elsewhere, feed);
+  expect(settings?.rssFeed).not.toBe(elsewhere);
+  expect(reads).toEqual([{ url: elsewhere, status: 200, etag: null, since: null }]);
+});
+
+test('no more than four feeds are read at once, and one that fails holds up no other', async () => {
+  for (let i = 0; i < 12; i++) await published(`many${i}`);
+  hosted.delete('https://feeds.example/many0.xml');
+  mostOpen = 0;
+  await hourly();
+  expect(mostOpen).toBe(4);
+  expect(reads).toHaveLength(11);
+});
+
+test('a paused show’s feed isn’t read, and an edit made meanwhile is built after it resumes', async () => {
+  const { host, plan } = await published('paused');
+  await plan({ state: 'paused', subscriptionId: 'sub_1' });
+  host.title = 'Won';
+  await hourly();
+  await hourly();
+  expect(reads).toEqual([]);
+  await plan({ state: 'active', subscriptionId: 'sub_1' });
+  expect((await Promise.resolve(hourly())).concat(await hourly())).toContain('paused');
+});
+
+test('a show deleted while its feed is read keeps nothing of it', async () => {
+  const { host, plan, show } = await published('leaving');
+  const { deleteForOwner } = await import('../src/server/delete-show');
+  host.title = 'Won';
+  host.whileRead = async () => {
+    await plan({ state: 'canceled', subscriptionId: 'sub_1' });
+    expect(await deleteForOwner(await show())).toBe(true);
+  };
+  expect(await hourly()).toEqual([]);
+  expect(reads).toHaveLength(1);
+  const { db } = await import('../src/server/db');
+  const row = await db.query.show.findFirst({ where: (s, { eq }) => eq(s.id, 'leaving') });
+  expect(JSON.stringify(row?.feed)).not.toContain('feeds.example');
+});

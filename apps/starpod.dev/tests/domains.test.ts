@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { beforeAll, expect, test, vi } from 'vitest';
 
+import { parseFeed } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
 import type { BillingEvent } from '../src/server/platform/types';
 
@@ -615,7 +616,7 @@ test('a stray record is named while DNS is wrong', async () => {
 });
 
 // The fingerprint of feedXml, which every build here reads.
-const READ = 'ep-1:1';
+const READ = parseFeed(feedXml, '').fingerprint;
 
 test('a feed rebuild that fails is tried again on the next pass', async () => {
   const { redeployIfStale, refreshDeployment } = await import('../src/server/publish');
@@ -691,7 +692,7 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     expect(await pass(71)).toBe(true);
     status.mockResolvedValue({ state: 'ready', url: 'https://failing.example' });
     await refreshDeployment((await store.deploymentsOf('failing')).find((d) => d.state === 'building')!.id);
-    expect((await store.getShow('failing'))!.feed.fingerprint).toBe('ep-4:4');
+    expect((await store.getShow('failing'))!.feed.fingerprint).toMatch(/^ep-4:4:/);
     production.mockImplementation(async () => {
       const ready = (await store.deploymentsOf('failing')).find((d) => d.state === 'ready');
       return ready ? { id: ready.id, state: 'ready' } : null;

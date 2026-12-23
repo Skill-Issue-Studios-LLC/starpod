@@ -15,12 +15,14 @@ import {
   type Deployment,
   type DnsRecord,
   type Domain,
+  type FeedRead,
   type FeedSnapshot,
   type Plan,
   type Publication,
   type Show,
   type ShowSettings
 } from '../model';
+import { episodesIn } from '../fingerprint';
 import { db } from './index';
 import * as t from './schema';
 
@@ -437,6 +439,22 @@ export async function publishIfNewer(
     )
     .returning({ id: t.show.id });
   return rows.length > 0;
+}
+
+/**
+ * Saves the hourly pass's read of the published feed. A fingerprint from
+ * before it covered edits becomes this read's, or none would be noticed until
+ * the next build. A show deleted while its feed was read keeps nothing of it.
+ */
+export async function saveFeedRead(showId: string, read: FeedRead): Promise<void> {
+  const published = sql`json_extract(${t.show.feed}, '$.fingerprint')`;
+  await db
+    .update(t.show)
+    .set({
+      feed: sql`json_set(${t.show.feed}, '$.read', json(${JSON.stringify(read)}), '$.fingerprint',
+        iif(${published} = ${episodesIn(read.fingerprint)}, ${read.fingerprint}, ${published}))`
+    })
+    .where(and(eq(t.show.id, showId), present));
 }
 
 export async function deleteDeployment(id: string): Promise<void> {
