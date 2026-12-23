@@ -558,9 +558,9 @@ the manifest and the files that cover its words, then reads the lines from at
 most eight episodes' `/api/cues/<slug>.json`, about 170 KB gzipped in all for
 a typical search of that archive. It starts once typing pauses, and stops if
 the query changes. When most episodes say a word, the palette lists none
-of them and asks for another word. Because only the eight likeliest episodes
-are read, words that many episodes say, but rarely in one line, can be
-missed.
+of them and asks for another word. Only the eight likeliest episodes are
+read, so it finds distinctive phrases well and often misses ordinary ones,
+whose words many episodes say, but rarely in one line.
 
 `astro dev` builds no index, so there the palette searches titles, numbers,
 descriptions and people only. Run `astro build` and `astro preview` to try

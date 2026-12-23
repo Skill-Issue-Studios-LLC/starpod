@@ -130,6 +130,19 @@ describe('SearchDialog with transcripts', () => {
     await waitFor(() => expect(second.signal.aborted).toBe(true));
   });
 
+  it('keeps the last moments while the query goes on, and drops them for another', async () => {
+    const { answer } = await type('zz');
+    await act(async () => answer({ hits: [hit(0, 75)] }));
+    const input = screen.getByPlaceholderText('Search episodes...');
+    fireEvent.input(input, { target: { value: 'zzz' } });
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+
+    fireEvent.input(input, { target: { value: 'yy' } });
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('says why a common word lists nothing', async () => {
     const { answer } = await type('zzz');
     await act(async () => answer({ hits: [], tooMany: true }));
