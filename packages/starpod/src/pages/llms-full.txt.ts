@@ -8,6 +8,7 @@ import { generateLlmsFullTxt } from '../lib/llms';
 import { guestNames } from '../lib/people';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
+import pages from 'virtual:starpod/pages';
 
 export const GET: APIRoute = async ({ site }) => {
   const show = await getShowInfo();
@@ -33,7 +34,8 @@ export const GET: APIRoute = async ({ site }) => {
     starpodConfig,
     transcriptSlugs,
     site,
-    guestsBySlug
+    guestsBySlug,
+    pages
   );
 
   return new Response(content, {

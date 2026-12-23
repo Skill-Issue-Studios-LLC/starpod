@@ -3,6 +3,7 @@ import type { APIRoute } from 'astro';
 import { generateLlmsTxt } from '../lib/llms';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
+import pages from 'virtual:starpod/pages';
 
 export const GET: APIRoute = async ({ site }) => {
   const show = await getShowInfo();
@@ -12,7 +13,13 @@ export const GET: APIRoute = async ({ site }) => {
   const recentEpisodes = episodes.slice(0, 10);
 
   // Generate llms.txt content following spec
-  const content = generateLlmsTxt(show, recentEpisodes, starpodConfig, site);
+  const content = generateLlmsTxt(
+    show,
+    recentEpisodes,
+    starpodConfig,
+    site,
+    pages
+  );
 
   return new Response(content, {
     headers: {

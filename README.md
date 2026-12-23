@@ -136,7 +136,7 @@ rssFeed: 'https://rss.flightcast.com/w7bqgc792i30fd43a32uawx0.xml';
 ##### links
 
 Extra navigation links shown after About and Contact — a merch store, or
-custom pages your site adds (like a [sponsor page](./src/pages/sponsor.astro)).
+custom pages your site adds (a sponsor page, say, which `pages` in the config can also write).
 
 **Example:**
 
