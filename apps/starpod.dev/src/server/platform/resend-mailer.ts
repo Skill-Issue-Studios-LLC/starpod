@@ -21,7 +21,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
             from,
             to: email,
             subject: 'Sign in to Starpod',
-            text: `Sign in to Starpod:\n\n${url}\n\nThe link works once and expires in 5 minutes. If you did not ask for it, ignore this email.`
+            text: `Sign in to Starpod:\n\n${url}\n\nThe link works once and expires in 30 minutes. If you did not ask for it, ignore this email.`
           },
           { idempotencyKey }
         );
