@@ -22,6 +22,8 @@ import {
   anchorPositioning,
   currentEpisode,
   currentTime,
+  dequeue,
+  enqueue,
   isPlaying,
   miniClosed,
   playEpisode,
@@ -361,9 +363,14 @@ describe('the engine', () => {
       time = seconds;
       video.dispatchEvent(new Event('seeking'));
     };
-    let visits = 0;
-    const link = (id: string, moment: { start: number; end?: number }) => {
-      history.replaceState({ index: ++visits }, '');
+    /** The router brings in the page at a moment's link, as the visitor went there. */
+    const link = (
+      id: string,
+      moment: { start: number; end?: number },
+      navigationType: 'push' | 'traverse' = 'push'
+    ) => {
+      document.dispatchEvent(Object.assign(new Event('astro:before-swap'), { navigationType }));
+      history.replaceState(null, '', `/${id}?t=${moment.start}`);
       return offerMoment(id, moment);
     };
 
@@ -435,13 +442,71 @@ describe('the engine', () => {
       expect(linked.value).toBe(null);
     });
 
-    it('is not offered again on going back to a visit that has played it', () => {
+    it('is not offered again on going back to a page that has played it', () => {
       link('link-back', { start: 95 });
       playEpisode(episode('link-back'));
-      expect(offerMoment('link-back', { start: 95 })).toBeUndefined();
+      playEpisode(episode('other'));
+      expect(link('link-back', { start: 95 }, 'traverse')).toBeUndefined();
       expect(linked.value).toBe(null);
       link('link-back', { start: 95 });
       expect(linked.value?.phase).toBe('ready');
+    });
+
+    it('is offered on going back when it was never played, unless its episode is playing', () => {
+      link('link-unplayed', { start: 95 })!();
+      link('link-unplayed', { start: 95 }, 'traverse')!();
+      playEpisode(episode('link-unplayed'));
+      expect(link('link-unplayed', { start: 95 }, 'traverse')).toBeUndefined();
+      expect(link('link-unplayed', { start: 95 })).toBeDefined();
+    });
+
+    it('leaves the saved place alone for as long as its clip lasts', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-e', '754');
+      link('clip-e', { start: 95, end: 130 });
+      playEpisode(episode('clip-e'));
+      arrive();
+      video.dispatchEvent(new Event('playing'));
+      tick(110);
+      video.dispatchEvent(new Event('pause'));
+      go(100);
+      video.dispatchEvent(new Event('seeked'));
+      isPlaying.value = true;
+      tick(130.1);
+      video.dispatchEvent(new Event('pause'));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saved('clip-e')).toBe('754');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).toBe(null);
+
+      isPlaying.value = true;
+      tick(140);
+      expect(saved('clip-e')).toBe('140');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).not.toBe(null);
+    });
+
+    it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-f', '754');
+      enqueue(episode('after-clip-f'));
+      link('clip-f', { start: 95, end: 130 });
+      playEpisode(episode('clip-f'));
+      arrive();
+      tick(129);
+      video.dispatchEvent(new Event('ended'));
+      expect(linked.value?.phase).toBe('over');
+      expect(isPlaying.value).toBe(false);
+      expect(currentEpisode.value?.id).toBe('clip-f');
+      expect(saved('clip-f')).toBe('754');
+      dequeue('after-clip-f');
+    });
+
+    it('is where a video starts whose host has to be asked again without CORS', () => {
+      setMedium('watch');
+      localStorage.setItem(POSITION_PREFIX + 'link-cors', '754');
+      link('link-cors', { start: 95 });
+      playEpisode(episode('link-cors', 'mp4'));
+      time = 0;
+      fail();
+      arrive();
+      expect(time).toBe(95);
     });
   });
 

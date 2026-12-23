@@ -109,6 +109,8 @@ export default function QuoteShare({ episode, root }: Props) {
     // The pointer is down: on the page a selection may be being drawn, and on
     // the offer some browsers drop the selection before the click.
     let pressed = false;
+    // Escape put the offer away: it stays away until the selection changes.
+    let dismissed = false;
     let settle = 0;
     let done = 0;
 
@@ -138,6 +140,9 @@ export default function QuoteShare({ episode, root }: Props) {
     };
 
     const read = () => {
+      if (dismissed) {
+        return;
+      }
       const selection = getSelection();
       const range =
         selection && !selection.isCollapsed && selection.rangeCount
@@ -172,7 +177,14 @@ export default function QuoteShare({ episode, root }: Props) {
       settle = window.setTimeout(() => !pressed && read(), SETTLE_MS);
     };
 
-    document.addEventListener('selectionchange', later, { signal });
+    document.addEventListener(
+      'selectionchange',
+      () => {
+        dismissed = false;
+        later();
+      },
+      { signal }
+    );
     document.addEventListener('pointerdown', () => (pressed = true), { signal });
     for (const type of ['pointerup', 'pointercancel']) {
       document.addEventListener(
@@ -186,7 +198,12 @@ export default function QuoteShare({ episode, root }: Props) {
     }
     document.addEventListener(
       'keydown',
-      (event) => event.key === 'Escape' && hide(),
+      (event) => {
+        if (event.key === 'Escape') {
+          dismissed = true;
+          hide();
+        }
+      },
       { signal }
     );
     offer.addEventListener('focusout', later, { signal });
