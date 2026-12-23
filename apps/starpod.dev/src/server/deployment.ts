@@ -17,14 +17,25 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
   if (deployment.state !== 'building') {
     return deployment;
   }
-  const { id, target, publishes, offline } = deployment;
+  const { id, target, publishes, offline, startedAt } = deployment;
   const kept = offline ? { offline } : {};
   switch (status.state) {
     case 'building':
       return deployment;
     case 'ready':
       return { state: 'ready', id, target, url: status.url, ...(publishes && { publishes }), ...kept };
-    case 'error':
-      return { state: 'error', id, target, message: status.message, ...kept };
+    case 'error': {
+      if (!publishes) return { state: 'error', id, target, message: status.message, ...kept };
+      const { seq, siteUrl, fingerprint, failedBefore } = publishes;
+      const failed = {
+        seq,
+        siteUrl,
+        fingerprint,
+        startedAt,
+        count: (failedBefore?.count ?? 0) + 1,
+        told: failedBefore?.told ?? false
+      };
+      return { state: 'error', id, target, message: status.message, ...kept, failed };
+    }
   }
 }

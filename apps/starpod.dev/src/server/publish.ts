@@ -21,6 +21,7 @@ import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
+import { failedRebuild, retryDue, tellOwner } from './rebuilds';
 import { siteFiles } from './site/files';
 import type { SiteFile } from './platform/types';
 
@@ -171,7 +172,9 @@ export async function deploy(
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
-    const publishes = { seq, build, settings, siteUrl: url, fingerprint };
+    const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
+    const failedBefore = failed && { count: failed.count, told: failed.told };
+    const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);
     // Still ours, renewed: a holder that stalled past the lease must not
@@ -380,7 +383,9 @@ export async function syncWithPlan(showId: string): Promise<void> {
  * new episode, its address changed since its published build (a domain
  * went live or was removed, and that rebuild failed), or production serves
  * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
- * the build is ready, so a failed build is tried again on the next pass.
+ * the build is ready, so a failed build is tried again on a later pass: each
+ * failure in a row waits longer (retryDue), unless there is a newer episode
+ * or address to build, and the owner is told once.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
@@ -388,7 +393,13 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   // One rebuild at a time: the next pass looks again once it settles.
   const deployments = await deploymentsOf(showId);
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
-  const moved = (await servesOtherThanPublished(show)) || show.publication?.siteUrl !== (await siteUrl(show));
+  const url = await siteUrl(show);
+  const moved = (await servesOtherThanPublished(show)) || show.publication?.siteUrl !== url;
   if (show.feed.fingerprint === fingerprint && !moved) return null;
+  const last = failedRebuild(deployments, show.publication?.seq ?? 0);
+  if (last) {
+    await tellOwner(show, last);
+    if (!retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
+  }
   return rebuildPublished(show);
 }
