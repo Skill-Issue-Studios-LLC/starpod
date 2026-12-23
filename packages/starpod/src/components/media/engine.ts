@@ -44,7 +44,6 @@ import {
 } from '../state';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
-import { landSeeks } from './seeks';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
 import { startStageLight } from './stage-light';
@@ -193,7 +192,6 @@ function createElement(): HTMLVideoElement {
   // the destination at once so the live transcript and the scrubber follow
   // the visitor, not the network.
   video.addEventListener('seeking', showTime);
-  landSeeks(video);
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
