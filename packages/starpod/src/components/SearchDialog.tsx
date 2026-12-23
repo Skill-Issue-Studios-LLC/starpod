@@ -19,6 +19,12 @@ import {
   type ExcerptPart,
   type NotesHit
 } from './notes-search';
+import {
+  searchTranscripts,
+  type SpokenAnswer,
+  type SpokenHit
+} from './transcript-search';
+import { formatClock } from '../utils/playable';
 
 /** A host or guest, as the explorer's With filter lists them. */
 export interface PalettePerson {
@@ -39,6 +45,12 @@ type Item =
       key: string;
       episode: PaletteEpisode;
       excerpt: Array<ExcerptPart>;
+    }
+  | {
+      kind: 'spoken';
+      key: string;
+      episode: PaletteEpisode;
+      hit: SpokenHit;
     };
 
 const GROUPS = [
@@ -56,12 +68,21 @@ const GROUPS = [
     'note',
     'In show notes',
     'sp-group mx-2 mt-3 mb-1 text-xs font-semibold text-muted'
+  ],
+  [
+    'spoken',
+    'Said in episodes',
+    'sp-group mx-2 mt-3 mb-1 text-xs font-semibold text-muted'
   ]
 ] as const;
 
 /** How long, in ms, the query must be still before the show notes are
  * searched for it. */
 const NOTES_DELAY = 150;
+
+/** The same for the transcripts, which take more to search: a few episodes'
+ * cue files. */
+const SPOKEN_DELAY = 300;
 
 /** A row's element id, stable across re-filters, for the input's
  * aria-activedescendant. */
@@ -97,6 +118,21 @@ function Completion({ text, query }: { text: string; query: string }) {
   );
 }
 
+/** A snippet, with what matched in bold ink. */
+function Snippet({ parts }: { parts: Array<ExcerptPart> }) {
+  return (
+    <>
+      {parts.map((part) =>
+        part.mark ? (
+          <mark class="text-ink bg-transparent font-semibold">{part.text}</mark>
+        ) : (
+          part.text
+        )
+      )}
+    </>
+  );
+}
+
 /** The search trigger on screen (rail pill, rail icon or tab): where the palette grows from and returns to. */
 function findTrigger() {
   const shown = [
@@ -124,6 +160,8 @@ export default function SearchDialog({
   const [notesReady, setNotesReady] = useState<boolean>();
   // The latest show-notes answer, and the query it answers.
   const [notes, setNotes] = useState<{ query: string; hits: NotesHit[] }>();
+  // The latest answer from the transcripts, and the query it answers.
+  const [spoken, setSpoken] = useState<{ query: string } & SpokenAnswer>();
   const [selectedIndex, setSelectedIndex] = useState(0);
   // Mounted from opening until the panel has flown back into its trigger.
   const [mounted, setMounted] = useState(false);
@@ -203,6 +241,30 @@ export default function SearchDialog({
     };
   }, [open, typed, found, notesReady]);
 
+  // Ask the transcripts too. A query that has since changed is canceled,
+  // downloads and all.
+  useEffect(() => {
+    if (!typed) {
+      setSpoken(undefined);
+    }
+    if (!open || !typed || !episodes) {
+      return;
+    }
+    const stale = new AbortController();
+    const timer = setTimeout(() => {
+      searchTranscripts(typed, episodes, stale.signal)
+        .catch((): SpokenAnswer => ({ hits: [] }))
+        .then(
+          (answer) =>
+            !stale.signal.aborted && setSpoken({ query: typed, ...answer })
+        );
+    }, SPOKEN_DELAY);
+    return () => {
+      stale.abort();
+      clearTimeout(timer);
+    };
+  }, [open, typed, episodes]);
+
   const bySlug = useMemo(
     () =>
       new Map(
@@ -245,14 +307,34 @@ export default function SearchDialog({
           episode,
           excerpt
         })
+      ),
+      // An episode found above can be here too: this row goes elsewhere, to
+      // the moment.
+      ...(spoken?.hits ?? []).map(
+        (hit): Item => ({
+          kind: 'spoken',
+          key: `t:${hit.episode.id}`,
+          episode: hit.episode,
+          hit
+        })
       )
     ];
-  }, [typed, episodes, found, people, notes, bySlug]);
+  }, [typed, episodes, found, people, notes, bySlug, spoken]);
   const shown = new Set(items.map((item) => item.kind));
+  // Why a search too broad for the transcripts lists none of them.
+  const tooMany =
+    spoken?.tooMany && spoken.query === typed
+      ? /\s/.test(typed)
+        ? 'Too many episodes say these words to find them together. Add a rarer word.'
+        : `Most episodes say “${typed}”. Add another word to narrow it down.`
+      : '';
   // An empty list says "Nothing found" only once the show notes have
-  // answered this query too, or there are none to ask.
+  // answered this query too, or there are none to ask, and so have the
+  // transcripts.
   const searching =
-    !episodes || (notesReady !== false && notes?.query !== typed);
+    !episodes ||
+    (notesReady !== false && notes?.query !== typed) ||
+    spoken?.query !== typed;
 
   // Keep the selection on the list when it shrinks.
   useLayoutEffect(() => {
@@ -363,7 +445,9 @@ export default function SearchDialog({
   const hrefFor = (item: Item) =>
     item.kind === 'person'
       ? `/#guest=${encodeURIComponent(item.person.value)}`
-      : `/${item.episode.episodeSlug}`;
+      : item.kind === 'spoken'
+        ? `/${item.episode.episodeSlug}?t=${item.hit.seconds}`
+        : `/${item.episode.episodeSlug}`;
   const choose = (item: Item) => {
     leaving.current = true;
     isSearchOpen.value = false;
@@ -501,7 +585,7 @@ export default function SearchDialog({
             role="listbox"
             aria-label="Results"
           >
-            {items.length === 0 ? (
+            {items.length === 0 && !tooMany ? (
               <div class="text-text p-4 text-center">
                 {typed
                   ? searching
@@ -516,12 +600,12 @@ export default function SearchDialog({
                   // Every wrapper always renders, so a row keeps its element
                   // (and its glide) when people join or leave the results.
                   // Episodes are named when another group sits beside them;
-                  // show-notes rows always say why they are there.
+                  // show-notes and transcript rows always say why they are
+                  // there.
+                  const note = kind === 'spoken' && tooMany;
                   const named =
-                    shown.has(kind) &&
-                    (kind !== 'episode' ||
-                      shown.has('person') ||
-                      shown.has('note'));
+                    note ||
+                    (shown.has(kind) && (kind !== 'episode' || shown.size > 1));
                   return (
                     <div
                       key={kind}
@@ -537,6 +621,7 @@ export default function SearchDialog({
                           {caption}
                         </p>
                       )}
+                      {note && <p class="text-text mx-2 text-xs">{note}</p>}
                       {items.map((item, index) => {
                         if (item.kind !== kind) {
                           return null;
@@ -621,15 +706,19 @@ export default function SearchDialog({
                                   </span>
                                   {item.kind === 'note' ? (
                                     <span class="sp-snippet text-text line-clamp-2 text-xs">
-                                      {item.excerpt.map((part) =>
-                                        part.mark ? (
-                                          <mark class="text-ink bg-transparent font-semibold">
-                                            {part.text}
-                                          </mark>
-                                        ) : (
-                                          part.text
-                                        )
+                                      <Snippet parts={item.excerpt} />
+                                    </span>
+                                  ) : item.kind === 'spoken' ? (
+                                    <span class="sp-snippet text-text line-clamp-2 text-xs">
+                                      <span class="text-accent-ink font-semibold tabular-nums">
+                                        {formatClock(item.hit.seconds)}
+                                      </span>{' '}
+                                      {item.hit.speaker && (
+                                        <span class="font-medium">
+                                          {item.hit.speaker}:{' '}
+                                        </span>
                                       )}
+                                      <Snippet parts={item.hit.line} />
                                     </span>
                                   ) : (
                                     <span class="text-text truncate text-xs">
@@ -677,6 +766,7 @@ export default function SearchDialog({
             <span aria-live="polite">
               {typed &&
                 `${items.length} ${items.length === 1 ? 'result' : 'results'}`}
+              {tooMany && <span class="sr-only">. {tooMany}</span>}
             </span>
           </div>
         </div>

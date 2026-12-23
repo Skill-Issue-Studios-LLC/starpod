@@ -27,7 +27,11 @@ spoken.
   Pagefind index of episodes' show notes to `<build dir>/pagefind/`, from the
   build-only `/_starpod/search-records.json` route, which it then deletes.
   The search palette's "In show notes" results read it
-  (`src/components/notes-search.ts`); `astro dev` has none.
+  (`src/components/notes-search.ts`). It also writes
+  `<build dir>/transcript-index/`, from the built `/api/palette.json` and
+  `/api/cues/*.json`, for the palette's "Said in episodes" results
+  (`src/lib/transcript-index.ts` is the format, and
+  `src/components/transcript-search.ts` reads it). `astro dev` has neither.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
