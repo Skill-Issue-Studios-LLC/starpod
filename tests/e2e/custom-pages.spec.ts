@@ -67,6 +67,14 @@ test('a video in picture-in-picture stops as its page is left', async ({ browser
   await page.getByRole('button', { name: 'Play The campaign reel' }).click();
   await expect.poll(() => video.evaluate((media: HTMLVideoElement) => media.readyState)).toBeGreaterThan(0);
   const reel = await video.elementHandle();
+  // The fixture's reel is sound alone, which can't leave the page: give it a picture.
+  await video.evaluate(async (media: HTMLVideoElement) => {
+    const canvas = document.createElement('canvas');
+    const paint = canvas.getContext('2d')!;
+    setInterval(() => paint.fillRect(0, 0, 9, 9), 50);
+    media.srcObject = canvas.captureStream();
+    await media.play();
+  });
   await video.evaluate((media: HTMLVideoElement) => media.requestPictureInPicture());
   await expect.poll(() => page.evaluate(() => !!document.pictureInPictureElement)).toBe(true);
   expect(await reel!.evaluate((media) => (media as HTMLVideoElement).paused)).toBe(false);
