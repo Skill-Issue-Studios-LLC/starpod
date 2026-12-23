@@ -440,6 +440,40 @@ test('a link into a long transcript lands far down it and stays there', async ({
   await expect(quoted).toBeInViewport();
 });
 
+test('a link to words far down a long paragraph lands on the words', async ({ page }) => {
+  // The last words of a paragraph taller than the screen.
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.goto(`${sections.path}?t=136&end=148#transcript`);
+  const words = () =>
+    page.evaluate(() => {
+      const [range] = CSS.highlights.get('ep-quote') ?? [];
+      const box = (range as Range | undefined)?.getBoundingClientRect();
+      return box && { text: String(range), seen: box.top > 60 && box.bottom < innerHeight - 60 };
+    });
+  await expect.poll(words).toMatchObject({ seen: true });
+  // Past the time the page above takes to settle.
+  await page.waitForTimeout(2500);
+  expect(await words()).toMatchObject({ seen: true });
+});
+
+test('words found after the reader has gone on mark nothing on the next page', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/cues/${sections.slug}.json`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`${sections.path}?t=42&end=53#transcript`);
+  await expect(page.locator('[data-quoted]')).toHaveCount(1);
+  await follow(page, `${split.path}?t=81&end=88#transcript`);
+  await expect(page.locator('[data-quoted]')).toContainText('Line 1.');
+  const answered = page.waitForResponse(`**/api/cues/${sections.slug}.json`);
+  release();
+  await (await answered).finished();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => CSS.highlights.has('ep-quote'))).toBe(false);
+});
+
 test('a quote of the last line stops with the episode, and leaves the saved place', async ({
   page,
   browserName

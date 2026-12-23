@@ -28,8 +28,11 @@ function shortened(text: string) {
   return `${text.slice(0, space > 0 ? space : QUOTE_MAX)}…`;
 }
 
-/** Mark the words a link quotes, open the transcript on them, and go there. */
-function arrive(root: HTMLElement, slug?: string) {
+/**
+ * Mark the words a link quotes, open the transcript on them, and go there,
+ * for as long as `page` is not aborted.
+ */
+function arrive(root: HTMLElement, page: AbortSignal, slug?: string) {
   const moment = readMoment(location.search);
   if (!moment || location.hash !== `#${TRANSCRIPT}`) {
     return;
@@ -41,15 +44,18 @@ function arrive(root: HTMLElement, slug?: string) {
     return;
   }
   quoted.forEach(({ el }) => el.setAttribute('data-quoted', ''));
-  // In a long turn, the very words, where the browser can mark a range.
-  if (slug && 'highlights' in CSS && quoted.some(({ el }) => el.matches('[data-long]'))) {
-    void loadCues(slug).then((cues) => {
-      const ranges = quoted
-        .map((line) => quotedWords(lines, line, moment, cues))
-        .filter((range) => range !== null);
-      CSS.highlights.set('ep-quote', new Highlight(...ranges));
-    });
-  }
+  // In a long turn, the very words, once its timed lines are here.
+  const found =
+    slug && quoted.some(({ el }) => el.matches('[data-long]'))
+      ? loadCues(slug).then((cues) => {
+          const words = quoted.map((line) => quotedWords(lines, line, moment, cues));
+          // The highlight is the document's: by now it can be another page's.
+          if (!page.aborted && 'highlights' in CSS) {
+            CSS.highlights.set('ep-quote', new Highlight(...words.filter((range) => range !== null)));
+          }
+          return words[0];
+        })
+      : Promise.resolve(null);
   const box = root.closest<HTMLElement>('.ep-clamp-box');
   if (box) {
     openPreview(box, false);
@@ -66,16 +72,30 @@ function arrive(root: HTMLElement, slug?: string) {
   // until the reader takes over.
   const over = new AbortController();
   const stop = () => over.abort();
-  const aim = () => first.scrollIntoView({ behavior: 'instant', block: 'center' });
+  let words: Range | null | undefined;
+  const aim = () => {
+    if (words) {
+      const { top } = words.getBoundingClientRect();
+      scrollBy({ behavior: 'instant', top: top - innerHeight / 2 });
+    } else {
+      first.scrollIntoView({ behavior: 'instant', block: 'center' });
+    }
+  };
   const settling = new ResizeObserver(aim);
   over.signal.addEventListener('abort', () => settling.disconnect());
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
     addEventListener(type, stop, { passive: true, signal: over.signal });
   }
-  setTimeout(stop, 2000);
+  page.addEventListener('abort', stop, { signal: over.signal });
   aim();
   settling.observe(document.body);
-  return stop;
+  void found.then((range) => {
+    words = range;
+    if (words && !over.signal.aborted) {
+      aim();
+    }
+    setTimeout(stop, 2000);
+  });
 }
 
 /**
@@ -100,9 +120,9 @@ export default function QuoteShare({ episode, root }: Props) {
     if (!article || !offer || !share || !article.querySelector('[data-seek]')) {
       return;
     }
-    const leave = arrive(article, episode.slug);
     const life = new AbortController();
     const { signal } = life;
+    arrive(article, signal, episode.slug);
     let cues: Awaited<ReturnType<typeof loadCues>> = [];
     let selected: Range | null = null;
     let line: HTMLElement | null = null;
@@ -278,7 +298,6 @@ export default function QuoteShare({ episode, root }: Props) {
 
     return () => {
       life.abort();
-      leave?.();
       clearTimeout(settle);
       clearTimeout(done);
     };
