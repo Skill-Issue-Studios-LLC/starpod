@@ -284,11 +284,11 @@ async function writeTranscriptIndex(dir: URL, logger: AstroIntegrationLogger) {
     JSON.parse(await readFile(new URL(path, dir), 'utf8'));
   const episodes: Array<PaletteEpisode> = await read('api/palette.json');
   const transcripts = await Promise.all(
-    episodes.map(async ({ episodeSlug }) =>
-      (
-        (await read(`api/cues/${episodeSlug}.json`)) as Array<TranscriptCue>
-      ).map((cue) => cue.t)
-    )
+    episodes.map(async ({ episodeSlug }) => {
+      // Astro writes a route's file under its NFC name.
+      const path = `api/cues/${episodeSlug.normalize()}.json`;
+      return ((await read(path)) as Array<TranscriptCue>).map((cue) => cue.t);
+    })
   );
   const out = new URL('transcript-index/', dir);
   await mkdir(out, { recursive: true });
