@@ -96,7 +96,8 @@ export async function currentChange(
     changes.push({ type: 'subscribed', subscriptionId: newest.id });
     if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
   }
-  return { ...event, changes };
+  const boughtBy = newest?.metadata?.ownerId;
+  return { ...event, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
 
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */

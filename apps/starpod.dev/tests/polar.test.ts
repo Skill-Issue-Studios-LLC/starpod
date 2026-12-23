@@ -145,6 +145,7 @@ test('only the event owner’s subscriptions count toward the plan', async () =>
     showId: 's1',
     ownerId: 'u2',
     subscriptionId: 'sub_mine',
+    boughtBy: 'u2',
     changes: [{ type: 'subscribed', subscriptionId: 'sub_mine' }]
   });
 });

@@ -83,7 +83,7 @@ const ADAPTERS = {
     imagesConfig: {
       formats: ['image/avif'],
       remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }],
-      sizes: [160, 320, 640, 960, 1280, 1920]
+      sizes: [160, 320, 480, 640, 960, 1280, 1920]
     },
     // Turn on Web Analytics in your Vercel project's dashboard too.
     webAnalytics: { enabled: true }
