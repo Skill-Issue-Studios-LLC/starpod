@@ -40,6 +40,10 @@ export default defineStarpodConfig({
     { label: 'Store', href: 'https://example.com/store', icon: 'store' },
     { label: 'Sponsor', href: '/sponsor', icon: 'sponsor' }
   ],
+  newsletter: {
+    action: 'https://buttondown.com/api/emails/embed-subscribe/fixture',
+    blurb: 'A letter from the made-up hosts, never sent.'
+  },
   pages,
   collections,
   cast: castFile('./cast.json'),

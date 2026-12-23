@@ -22,7 +22,10 @@ import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
 import { CollectionsSchema, type Collection } from './collections';
 import { isHttpUrl } from './http-url';
+import { isBeehiiv, isHttpsUrl, newsletterForm, type Newsletter } from './newsletter';
 import { PagesSchema, type CustomPage } from './pages';
+
+export type { Newsletter };
 
 export type Host = {
   /**
@@ -143,6 +146,11 @@ export type StarpodConfig = {
    */
   funding?: Funding | false;
   /**
+   * An email signup on the About page that posts straight to your
+   * newsletter provider: `{ action }`, the address its embed form posts to.
+   */
+  newsletter?: Newsletter;
+  /**
    * Extra pages, such as a sponsor page: each a path, a title and a list of
    * sections (text, packages, stats, shares, photos, quotes, questions,
    * sponsors, buttons). Give one a place in the navigation with `links`. For
@@ -259,6 +267,29 @@ const FundingSchema: GenericSchema<Funding> = object(
   'funding must be { url, label } or false'
 );
 
+const NewsletterSchema: GenericSchema<Newsletter> = pipe(
+  object(
+    {
+      action: pipe(
+        string('newsletter.action must be a string'),
+        check(isHttpsUrl, "newsletter.action must be the https URL your provider's form posts to"),
+        check(
+          (action) => !isBeehiiv(action),
+          "beehiiv has no address a plain form can post to; link to your beehiiv page with `links` instead"
+        )
+      ),
+      emailField: optional(string('newsletter.emailField must be a string')),
+      blurb: optional(string('newsletter.blurb must be a string'))
+    },
+    'newsletter must be { action }'
+  ),
+  check(
+    (newsletter) =>
+      !isHttpsUrl(newsletter.action) || Boolean(newsletterForm(newsletter).emailField),
+    "newsletter.emailField is needed for this provider: the name its form gives the email field"
+  )
+);
+
 const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
@@ -288,6 +319,7 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   funding: optional(
     union([literal(false), FundingSchema], 'funding must be { url, label } or false')
   ),
+  newsletter: optional(NewsletterSchema),
   pages: PagesSchema,
   collections: CollectionsSchema,
   cast: optional(
