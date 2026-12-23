@@ -345,9 +345,10 @@ section.
 The page itself can open with a `photo` beside its title, written like an
 item of `photos`, and with `buttons` under its intro.
 
-An image is a URL or the name of a file: in `src/img/pages/` for a photo or
-a `poster`, in `src/img/people/` for a quote's `img`, and in
-`src/img/sponsors/` for a sponsor's `img`.
+An image is an http(s) URL or the name of a file: in `src/img/pages/` for a
+photo or a `poster` (`.avif`, `.jpeg`, `.jpg`, `.png` or `.webp`), in
+`src/img/people/` for a quote's `img`, and in `src/img/sponsors/` for a
+sponsor's `img`.
 
 A video's `src` is a URL, or the path of a file in your `public/` folder,
 such as `/video/reel.mp4`. Use a format browsers play by themselves, such as
@@ -372,9 +373,9 @@ A quote's `counts` say how a social post did:
 }
 ```
 
-Markdown here is markdown only: raw HTML is dropped. Each page also gets a
-markdown twin at `/<path>.html.md` and a line in `llms.txt`. A page isn't in
-the navigation until you add it to `links`.
+Markdown here is markdown only: raw HTML is dropped, from the page and from
+its markdown twin at `/<path>.html.md`. Each page also gets a line in
+`llms.txt`. A page isn't in the navigation until you add it to `links`.
 
 For anything these can't express, add a normal Astro page to your own
 `src/pages/`, composed from the package's building blocks:

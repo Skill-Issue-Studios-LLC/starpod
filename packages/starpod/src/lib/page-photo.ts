@@ -1,6 +1,8 @@
 /**
  * A photo on a config page: an image URL, or a file in the site's
- * src/img/pages/. Server-only.
+ * src/img/pages/. The build requests the URL wherever it points, as it does
+ * every image the config names: a host that takes pages from others has to
+ * check it first. Server-only.
  */
 import type { ImageMetadata } from 'astro';
 

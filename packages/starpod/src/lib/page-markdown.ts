@@ -86,6 +86,48 @@ export async function renderMarkdown(markdown: string): Promise<string> {
   return (await (await processor).render(markdown)).code;
 }
 
+interface Source extends Node {
+  url?: string;
+  position?: { start: { offset: number }; end: { offset: number } };
+  children?: Array<Source>;
+}
+
+/** Cuts from the source what `plainMarkdown` drops from the HTML. */
+function plainSource() {
+  return (tree: Source, file: { value: unknown; data: { astro?: { frontmatter?: Record<string, unknown> } } }) => {
+    let source = String(file.value);
+    const cuts: Array<[from: number, to: number]> = [];
+    const visit = ({ children = [], position, type, url }: Source) => {
+      const [from, to] = [position?.start.offset ?? 0, position?.end.offset ?? 0];
+      if (type === 'html') {
+        cuts.push([from, to]);
+      } else if (url !== undefined && !isSafeHref(url)) {
+        // A link's words stay.
+        cuts.push([from, children[0]?.position?.start.offset ?? to], [children.at(-1)?.position?.end.offset ?? to, to]);
+      }
+      children.forEach(visit);
+    };
+    visit(tree);
+    for (const [from, to] of cuts.sort((a, b) => b[0] - a[0])) {
+      source = source.slice(0, from) + source.slice(to);
+    }
+    file.data.astro!.frontmatter!.source = source;
+  };
+}
+
+const sourceProcessor = createMarkdownProcessor({
+  syntaxHighlight: false,
+  remarkPlugins: [plainSource as never]
+});
+
+/** A page's markdown for its twin, without what the page itself leaves out. */
+async function markdownSource(markdown: string): Promise<string> {
+  const { metadata } = await (await sourceProcessor).render(markdown);
+  const source = String(metadata.frontmatter.source);
+  // The text on either side of a cut can join into a new tag.
+  return source === markdown ? source.trim() : markdownSource(source);
+}
+
 /** Markdown's text alone, for a meta description. */
 export async function markdownText(markdown: string): Promise<string> {
   const { htmlToText } = await import('html-to-text');
@@ -181,16 +223,37 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
 }
 
 /** The page as markdown, for `/<path>.html.md`. */
-export function pageMarkdown(page: CustomPage, sponsors: Array<Sponsor>): string {
+export async function pageMarkdown(page: CustomPage, sponsors: Array<Sponsor>): Promise<string> {
+  const sections = await Promise.all(
+    page.sections.map(async (section) => {
+      const body = sectionMarkdown(
+        section.type === 'text'
+          ? { ...section, body: await markdownSource(section.body) }
+          : section.type === 'questions'
+            ? {
+                ...section,
+                items: await Promise.all(
+                  section.items.map(async (item) => ({ ...item, answer: await markdownSource(item.answer) }))
+                )
+              }
+            : section,
+        sponsors
+      );
+      return body
+        ? [
+            section.heading && `## ${literalLine(section.heading)}`,
+            section.intro && (await markdownSource(section.intro)),
+            body
+          ]
+        : [];
+    })
+  );
   return `${[
     `# ${literalLine(page.title)}`,
-    page.intro,
+    page.intro && (await markdownSource(page.intro)),
     page.photo && photoLines([page.photo]),
     page.buttons && buttonLines(page.buttons),
-    ...page.sections.flatMap((section) => {
-      const body = sectionMarkdown(section, sponsors);
-      return body ? [section.heading && `## ${literalLine(section.heading)}`, section.intro, body] : [];
-    })
+    ...sections.flat()
   ]
     .filter(Boolean)
     .join('\n\n')}\n`;
