@@ -153,7 +153,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   revokes access until `subscription.resumed` brings it back. The endpoint in
   Polar's dashboard must send all five. The webhook
   answers once the plan is saved and brings the site in line afterward
-  (`waitUntil`), since Polar gives up on an answer after 10 seconds and
+  (`waitUntil`, within the function's 300 seconds, set in
+  `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
   turns the endpoint off after 10 events in a row fail. Only a bad
   signature gets a 400; anything else that fails is logged and gets a 503.
   Polar tries either again, 10 times in all. Once the plan

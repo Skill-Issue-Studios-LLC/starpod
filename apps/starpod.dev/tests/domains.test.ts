@@ -957,6 +957,15 @@ test('publishing on a paused plan says to resume it, and sells no second subscri
   checkout.mockRestore();
 });
 
+test('a paused show connects no new domain, and is told to resume, not to buy again', async () => {
+  const show = showFor('pauseddomain', { state: 'paused', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  expect(await domains.connectDomain(show, 'paused-show.com')).toMatchObject({
+    ok: false,
+    message: 'Resume Standard to connect a domain to your site.'
+  });
+});
+
 test('an offline page waits for production to settle, and is sent again until production serves it', async () => {
   const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });

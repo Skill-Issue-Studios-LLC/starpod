@@ -2,6 +2,7 @@
 // names what is in the way, and says it in plain words.
 import type { DnsRecord } from '../server/model';
 import { apexOf } from './domain-name';
+import { goesLive } from './product';
 
 /** What public DNS answers for one host. A CNAME hides the A records behind it. */
 export type HostLookup = {
@@ -216,7 +217,7 @@ export type StatusInput =
       issues: Issue[];
       provider: DnsProvider | null;
     }
-  | { state: 'live'; name: string; canGoLive: boolean };
+  | { state: 'live'; name: string; canGoLive: boolean; paused: boolean };
 
 const list = (values: string[]) => values.join(', ');
 
@@ -275,8 +276,8 @@ export function domainStatus(input: StatusInput): Status {
           }
         : {
             tone: 'done',
-            title: 'Connected — goes live when you start Standard',
-            detail: `${input.name} is ready. Your site moves to it the moment you start Standard.`
+            title: `Connected — goes live ${goesLive(input.paused)}`,
+            detail: `${input.name} is ready. Your site moves to it ${goesLive(input.paused)}.`
           };
   }
 }
