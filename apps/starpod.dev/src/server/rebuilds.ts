@@ -1,6 +1,7 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
-import { emailOf, saveDeployment } from './db/store';
+import { deploymentsOf, emailOf, saveDeployment } from './db/store';
+import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -47,12 +48,20 @@ export function retryDue(
 
 /**
  * Emails the owner that the site isn't updating, once for the failures in a
- * row. Never throws: one that isn't sent is tried on the next pass.
+ * row. Under the show's submit lock, since the next build copies whether the
+ * owner was told: none may start between the email and that. Never throws:
+ * one that isn't sent is tried on the next pass.
  */
 export async function tellOwner(show: Show, last: FailedRebuild, offline: boolean): Promise<void> {
   const { failed } = last;
   if (failed.told || failed.count < TELL_AFTER) return;
+  const token = crypto.randomUUID();
   try {
+    if (!(await waitForLock('submit', show.id, token, 0))) return;
+    // A build that started before the lock was taken has the count now.
+    const deployments = await deploymentsOf(show.id);
+    const building = deployments.some((d) => d.target === 'production' && d.state === 'building');
+    if (building || failedRebuild(deployments, failed.seq)?.id !== last.id) return;
     const email = await emailOf(show.ownerId);
     if (!email) return;
     await platform.mailer.sendRebuildFailing(email, {
@@ -65,5 +74,7 @@ export async function tellOwner(show: Show, last: FailedRebuild, offline: boolea
     await saveDeployment(show.id, { ...last, failed: { ...failed, told: true } });
   } catch (error) {
     console.error(`[rebuilds] could not tell the owner of ${show.slug} that its builds fail`, error);
+  } finally {
+    await releaseLock('submit', show.id, token);
   }
 }

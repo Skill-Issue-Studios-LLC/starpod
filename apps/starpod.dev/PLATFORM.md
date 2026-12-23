@@ -196,7 +196,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   is offline though its plan is active is tried on every pass. Each rebuild's
   record carries on how many failed in a row before it, and after the second
   the owner is emailed, once until a build works, they publish or the site
-  goes offline.
+  goes offline. The email goes out under the submit lock, so that no build
+  starts from a record that doesn't say so yet.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

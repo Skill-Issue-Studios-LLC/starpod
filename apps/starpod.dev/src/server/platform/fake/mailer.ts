@@ -15,6 +15,8 @@ export const fakeMailer: Mailer = {
   },
   async sendRebuildFailing(email, notice) {
     console.log(`[fake mailer] ${notice.show} is not updating, for ${email}: ${notice.message}`);
-    updateJson<object[]>(NOTICES_FILE, [], (notices) => [...notices, { email, ...notice }]);
+    updateJson<{ build: string }[]>(NOTICES_FILE, [], (notices) =>
+      notices.some(({ build }) => build === notice.build) ? notices : [...notices, { email, ...notice }]
+    );
   }
 };

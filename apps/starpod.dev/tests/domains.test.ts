@@ -826,6 +826,43 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
   }
 });
 
+test('the fake mailer, like Resend, delivers a build’s notice once', async () => {
+  const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
+  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/fixture' };
+  for (const build of ['dpl_once', 'dpl_once', 'dpl_other']) await fakeMailer.sendRebuildFailing('ada@example.com', { build, ...notice });
+  const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { build: string }[];
+  expect(notices.map((n) => n.build).filter((build) => /once|other/.test(build))).toEqual(['dpl_once', 'dpl_other']);
+});
+
+test('a rebuild asked for while the owner is being told doesn’t have them told twice', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const { syncAfterBilling } = await import('../src/server/billing');
+  const show = showFor('telling', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  // Its last build failed, so a billing event has it built again.
+  const production = vi
+    .spyOn(platform.platform.hosting, 'productionDeployment')
+    .mockImplementation(async () => ({ id: (await store.deploymentsOf('telling'))[0].id, state: 'failed' }));
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing').mockImplementation(() => syncAfterBilling('telling'));
+  const start = Date.parse('2027-05-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  try {
+    status.mockResolvedValueOnce({ state: 'ready', url: 'https://telling.example' });
+    await refreshDeployment((await deploy(show, settings)).id);
+    status.mockResolvedValue({ state: 'error', message: 'exit code 1' });
+    for (let hour = 1; hour <= 12; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      await redeployIfStale('telling', 'a newer episode');
+      for (const d of await store.deploymentsOf('telling')) if (d.state === 'building') await refreshDeployment(d.id);
+    }
+    expect(mail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
+
 test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
   const { deploy, refreshDeployment } = await import('../src/server/publish');
   const show = { ...showFor('ordered', { state: 'active', subscriptionId: 'sub_1' }), published: null };
