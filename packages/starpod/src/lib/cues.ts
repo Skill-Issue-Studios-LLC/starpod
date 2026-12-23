@@ -98,6 +98,24 @@ function rankVoices(lines: Array<TranscriptCue>): Array<TranscriptCue> {
 const MARKDOWN_LINE =
   /^\s*\[(?:(\d+):)?(\d{1,2}):(\d{2})\]\s*(?:(?:\*\*|__)?([^:\n[\]*_]{1,40}):(?:\*\*|__)?\s*)?(.*)$/;
 
+// `**Speaker:** [MM:SS] text`, the speaker before the time.
+const SPEAKER_FIRST =
+  /^\s*(?:#{1,6}\s+)?((?:\*\*|__)[^:\n[\]*_]{1,40}:(?:\*\*|__))\s*(\[(?:\d+:)?\d{1,2}:\d{2}\])/;
+
+/**
+ * A markdown transcript's paragraphs, each with its time first. The speaker
+ * may come first instead, when most paragraphs are written so: a transcript
+ * with only a few of them is missing most of its times, and its few lines
+ * would replace the feed's complete ones.
+ */
+function timeFirstParagraphs(markdown: string): Array<string> {
+  const paragraphs = markdown.replace(/\r\n?/g, '\n').split(/\n{2,}/);
+  const speakerFirst = paragraphs.filter((text) => SPEAKER_FIRST.test(text));
+  return speakerFirst.length > paragraphs.length / 2
+    ? paragraphs.map((text) => text.replace(SPEAKER_FIRST, '$2 $1'))
+    : paragraphs;
+}
+
 function stripInlineMarkdown(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -105,13 +123,14 @@ function stripInlineMarkdown(text: string): string {
 }
 
 /**
- * Parse a markdown transcript (`[HH:MM:SS] Speaker: text` paragraphs) into
- * timed lines with voices. Long speeches split into sentences that share the
- * paragraph's start time, so they still perform one phrase at a time.
+ * Parse a markdown transcript (`[HH:MM:SS] Speaker: text` paragraphs, or
+ * `**Speaker:** [HH:MM:SS] text`) into timed lines with voices. Long speeches
+ * split into sentences that share the paragraph's start time, so they still
+ * perform one phrase at a time.
  */
 export function parseMarkdownCues(markdown: string): Array<TranscriptCue> {
   const paragraphs: Array<{ start: number; speaker?: string; sentences: Array<string> }> = [];
-  for (const block of markdown.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+  for (const block of timeFirstParagraphs(markdown)) {
     const match = block.replace(/\n/g, ' ').match(MARKDOWN_LINE);
     if (!match) {
       continue;
