@@ -636,7 +636,8 @@ button.ep-person-who:focus-visible::after {
   padding: 8px;
   border-radius: 50%;
   background: var(--on-media);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--media-shade) 10%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--media-shade) 10%, transparent);
 }
 
 .ep-logo > svg {
@@ -1180,6 +1181,15 @@ button.ep-person-who:focus-visible::after {
    would have shown the same ones. */
 .ab-host .ep-pill {
   margin: 0;
+}
+
+/* On touch screens, a 44px tap area around the 32px pill (inset from inside its border). */
+@media (pointer: coarse) {
+  .ab-host .ep-pill::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
 }
 
 /* ---------- Contact ---------- */

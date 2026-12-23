@@ -99,7 +99,7 @@ describe('SearchDialog', () => {
     act(() => {
       freshOpen.value = true;
     });
-    const input = await screen.findByPlaceholderText('Search episodes...');
+    const input = await screen.findByPlaceholderText('Search episodes');
     expect(global.fetch).toHaveBeenCalledTimes(1);
     fireEvent.input(input, { target: { value: 'Different' } });
     expect(await screen.findByText('Searching...')).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('SearchDialog', () => {
     expect(dialog.tagName).toBe('DIALOG');
     expect(dialog).toHaveAttribute('open');
     expect(
-      screen.getByPlaceholderText('Search episodes...')
+      screen.getByPlaceholderText('Search episodes')
     ).toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe('SearchDialog', () => {
     render(<SearchDialog />);
 
     expect(
-      await screen.findByPlaceholderText('Search episodes...')
+      await screen.findByPlaceholderText('Search episodes')
     ).toHaveFocus();
   });
 
@@ -147,7 +147,7 @@ describe('SearchDialog', () => {
     // Wait for episodes to load
     await screen.findByRole('dialog');
 
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'Episode' } });
 
     // Should show Episode One and Episode Two, but not Different Title
@@ -178,7 +178,7 @@ describe('SearchDialog', () => {
     render(<SearchDialog />);
     await screen.findByRole('dialog');
 
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'lovelace FIRST' } });
 
     await waitFor(() =>
@@ -211,7 +211,7 @@ describe('SearchDialog', () => {
     render(<SearchDialog />);
     await screen.findByRole('dialog');
 
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     // Inside "Different" and "completely", but starting no word.
     fireEvent.input(input, { target: { value: 'ent' } });
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('SearchDialog', () => {
 
     await screen.findByRole('dialog');
 
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'nonexistent query' } });
 
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
@@ -308,7 +308,7 @@ describe('SearchDialog', () => {
     isSearchOpen.value = true;
     render(<SearchDialog people={people} />);
 
-    const input = await screen.findByPlaceholderText('Search episodes...');
+    const input = await screen.findByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'lovelace' } });
 
     await waitFor(() =>
@@ -374,7 +374,7 @@ describe('SearchDialog', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAttribute('aria-label', 'Search episodes');
 
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     expect(input).toHaveAttribute('aria-label', 'Search episodes');
     expect(input).toHaveAttribute('aria-autocomplete', 'list');
     expect(input).toHaveAttribute('aria-controls', 'search-results');
