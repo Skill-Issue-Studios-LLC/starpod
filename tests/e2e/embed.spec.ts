@@ -93,6 +93,37 @@ test('a clip that ends after the audio does starts again from its own start', as
   expect(await audioTime(page)).toBeGreaterThanOrEqual(297);
 });
 
+// The file is five minutes long; the feed says more.
+for (const query of ['&t=600', '&t=600&end=660']) {
+  test(`${query}, which the audio ends before, plays the episode instead`, async ({
+    page,
+    browserName
+  }) => {
+    await page.goto(embed(ethics.slug, query));
+    const { play, pause, seek, link } = player(page);
+    await expect(play).toBeEnabled();
+    needsAudio(browserName);
+    await play.click();
+    await expect(pause).toBeVisible();
+    await expect(seek).toHaveAttribute('aria-valuetext', /^0:0\d of 5:00$/);
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0.1);
+    expect(await audioTime(page)).toBeLessThan(10);
+    await expect(link).toHaveText(/^Open (?:episode|at 0:0\d)$/);
+  });
+}
+
+test('a clip shows the end of the audio as its own, when that comes first', async ({
+  page,
+  browserName
+}) => {
+  await page.goto(embed(ethics.slug, '&t=290&end=400'));
+  const { play, seek } = player(page);
+  await expect(play).toBeEnabled();
+  needsAudio(browserName);
+  await play.click();
+  await expect(seek).toHaveAttribute('aria-valuetext', /^4:5\d of 5:00$/);
+});
+
 test('the scrubber works by keyboard before and after Play', async ({ page, browserName }) => {
   await page.goto(embed(ethics.slug));
   const { play, pause, seek, link, words } = player(page);
