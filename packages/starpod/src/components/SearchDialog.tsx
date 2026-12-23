@@ -555,7 +555,7 @@ export default function SearchDialog({
               ref={inputRef}
               type="text"
               class="text-ink placeholder-muted min-w-0 flex-1 border-none bg-transparent px-3 py-4 outline-none! focus:ring-0"
-              placeholder="Search episodes..."
+              placeholder="Search episodes"
               value={query}
               onInput={onInput}
               autocapitalize="off"
