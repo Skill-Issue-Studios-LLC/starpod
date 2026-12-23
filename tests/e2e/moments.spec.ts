@@ -16,13 +16,11 @@ const noAudioOutput = (browserName: string) => browserName === 'firefox' && !!pr
 const copied = (page: Page) =>
   page.evaluate(() => (window as unknown as { copied: Array<string> }).copied);
 
-/** Select words of the first element `selector` finds, in view, as a pointer or the keyboard would leave them. */
+/** Select words of the first element `selector` finds, as a pointer or the keyboard would leave them. */
 const selectWords = (page: Page, selector: string, words: string) =>
   page.evaluate(
     ([where, text]) => {
-      const element = document.querySelector(where!)!;
-      element.scrollIntoView({ behavior: 'instant', block: 'nearest' });
-      const node = element.firstChild!;
+      const node = document.querySelector(where!)!.firstChild!;
       const at = node.textContent!.indexOf(text!);
       getSelection()!.setBaseAndExtent(node, at, node, at + text!.length);
     },
@@ -162,6 +160,28 @@ test.describe('going back to a link that is playing leaves playback where it is'
   });
 });
 
+test('a section link on a page opened at a time is no quote', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Late enough for the link to be pressed first, were sharing its own chunk.
+  await page.route(/QuoteShare/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fallback();
+  });
+  await page.goto(`${split.path}?t=200`);
+  // The transcript is interactive.
+  await expect(page.locator('astro-island:not([ssr]) > .transcript')).toBeAttached();
+  await page
+    .locator('[data-ep-nav]')
+    .getByRole('link', { name: 'Transcript' })
+    .click();
+  const heading = page.locator('#transcript');
+  await expect(heading).toBeInViewport();
+  // Longer than a quote's link keeps its words in view.
+  await page.waitForTimeout(2500);
+  await expect(heading).toBeInViewport();
+  await expect(page.locator('[data-quoted]')).toHaveCount(0);
+});
+
 test('the saved place is one press away from a link', async ({ page, browserName }) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await page.goto(`${feedOnly.path}?t=95`);
@@ -274,7 +294,6 @@ for (const { path } of [split, bonus]) {
 
 test('sharing lines leaves the page as long as its folded transcript', async ({ page }) => {
   await page.goto(longTranscript.path);
-  await page.locator('.transcript').scrollIntoViewIfNeeded();
   await expect(page.locator('.transcript [role="status"]')).toBeAttached();
   const past = await page.evaluate(
     () =>
@@ -380,29 +399,6 @@ test('a line is shared from the keyboard, after its timestamp', async ({ browser
   await expect(page.getByRole('status').getByText('Quote and link copied')).toBeAttached();
   expect((await copied(page))[0]).toContain(`${markdownAndFeed.path}?t=15&end=26#transcript`);
   expect((await copied(page))[0]).toMatch(/^“Line 2\. /);
-});
-
-test('a line focused before sharing has loaded can be shared once it has', async ({
-  browserName,
-  page
-}) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/QuoteShare/, async (route) => {
-    await held;
-    await route.fallback();
-  });
-  const asked = page.waitForRequest(/QuoteShare/);
-  await page.goto(markdownAndFeed.path);
-  const line = page.locator('.ep-turn').nth(1);
-  await line.locator('.seek-chip').focus();
-  await asked;
-  release();
-  const share = line.getByRole('button', { name: 'Share this line' });
-  await expect(share).toBeVisible();
-  await expect(line.locator('.seek-chip')).toBeFocused();
-  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
-  await expect(share).toBeFocused();
 });
 
 test('the line button moves nothing, in either kind of transcript', async ({ page }) => {

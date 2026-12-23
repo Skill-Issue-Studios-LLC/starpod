@@ -10,12 +10,7 @@ import { coarsePointer, type PlayableEpisode } from '../state';
 import { openPreview } from './preview';
 import { linesOf, quotedLines, quotedWords, quoteFrom, type Quote } from './quote';
 
-export type QuoteShareProps = {
-  episode: PlayableEpisode;
-  root: RefObject<HTMLElement>;
-  /** What was last pointed at, tapped or focused in it before this loaded. */
-  last?: RefObject<Element>;
-};
+type Props = { episode: PlayableEpisode; root: RefObject<HTMLElement> };
 
 /** The hash a quote's link carries, which takes the reader to the words. */
 const TRANSCRIPT = 'transcript';
@@ -91,7 +86,7 @@ function arrive(root: HTMLElement, slug?: string) {
  * selection at all. Both elements move about the server's markup, so what
  * they show is bound as signals and this never re-renders.
  */
-export function QuoteShare({ episode, last, root }: QuoteShareProps) {
+export default function QuoteShare({ episode, root }: Props) {
   const pill = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const label = useSignal(OFFER);
@@ -215,8 +210,8 @@ export function QuoteShare({ episode, last, root }: QuoteShareProps) {
     // Keeps the selection, and its highlight, through the click.
     offer.addEventListener('mousedown', (event) => event.preventDefault(), { signal });
 
-    const visit = (target: Element) => {
-      const next = target.closest<HTMLElement>('.ep-turn, p, li');
+    const visit = (event: Event) => {
+      const next = (event.target as Element).closest<HTMLElement>('.ep-turn, p, li');
       if (
         !next ||
         next === line ||
@@ -236,12 +231,8 @@ export function QuoteShare({ episode, last, root }: QuoteShareProps) {
       line.append(share);
     };
     for (const type of ['pointerover', 'focusin', 'click']) {
-      article.addEventListener(type, (event) => visit(event.target as Element), { signal });
+      article.addEventListener(type, visit, { signal });
     }
-    if (last?.current) {
-      visit(last.current);
-    }
-    later();
 
     const send = async ({ moment, text }: Quote) => {
       const quote = `“${shortened(text)}”`;
@@ -291,7 +282,7 @@ export function QuoteShare({ episode, last, root }: QuoteShareProps) {
       clearTimeout(settle);
       clearTimeout(done);
     };
-  }, [episode, label, last, root, status]);
+  }, [episode, label, root, status]);
 
   return (
     <>

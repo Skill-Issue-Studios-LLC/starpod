@@ -402,15 +402,6 @@ const documentLinkTag =
       ))
   }
 
-  {/* A link to a quote lands on it once this and the transcript's island are
-      here. In a script of its own, which waits for no imports, it is asked
-      for before the island is. */}
-  <script>
-    if (location.hash === '#transcript') {
-      import('../components/episode/QuoteShare').catch(() => {});
-    }
-  </script>
-
   <EpisodeStage
     episode={episode}
     people={hostsAndGuests}
