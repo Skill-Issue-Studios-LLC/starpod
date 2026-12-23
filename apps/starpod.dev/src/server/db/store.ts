@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -11,9 +11,11 @@ import {
   PlanSchema,
   PublicationSchema,
   ShowSettingsSchema,
+  hue,
   type Deployment,
   type DnsRecord,
   type Domain,
+  type FeedSnapshot,
   type Plan,
   type Publication,
   type Show,
@@ -597,33 +599,55 @@ export async function markDeleted(id: string, ownerId: string): Promise<boolean>
   return result.rowsAffected > 0;
 }
 
-/** The deleted shows that still have a row, or `id` if it is one. */
+/**
+ * The deleted shows that still have a row, or `id` if it is one. The one
+ * deleteShow tried longest ago comes first: taking a lock updates the row.
+ */
 export async function deletedShows(id?: string): Promise<{ id: string; slug: string; projectId: string | null; createdAt: Date }[]> {
   return db
     .select({ id: t.show.id, slug: t.show.slug, projectId: t.show.projectId, createdAt: t.show.createdAt })
     .from(t.show)
-    .where(and(isNotNull(t.show.deletingAt), id === undefined ? undefined : eq(t.show.id, id)));
+    .where(and(isNotNull(t.show.deletingAt), id === undefined ? undefined : eq(t.show.id, id)))
+    .orderBy(t.show.updatedAt);
 }
 
+// Valid, so a version of the app that doesn't know deleted shows can read the row.
+const NO_FEED: FeedSnapshot = { url: '', title: '', description: '', people: [], fingerprint: '' };
+const NO_SETTINGS: ShowSettings = {
+  blurb: '',
+  description: '',
+  people: [],
+  sponsors: [],
+  platforms: {},
+  rssFeed: '',
+  theme: { accent: hue(0), mode: 'system' },
+  analytics: false
+};
+
 /**
- * Deletes a deleted show's records, but not the previews a limit counts that
- * started since `counted`, or the show while it has any: deleting a show
- * gives its account no fresh start.
+ * Clears what a deleted show's row says: its feed, its settings and its
+ * project. Its builds' records go too, but for the previews a limit counts,
+ * which hold no settings.
  */
-export async function forgetDeletedShow(id: string, counted: Date): Promise<void> {
+export async function emptyDeletedShow(id: string): Promise<void> {
   const deleted = and(eq(t.show.id, id), isNotNull(t.show.deletingAt));
   await db.batch([
     db
       .delete(t.deployment)
-      .where(
-        and(
-          inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(deleted)),
-          or(isNull(t.deployment.countedFor), lt(t.deployment.createdAt, counted))
-        )
-      ),
+      .where(and(inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(deleted)), isNull(t.deployment.countedFor))),
     db
-      .delete(t.show)
-      .where(and(deleted, notExists(db.select({ id: t.deployment.id }).from(t.deployment).where(eq(t.deployment.showId, t.show.id)))))
+      .update(t.show)
+      .set({ feed: NO_FEED, draft: NO_SETTINGS, published: null, publication: null, projectId: null })
+      .where(deleted)
+  ]);
+}
+
+/** Deletes the show's row and its previews' records, if it was deleted before `before`. */
+export async function forgetDeletedShow(id: string, before: Date): Promise<void> {
+  const over = and(eq(t.show.id, id), lt(t.show.deletingAt, before));
+  await db.batch([
+    db.delete(t.deployment).where(inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(over))),
+    db.delete(t.show).where(over)
   ]);
 }
 

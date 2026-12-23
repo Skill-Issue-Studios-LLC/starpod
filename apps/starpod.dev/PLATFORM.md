@@ -227,12 +227,21 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   on every read but `deletedShows` finds no show, and nobody else can take
   its locks. `deleteShow` then waits for both locks and removes the Vercel
   project, which takes its builds and domains with it, then the photos and
-  logos, then the records. Each step works from what is still there and takes
-  "already gone" for an answer, so the hourly pass (`finishDeletions`)
-  finishes one that failed or crashed, before it reads any feed. The row, and with it the address,
-  stays while a limit still counts one of its previews, for up to a day. The
-  owner is told so. A checkout paid after the show was deleted is revoked
-  like a former owner's, if the buyer is in this database.
+  logos, then the feed and settings in its row. Meanwhile it revokes any
+  subscription the show still has at Polar. Each step works from what is
+  still there and takes "already gone" for an answer, so the hourly pass
+  (`finishDeletions`) finishes one that failed or crashed. It does so before
+  it reads any feed, but starts no deletion after a minute, so that live
+  shows get the rest of its five. The deletion tried longest ago goes first.
+- **What arrives after a deletion.** The emptied row, and with it the
+  address, stays for 25 hours, and the owner is told so. Until then each
+  hourly pass deletes the show again, with whatever has arrived since: an
+  upload whose request was cut off, or the subscription of a checkout that
+  was open. Polar keeps a checkout open for 24 hours and its API can't close
+  one. When such a checkout is paid, the webhook revokes the subscription
+  like a former owner's, if the buyer is in this database. The hourly pass
+  does it if the webhook couldn't, and the row stays until that has worked.
+  Either way the log names the subscription, to refund by hand.
 - **Whose project.** A show's project is found by its name until its ID is
   recorded, so one that is linked to a repository or older than the show is
   not the show's. `ensureProject` refuses to use it, and `deleteProject` to

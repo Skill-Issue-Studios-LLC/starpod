@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
-  // Before the feeds, which can take the rest of the function's time.
+  // Before the feeds, which can take the rest of the function's time. It takes little more than a minute.
   await finishDeletions();
   await refreshBuildingDeployments();
   const results = await Promise.allSettled(

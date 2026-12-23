@@ -60,7 +60,8 @@ beforeAll(async () => {
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z');
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 const ada = { id: 'u1', email: 'ada@example.com' };
 
@@ -116,9 +117,9 @@ let serial = 0;
 /** Uploads a picture of its own bytes, as storage has it. */
 const upload = (showId: string, kind: 'photo' | 'logo' = 'photo') =>
   photos.storeImage(showId, kind, { extension: 'png', contentType: 'image/png' }, new TextEncoder().encode(`picture ${serial++}`));
-/** A day on, no limit counts the deleted show's previews, and the hourly pass lets go of its address. */
+/** A day on, nothing of the deleted show's can arrive any more, and the hourly pass lets go of its address. */
 const dayLater = async () => {
-  pass(DAY + MINUTE);
+  pass(DAY + 2 * HOUR);
   await deletion.finishDeletions();
 };
 async function previews(id: string, what?: Show['draft']) {
@@ -218,8 +219,7 @@ describe('deleting a show', () => {
       .fn()
       .mockRejectedValue(Object.assign(new Error('Not found'), { statusCode: 404 }))
       .mockImplementationOnce(async () => {
-        pass(3 * MINUTE);
-        await deletion.finishDeletions();
+        await dayLater();
         expect(await onboarding.slugAvailable('reused')).toBe(true);
         await makeShow('next', { slug: 'reused', ownerId: 'u2' });
         return { id: 'prj_next', name: 'starpod-reused', createdAt: Date.now() };
@@ -391,10 +391,10 @@ describe('deleting a show', () => {
       await store.updateShow('settingup', { projectId });
       await store.releaseLock('submit', 'settingup', 'setup');
     }, 600);
-    await store.markDeleted('settingup', 'u1');
     vi.useRealTimers();
+    await store.markDeleted('settingup', 'u1');
     await deletion.deleteShow('settingup', 5000);
-    expect(await store.deletedShows('settingup')).toEqual([]);
+    expect(await store.deletedShows('settingup')).toMatchObject([{ projectId: null }]);
     expect(await leftOf({ ...show, projectId: await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true) })).toEqual(nothing);
   });
 
@@ -442,24 +442,89 @@ describe('deleting a show', () => {
     expect(await store.deploymentsOf('spent')).toEqual([]);
   });
 
-  test('a checkout finished after its show was deleted is revoked, whether or not the row is still there', async () => {
-    const urls = { email: ada.email, successUrl: '/app', cancelUrl: '/app' };
+  describe('a checkout open when its show is deleted', () => {
+    const open = (showId: string) =>
+      platform.billing.checkoutSubscription({ showId, ownerId: 'u1', email: ada.email, successUrl: '/app', cancelUrl: '/app' });
+    /** The buyer pays, and Polar's webhook brings the event. */
     const pay = async (checkout: { url: string }) => {
-      const { event } = fakeControls.checkoutSession!(checkout.url.split('/').pop()!)!;
-      await billing.handleBillingEvent(event);
-      return event.subscriptionId;
+      const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
+      return { id: event.subscriptionId, delivered: billing.handleBillingEvent(event) };
     };
-    const show = await makeShow('paying');
-    const first = await platform.billing.checkoutSubscription({ showId: 'paying', ownerId: 'u1', ...urls });
-    const second = await platform.billing.checkoutSubscription({ showId: 'paying', ownerId: 'u1', ...urls });
-    vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
-    await deletion.deleteForOwner(show);
-    expect(await store.deletedShows('paying')).toHaveLength(1);
-    const early = await pay(first);
-    await deletion.finishDeletions();
-    expect(await db.select().from(t.show).where(eq(t.show.id, 'paying'))).toEqual([]);
-    const late = await pay(second);
-    expect(fakeControls.revokedSubscriptions!()).toEqual(expect.arrayContaining([early, late]));
+    const revoked = () => fakeControls.revokedSubscriptions!();
+
+    test('is revoked when it is paid, whether or not the row is still there', async () => {
+      const show = await makeShow('paying');
+      const [first, second] = [await open('paying'), await open('paying')];
+      await deletion.deleteForOwner(show);
+      expect(await store.deletedShows('paying')).toHaveLength(1);
+      const early = await pay(first);
+      await early.delivered;
+      await dayLater();
+      expect(await store.deletedShows('paying')).toEqual([]);
+      const late = await pay(second);
+      await late.delivered;
+      expect(revoked()).toEqual(expect.arrayContaining([early.id, late.id]));
+    });
+
+    test('is revoked by the hourly pass if the webhook never could, and the row stays until it is', async () => {
+      const show = await makeShow('charged');
+      const checkout = await open('charged');
+      await deletion.deleteForOwner(show);
+      const down = vi.spyOn(platform.billing, 'revokeSubscription').mockRejectedValue(new Error('Polar is down'));
+      pass(23 * HOUR);
+      const { id, delivered } = await pay(checkout);
+      await expect(delivered).rejects.toThrow('Polar is down');
+      await dayLater();
+      expect(revoked()).not.toContain(id);
+      down.mockRestore();
+      pass(HOUR);
+      await deletion.finishDeletions();
+      expect(revoked()).toContain(id);
+      expect(await store.deletedShows('charged')).toEqual([]);
+    });
+
+    test('is not taken for one that was paid', async () => {
+      const show = await makeShow('unpaid');
+      await open('unpaid');
+      const revoke = vi.spyOn(platform.billing, 'revokeSubscription');
+      await deletion.deleteForOwner(show);
+      await dayLater();
+      expect(revoke).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    test('is asked after though the project can’t be deleted, and what can be deleted goes though Polar is down', async () => {
+      const show = await fullShow('apart');
+      vi.spyOn(platform.billing, 'openSubscriptions').mockRejectedValueOnce(new Error('Polar is down'));
+      await deletion.deleteForOwner(show);
+      expect(await leftOf(show)).toEqual(nothing);
+
+      const stuck = await fullShow('stuck');
+      const { id, delivered } = await pay(await open('stuck'));
+      await store.markDeleted('stuck', 'u1');
+      await delivered;
+      expect(revoked()).toContain(id);
+      const again = await open('stuck');
+      vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(new Error('linked to a repository'));
+      fakeControls.payCheckout!(again.url.split('/').pop()!);
+      await deletion.finishDeletions();
+      expect(await platform.billing.openSubscriptions(stuck.id)).toEqual([]);
+    });
+  });
+
+  test('its settings go at once, though its row stays for a day', async () => {
+    await makeShow('private', { plan: active });
+    await publishes('private', { ...settings(), blurb: 'a private matter' });
+    await store.updateShow('private', { plan: canceled });
+    const held = async () =>
+      JSON.stringify([
+        await db.select().from(t.show).where(eq(t.show.id, 'private')),
+        await db.select().from(t.deployment).where(eq(t.deployment.showId, 'private'))
+      ]);
+    expect(await held()).toContain('a private matter');
+    await deletion.deleteForOwner(await now('private'));
+    expect(await store.deletedShows('private')).toHaveLength(1);
+    for (const theirs of ['a private matter', 'example.com', 'Fixture', 'prj_']) expect(await held()).not.toContain(theirs);
   });
 
   test('of a deletion and a subscription at once, one wins', async () => {
@@ -539,6 +604,16 @@ describe('uploading a picture', () => {
     expect(await photos.imagesOf('uploading')).toEqual([]);
   });
 
+  test('one that lands after its show was deleted, and whose request then stops, goes with the next hourly pass', async () => {
+    await deletion.deleteForOwner(await fullShow('interrupted'));
+    // Stored, and nothing after it ran.
+    await upload('interrupted');
+    expect(await photos.imagesOf('interrupted')).toHaveLength(1);
+    pass(HOUR);
+    await deletion.finishDeletions();
+    expect(await photos.imagesOf('interrupted')).toEqual([]);
+  });
+
   test.each([
     ['its show’s pictures can’t be counted', () => vi.spyOn(platform.storage, 'listImages')],
     ['its show can’t be read', () => vi.spyOn(store, 'getShow')]
@@ -571,14 +646,45 @@ describe('uploading a picture', () => {
   });
 });
 
+/** The hourly pass, as Vercel asks for it. */
+async function hourly() {
+  const { GET } = await import('../src/pages/api/cron/feeds');
+  const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
+  return (await GET({ request } as unknown as APIContext)) as Response;
+}
+
 test('the hourly pass finishes a deletion', async () => {
   const show = await fullShow('hourly');
   vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
   await deletion.deleteForOwner(show);
-  const { GET } = await import('../src/pages/api/cron/feeds');
-  const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
-  expect((await GET({ request } as unknown as APIContext)).status).toBe(200);
+  expect((await hourly()).status).toBe(200);
   expect(await leftOf(show)).toEqual(nothing);
+});
+
+test('the hourly pass leaves time for live shows when deletions hang, and gives each deletion its turn', async () => {
+  const hanging = Array.from({ length: 6 }, (_, i) => `hanging${i}`);
+  for (const id of hanging) {
+    await makeShow(id);
+    await store.markDeleted(id, 'u1');
+  }
+  const tried = new Set<string>();
+  vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(async ({ slug }) => {
+    tried.add(slug);
+    pass(30_000);
+    throw new Error('timed out');
+  });
+  let began = Date.now();
+  let read: number | undefined;
+  whileReading = async () => void (read = Date.now() - began);
+  await makeShow('waiting', { plan: active, published: { ...settings(), rssFeed: 'https://example.com/waiting.xml' } });
+  expect((await hourly()).status).toBe(200);
+  expect(read).toBeLessThanOrEqual(90_000);
+  for (let i = 0; i < 2; i++) {
+    pass(HOUR);
+    began = Date.now();
+    await hourly();
+  }
+  expect([...tried].sort()).toEqual(hanging);
 });
 
 test('the hourly pass finishes a deletion before it waits for any feed', async () => {
@@ -595,11 +701,9 @@ test('the hourly pass finishes a deletion before it waits for any feed', async (
       await answered;
     };
   });
-  const { GET } = await import('../src/pages/api/cron/feeds');
-  const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
-  const pass = GET({ request } as unknown as APIContext) as Promise<Response>;
+  const checked = hourly();
   await reading;
   expect(await leftOf(show)).toEqual(nothing);
   answer();
-  expect((await pass).status).toBe(200);
+  expect((await checked).status).toBe(200);
 });

@@ -2,7 +2,16 @@
 // from then on; deleteShow then removes everything it had. Each step works
 // from what is still there, so one that failed or stopped halfway is
 // finished by the hourly pass.
-import { deletedShows, deleteDomain, domainsOf, forgetDeletedShow, markDeleted, renewLock, type LockKind } from './db/store';
+import {
+  deletedShows,
+  deleteDomain,
+  domainsOf,
+  emptyDeletedShow,
+  forgetDeletedShow,
+  markDeleted,
+  renewLock,
+  type LockKind
+} from './db/store';
 import { detach } from './domains';
 import { COUNTED_MS } from './limits';
 import { releaseLock, waitForLock } from './lock';
@@ -11,19 +20,40 @@ import { imagesOf } from './photos';
 import { platform } from './platform';
 import { loaded } from './platform/on-first-call';
 
+const HOUR_MS = 60 * 60_000;
+/** How long a Polar checkout can be paid for. Nothing closes one early. */
+const CHECKOUT_MS = 24 * HOUR_MS;
 /**
- * Removes what a show marked deleted still has: its hosting project with
- * every build and domain, its photos and logos, then its records, which go
- * last because they are how the rest is found. Its row, and so its address,
- * stays until no limit counts its previews. Does nothing for a show not
+ * How long a deleted show's row stays, so that the hourly pass can remove
+ * what arrives late: an upload that was under way, or the subscription of a
+ * checkout that was open. No limit counts its previews by then either. The
+ * hour is for requests that began just before the show was deleted.
+ */
+const KEPT_MS = Math.max(COUNTED_MS, CHECKOUT_MS) + HOUR_MS;
+
+/**
+ * Removes what a show marked deleted still has: its site, its files, its
+ * settings and its subscriptions. The row goes last, since it is how the
+ * rest is found, and with it the address. Does nothing for a show not
  * marked deleted, or already gone.
+ */
+export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
+  if ((await deletedShows(id)).length === 0) return;
+  const removed = await Promise.allSettled([removeSite(id, patienceMs), endSubscriptions(id)]);
+  const failures = removed.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
+  if (failures.length > 0) throw new AggregateError(failures, `Show ${id} is not all gone`);
+  await forgetDeletedShow(id, new Date(Date.now() - KEPT_MS));
+}
+
+/**
+ * Removes the show's hosting project with every build and domain, then its
+ * photos and logos, then its settings.
  *
  * Under both of the show's locks: a request that began before the show was
  * deleted may be setting up its project or changing its domain. No other can
  * take them since (takeLock).
  */
-export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
-  if ((await deletedShows(id)).length === 0) return;
+async function removeSite(id: string, patienceMs: number): Promise<void> {
   await loaded(platform.hosting);
   const token = crypto.randomUUID();
   const held: LockKind[] = [];
@@ -51,16 +81,28 @@ export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
     }
     if (failed) throw failed.error;
     await platform.storage.deleteImages(await imagesOf(id));
-    await forgetDeletedShow(id, new Date(Date.now() - COUNTED_MS));
+    await emptyDeletedShow(id);
   } finally {
     for (const kind of held) await releaseLock(kind, id, token);
   }
 }
 
 /**
- * Deletes the show for its owner, unless a subscription is paying for it, or paused, or
- * it is no longer theirs, and says whether it did. What can't be removed
- * right now, the hourly pass removes.
+ * Revokes any subscription the show still has at Polar. The webhook does so
+ * for a checkout paid after the show was deleted; this is for when it
+ * couldn't.
+ */
+async function endSubscriptions(id: string): Promise<void> {
+  for (const subscriptionId of await platform.billing.openSubscriptions(id)) {
+    console.warn(`[billing] revoking ${subscriptionId}: show ${id} was deleted`);
+    await platform.billing.revokeSubscription(subscriptionId);
+  }
+}
+
+/**
+ * Deletes the show for its owner, unless a subscription is paying for it, or
+ * paused, or it is no longer theirs, and says whether it did. What can't be
+ * removed right now, the hourly pass removes.
  */
 export async function deleteForOwner(show: Show): Promise<boolean> {
   if (!(await markDeleted(show.id, show.ownerId))) return false;
@@ -70,9 +112,22 @@ export async function deleteForOwner(show: Show): Promise<boolean> {
   return true;
 }
 
-/** Finishes the deletions that stopped halfway, and forgets the shows with nothing left to count. */
+/** How long the hourly pass may go on starting deletions: the rest of its five minutes is for live shows. */
+const PASS_MS = 60_000;
+
+/**
+ * Finishes the deletions that stopped halfway, removes what has arrived for
+ * deleted shows since, and forgets the ones whose time is up. Any it has no
+ * time for come first on the next pass.
+ */
 export async function finishDeletions(): Promise<void> {
-  for (const { id, slug } of await deletedShows()) {
+  const until = Date.now() + PASS_MS;
+  const shows = await deletedShows();
+  for (const [done, { id, slug }] of shows.entries()) {
+    if (Date.now() >= until) {
+      console.warn(`[delete-show] ${shows.length - done} deleted shows wait for the next pass`);
+      return;
+    }
     await deleteShow(id).catch((error: unknown) => console.error(`[delete-show] could not finish deleting ${slug}`, error));
   }
 }

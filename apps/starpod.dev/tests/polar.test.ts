@@ -200,6 +200,12 @@ test('of two paused subscriptions, a lookup that still has one active doesn’t 
   expect(plan).toMatchObject({ state: 'active', subscriptionId: 'sub_b' });
 });
 
+test('a show’s open subscriptions are the ones that bill or can resume', async () => {
+  held = [];
+  for (const status of ['active', 'trialing', 'past_due', 'paused', 'canceled', 'unpaid']) hold(`sub_${status}`, status, '2026-12-01T00:00:00Z');
+  expect(await billing.openSubscriptions('s1')).toEqual(['sub_active', 'sub_trialing', 'sub_past_due', 'sub_paused']);
+});
+
 test('a cancellation waits for the period to end; other events and other products are ignored', async () => {
   expect(await billing.parseWebhook(delivery(subscription('subscription.canceled')))).toBeNull();
   expect(await billing.parseWebhook(delivery({ type: 'order.paid', data: { id: 'ord_1', metadata: {} } }))).toBeNull();
