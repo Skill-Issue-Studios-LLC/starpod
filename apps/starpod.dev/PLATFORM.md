@@ -206,7 +206,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   goes. A production build ready for less than ten minutes stays too, since
   Vercel may be about to serve it. Once production serves the offline page,
   an ended plan's site builds all go: until then each still answers at its
-  `*.vercel.app` address. Every pass works from what Vercel lists, deletes
+  `*.vercel.app` address. A paused plan comes back, so its show keeps the last
+  build of the site beside the offline page. Every pass works from what Vercel lists, deletes
   at most ten builds, and logs a failure without failing the publish it runs
   in. The hourly pass runs it for every show, which is the retry, and deletes
   at most 100 builds in all, since Vercel allows a team 200 deletions in ten

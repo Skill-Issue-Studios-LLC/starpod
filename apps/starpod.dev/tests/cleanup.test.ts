@@ -63,8 +63,8 @@ const superseded = (
   builds: HostBuild[],
   serving: { id: string; state: HostBuild['state'] } | null,
   records: Deployment[] = builds.map((b) => record(b.id, b.target, b.state === 'failed' ? 'error' : b.state)),
-  live = true
-) => cleanup.supersededBuilds(builds, serving, records, { live, now: NOW }).map((b) => b.id);
+  ended = false
+) => cleanup.supersededBuilds(builds, serving, records, { ended, now: NOW }).map((b) => b.id);
 
 describe('which builds are superseded', () => {
   test('production keeps what it serves and the build before it', () => {
@@ -144,11 +144,11 @@ describe('which builds are superseded', () => {
   test('an ended plan’s site keeps no build once production serves the offline page', () => {
     const builds = [build('off', 20), build('p2', 60), build('p1', 80), build('v1', 90, { target: 'preview' })];
     const records = [record('off', 'production', 'ready', true), record('p2'), record('p1'), record('v1', 'preview')];
-    expect(superseded(builds, target('off'), records, false)).toEqual(['p1', 'p2']);
+    expect(superseded(builds, target('off'), records, true)).toEqual(['p1', 'p2']);
     // Not before: production still serves the site.
-    expect(superseded(builds.slice(1), target('p2'), records.slice(1), false)).toEqual([]);
-    // Subscribed again, its rebuild on the way: there is a site to roll back to.
-    expect(superseded(builds, target('off'), records, true)).toEqual(['p1']);
+    expect(superseded(builds.slice(1), target('p2'), records.slice(1), true)).toEqual([]);
+    // Paused, or subscribed again with its rebuild on the way: there is a site to roll back to.
+    expect(superseded(builds, target('off'), records, false)).toEqual(['p1']);
   });
 
   test('in no arrangement does what production serves go, or more than three ready builds stay', () => {
@@ -161,10 +161,10 @@ describe('which builds are superseded', () => {
         build(id, 100 - i * 10, { state: states[Math.floor(n / states.length ** i) % states.length], readyAgo: (n + i) % 2 ? 1 : 30 })
       );
       for (const serving of builds) {
-        for (const live of [true, false]) {
+        for (const ended of [true, false]) {
           for (const offline of ids) {
             const records = builds.map((b) => record(b.id, 'production', b.state === 'failed' ? 'error' : b.state, b.id === offline)).reverse();
-            const gone = superseded(builds, serving, records, live);
+            const gone = superseded(builds, serving, records, ended);
             const left = builds.filter((b) => !gone.includes(b.id));
             const ready = left.filter((b) => b.state === 'ready');
             const settled = ready.filter((b) => b.readyAt! <= NOW - cleanup.SETTLED_MS);
@@ -175,8 +175,8 @@ describe('which builds are superseded', () => {
                 ? settled.length <= 3
                 : ready.length === builds.filter((b) => b.state === 'ready').length) &&
               // The next pass finds nothing more to do.
-              superseded(left, serving, records, live).length === 0;
-            if (!right) broken.push({ builds, serving, live, offline, gone });
+              superseded(left, serving, records, ended).length === 0;
+            if (!right) broken.push({ builds, serving, ended, offline, gone });
           }
         }
       }
@@ -374,6 +374,46 @@ describe('on the fake host', () => {
     await publish.refreshDeployment(rebuilt.id);
     expect((await store.getShow('ended'))!.published?.blurb).toBe('two');
     expect((await hosting.productionDeployment((await store.getShow('ended'))!.projectId!))?.id).toBe(rebuilt.id);
+  });
+
+  test('a paused show keeps the build to go back to, until its subscription ends', async () => {
+    await store.saveShow(showFor('paused'));
+    const first = await publishes('paused', 'one');
+    pass(cleanup.SETTLED_MS);
+    const site = await publishes('paused', 'two');
+    pass(cleanup.SETTLED_MS);
+    await store.updateShow('paused', { plan: { state: 'paused', subscriptionId: 'sub_1' } });
+    await publish.syncWithPlan('paused');
+    for (let i = 0; i < 3; i++) {
+      pass(60 * MINUTE);
+      await hourly();
+    }
+    const offline = (await store.deploymentsOf('paused')).find((d) => d.offline)!.id;
+    expect((await hosting.productionDeployment((await store.getShow('paused'))!.projectId!))?.id).toBe(offline);
+    expect(await onHost('paused')).toEqual([offline, site].sort());
+    expect(await onHost('paused')).not.toContain(first);
+
+    // Resumed: the site is rebuilt as it was, and the build from before the pause is still the one to roll back to.
+    await store.updateShow('paused', { plan: active });
+    await publish.syncWithPlan('paused');
+    const rebuilt = (await store.deploymentsOf('paused')).find((d) => d.state === 'building')!.id;
+    pass(60 * MINUTE);
+    await hourly();
+    expect((await store.getShow('paused'))!.published?.blurb).toBe('two');
+    expect(await onHost('paused')).toEqual([rebuilt, site].sort());
+
+    // Paused again, then ended without coming back: now the site goes.
+    await store.updateShow('paused', { plan: { state: 'paused', subscriptionId: 'sub_1' } });
+    await publish.syncWithPlan('paused');
+    pass(60 * MINUTE);
+    await hourly();
+    expect(await onHost('paused')).toContain(rebuilt);
+    await store.updateShow('paused', { plan: canceled });
+    await publish.syncWithPlan('paused');
+    pass(60 * MINUTE);
+    await hourly();
+    expect(await recorded('paused')).toEqual([(await store.deploymentsOf('paused')).find((d) => d.offline)!.id]);
+    expect(await onHost('paused')).toEqual(await recorded('paused'));
   });
 
   test('deleted previews still count towards the limits for a day, then their records go', async () => {

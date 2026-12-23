@@ -4,7 +4,7 @@
 import { deploymentsOf, forgetDeployments, getShow } from './db/store';
 import { unrecorded } from './deployment';
 import type { Deployment } from './model';
-import { canGoLive } from './plan';
+import { hasEnded } from './plan';
 import { platform } from './platform';
 import type { HostBuild } from './platform/types';
 
@@ -27,7 +27,7 @@ type Target = { id: string; state: HostBuild['state'] } | null;
  * - production's target as the host reports it, and the newest ready
  *   production build, which the host may be about to serve;
  * - the build of the site before the target, to roll back to, but none once
- *   an ended plan's site serves the offline page;
+ *   an ended plan's site serves the offline page (a paused plan's keeps it);
  * - the newest ready preview Studio has a record of, the one its pages show;
  * - the newest failed build of each target, while nothing newer was built;
  * - every build still under way, on the host or in Studio's records.
@@ -38,7 +38,7 @@ export function supersededBuilds(
   builds: HostBuild[],
   target: Target,
   deployments: Deployment[],
-  { live, now }: { live: boolean; now: number }
+  { ended, now }: { ended: boolean; now: number }
 ): HostBuild[] {
   const underWay = new Set(deployments.filter((d) => d.state === 'building').map((d) => d.id));
   const settled = builds
@@ -60,7 +60,7 @@ export function supersededBuilds(
       return record !== undefined && !record.offline;
     };
     const rollback = production.findLast((b) => b.createdAt < serving.createdAt && isSite(b));
-    const kept = new Set([serving, production.at(-1), live || isSite(serving) ? rollback : undefined]);
+    const kept = new Set([serving, production.at(-1), !ended || isSite(serving) ? rollback : undefined]);
     for (const b of production) {
       if (!kept.has(b) && now - (b.readyAt ?? b.createdAt) >= SETTLED_MS) superseded.add(b);
     }
@@ -91,7 +91,7 @@ export async function deleteOldBuilds(showId: string, budget: Budget = { left: D
     const builds = await platform.hosting.listDeployments(projectId);
     // A list without production's own target is not the whole list.
     if (target && !builds.some((b) => b.id === target.id)) return;
-    const superseded = supersededBuilds(builds, target, deployments, { live: canGoLive(show.plan), now: Date.now() });
+    const superseded = supersededBuilds(builds, target, deployments, { ended: hasEnded(show.plan), now: Date.now() });
 
     const onHost = new Set(builds.map((b) => b.id));
     for (const build of superseded.slice(0, DELETES_PER_PASS)) {

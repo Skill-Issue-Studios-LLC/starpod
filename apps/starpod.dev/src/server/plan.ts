@@ -45,6 +45,9 @@ export function nextPlan(plan: Plan, event: PlanEvent): Plan {
   }
 }
 
+/** Whether the subscription is over for good. A paused one comes back to the site as it was. */
+export const hasEnded = (plan: Plan): boolean => plan.state === 'canceled';
+
 /** Whether the show may publish to production and serve its own domain. */
 export const canGoLive = (plan: Plan): boolean =>
   plan.state === 'active' || plan.state === 'past_due';
