@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -147,11 +147,18 @@ async function fullShow(id: string) {
   if (!connected.ok) throw new Error(connected.message);
   return now(id);
 }
+/** The IDs of the builds the fake host has for a project. */
+const buildsOf = (projectId: string) => {
+  const { deployments } = JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')) as {
+    deployments: Record<string, { projectId: string }>;
+  };
+  return Object.keys(deployments).filter((id) => deployments[id].projectId === projectId);
+};
 /** What is left of a show anywhere, under the project it had. */
 async function leftOf(show: Show) {
   const { projectId } = show;
   return {
-    builds: (await platform.hosting.listDeployments(projectId!)).length,
+    builds: buildsOf(projectId!).length,
     bindings: (await platform.hosting.listDomains(projectId!)).length,
     images: (await photos.imagesOf(show.id)).length,
     domains: (await store.domainsOf(show.id)).length,
@@ -292,7 +299,7 @@ describe('deleting a show', () => {
     expect(await deletion.deleteForOwner(show)).toBe(false);
     await deletion.finishDeletions();
     expect(await now('paused')).toEqual(show);
-    expect((await platform.hosting.listDeployments(show.projectId!)).map((b) => b.id)).toContain(site);
+    expect(buildsOf(show.projectId!)).toContain(site);
 
     await billing.handleBillingEvent(event('ended'));
     expect(await deletion.deleteForOwner(show)).toBe(true);
@@ -316,7 +323,7 @@ describe('deleting a show', () => {
     await vi.waitFor(() => expect(sending).toHaveBeenCalled());
     const deleted = deletion.deleteForOwner(show);
     await vi.waitFor(async () => expect(await store.getShow('leaving')).toBeUndefined());
-    expect(await platform.hosting.listDeployments(show.projectId!)).not.toEqual([]);
+    expect(buildsOf(show.projectId!)).not.toEqual([]);
     arrive();
     await synced;
     expect(await deleted).toBe(true);

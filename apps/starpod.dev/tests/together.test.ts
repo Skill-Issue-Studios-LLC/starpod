@@ -6,12 +6,11 @@ import type { APIContext } from 'astro';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
-import type { HostBuild } from '../src/server/platform/types';
 
-// Publishing, billing, failing rebuilds, cleanup and deletion on one show, in
-// random orders, against a host that knows which build visitors get. Studio
-// can't know that: it goes by the target the host names, which may be a build
-// that failed.
+// Publishing, billing, failing rebuilds and deletion on one show, in random
+// orders, against a host that knows which build visitors get. Studio can't
+// know that: it goes by the target the host names, which may be a build that
+// failed.
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
 let billing: typeof import('../src/server/billing');
@@ -54,29 +53,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type Built = HostBuild & { offline: boolean; works: boolean; settlesAt: number };
+type Built = { id: string; state: 'building' | 'ready' | 'failed'; ref?: string; offline: boolean; works: boolean; settlesAt: number };
 
 /** Vercel, for one show: each production build that turns ready takes over the domains. */
 function simulatedHost() {
   const builds: Built[] = [];
   const wrong: string[] = [];
   let served: string | undefined;
-  let movingUntil = 0;
-  const next = { works: true, takes: MINUTE, cutOff: false, deletes: true };
+  const next = { works: true, takes: MINUTE, cutOff: false };
 
   const settle = () => {
     const due = builds.filter((b) => b.state === 'building' && b.settlesAt <= Date.now()).sort((a, b) => a.settlesAt - b.settlesAt);
     for (const b of due) {
       b.state = b.works ? 'ready' : 'failed';
-      if (!b.works) continue;
-      b.readyAt = b.settlesAt;
-      if (b.target === 'production') served = b.id;
+      if (b.works) served = b.id;
     }
   };
   const start = async (offline: boolean, ref?: string) => {
     const id = `dpl_${crypto.randomUUID().slice(0, 8)}`;
-    const createdAt = Date.now();
-    builds.push({ id, target: 'production', state: 'building', createdAt, ref, offline, works: next.works, settlesAt: createdAt + next.takes });
+    builds.push({ id, state: 'building', ref, offline, works: next.works, settlesAt: Date.now() + next.takes });
     // The function reached its time limit: the host has the build, and nothing after this line runs.
     if (next.cutOff) return new Promise<never>(() => {});
     return { id, url: `https://${id}.example` };
@@ -85,7 +80,6 @@ function simulatedHost() {
   vi.spyOn(hosting, 'deploy').mockImplementation((_project, _files, _target, ref) => start(false, ref));
   vi.spyOn(hosting, 'takeOffline').mockImplementation(() => start(true));
   vi.spyOn(hosting, 'findDeployment').mockImplementation(async (_project, ref) => builds.find((b) => b.ref === ref) ?? null);
-  vi.spyOn(hosting, 'listDeployments').mockImplementation(async () => (settle(), builds.map((b) => ({ ...b }))));
   vi.spyOn(hosting, 'deploymentStatus').mockImplementation(async (id) => {
     settle();
     const state = builds.find((b) => b.id === id)?.state ?? 'failed';
@@ -93,18 +87,9 @@ function simulatedHost() {
   });
   vi.spyOn(hosting, 'productionDeployment').mockImplementation(async () => {
     settle();
-    const newest = builds.filter((b) => b.target === 'production').at(-1);
+    const newest = builds.at(-1);
     if (!newest) return null;
-    if (newest.state !== 'ready') return { id: newest.id, state: newest.state };
-    return { id: served!, state: Date.now() < movingUntil ? 'building' : 'ready' };
-  });
-  vi.spyOn(hosting, 'deleteDeployment').mockImplementation(async (id) => {
-    settle();
-    if (!next.deletes) throw new Error('Vercel is down');
-    const at = builds.findIndex((b) => b.id === id);
-    if (id === served) wrong.push(`deleted ${id}, which visitors get`);
-    if (builds[at]?.state === 'building') wrong.push(`deleted ${id}, still building`);
-    if (at >= 0) builds.splice(at, 1);
+    return newest.state === 'ready' ? { id: served!, state: 'ready' } : { id: newest.id, state: newest.state };
   });
   vi.spyOn(hosting, 'deleteProject').mockImplementation(async (_show, fence) => {
     await fence();
@@ -115,16 +100,7 @@ function simulatedHost() {
     builds,
     wrong,
     next,
-    served: () => (settle(), builds.find((b) => b.id === served)),
-    sites: () => (settle(), builds.filter((b) => b.state === 'ready' && !b.offline)),
-    /** Someone picks an older build in Vercel's dashboard. */
-    rollBack(pick: (from: Built[]) => Built | undefined) {
-      settle();
-      const to = pick(builds.filter((b) => b.state === 'ready' && b.id !== served));
-      if (!to) return;
-      served = to.id;
-      movingUntil = Date.now() + 30_000;
-    }
+    served: () => (settle(), builds.find((b) => b.id === served))
   };
 }
 
@@ -152,7 +128,7 @@ const STEPS = 40;
 const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 20);
 
 test(
-  'whatever happens to a show, visitors keep their build, a pause keeps the site, and it settles where its plan says',
+  'whatever happens to a show, its owner hears of a run of failures once, and it settles where its plan says',
   { timeout: 60_000 + SEEDS * 5_000 },
   async () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
@@ -222,27 +198,22 @@ test(
         'buy again': async () => {
           if ((await show()).plan.state === 'canceled') subscription += 1;
           await bill('subscribed');
-        },
-        'roll back': async () => host.rollBack(pick)
+        }
       };
-      const likely = ['hour', 'hour', 'hour', 'poll', 'poll', 'publish', 'publish', 'episode', 'pause', 'resume', 'late payment', 'end', 'buy again', 'roll back'];
+      const likely = ['hour', 'hour', 'hour', 'poll', 'poll', 'publish', 'publish', 'episode', 'pause', 'resume', 'late payment', 'end', 'buy again'];
 
       await publish.deploy(await show(), settings);
       for (let step = 0; step < STEPS; step++) {
         pass(MINUTE + Math.floor(roll() * 12 * MINUTE));
-        Object.assign(host.next, { works: roll() < 0.6, takes: pick([MINUTE / 2, MINUTE, 5 * MINUTE])!, deletes: roll() < 0.9 });
+        Object.assign(host.next, { works: roll() < 0.6, takes: pick([MINUTE / 2, MINUTE, 5 * MINUTE])! });
         const action = pick(likely)!;
         did.push(action);
-        const sitesBefore = host.sites().length;
         await actions[action]();
-        const { plan } = await show();
-        if (host.builds.some((b) => b.state === 'ready' && b.target === 'production') && !host.served()) host.wrong.push('visitors get nothing');
-        if (plan.state === 'paused' && sitesBefore > 0 && host.sites().length === 0) host.wrong.push('a paused show lost its site');
         expect(host.wrong, explain('went wrong')).toEqual([]);
       }
 
-      // Left alone, with builds that work, the site is where its plan says, and little is kept.
-      Object.assign(host.next, { works: true, takes: MINUTE, deletes: true });
+      // Left alone, with builds that work, the site is where its plan says.
+      Object.assign(host.next, { works: true, takes: MINUTE });
       for (let i = 0; i < 4; i++) {
         pass(HOUR);
         await hourly();
@@ -256,16 +227,11 @@ test(
         expect(record?.state === 'ready' && record.publishes?.build, explain('a live show serves its published build')).toBe(last.publication.build);
       } else if (!live && host.served()) {
         expect(host.served()?.offline, explain('a show whose plan is not live is offline')).toBe(true);
-        // One newer than the page stays: someone went back to the page by hand.
-        const older = host.sites().filter((b) => b.createdAt < host.served()!.createdAt);
-        if (last.plan.state === 'canceled') expect(older, explain('an ended plan’s site is deleted')).toEqual([]);
       }
-      expect(host.builds.filter((b) => b.state === 'ready').length, explain('few builds stay')).toBeLessThanOrEqual(3);
-      expect(host.builds.filter((b) => b.state === 'failed').length, explain('few failed builds stay')).toBeLessThanOrEqual(1);
 
       const ended = last.plan.state === 'canceled';
       expect(await deletion.deleteForOwner(last), explain('only an ended plan lets the show go')).toBe(ended);
-      expect(host.builds.length === 0, explain('its builds go with it')).toBe(ended || records.length === 0);
+      expect(host.builds.length === 0, explain('its builds go with it')).toBe(ended);
       // Out of the next show's hourly passes.
       if (!ended) {
         await store.updateShow(id, { plan: { state: 'canceled', subscriptionId: 'sub_x' } });

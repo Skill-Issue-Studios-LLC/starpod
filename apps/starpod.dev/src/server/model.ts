@@ -155,7 +155,7 @@ export const DeploymentSchema = v.variant('state', [
      * For a site's production build: what it was built from, how many builds
      * of those settings have now failed in a row, and whether the owner was
      * told. The next build of the same episodes and address carries the
-     * count on, so old rows can be deleted.
+     * count on.
      */
     failed: v.optional(
       v.object({

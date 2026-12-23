@@ -442,24 +442,6 @@ export async function deleteDeployment(id: string): Promise<void> {
 }
 
 /**
- * Deletes the settled rows among `ids`, whose builds the host no longer has.
- * A preview a limit counts keeps its row unless it started before `counted`:
- * without it, an account could build past its limits.
- */
-export async function forgetDeployments(ids: string[], counted: Date): Promise<void> {
-  if (ids.length === 0) return;
-  await db
-    .delete(t.deployment)
-    .where(
-      and(
-        inArray(t.deployment.id, ids),
-        ne(t.deployment.state, 'building'),
-        or(isNull(t.deployment.countedFor), lt(t.deployment.createdAt, counted))
-      )
-    );
-}
-
-/**
  * Replaces a pending build's row with the host's, in one batch; it still
  * counts, from when it started. A preview whose show was claimed since it
  * was reserved fails instead: it is the former owner's, so the new one never

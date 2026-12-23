@@ -2,9 +2,9 @@
 // from then on; deleteShow then removes everything it had. Each step works
 // from what is still there, so one that failed or stopped halfway is
 // finished by the hourly pass.
-import { COUNTED_MS } from './cleanup';
 import { deletedShows, deleteDomain, domainsOf, forgetDeletedShow, markDeleted, renewLock, type LockKind } from './db/store';
 import { detach } from './domains';
+import { COUNTED_MS } from './limits';
 import { releaseLock, waitForLock } from './lock';
 import type { Show } from './model';
 import { imagesOf } from './photos';

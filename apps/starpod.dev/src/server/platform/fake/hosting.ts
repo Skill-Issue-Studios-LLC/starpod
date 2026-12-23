@@ -149,22 +149,6 @@ export function fakeHosting(siteUrl: string): Hosting {
         ? { id: latest[0], state: Date.now() - latest[1].createdAt >= BUILD_MS ? 'ready' : 'building' }
         : null;
     },
-    async listDeployments(projectId) {
-      return Object.entries(read().deployments)
-        .filter(([, d]) => d.projectId === projectId)
-        .map(([deploymentId, { target, createdAt, ref }]) => {
-          const readyAt = createdAt + BUILD_MS;
-          return Date.now() >= readyAt
-            ? { id: deploymentId, target, state: 'ready', createdAt, readyAt, ref }
-            : { id: deploymentId, target, state: 'building', createdAt, ref };
-        });
-    },
-    async deleteDeployment(deploymentId) {
-      update((state) => {
-        const { [deploymentId]: _deleted, ...deployments } = state.deployments;
-        return { ...state, deployments };
-      });
-    },
     async takeOffline(projectId) {
       const deploymentId = id('dpl');
       update((state) => ({

@@ -667,9 +667,6 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
       const building = (await store.deploymentsOf('failing')).find((d) => d.state === 'building');
       status.mockResolvedValue({ state: 'error', message: 'exit code 1' });
       if (building) await refreshDeployment(building.id);
-      // As cleanup may: only the newest failed row is kept.
-      const failed = (await store.deploymentsOf('failing')).filter((d) => d.state === 'error');
-      for (const old of failed.slice(1)) await store.deleteDeployment(old.id);
       return Boolean(await redeployIfStale('failing', (await fetchFeed(growingFeed)).fingerprint));
     };
 
@@ -743,6 +740,47 @@ test('an owner told that builds fail is told again once the site has gone offlin
     for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
+
+test('a Publish that fails neither starts a failing rebuild’s waits over nor has the owner told again', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const show = showFor('streak', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const production = serves(latestProduction('streak'));
+  const start = Date.parse('2027-04-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  const failed = { state: 'error', message: 'exit code 1' } as const;
+  /** The hours at which a pass sent a build, which fails. */
+  const passes = async (from: number, to: number) => {
+    const built: number[] = [];
+    for (let hour = from; hour <= to; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      const sent = await redeployIfStale('streak', READ);
+      if (!sent) continue;
+      built.push(hour);
+      status.mockResolvedValue(failed);
+      await refreshDeployment(sent.id);
+    }
+    return built;
+  };
+  try {
+    status.mockResolvedValue({ state: 'ready', url: 'https://streak.example' });
+    await refreshDeployment((await deploy(show, settings)).id);
+    // An episode has come out since.
+    const { feed } = (await store.getShow('streak'))!;
+    await store.updateShow('streak', { feed: { ...feed, fingerprint: 'before' } });
+    expect(await passes(1, 3)).toEqual([1, 2]);
+    status.mockResolvedValue(failed);
+    await refreshDeployment((await deploy((await store.getShow('streak'))!, { ...settings, blurb: 'new' })).id);
+    // Two hours after the second failure, then four after the third.
+    expect(await passes(4, 10)).toEqual([4, 8]);
+    expect(mail).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
     for (const spy of [status, production, mail]) spy.mockRestore();
