@@ -11,13 +11,13 @@ export interface Props {
   cards: Array<ArchiveCard>;
   episodes: Array<Episode>;
   people: Array<ArchiveChoice>;
-  /** The show's seasons, newest first; empty unless it has several. */
-  seasons: Array<ArchiveChoice>;
+  /** The show's seasons, newest first, when it has several. */
+  seasons?: Array<ArchiveChoice>;
   show: Show;
   years: Array<ArchiveChoice>;
 }
 
-const { cards, episodes, people, seasons, show, years } = Astro.props;
+const { cards, episodes, people, seasons = [], show, years } = Astro.props;
 ---
 
 <script is:inline>
