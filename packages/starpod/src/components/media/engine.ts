@@ -44,7 +44,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { clipEnds, leaveMoment, takeMoment } from './linked';
-import { POSITION_PREFIX, readPosition, resumePoint } from './position';
+import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
@@ -135,15 +135,6 @@ function recover(source = generation) {
   void loadSource(episode, activeMedium.value, { at, resume });
 }
 
-function savePosition(id: string, seconds: number) {
-  try {
-    localStorage.setItem(POSITION_PREFIX + id, String(Math.floor(seconds)));
-  } catch {
-    // Storage unavailable: resuming is a nicety, never a requirement.
-  }
-}
-
-
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
   const refused = (error?: unknown) => {
@@ -228,7 +219,14 @@ function createElement(): HTMLVideoElement {
     }
   });
   video.addEventListener('waiting', () => (isBuffering.value = true));
-  video.addEventListener('playing', () => (isBuffering.value = false));
+  video.addEventListener('playing', () => {
+    isBuffering.value = false;
+    // At once: the place is next saved seconds from now, and a page left
+    // before then may not save it (seen in Firefox).
+    if (playhead) {
+      markHeard(playhead);
+    }
+  });
   video.addEventListener('canplay', () => (isBuffering.value = false));
   video.addEventListener('ratechange', () => {
     playbackRate.value = video.playbackRate;

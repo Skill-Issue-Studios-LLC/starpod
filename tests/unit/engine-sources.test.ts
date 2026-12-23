@@ -17,7 +17,7 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
 
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
 import { linked, offerMoment } from 'starpod/src/components/media/linked';
-import { POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { HEARD_PREFIX, POSITION_PREFIX } from 'starpod/src/components/media/position';
 import {
   anchorPositioning,
   currentEpisode,
@@ -278,6 +278,16 @@ describe('the engine', () => {
     time = 103;
     video.dispatchEvent(new Event('pause'));
     expect(localStorage.getItem(POSITION_PREFIX + 'pause-save')).toBe('103');
+  });
+
+  it('marks an episode heard as soon as it plays, before its place moves', () => {
+    localStorage.setItem(POSITION_PREFIX + 'heard-a', '754');
+    localStorage.setItem(HEARD_PREFIX + 'heard-a', '1');
+    currentEpisode.value = episode('heard-a');
+    isPlaying.value = true;
+    arrive();
+    video.dispatchEvent(new Event('playing'));
+    expect(Date.now() - Number(localStorage.getItem(HEARD_PREFIX + 'heard-a'))).toBeLessThan(5000);
   });
 
   it('starts the video where the audio got to when Watch is chosen', async () => {
