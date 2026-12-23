@@ -17,12 +17,14 @@ export type FailedRebuild = FailedBuild & { failed: NonNullable<FailedBuild['fai
 
 /**
  * The newest build of the settings version `seq`, if it failed. A Publish
- * has a version of its own, so one that failed says nothing about these.
+ * has a version of its own, so one that failed says nothing about these. An
+ * offline page ends the streak: its owner heard at most that the site wasn't
+ * updating, not that it can't come back.
  */
 export function failedRebuild(newestFirst: Deployment[], seq: number): FailedRebuild | undefined {
   for (const d of newestFirst) {
     if (d.state === 'error' && d.failed?.seq === seq) return { ...d, failed: d.failed };
-    if (d.state === 'ready' && d.publishes?.seq === seq) return undefined;
+    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) return undefined;
   }
   return undefined;
 }

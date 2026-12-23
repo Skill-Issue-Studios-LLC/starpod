@@ -709,6 +709,46 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
   }
 }, 30_000);
 
+test('an owner told that builds fail is told again once the site has gone offline and can’t come back', async () => {
+  const { deploy, redeployIfStale, refreshDeployment, takeOffline } = await import('../src/server/publish');
+  const show = showFor('toldtwice', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const settle = async (result: Awaited<ReturnType<typeof platform.platform.hosting.deploymentStatus>>) => {
+    status.mockResolvedValue(result);
+    await refreshDeployment((await store.deploymentsOf('toldtwice')).find((d) => d.state === 'building')!.id);
+  };
+  const ready = { state: 'ready', url: 'https://toldtwice.example' } as const;
+  const production = serves(latestProduction('toldtwice'));
+  const start = Date.parse('2027-03-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  /** An hourly pass that sees `fingerprint`, whose build, if it sends one, fails. */
+  const pass = async (hour: number, fingerprint: string) => {
+    vi.setSystemTime(start + hour * 60 * 60_000);
+    if (await redeployIfStale('toldtwice', fingerprint)) await settle({ state: 'error', message: 'exit code 1' });
+  };
+  try {
+    await deploy(show, settings);
+    await settle(ready);
+    for (const hour of [1, 2, 3]) await pass(hour, 'a newer episode');
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
+
+    vi.setSystemTime(Date.now() + 60_000);
+    await store.updateShow('toldtwice', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await takeOffline('toldtwice');
+    await settle(ready);
+    await store.updateShow('toldtwice', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+    for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
+    expect(mail).toHaveBeenCalledTimes(2);
+    expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
+
 test('a site that is offline though paid for is rebuilt on every pass, and the email says it is offline', async () => {
   const { deploy, redeployIfStale, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('paidagain', { state: 'active', subscriptionId: 'sub_1' });
