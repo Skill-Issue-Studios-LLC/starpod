@@ -11,13 +11,6 @@ export function metaDescription(text: string): string {
   return truncate(text, META_DESCRIPTION_LENGTH);
 }
 
-/** "Episode 42", or "Bonus episode" for a bonus. */
-export function episodeLabel(episodeNumber: string | undefined): string {
-  return episodeNumber === 'Bonus'
-    ? 'Bonus episode'
-    : `Episode ${episodeNumber}`;
-}
-
 /** The page's title with the show's name after it, unless it names the show. */
 export function pageTitle(title: string, showTitle: string): string {
   return title.includes(showTitle) ? title : `${title} - ${showTitle}`;

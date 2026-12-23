@@ -5,6 +5,7 @@ import { faceOf } from '../lib/people';
 import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
+import { episodeLabel } from '../utils/episode-label';
 import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
@@ -45,6 +46,7 @@ const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
 // The blurred light and backdrop need no detail.
 const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
+const number = episodeLabel(episode.episodeNumber);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const presets = [
@@ -130,7 +132,7 @@ const cast = await Promise.all(
     <p
       class="stage-facts mb-4 flex flex-wrap items-center gap-x-4 gap-y-[0.3rem] overflow-hidden text-md text-muted"
     >
-      <span>{episode.episodeNumber === 'Bonus' ? 'Bonus' : `Episode ${episode.episodeNumber}`}</span>
+      {number && <span>{number}</span>}
       <time datetime={date.toISOString()}>
         {date.toLocaleDateString('en-us', { month: 'short', day: 'numeric', year: 'numeric' })}
       </time>
