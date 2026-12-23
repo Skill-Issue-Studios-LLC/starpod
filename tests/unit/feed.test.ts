@@ -105,4 +105,79 @@ describe('parseFeed', () => {
 
     expect([item.content_encoded, item.itunes_episode]).toEqual(['1', 7]);
   });
+
+  it.each(['007', '1234567890123456789012', '1e5', '<![CDATA[007]]>'])(
+    'keeps the guid %s as the feed writes it',
+    (guid) => {
+      const [item] = parseFeed(
+        feed(`<item><guid isPermaLink="false">\n ${guid} </guid></item>`)
+      ).items;
+
+      expect(item.guid).toBe(guid.replace(/<!\[CDATA\[|\]\]>/g, ''));
+    }
+  );
+
+  it('has no guid when the tag is absent or empty', () => {
+    const items = parseFeed(
+      feed('<item><guid isPermaLink="false"/></item><item><guid> </guid></item><item/>')
+    ).items;
+
+    expect(items.map((item) => item.guid)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("an item's video", () => {
+  const videoOf = (enclosures: string) =>
+    parseFeed(feed(`<item>${enclosures}</item>`)).items[0].video;
+
+  it('is an HLS alternate enclosure, its URL decoded', () => {
+    expect(
+      videoOf(
+        '<podcast:alternateEnclosure type="application/x-mpegURL" length="0"><podcast:source uri="https://x.test/a.m3u8?x=1&amp;y=2"></podcast:source></podcast:alternateEnclosure>'
+      )
+    ).toEqual({ src: 'https://x.test/a.m3u8?x=1&y=2', type: 'application/x-mpegURL' });
+  });
+
+  it('reads single-quoted attributes, and each reference once', () => {
+    expect(
+      videoOf(
+        "<podcast:alternateEnclosure type='video/mp4'><podcast:source uri='https://x.test/q.mp4?a=1&#38;b=&amp;lt;2'/></podcast:alternateEnclosure>"
+      )?.src
+    ).toBe('https://x.test/q.mp4?a=1&b=&lt;2');
+  });
+
+  it('is the first alternate that is video, or none', () => {
+    const audio =
+      '<podcast:alternateEnclosure type="audio/opus"><podcast:source uri="https://x.test/c.opus"/></podcast:alternateEnclosure>';
+
+    expect(
+      videoOf(
+        `${audio}<podcast:alternateEnclosure type="application/vnd.apple.mpegurl"><podcast:source uri="https://x.test/c.m3u8"/></podcast:alternateEnclosure>`
+      )?.src
+    ).toBe('https://x.test/c.m3u8');
+    expect(videoOf(audio)).toBeUndefined();
+  });
+});
+
+describe("an item's people", () => {
+  const { items } = parseFeed(
+    feed(`<podcast:person role="Host">Show Host</podcast:person>
+<item><podcast:person role="Host" img="https://x.test/r.jpg?a=1&amp;b=2" href="https://r.test/">Ada Lovelace</podcast:person>
+<podcast:person role='Guest' href="https://g.test/"><![CDATA[Guest & Co]]></podcast:person>
+<podcast:person>1984</podcast:person>
+<podcast:person role="guest"> </podcast:person></item>
+<item><title>Nobody</title></item>`)
+  );
+
+  it('are its tags that name someone: name, role, photo and link', () => {
+    expect(items[0].people).toEqual([
+      { name: 'Ada Lovelace', role: 'host', img: 'https://x.test/r.jpg?a=1&b=2', href: 'https://r.test/' },
+      { name: 'Guest & Co', role: 'guest', img: undefined, href: 'https://g.test/' },
+      { name: '1984', role: 'host', img: undefined, href: undefined }
+    ]);
+  });
+
+  it("are not the channel's own", () => {
+    expect(items[1].people).toBeUndefined();
+  });
 });

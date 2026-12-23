@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { extractGuids } from 'starpod/src/lib/feed-media.ts';
+import { parseFeed } from 'starpod/src/lib/feed.ts';
 import { expect, test } from 'vitest';
 
 import type { Person, Sponsor } from '../src/server/cast';
@@ -13,7 +13,7 @@ test('episodes are keyed as Starpod keys them, oldest first, without trailers', 
   const episodes = parseEpisodes(fixtureXml);
   expect(episodes).toHaveLength(70);
   // Starpod's id: the guid, else the audio's URL (one fixture item has no guid).
-  const guids = new Set(extractGuids(fixtureXml));
+  const guids = new Set(parseFeed(fixtureXml).items.map(({ guid }) => guid));
   expect(episodes.filter((episode) => !guids.has(episode.id)).map((e) => e.id)).toEqual([
     'https://media.fixture.example/quiet-5min.mp3?item=34'
   ]);

@@ -1,7 +1,8 @@
 /**
  * A podcast feed's XML as plain objects: the show, and each item with the
  * fields Starpod reads, named as `rss-to-json` named them (`itunes:episode`
- * is `itunes_episode`). Nothing is validated here; src/lib/rss.ts does that.
+ * is `itunes_episode`), and its guid, video and people. The other fields are
+ * not validated here; src/lib/rss.ts does that.
  */
 import { XMLParser, type ProcessEntitiesOptions } from 'fast-xml-parser';
 
@@ -13,12 +14,18 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
+// Text even when it reads as a number: a guid must stay as the feed writes
+// it ("007", 22 digits), since listeners' saved positions are kept under it.
+const TEXT_ONLY = new Set(['guid', 'podcast:person']);
+
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
   processEntities,
+  // null leaves the text as it is; the value itself lets it become a number.
+  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
@@ -38,6 +45,54 @@ const textIn = (value: Node): string | undefined => {
     ? `${found}`
     : undefined;
 };
+
+export interface FeedVideo {
+  src: string;
+  type: string;
+}
+
+export interface FeedPerson {
+  name: string;
+  /** The tag's role, lower case; the namespace's default is host. */
+  role: string;
+  img?: string;
+  href?: string;
+}
+
+const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
+
+function isVideoType(type: string): boolean {
+  const lower = type.toLowerCase();
+  return lower.startsWith('video/') || HLS_TYPES.includes(lower);
+}
+
+/** The stream of the first alternate enclosure that is video or HLS. */
+function videoOf(item: Node): FeedVideo | undefined {
+  return list(item['podcast:alternateEnclosure'])
+    .map((enclosure) => ({
+      src: list(enclosure['podcast:source'])[0]?.uri,
+      type: enclosure.type ?? ''
+    }))
+    .find(({ src, type }) => src && isVideoType(type));
+}
+
+/** An item's `<podcast:person>` tags that give a name. */
+function peopleOf(item: Node): Array<FeedPerson> | undefined {
+  const people = list(item['podcast:person']).flatMap((person) => {
+    const name = textIn(person)?.trim();
+    return name
+      ? [
+          {
+            name,
+            role: (person.role ?? 'host').toLowerCase(),
+            img: person.img || undefined,
+            href: person.href || undefined
+          }
+        ]
+      : [];
+  });
+  return people.length ? people : undefined;
+}
 
 export function parseFeed(xml: string) {
   const parsed = parser.parse(xml);
@@ -60,6 +115,9 @@ export function parseFeed(xml: string) {
       const field = (name: string): Node => item[name] || undefined;
       const notes = field('content:encoded');
       return {
+        guid: textIn(list(item.guid)[0])?.trim() || undefined,
+        video: videoOf(item),
+        people: peopleOf(item),
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.
