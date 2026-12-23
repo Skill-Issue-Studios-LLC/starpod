@@ -47,6 +47,25 @@ describe('defineStarpodConfig', () => {
     ).toThrow(/link icon must be one of/);
   });
 
+  it('takes a newsletter endpoint from a provider it knows, or with its email field', () => {
+    const refused = (newsletter: StarpodConfig['newsletter']) => {
+      try {
+        validateStarpodConfig({ ...validConfig, newsletter });
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+
+    expect(
+      refused({ action: 'https://buttondown.com/api/emails/embed-subscribe/show' })
+    ).toBeUndefined();
+    expect(refused({ action: 'https://news.example/join', emailField: 'e' })).toBeUndefined();
+    expect(refused({ action: 'https://news.example/join' })).toMatch(/emailField is needed/);
+    expect(refused({ action: 'http://news.example/join', emailField: 'e' })).toMatch(/https URL/);
+    expect(refused({ action: 'not a url' })).toMatch(/https URL/);
+    expect(refused({ action: 'https://embeds.beehiiv.com/abc' })).toMatch(/beehiiv has no address/);
+  });
+
   it('rejects a non-URL rssFeed and names the field', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, rssFeed: 'not a url' })
