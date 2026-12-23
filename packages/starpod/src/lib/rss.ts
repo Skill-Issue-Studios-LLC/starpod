@@ -104,6 +104,7 @@ export interface Episode {
   duration: number;
   content: string;
   episodeImage?: string;
+  /** Digits, or "Bonus"; absent when the feed doesn't number the episode. */
   episodeNumber?: string;
   episodeSlug: string;
   episodeThumbnail?: string;
@@ -244,7 +245,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_image
         }) => {
           const episodeNumber =
-            itunes_episodeType === 'bonus' ? 'Bonus' : `${itunes_episode}`;
+            itunes_episodeType === 'bonus' ? 'Bonus' : itunes_episode?.toString();
           const episodeSlug = dasherize(title);
           const description =
             feedDescription ?? itunes_summary ?? content_encoded ?? '';

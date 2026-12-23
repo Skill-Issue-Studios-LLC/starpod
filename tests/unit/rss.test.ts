@@ -191,6 +191,16 @@ describe('the feed', () => {
       ]);
     });
 
+    it('leaves an item with no itunes:episode unnumbered', async () => {
+      const episodes = await episodesOf(
+        item('unnumbered', (xml) =>
+          xml.replace(/<itunes:episode>.*<\/itunes:episode>/, '')
+        )
+      );
+
+      expect(episodes[1].episodeNumber).toBeUndefined();
+    });
+
     it('falls back to itunes:summary when an item has no description', async () => {
       const episodes = await episodesOf(
         item('summary-only', (xml) =>

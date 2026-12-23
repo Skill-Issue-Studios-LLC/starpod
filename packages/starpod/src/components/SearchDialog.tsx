@@ -10,6 +10,7 @@ import { navigate } from 'astro:transitions/client';
 import { flipFrom, flyTo, layoutRect, reducedMotion } from '../motion/propflip';
 import { isSearchOpen } from './state';
 import { personFact } from '../lib/cast';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import { loadPaletteEpisodes, type PaletteEpisode } from './palette-episodes';
 import { matchesWords, searchWords, termRanges } from './explorer/query';
 import {
@@ -609,9 +610,11 @@ export default function SearchDialog({
                                 />
                                 <span class="grid min-w-0 flex-1 gap-0.5">
                                   <span class="flex min-w-0 items-baseline gap-2">
-                                    <span class="text-muted text-xs font-medium">
-                                      #{item.episode.episodeNumber}
-                                    </span>
+                                    {item.episode.episodeNumber && (
+                                      <span class="text-muted flex-none text-xs font-medium">
+                                        {shortEpisodeLabel(item.episode.episodeNumber)}
+                                      </span>
+                                    )}
                                     <span class="sp-title text-md text-ink truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">
                                       <Completion
                                         query={query}
