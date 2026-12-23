@@ -10,7 +10,7 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
 <Site title={`${title} · Starpod`} description={description} schema={schema}>
   <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
     <h1 class="display text-section">Privacy</h1>
-    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2026-12-22">December 22, 2026</time></p>
+    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2026-12-23">December 23, 2026</time></p>
     <div class="guide mt-10">
       <p>
         Starpod is run by Skill Issue Studios LLC. This page covers starpod.dev and the sites it hosts for shows. If you
@@ -20,8 +20,8 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
       <h2>What we collect</h2>
       <ul>
         <li>
-          <strong>Your email address</strong>, when you sign in. We use it to send your sign-in links and to match you
-          to your billing.
+          <strong>Your email address</strong>, when you sign in. We use it to send your sign-in links, to tell you when
+          your show's site keeps failing to update, and to match you to your billing.
         </li>
         <li>
           <strong>Your sessions.</strong> While you are signed in, a cookie identifies your session, and we store the IP
@@ -42,7 +42,7 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
       <ul>
         <li><strong>Vercel</strong> hosts starpod.dev and every show's site, and stores uploaded photos and logos.</li>
         <li><strong>Turso</strong> holds our database: accounts, sessions and shows.</li>
-        <li><strong>Resend</strong> sends the sign-in emails.</li>
+        <li><strong>Resend</strong> sends our emails.</li>
         <li>
           <strong>Polar</strong> is the merchant of record for Standard. It takes your payment details, collects sales tax
           and sends receipts. We never see your card. Polar tells us your subscription's state and the email on it.
@@ -59,9 +59,10 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
 
       <h2>Keeping and deleting it</h2>
       <p>
-        When a subscription ends, the site goes offline and we keep its settings, so it can come back as it was. To have
-        your account and shows deleted, email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from the address you sign in
-        with.
+        When a subscription ends, the site goes offline and we keep its settings, so it can come back as it was. You can
+        delete a show yourself in its settings. If it has a subscription, that must end first. Its site, its settings,
+        and the photos and logos you uploaded are then deleted, usually within a day. To have your account and shows
+        deleted, email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from the address you sign in with.
       </p>
 
       <h2>Questions</h2>
