@@ -113,7 +113,7 @@ async function openAndType(query: string) {
   render(<SearchDialog />);
   // Episodes first, so the instant results can answer on the keystroke.
   await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(4));
-  const input = screen.getByPlaceholderText('Search episodes...');
+  const input = screen.getByPlaceholderText('Search episodes');
   fireEvent.input(input, { target: { value: query } });
   return input;
 }
@@ -291,7 +291,7 @@ describe('SearchDialog with show notes', () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(4));
-    const input = screen.getByPlaceholderText('Search episodes...');
+    const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: '   ' } });
     expect(screen.getAllByRole('option')).toHaveLength(4);
     expect(notes.asked).toEqual([]);

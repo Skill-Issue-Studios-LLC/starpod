@@ -10,14 +10,18 @@ import {
   enqueue,
   isBuffering,
   isPlaying,
+  lengthOf,
+  mediaDuration,
   playEpisode,
   queue,
   type PlayableEpisode
 } from '../state';
-import { formatClock } from '../../utils/playable';
-import { startEngine, watchStage } from './engine';
+import { formatClock, formatMoment, readMoment } from '../../lib/moment';
+import { seek, startEngine, watchStage } from './engine';
+import { clip, offered, offerMoment, takeMoment } from './linked';
 import { resumePoint } from './position';
 import MediumSwitch from './MediumSwitch';
+import ShareMenu from './ShareMenu';
 
 type Props = {
   episode: PlayableEpisode;
@@ -32,6 +36,9 @@ type Props = {
 export default function StageControls({ episode, part }: Props) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [resumeAt, setResumeAt] = useState(0);
+  // The server knows no moment, and the stage's other island may have read it
+  // already: the first render matches the markup without it.
+  const [mounted, setMounted] = useState(false);
 
   const isCurrent = currentEpisode.value?.id === episode.id;
   const playing = isCurrent && isPlaying.value;
@@ -41,8 +48,29 @@ export default function StageControls({ episode, part }: Props) {
   // Read again when it stops being current: it has just been played.
   useLayoutEffect(() => {
     startEngine();
+    setMounted(true);
     setResumeAt(resumePoint(episode.id));
   }, [episode.id, isCurrent]);
+
+  // An episode's own page opens at the moment its link names. While that
+  // episode is playing already, following the link goes there.
+  useLayoutEffect(() => {
+    const moment = readMoment(location.search);
+    const length = lengthOf(episode);
+    if (
+      part !== 'overlay' ||
+      !moment ||
+      !anchor.current?.closest('[data-stage][data-variant="page"]') ||
+      (length && moment.start >= length)
+    ) {
+      return;
+    }
+    const withdraw = offerMoment(episode.id, moment);
+    if (withdraw && isPlaying.peek() && currentEpisode.peek()?.id === episode.id) {
+      seek(takeMoment(episode.id)!);
+    }
+    return withdraw;
+  }, [episode.id, episode.duration, part]);
 
   // Reflect state on the stage so CSS can stage the light, swap artwork for
   // video, and pin the frame while watching.
@@ -67,7 +95,17 @@ export default function StageControls({ episode, part }: Props) {
     return part === 'overlay' && isCurrent && room ? watchStage(room) : undefined;
   }, [isCurrent, part]);
 
-  const label = playing ? 'Pause' : resumeAt > 0 && !isCurrent ? 'Resume' : 'Play';
+  const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
+  const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
+  const resumes = resumeAt > 0 && !isCurrent;
+  const verb = playing
+    ? 'Pause'
+    : inside?.phase === 'over' && !(mediaDuration.value && inside.end >= mediaDuration.value)
+      ? 'Keep playing'
+      : resumes && !ready
+        ? 'Resume'
+        : 'Play';
+  const from = ready && !playing ? ` from ${formatClock(ready.start)}` : '';
 
   if (part === 'overlay') {
     return (
@@ -78,37 +116,79 @@ export default function StageControls({ episode, part }: Props) {
         <PlayToggle
           class="stage-play"
           episode={episode}
-          labelFor={(playing) =>
-            `${playing ? 'Pause' : resumeAt > 0 && !isCurrent ? 'Resume' : 'Play'} episode ${episode.episodeNumber}: ${episode.title}`
-          }
+          labelFor={() => `${verb} episode ${episode.episodeNumber}${from}: ${episode.title}`}
           size={30}
         />
-        {!isCurrent && resumeAt > 0 && (
-          <span class="rounded-full bg-media-glass px-3 py-[0.35rem] text-sm font-demibold text-on-media backdrop-blur-sm">Resume at {formatClock(resumeAt)}</span>
+        {!playing && (ready || resumes) && (
+          <span class="rounded-full bg-media-glass px-3 py-[0.35rem] text-sm font-demibold text-on-media tabular-nums backdrop-blur-sm">
+            {!ready
+              ? `Resume at ${formatClock(resumeAt)}`
+              : `${ready.end === undefined ? 'From' : 'Clip,'} ${formatMoment(ready)}`}
+          </span>
         )}
       </span>
     );
   }
 
   const queued = queue.value.some((item) => item.id === episode.id);
+  // The way out of the moment, whatever it is doing: past a clip's end, back
+  // to its start, or to where the episode would have started without it.
+  const other =
+    ready && !playing
+      ? {
+          label:
+            resumeAt > 0
+              ? `Resume at ${formatClock(resumeAt)} instead`
+              : 'Start from the beginning',
+          go: () => {
+            offered.value = null;
+            clip.value = null;
+            // Loaded already, Play alone goes on from where it is paused.
+            if (isCurrent) {
+              seek(resumeAt);
+            }
+            playEpisode(episode);
+          }
+        }
+      : inside?.phase === 'playing'
+        ? {
+            note: `Stops at ${formatClock(inside.end)}`,
+            label: 'Keep playing after',
+            go: () => (clip.value = { ...inside, phase: 'through' })
+          }
+        : inside?.phase === 'over'
+          ? {
+              label: 'Replay the clip',
+              go: () => {
+                clip.value = { ...inside, phase: 'playing' };
+                seek(inside.start);
+                isPlaying.value = true;
+              }
+            }
+          : null;
 
   return (
-    <div class="stage-actions flex flex-wrap items-center gap-3">
+    <div class="stage-actions @container/actions flex flex-wrap items-center gap-3">
       <button class="button-primary" onClick={() => playEpisode(episode)} type="button">
         <PlayGlyph playing={playing} size={18} />
         <span>
-          {label}
-          {label === 'Resume' ? ` at ${formatClock(resumeAt)}` : ' episode'}
+          {verb === 'Resume'
+            ? `Resume at ${formatClock(resumeAt)}`
+            : from
+              ? `Play${ready!.end === undefined ? '' : ' clip'}${from}`
+              : verb === 'Keep playing'
+                ? verb
+                : `${verb} episode`}
         </span>
       </button>
       {episode.video && <MediumSwitch />}
       {/* Not offered for the episode that is playing, but it keeps its place
-          (unseen, and out of reach), so the row never changes height: on a
-          phone it can be a line of its own. */}
+          (unseen, and out of reach) at the end, so the row never changes
+          height: on a phone it can be a line of its own. */}
       <button
         aria-hidden={isCurrent ? 'true' : undefined}
         aria-pressed={queued}
-        class="button-secondary"
+        class="button-secondary inert:order-last"
         inert={isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
         title={queued ? 'Remove from Up next' : 'Play after the current episode'}
@@ -117,6 +197,19 @@ export default function StageControls({ episode, part }: Props) {
         <QueueIcon queued={queued} size={18} />
         <span>Up next</span>
       </button>
+      <ShareMenu episode={episode} />
+      {other && (
+        <span class="flex items-center gap-2 text-sm text-muted tabular-nums">
+          {other.note}
+          <button
+            class="cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink"
+            onClick={other.go}
+            type="button"
+          >
+            {other.label}
+          </button>
+        </span>
+      )}
     </div>
   );
 }

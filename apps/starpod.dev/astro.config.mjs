@@ -16,6 +16,13 @@ export default defineConfig({
   output: 'static',
   adapter: vercel(),
   site: 'https://starpod.dev',
+  // One address per page, as the canonical links and sitemap name it; the
+  // adapter has Vercel redirect the slashed form.
+  trailingSlash: 'never',
+  redirects: {
+    '/pricing': '/#pricing',
+    '/docs': 'https://github.com/Skill-Issue-Studios-LLC/starpod#readme'
+  },
   integrations: [preact()],
   vite: {
     plugins: [tailwindcss()],
