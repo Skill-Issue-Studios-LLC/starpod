@@ -18,6 +18,7 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
 import { linked, offerMoment } from 'starpod/src/components/media/linked';
 import { HEARD_PREFIX, POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { setSleep, sleepAt } from 'starpod/src/components/media/sleep';
 import {
   anchorPositioning,
   currentEpisode,
@@ -519,6 +520,7 @@ describe('the engine', () => {
     it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
       localStorage.setItem(POSITION_PREFIX + 'clip-f', '754');
       enqueue(episode('after-clip-f'));
+      setSleep('episode');
       link('clip-f', { start: 95, end: 130 });
       playEpisode(episode('clip-f'));
       arrive();
@@ -528,6 +530,7 @@ describe('the engine', () => {
       expect(isPlaying.value).toBe(false);
       expect(currentEpisode.value?.id).toBe('clip-f');
       expect(saved('clip-f')).toBe('754');
+      expect(sleepAt.value, 'the sleep timer has had its episode').toBe(null);
       dequeue('after-clip-f');
     });
 
