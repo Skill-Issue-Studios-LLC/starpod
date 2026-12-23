@@ -52,6 +52,16 @@ describe('the feed', () => {
     vi.unstubAllGlobals();
   });
 
+  it('leaves out an item with nothing to play, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const item = '<item><title>A note</title></item>';
+    fetchMock.mockImplementation(async () => new Response(FEED.replace('<item>', `${item}<item>`)));
+    const { getAllEpisodes } = await loadRss();
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A note'));
+    warn.mockRestore();
+  });
+
   it('is fetched once for the show, its episodes, and their video and people', async () => {
     fetchMock.mockImplementation(async () => new Response(FEED));
     const { getAllEpisodes, getShowInfo } = await loadRss();
