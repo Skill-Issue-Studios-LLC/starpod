@@ -71,12 +71,52 @@ describe('page markdown', () => {
     expect(html).not.toMatch(/<h1|id="player"/);
   });
 
-  it('leaves out a section with nothing in it', () => {
-    const [sponsor] = withPages([page({ sections: [{ type: 'sponsors', heading: 'Past sponsors' }] })]).pages!;
-    expect(pageMarkdown(sponsor!, [])).toBe('# Sponsor\n');
+  it('keeps a link copied from the page’s own address bar', async () => {
+    expect(await renderMarkdown('## Player\n\n[down](#user-content-player)')).toContain('href="#user-content-player"');
   });
 
-  it('writes the whole page', () => {
+  it('leaves out of the twin what the page leaves out, and nothing else', async () => {
+    const prose = [
+      '<!-- Ask for more in spring. -->',
+      '## Rates *and* terms',
+      '<div onclick="x()">\nA block\n</div>',
+      'A <b>bold</b> [link](/about), [another](javascript:alert(1)) and `<b>`.',
+      '[Third][3] ![A photo](data:image/png;base64,AA)',
+      '[3]: javascript:alert(3)',
+      '<scr<b>ipt>alert(1)</scr<b>ipt>',
+      '```html\n<b>shown</b>\n```'
+    ].join('\n\n');
+    const [sponsor] = withPages([
+      page({
+        intro: '<i>Hello</i>.',
+        sections: [
+          { type: 'text', intro: 'Read <!-- softly -->on.', body: prose },
+          { type: 'questions', items: [{ question: 'Why?', answer: 'Because.<script>alert(1)</script>' }] }
+        ]
+      })
+    ]).pages!;
+    const twin = await pageMarkdown(sponsor!, []);
+    expect(twin.replace(/\n{3,}/g, '\n\n')).toBe(
+      [
+        '# Sponsor',
+        'Hello.',
+        'Read on.',
+        '## Rates *and* terms',
+        'A bold [link](/about), another and `<b>`.',
+        '[Third][3] ',
+        '```html\n<b>shown</b>\n```',
+        '### Why?',
+        'Because.alert(1)\n'
+      ].join('\n\n')
+    );
+  });
+
+  it('leaves out a section with nothing in it', async () => {
+    const [sponsor] = withPages([page({ sections: [{ type: 'sponsors', heading: 'Past sponsors' }] })]).pages!;
+    expect(await pageMarkdown(sponsor!, [])).toBe('# Sponsor\n');
+  });
+
+  it('writes the whole page', async () => {
     const [sponsor] = withPages([
       page({
         intro: 'Hello.',
@@ -86,7 +126,7 @@ describe('page markdown', () => {
         ]
       })
     ]).pages!;
-    expect(pageMarkdown(sponsor!, [{ name: 'Acme', url: 'https://acme.example' }])).toBe(
+    expect(await pageMarkdown(sponsor!, [{ name: 'Acme', url: 'https://acme.example' }])).toBe(
       '# Sponsor\n\nHello.\n\n## Buy\n\n### Ad: $5\n\n- One read\n\n- [Acme](https://acme.example)\n'
     );
   });
