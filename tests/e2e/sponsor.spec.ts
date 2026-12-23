@@ -51,6 +51,37 @@ test('a collapsed sidebar keeps the logo and names the sponsor on hover', async 
   await expect(page.locator('#rail-tip')).toHaveText(`${sponsor.name}, ${role}`);
 });
 
+test("the logo's ink stays dark on its white circle in either scheme", async ({ page }) => {
+  await page.goto('/about');
+  const logo = page.locator('.rail .show-sponsor .ep-logo').first();
+  const ink = () => logo.evaluate((el) => getComputedStyle(el).color);
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await ink();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await ink()).toBe(light);
+  expect(light).toBe(
+    await logo.evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--on-media-ink)';
+      return getComputedStyle(probe).color;
+    })
+  );
+});
+
+// The name's own line against the box that would clip it.
+const spill = (name: Locator, box: string) =>
+  name.evaluate((el, selector) => {
+    el.textContent = 'Glassblowersguildhallworks';
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().right - el.closest(selector)!.getBoundingClientRect().right;
+  }, box);
+
+test('a long word in the name wraps inside the sidebar', async ({ page }) => {
+  await page.goto('/about');
+  expect(await spill(page.locator('.rail .show-sponsor-name'), '.show-sponsor')).toBeLessThanOrEqual(0);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -60,6 +91,11 @@ test.describe('on a phone', () => {
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: `${sponsor.name}, ${role}` })
     ).toBeVisible();
+  });
+
+  test('a long word in the name wraps inside the band', async ({ page }) => {
+    await page.goto('/about');
+    expect(await spill(page.locator('.sponsor-band-name span'), '.sponsor-band-copy')).toBeLessThanOrEqual(0);
   });
 
   test("the band's text sits under its photo", async ({ page }) => {
