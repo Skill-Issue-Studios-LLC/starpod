@@ -5,10 +5,13 @@ const FILE = '.data/fake-storage.json';
 /** The URL of each stored picture, by name. */
 type State = Record<string, string>;
 
-/** Images become data: URLs, so they show with no file server; the file lists which are stored. */
+/**
+ * Images become data: URLs, so they show with no file server; the file lists
+ * which are stored. The name in the URL tells two uploads of one file apart.
+ */
 export const fakeStorage: Storage = {
   async putImage(name, data, contentType) {
-    const url = `data:${contentType};base64,${Buffer.from(data).toString('base64')}`;
+    const url = `data:${contentType};name=${encodeURIComponent(name)};base64,${Buffer.from(data).toString('base64')}`;
     updateJson<State>(FILE, {}, (state) => ({ ...state, [name]: url }));
     return url;
   },

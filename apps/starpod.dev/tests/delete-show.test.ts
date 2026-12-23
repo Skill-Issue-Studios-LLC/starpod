@@ -538,6 +538,37 @@ describe('uploading a picture', () => {
     expect((await send('uploading', 10)).status).toBe(404);
     expect(await photos.imagesOf('uploading')).toEqual([]);
   });
+
+  test.each([
+    ['its show’s pictures can’t be counted', () => vi.spyOn(platform.storage, 'listImages')],
+    ['its show can’t be read', () => vi.spyOn(store, 'getShow')]
+  ])('one is not kept when, once it is stored, %s', async (_what, spy) => {
+    await makeShow('unsure');
+    const put = platform.storage.putImage.bind(platform.storage);
+    let failing: { mockRestore(): void } | undefined;
+    vi.spyOn(platform.storage, 'putImage').mockImplementation(async (...args) => {
+      const url = await put(...args);
+      failing = spy().mockRejectedValue(new Error('down'));
+      return url;
+    });
+    await expect(send('unsure', 10)).rejects.toThrow('down');
+    failing!.mockRestore();
+    expect(await photos.imagesOf('unsure')).toEqual([]);
+  });
+
+  test('the same file again, or for another show, is a picture of its own', async () => {
+    const same = () => new TextEncoder().encode('one logo');
+    const png = { extension: 'png', contentType: 'image/png' };
+    await makeShow('twice');
+    await makeShow('sharer');
+    const url = await photos.storeImage('twice', 'photo', png, same());
+    await photos.storeImage('twice', 'photo', png, same());
+    await photos.storeImage('sharer', 'photo', png, same());
+    expect(await (await fetch(url)).text()).toBe('one logo');
+    await platform.storage.deleteImages([url]);
+    expect(await photos.imagesOf('twice')).toHaveLength(1);
+    expect(await photos.imagesOf('sharer')).toHaveLength(1);
+  });
 });
 
 test('the hourly pass finishes a deletion', async () => {

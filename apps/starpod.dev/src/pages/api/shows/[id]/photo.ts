@@ -22,11 +22,16 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const checked = checkImage(kind, file.type, bytes);
   if (!checked.ok) return problem(checked.problem, checked.status);
   const url = await storeImage(show.id, kind, checked, bytes);
-  // Counted once it is stored, so uploads at once can't all pass.
-  const full = (await imagesOf(show.id)).length > IMAGES_PER_SHOW;
-  if (!full && (await getShow(show.id))) return Response.json({ url }, { status: 201 });
-  await platform.storage.deleteImages([url]);
-  return full
-    ? problem(`This show has uploaded ${IMAGES_PER_SHOW} photos and logos, the most it can. Email ${CONTACT} if you need more.`, 429)
-    : noSuchShow();
+  let kept = false;
+  try {
+    // Counted once it is stored, so uploads at once can't all pass.
+    const full = (await imagesOf(show.id)).length > IMAGES_PER_SHOW;
+    kept = !full && Boolean(await getShow(show.id));
+    if (kept) return Response.json({ url }, { status: 201 });
+    return full
+      ? problem(`This show has uploaded ${IMAGES_PER_SHOW} photos and logos, the most it can. Email ${CONTACT} if you need more.`, 429)
+      : noSuchShow();
+  } finally {
+    if (!kept) await platform.storage.deleteImages([url]);
+  }
 };
