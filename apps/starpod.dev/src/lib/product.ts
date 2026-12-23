@@ -11,7 +11,7 @@ export const DESCRIPTION = `Starpod turns your podcast feed into a fast, video-f
 
 // Setting a show up and previewing it is free; Standard starts at going live.
 export const PREVIEW_CTA = 'Preview your show free';
-export const GO_LIVE = `$${PRICE}/mo when you go live`;
+export const GO_LIVE = `$${PRICE}/mo from when you check out to go live`;
 
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 
