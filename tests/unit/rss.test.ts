@@ -66,6 +66,15 @@ describe('the feed', () => {
     warn.mockRestore();
   });
 
+  it('plays the file, not a cover listed before it', async () => {
+    fetchMock.mockImplementation(async () =>
+      new Response(FEED.replace(/<enclosure[^>]*>/, '<enclosure url="https://show.example/cover.jpg?w=1"/><enclosure url="https://show.example/one"/>'))
+    );
+    const { getAllEpisodes } = await loadRss();
+    const [episode] = await getAllEpisodes(config);
+    expect(episode!.audio.src).toBe('https://show.example/one');
+  });
+
   it('is fetched once for the show, its episodes, and their video and people', async () => {
     fetchMock.mockImplementation(async () => new Response(FEED));
     const { getAllEpisodes, getShowInfo } = await loadRss();

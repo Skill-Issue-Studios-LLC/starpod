@@ -13,6 +13,7 @@ import {
 } from 'valibot';
 
 import { decodeEntities } from './entities';
+import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
 import { parseFeed } from './feed';
 import {
   extractGuids,
@@ -24,7 +25,6 @@ import {
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
-import { RESERVED } from '../utils/reserved-paths';
 import { truncate } from '../utils/truncate';
 
 // Shares one load among every caller in the process, concurrent ones
@@ -231,14 +231,17 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
     guid: guids[index]
   }));
 
-  const playable = items.filter(({ enclosures, title }) => {
-    if (!enclosures.length) {
-      console.warn(`[starpod] Left out "${title}": the feed gives no file to play.`);
-    }
-    return enclosures.length > 0;
-  });
+  const slugs = episodeSlugs(items);
   const episodes: Array<Episode> = await Promise.all(
-    playable
+    items
+      .flatMap((item, index) => {
+        if (!playable(item.enclosures).length) {
+          console.warn(`[starpod] Left out "${item.title}": the feed gives no file to play.`);
+          return [];
+        }
+        // A trailer has no page, so no slug of its own.
+        return { ...item, episodeSlug: slugs[index] ?? dasherize(item.title) };
+      })
       .map(
         async ({
           description: feedDescription,
@@ -247,6 +250,7 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
           guid,
           title,
           enclosures,
+          episodeSlug,
           published,
           podcast_transcript,
           itunes_duration,
@@ -255,17 +259,13 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
           itunes_season,
           itunes_image
         }) => {
-          const episodeNumber =
-            itunes_episodeType === 'bonus' ? 'Bonus' : itunes_episode?.toString();
-          const episodeSlug = dasherize(title);
           const description =
             feedDescription ?? itunes_summary ?? content_encoded ?? '';
           const episodeContent = content_encoded || description;
           const transcript = pickTranscript(podcast_transcript);
+          const files = playable(enclosures);
           const audioEnclosure =
-            enclosures.find((enclosure) =>
-              enclosure.type?.toLowerCase().startsWith('audio/')
-            ) ?? enclosures[0];
+            files.find((file) => file.type?.toLowerCase().startsWith('audio/')) ?? files[0];
           const id = guid ?? audioEnclosure.url;
 
           return {
@@ -275,7 +275,7 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
             description: truncate(htmlToText(description), 260),
             duration: itunes_duration,
             episodeImage: itunes_image?.href,
-            episodeNumber,
+            episodeNumber: episodeNumber({ itunes_episode, itunes_episodeType }),
             episodeSlug,
             episodeThumbnail: await optimizeImage(itunes_image?.href),
             ...(Number.isInteger(itunes_season) && itunes_season! > 0
@@ -299,43 +299,8 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
       )
   );
 
-  return ownSlugs(episodes);
+  return episodes;
 });
-
-/**
- * Give each episode a slug of its own. Where a title repeats, the last in the
- * feed, usually the oldest, keeps the plain slug, so that a rerun never moves
- * a link already shared; the others add their number. So does a title that is
- * a page of Starpod's own, such as "Contact".
- */
-export function ownSlugs<
-  T extends Pick<Episode, 'episodeNumber' | 'episodeSlug' | 'trailer'>
->(episodes: Array<T>): Array<T> {
-  // A trailer has no page.
-  const plain = new Set(
-    episodes.filter(({ trailer }) => !trailer).map(({ episodeSlug }) => episodeSlug)
-  );
-  const taken = new Set(RESERVED);
-  const free = (slug: string) => !taken.has(slug) && !plain.has(slug);
-  return episodes
-    .toReversed()
-    .map((episode) => {
-      if (episode.trailer) {
-        return episode;
-      }
-      let slug = episode.episodeSlug;
-      if (taken.has(slug)) {
-        slug = `${slug}-${episode.episodeNumber?.toLowerCase() ?? 2}`;
-        let count = 2;
-        while (!free(slug)) {
-          slug = `${episode.episodeSlug}-${++count}`;
-        }
-      }
-      taken.add(slug);
-      return { ...episode, episodeSlug: slug };
-    })
-    .reverse();
-}
 
 export const getAllEpisodes = once(async (config?: StarpodConfig) =>
   (await getFeedItems(config)).filter((episode) => !episode.trailer)
