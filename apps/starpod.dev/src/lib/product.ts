@@ -11,6 +11,9 @@ export const DESCRIPTION = `Starpod turns your podcast feed into a fast, video-f
 
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 
+/** What puts a site online whose plan may not go live: a paused plan resumes, it isn’t bought again. */
+export const goesLive = (paused: boolean) => (paused ? 'when you resume Standard' : 'when you start Standard');
+
 export const features = [
   {
     clip: 'watch',
