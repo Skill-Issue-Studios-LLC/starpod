@@ -5,6 +5,7 @@ import {
   prefetchFeedTranscripts
 } from '../lib/episode-cues';
 import { generateLlmsFullTxt } from '../lib/llms';
+import { guestNames } from '../lib/people';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
 
@@ -15,10 +16,15 @@ export const GET: APIRoute = async ({ site }) => {
   void prefetchFeedTranscripts(episodes);
 
   const transcriptSlugs = new Set<string>();
+  const guestsBySlug = new Map<string, Array<string>>();
   for (const episode of episodes) {
     if (await getEpisodeTranscriptText(episode)) {
       transcriptSlugs.add(episode.episodeSlug);
     }
+    guestsBySlug.set(
+      episode.episodeSlug,
+      await guestNames(episode.episodeSlug)
+    );
   }
 
   const content = generateLlmsFullTxt(
@@ -26,7 +32,8 @@ export const GET: APIRoute = async ({ site }) => {
     episodes,
     starpodConfig,
     transcriptSlugs,
-    site
+    site,
+    guestsBySlug
   );
 
   return new Response(content, {
