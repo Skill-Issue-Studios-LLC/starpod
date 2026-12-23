@@ -7,14 +7,10 @@ import { createHash } from 'node:crypto';
 import { matchNames, personFact } from './cast';
 import { getEpisodeCues } from './episode-cues';
 import { once } from './once';
-import { configuredHost, peopleBySlug, photoOf } from './people';
+import { configuredHost, peopleBySlug } from './people';
+import { personLink, sameAddress, type PersonLink } from './person-link';
 import { getAllEpisodes, type Episode } from './rss';
 import { talkOf, type Talk } from './talk';
-
-export interface PersonLink {
-  href: string;
-  label: string;
-}
 
 export interface PersonPage {
   id: string;
@@ -47,28 +43,6 @@ export function personSlug(id: string): string {
   const hash = createHash('sha256').update(id).digest('hex').slice(0, 8);
   return safe ? `${safe}-${hash}` : hash;
 }
-
-/** A web address as a link labeled by where it goes; undefined for anything else. */
-export function personLink(href: string | null | undefined): PersonLink | undefined {
-  if (!href || !URL.canParse(href)) {
-    return undefined;
-  }
-  const { hostname, protocol } = new URL(href);
-  if (protocol !== 'https:' && protocol !== 'http:') {
-    return undefined;
-  }
-  const site = hostname.replace(/^www\./, '');
-  const known: Record<string, string> = {
-    'github.com': 'GitHub',
-    'twitter.com': 'Twitter',
-    'x.com': 'Twitter'
-  };
-  return { href, label: known[site] ?? site };
-}
-
-/** The same address, however it is written: no scheme, www or last slash. */
-const sameAddress = (href: string) =>
-  href.toLowerCase().replace(/^https?:\/\/(?:www\.)?|\/+$/g, '');
 
 async function gather(): Promise<Map<string, PersonPage>> {
   const [bySlug, episodes] = await Promise.all([
@@ -141,7 +115,7 @@ async function gather(): Promise<Map<string, PersonPage>> {
         page.episodes.length > 1 ||
         page.links.length > 0 ||
         Boolean(page.bio) ||
-        Boolean(await photoOf(page.img));
+        Boolean(page.img);
       return earned ? [[id, page] as const] : [];
     })
   );
@@ -150,7 +124,9 @@ async function gather(): Promise<Map<string, PersonPage>> {
 
 /**
  * Everyone with a page, by id. Someone on a single episode with no photo,
- * link or bio has none: it could only repeat that episode's own page.
+ * link or bio has none: it could only repeat that episode's own page. A photo
+ * that doesn't load still counts, so a photo host that is down during one
+ * build takes no one's page away.
  * Gathered once.
  */
 export const personPages = once(gather);

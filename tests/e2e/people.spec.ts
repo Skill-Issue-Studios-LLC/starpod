@@ -36,7 +36,7 @@ test('a row plays its episode, and its time plays from the guest’s first words
   const row = page.locator('.xp-card');
   await expect(row).toHaveCount(1);
 
-  await row.getByRole('button', { name: /^Play from 00:00:25/ }).click();
+  await row.getByRole('button', { name: /^First speaks 00:00:25/ }).click();
   await expect(page.locator('.dock-controls')).toContainText(hero.title);
   await expect(row).toHaveAttribute('data-current', '');
   await expect
@@ -49,6 +49,25 @@ test('a row plays its episode, and its time plays from the guest’s first words
     .getByRole('button', { name: `Play episode ${ethics.number}: ${ethics.title}` })
     .click();
   await expect(page.locator('.dock-controls')).toContainText(ethics.title);
+});
+
+test('a row’s time is easy to press on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(feedGuest);
+  const time = page.getByRole('button', { name: /^First speaks/ });
+  await time.scrollIntoViewIfNeeded();
+
+  const reach = await time.evaluate((button) => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    const x = (left + right) / 2;
+    let up = top;
+    let down = bottom;
+    while (document.elementFromPoint(x, up - 1) === button) up--;
+    while (document.elementFromPoint(x, down + 1) === button) down++;
+    return { height: down - up, title: button.closest('.xp-text')!.querySelector('a')!.getBoundingClientRect().top - down };
+  });
+  expect(reach.height).toBeGreaterThanOrEqual(40);
+  expect(reach.title, 'the title keeps its own clicks').toBeGreaterThanOrEqual(-1);
 });
 
 test('a host’s page lists their latest and links on to the rest', async ({ page }) => {
