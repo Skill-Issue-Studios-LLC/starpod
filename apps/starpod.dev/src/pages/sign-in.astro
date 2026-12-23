@@ -2,7 +2,7 @@
 import * as v from 'valibot';
 
 import Plain from '../layouts/Plain.astro';
-import { auth } from '../server/auth';
+import { GO_LIVE } from '../lib/product';
 import { returnPath, sendSignInLink } from '../server/sign-in-link';
 
 export const prerender = false;
@@ -18,6 +18,9 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), form.get('email'));
   if (email.success) {
+    // Loaded for the POST alone: the form's GET stays clear of the auth
+    // and database clients, which a cold start would otherwise load first.
+    const { auth } = await import('../server/auth');
     if (await sendSignInLink(auth, Astro.request, email.output, next)) {
       sentTo = email.output;
     } else {
@@ -30,7 +33,10 @@ if (Astro.request.method === 'POST') {
 }
 ---
 
-<Plain title="Sign in">
+<Plain
+  title="Sign in"
+  description={`Sign in to Starpod with an emailed link. Set up and preview your podcast site free; ${GO_LIVE}.`}
+>
   <section class="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center pb-24">
     {
       sentTo ? (
@@ -38,7 +44,7 @@ if (Astro.request.method === 'POST') {
           <h1 class="display text-4xl">Check your email</h1>
           <p class="text-lede text-soft">
             We sent a sign-in link to <span class="text-ink">{sentTo}</span>. It works once and
-            expires in five minutes.
+            expires in 30 minutes.
           </p>
           <a href={again} class="inline-block text-[15px] text-aqua underline-offset-4 hover:underline">
             Use a different address
@@ -47,8 +53,11 @@ if (Astro.request.method === 'POST') {
       ) : (
         <form method="post" class="space-y-6">
           <div class="space-y-3">
-            <h1 class="display text-4xl">Sign in to Starpod</h1>
-            <p class="text-soft">We will email you a link. No password to remember.</p>
+            <h1 class="display text-4xl">Start your Starpod site</h1>
+            <p class="text-soft">
+              Enter your email and we will send a link to sign in or create your account. No password to remember.
+            </p>
+            <p class="text-soft">Setting up and previewing your show is free. {GO_LIVE}.</p>
           </div>
           <div class="space-y-2">
             <label for="email" class="block text-[15px] text-muted">Email</label>
@@ -75,6 +84,11 @@ if (Astro.request.method === 'POST') {
           >
             Email me a link
           </button>
+          <p class="text-[14px] text-faint">
+            By signing in you agree to our{' '}
+            <a href="/terms" class="text-muted underline underline-offset-4 hover:text-ink">terms</a> and{' '}
+            <a href="/privacy" class="text-muted underline underline-offset-4 hover:text-ink">privacy page</a>.
+          </p>
         </form>
       )
     }

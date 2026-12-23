@@ -1,7 +1,12 @@
 import { vercel } from 'virtual:starpod/config';
 
+import { CONTACT_LIMITS } from './contact';
 import type { Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
+
+// JSON Schema's maxLength counts code points; /api/contact counts UTF-16 units.
+const limitNote = (limit: number) =>
+  `At most ${limit.toLocaleString('en-US')} UTF-16 code units after trimming, with each line break counted as one. An emoji outside the Basic Multilingual Plane counts as 2.`;
 
 /**
  * Generate an OpenAPI 3.1 specification describing every public machine-usable
@@ -118,9 +123,22 @@ export function generateOpenApiSpec(
                   type: 'object',
                   required: ['name', 'email', 'message'],
                   properties: {
-                    name: { type: 'string' },
-                    email: { type: 'string', format: 'email' },
-                    message: { type: 'string' }
+                    name: {
+                      type: 'string',
+                      maxLength: CONTACT_LIMITS.name,
+                      description: limitNote(CONTACT_LIMITS.name)
+                    },
+                    email: {
+                      type: 'string',
+                      format: 'email',
+                      maxLength: CONTACT_LIMITS.email,
+                      description: limitNote(CONTACT_LIMITS.email)
+                    },
+                    message: {
+                      type: 'string',
+                      maxLength: CONTACT_LIMITS.message,
+                      description: limitNote(CONTACT_LIMITS.message)
+                    }
                   }
                 }
               }
@@ -139,7 +157,7 @@ export function generateOpenApiSpec(
               }
             },
             '400': {
-              description: 'Missing or invalid fields',
+              description: 'Missing, invalid or too long fields',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/Error' }
@@ -172,6 +190,19 @@ export function generateOpenApiSpec(
           responses: {
             '200': {
               description: 'llms.txt content',
+              content: { 'text/plain': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
+      '/llms-full.txt': {
+        get: {
+          operationId: 'getLlmsFullTxt',
+          summary:
+            'llms.txt overview followed by every episode as markdown, with transcripts linked',
+          responses: {
+            '200': {
+              description: 'llms-full.txt content',
               content: { 'text/plain': { schema: { type: 'string' } } }
             }
           }
@@ -239,6 +270,11 @@ export function generateOpenApiSpec(
             published: {
               type: 'integer',
               description: 'Publish date as a Unix timestamp in milliseconds'
+            },
+            undated: {
+              type: 'boolean',
+              description:
+                'True when the feed gave no readable date, so published is a stand-in'
             },
             description: { type: 'string' },
             duration: { type: 'integer', description: 'Duration in seconds' },

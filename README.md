@@ -267,6 +267,8 @@ ChatGPT, Claude, and others.
 
 - `/llms.txt` - Structured file following the llms.txt spec that provides an
   overview of your podcast and links to detailed content
+- `/llms-full.txt` - The llms.txt overview followed by every episode's show
+  notes, in the feed's order, with each transcript linked
 - `/for-llms` - Human-readable guide page specifically designed for AI
   assistants
 - Markdown versions of all pages (`.html.md` endpoints) for clean, LLM-friendly
@@ -290,8 +292,9 @@ can:
 #### Transcript Support
 
 If you provide episode transcripts in
-`src/content/transcripts/[episode-number].md`, they will automatically be
-included in the LLM-accessible content. Transcripts are cleaned (timestamps
+`src/content/transcripts/[episode-number].md`, or
+`src/content/transcripts/[episode-slug].md` for a bonus episode, they will
+automatically be included in the LLM-accessible content. Transcripts are cleaned (timestamps
 removed) and formatted for optimal LLM consumption.
 
 All transcript content is available at `/{episode-slug}.html.md` or
@@ -307,6 +310,7 @@ your `starpod.config.ts` and RSS feed:
 
 - `/llms.txt` - Main discovery file, including "when to use this site" guidance
   for agents and a developer resources section
+- `/llms-full.txt` - Every episode's show notes in one plain-text file
 - `/for-llms` - Human-readable guide page
 - `/for-llms.html.md` - Markdown version of guide
 - `/index.html.md` - Markdown version of the homepage

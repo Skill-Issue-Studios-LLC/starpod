@@ -13,6 +13,7 @@ Sitemap: ${sitemapURL.href}
 
 # Special resources for AI/LLM agents:
 # - ${siteURL.origin}/llms.txt - Structured overview following the llms.txt spec
+# - ${siteURL.origin}/llms-full.txt - Every episode's show notes in one file
 # - ${siteURL.origin}/for-llms - Human-readable guide for AI assistants
 # - ${siteURL.origin}/episodes-index.html.md - Complete episode listing in markdown
 # - ${siteURL.origin}/[episode-slug].html.md - Individual episodes with transcripts

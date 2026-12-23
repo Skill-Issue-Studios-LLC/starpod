@@ -13,7 +13,8 @@ import {
   generateWhenToUseSection,
   generateDeveloperResourcesSection,
   generateHomeMarkdown,
-  generateContactMarkdown
+  generateContactMarkdown,
+  generateLlmsFullTxt
 } from 'starpod/src/lib/llms';
 import type { Episode, Show } from 'starpod/src/lib/rss';
 import type { StarpodConfig } from 'starpod/src/utils/config';
@@ -107,6 +108,11 @@ describe('LLM Utilities', () => {
       const result = truncateDescription(text, 20);
       expect(result.length).toBeLessThanOrEqual(23); // 20 + '...'
       expect(result).toContain('...');
+    });
+
+    it('cuts at a word boundary, on one line', () => {
+      const text = 'This is a long\ndescription that needs to be truncated';
+      expect(truncateDescription(text, 20)).toBe('This is a long...');
     });
 
     it('returns original text if shorter than length', () => {
@@ -310,9 +316,7 @@ describe('LLM Utilities', () => {
       expect(result).toContain(
         'https://podcast.example.com/api/episodes/search.json'
       );
-      expect(result).toContain(
-        'https://podcast.example.com/sitemap-index.xml'
-      );
+      expect(result).toContain('https://podcast.example.com/sitemap-index.xml');
       expect(result).toContain('https://example.com/rss.xml');
     });
   });
@@ -399,6 +403,48 @@ describe('LLM Utilities', () => {
 
       expect(result).toContain('## Transcript');
       expect(result).toContain('Transcript not available');
+    });
+
+    it('lists the guests', () => {
+      const result = generateEpisodeMarkdown(
+        mockEpisode,
+        mockShow,
+        mockConfig,
+        undefined,
+        ['Casey Archer', 'Devon\n  Ray']
+      );
+
+      expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');
+    });
+
+    it('writes each guest as one line of literal text', () => {
+      const result = generateEpisodeMarkdown(
+        mockEpisode,
+        mockShow,
+        mockConfig,
+        undefined,
+        ['# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>']
+      );
+
+      expect(result).toContain(
+        '## Guests\n\n- \\# Sam \\*the\\* \\[Dev\\]\\(x\\)\n- 1\\. Pat\\_Lee\n- \\- Kim \\<b\\>\n'
+      );
+    });
+
+    it('has no guests section without guests', () => {
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+
+      expect(result).not.toContain('## Guests');
+    });
+
+    it('calls a bonus a bonus episode', () => {
+      const result = generateEpisodeMarkdown(
+        { ...mockEpisode, episodeNumber: 'Bonus' },
+        mockShow,
+        mockConfig
+      );
+
+      expect(result).toContain('# Bonus episode: Test Episode');
     });
   });
 
@@ -646,9 +692,7 @@ describe('LLM Utilities', () => {
       expect(result).toContain('# Test Podcast');
       expect(result).toContain('> Test blurb');
       expect(result).toContain('## Latest Episodes');
-      expect(result).toContain(
-        'https://podcast.example.com/episode-1.html.md'
-      );
+      expect(result).toContain('https://podcast.example.com/episode-1.html.md');
       expect(result).toContain('## Explore');
       expect(result).toContain('/episodes-index.html.md');
       expect(result).toContain('/openapi.json');
@@ -701,6 +745,101 @@ describe('LLM Utilities', () => {
       expect(result).toContain('https://twitter.com/host1');
       expect(result).toContain('https://github.com/host1');
       expect(result).toContain('https://apple.com/podcast');
+    });
+  });
+
+  describe('generateLlmsFullTxt', () => {
+    const show: Show = {
+      title: 'Test Podcast',
+      description: 'A test podcast description',
+      image: 'https://example.com/image.jpg',
+      link: 'https://example.com'
+    };
+    const config: StarpodConfig = {
+      blurb: 'Test blurb',
+      description: 'Test description',
+      hosts: [{ name: 'Host One', bio: 'Bio', img: 'host.jpg' }],
+      platforms: {},
+      rssFeed: 'https://example.com/rss.xml'
+    };
+    const episode = (number: string, published: string): Episode => ({
+      id: `ep${number}`,
+      title: `Title ${number}`,
+      published: new Date(published).getTime(),
+      description: `Description ${number}`,
+      duration: 600,
+      content: `<p>Show notes ${number}</p>`,
+      episodeSlug: `episode-${number}`,
+      episodeNumber: number,
+      audio: { src: `https://example.com/${number}.mp3`, type: 'audio/mpeg' }
+    });
+    const episodes = [
+      episode('2', '2024-02-01T12:00:00Z'),
+      episode('1', '2024-01-01T12:00:00Z')
+    ];
+    const site = new URL('https://podcast.example.com');
+    const result = generateLlmsFullTxt(
+      show,
+      episodes,
+      config,
+      new Set(['episode-2']),
+      site
+    );
+
+    it('starts with the llms.txt header and no recent-episodes list', () => {
+      expect(result.startsWith(generateLlmsTxt(show, [], config, site))).toBe(
+        true
+      );
+      expect(result).not.toContain('## Recent Episodes');
+    });
+
+    it('includes every episode markdown twin in the order given', () => {
+      for (const ep of episodes) {
+        const twin = generateEpisodeMarkdown(ep, show, config);
+        expect(result).toContain(
+          twin.slice(0, twin.lastIndexOf('## Transcript'))
+        );
+      }
+      expect(result.indexOf('# Episode 2: Title 2')).toBeLessThan(
+        result.indexOf('# Episode 1: Title 1')
+      );
+      expect(result).toContain('Show notes 1');
+    });
+
+    it('names each episode\'s guests, as its markdown twin does', () => {
+      const withGuests = generateLlmsFullTxt(
+        show,
+        episodes,
+        config,
+        new Set(),
+        site,
+        new Map([['episode-2', ['Grace Hopper']]])
+      );
+      const twin = generateEpisodeMarkdown(
+        episodes[0],
+        show,
+        config,
+        undefined,
+        ['Grace Hopper']
+      );
+      expect(withGuests).toContain(
+        twin.slice(0, twin.lastIndexOf('## Transcript'))
+      );
+      expect(withGuests).toContain('Grace Hopper');
+    });
+
+    it('links transcripts instead of including them', () => {
+      expect(result).toContain(
+        '[Full transcript](https://podcast.example.com/episode-2.html.md)'
+      );
+      expect(result).not.toContain('episode-1.html.md)');
+      expect(result.match(/Transcript not available/g)).toHaveLength(1);
+    });
+
+    it('is linked from llms.txt', () => {
+      expect(generateLlmsTxt(show, [], config, site)).toContain(
+        '(https://podcast.example.com/llms-full.txt)'
+      );
     });
   });
 });

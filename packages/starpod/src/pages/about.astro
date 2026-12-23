@@ -37,7 +37,8 @@ const everyone = [
     [...castBySlug.values()].flat().map((person) => [person.id, person])
   ).values()
 ];
-const show = everyone.length ? await getShowInfo() : undefined;
+const show = await getShowInfo();
+const description = `Meet the hosts of ${show.title}: ${new Intl.ListFormat('en').format(hosts.map((host) => host.name))}. ${starpodConfig.blurb}`;
 const bySlug = new Map(
   (everyone.length ? await getAllEpisodes() : []).map((item) => [
     item.episodeSlug,
@@ -50,10 +51,10 @@ const tile = async (item: Episode) => ({
   number: item.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${item.episodeNumber}`,
   title: item.title,
   art:
-    (await optimizeImage(item.episodeImage ?? show!.image, {
+    (await optimizeImage(item.episodeImage ?? show.image, {
       width: 320,
       height: 320
-    })) ?? show!.image
+    })) ?? show.image
 });
 
 // Each configured host's record: the same name, or surely the same person,
@@ -144,7 +145,7 @@ const voiceName: Record<number, string> = {
 };
 ---
 
-<Layout title="About">
+<Layout description={description} title="About">
   <div class="relative z-10">
     <PageHeader title="About the show">
       <p class="m-0">{starpodConfig.description}</p>
@@ -262,7 +263,7 @@ const voiceName: Record<number, string> = {
               )}
 
               {linksFor(host).length > 0 && (
-                <ul class="ab-host-links row-start-6 mx-6 mt-1 flex flex-wrap gap-2 self-start">
+                <ul class="ab-host-links row-start-6 mx-6 mt-1 flex flex-wrap gap-2 self-start pointer-coarse:gap-y-3.5">
                   {linksFor(host).map(({ href, Icon, label }) => (
                     <li>
                       <a

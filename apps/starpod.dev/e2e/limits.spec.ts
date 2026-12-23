@@ -1,4 +1,19 @@
+import { readJson, updateJson } from '../src/server/platform/fake/files';
 import { expect, hydrated, signIn, test } from './fixture';
+
+type FakeHosting = { projects: Record<string, string>; deployments: Record<string, { projectId: string; createdAt: number }> };
+
+/** Keeps the show's builds on the fake host building, however slow the run: it marks them ready a few seconds in. */
+function holdBuilding(slug: string) {
+  const projectId = readJson<FakeHosting>('.data/fake-hosting.json', { projects: {}, deployments: {} }).projects[slug];
+  expect(projectId).toBeTruthy();
+  updateJson<FakeHosting>('.data/fake-hosting.json', { projects: {}, deployments: {} }, (state) => ({
+    ...state,
+    deployments: Object.fromEntries(
+      Object.entries(state.deployments).map(([id, d]) => [id, d.projectId === projectId ? { ...d, createdAt: Date.now() + 60 * 60_000 } : d])
+    )
+  }));
+}
 
 test('a show previews one at a time, and a third trial show is refused', async ({ page, feedUrl }) => {
   const stamp = Date.now();
@@ -9,6 +24,7 @@ test('a show previews one at a time, and a third trial show is refused', async (
   const first = await create(`limits-a-${stamp}`);
   expect(first.status()).toBe(201);
   const { id } = (await first.json()) as { id: string };
+  holdBuilding(`limits-a-${stamp}`);
 
   // Another preview of the same show waits for the one building.
   const again = await page.request.post(`/api/shows/${id}/preview`, { data: {} });

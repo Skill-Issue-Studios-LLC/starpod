@@ -1,3 +1,4 @@
+import { episodes, FEED_ONLY_WORDS } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 test.describe('llms.txt', () => {
@@ -11,6 +12,27 @@ test.describe('llms.txt', () => {
     expect(body).toContain('## When To Use This Site');
     expect(body).toContain('## Developer Resources');
     expect(body).toContain('/openapi.json');
+  });
+});
+
+test.describe('llms-full.txt', () => {
+  test("serves every episode as plain text, in the feed's order", async ({
+    request
+  }) => {
+    const response = await request.get('/llms-full.txt');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe(
+      'text/plain; charset=utf-8'
+    );
+
+    const body = await response.text();
+    expect(body).toContain('## When To Use This Site');
+    const titles = body
+      .split('\n')
+      .filter((line) => /^# (Episode \d+|Bonus episode): /.test(line))
+      .map((line) => line.slice(line.indexOf(': ') + 2));
+    expect(titles).toEqual(episodes.map((episode) => episode.title));
+    expect(body).not.toContain(FEED_ONLY_WORDS);
   });
 });
 

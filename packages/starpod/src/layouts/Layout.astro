@@ -25,6 +25,7 @@ import {
 
 import { hostVoices } from '../lib/cast';
 import { getShowInfo } from '../lib/rss';
+import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
 import '../styles/global.css';
@@ -57,17 +58,22 @@ export interface Props {
   imageUrl?: string;
   /** The page's Open Graph type. */
   ogType?: 'website' | 'article';
+  /** The page's own name; the document title adds the show's after it. */
   title: string;
+  /** The last breadcrumb, when it should be shorter than the title. */
+  crumb?: string;
 }
 
-const { imageUrl, ogType = 'website', title } = Astro.props;
+const { crumb, imageUrl, ogType = 'website' } = Astro.props;
+const title = pageTitle(Astro.props.title, show.title);
 
 const canonicalURL =
   Astro.props.canonicalURL ?? new URL(Astro.url.pathname, Astro.site);
-const description = Astro.props.description ?? starpodConfig.description;
+const description = metaDescription(
+  Astro.props.description ?? starpodConfig.description
+);
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isHome = path === '/';
-const siteUrl = new URL('/', Astro.site).href;
 
 // standard.site publication discovery hint. Bluesky's AppView needs this
 // `<link rel="site.standard.publication">` tag on every page (home + episodes)
@@ -116,6 +122,12 @@ const publicationLinkTag =
     />
     <meta name="generator" content={Astro.generator} />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={show.title}
+      href={starpodConfig.rssFeed}
+    />
 
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
@@ -162,33 +174,11 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <link rel="preload" as="image" href={show.image} />
     <Font cssVariable="--astro-font-familjen" preload />
-    <Font cssVariable="--astro-font-archivo" />
+    <Font cssVariable="--astro-font-archivo" preload />
     <Font cssVariable="--astro-font-young-serif" />
 
-    <JsonLd
-      item={{
-        '@context': 'https://schema.org',
-        '@type': 'PodcastSeries',
-        name: show.title,
-        about: starpodConfig.blurb,
-        description: show.description,
-        url: siteUrl,
-        webFeed: starpodConfig.rssFeed,
-        author: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        publisher: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        image: show.image
-      }}
-    />
+    <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
 
     {publicationLinkTag && <Fragment set:html={publicationLinkTag} />}
 
@@ -247,7 +237,7 @@ const publicationLinkTag =
                 data-tip={show.title}
                 {...{ 'data-⚓️-to': '--slot', 'data-⚓️-fill': '' }}
               >
-                <ShowArtwork image={show.image} />
+                <ShowArtwork image={show.image} sizes="72px" srcset={show.imageSrcset} />
                 <!-- The now-playing ring holds the media clock itself: the art
                      is an anchored piece, and a write to it re-lays them all. -->
                 <i
@@ -383,7 +373,9 @@ const publicationLinkTag =
              keyboard and assistive tech it's the same link, so it stays out
              of their way. -->
         <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
-          <span class="w-9 flex-none"><ShowArtwork image={show.image} /></span>
+          <span class="w-9 flex-none"
+            ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
+          >
           <a aria-hidden="true" class="truncate no-underline" href="/" tabindex="-1"
             >{show.title}</a
           >
@@ -410,7 +402,7 @@ const publicationLinkTag =
         {
           !isHome && (
             <div class="crumbs mb-5 text-sm">
-              <Breadcrumbs title={title} />
+              <Breadcrumbs title={crumb ?? Astro.props.title} />
             </div>
           )
         }

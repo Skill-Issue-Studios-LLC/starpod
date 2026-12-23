@@ -325,6 +325,10 @@ export const collections = {
 };
 ```
 
+A bonus episode's transcript is named by the episode's slug, the last part
+of its URL (`<episode-slug>.md`). Any episode can use its slug instead of its
+number.
+
 `[HH:MM:SS]` timestamps become clickable and seek the player. Without a
 file, Starpod falls back to the transcript referenced by the feed's
 `<podcast:transcript>` tag. Write speakers as `[00:01:23] **Name:** text` and
@@ -523,7 +527,7 @@ export default defineConfig({
     imagesConfig: {
       formats: ['image/avif'],
       remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }],
-      sizes: [160, 320, 640, 960, 1280, 1920]
+      sizes: [160, 320, 480, 640, 960, 1280, 1920]
     },
     webAnalytics: { enabled: true }
   }),

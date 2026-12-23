@@ -20,6 +20,7 @@ import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
+import { loaded } from './platform/on-first-call';
 import { siteFiles } from './site/files';
 import type { SiteFile } from './platform/types';
 
@@ -38,6 +39,8 @@ export async function siteUrl(show: Show): Promise<string> {
  */
 export async function projectOf(show: Show): Promise<string> {
   if (show.projectId) return show.projectId;
+  // Load the host's SDK before the lease starts, so loading can't outlast it.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, 30_000))) {
     throw new Busy('Your site is being set up. Try again in a moment.');
@@ -70,6 +73,12 @@ export class Superseded extends Error {}
  * (`reserved`). If the show is claimed meanwhile, the build is not recorded
  * for its new owner (recordSubmitted).
  */
+/** The host answered and turned the build down, so it never started. */
+const refused = (error: unknown) => {
+  const status = (error as { statusCode?: number } | null)?.statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
+
 export async function deployPreview(show: Show, settings: ShowSettings, reserved: string): Promise<Deployment> {
   let projectId: string;
   let files: SiteFile[];
@@ -83,23 +92,25 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     await deleteDeployment(reserved);
     throw error;
   }
-  let deployment: Deployment;
-  let recorded: boolean;
+  let id: string;
   try {
-    const { id } = await platform.hosting.deploy(projectId, files, 'preview', reserved);
-    deployment = startDeployment(id, 'preview', new Date());
-    recorded = await recordSubmitted(show.id, reserved, deployment);
+    ({ id } = await platform.hosting.deploy(projectId, files, 'preview', reserved));
   } catch (error) {
-    // The host may have taken it, so it still counts, but another can start.
-    await saveDeployment(show.id, {
-      state: 'error',
-      id: reserved,
-      target: 'preview',
-      message: 'The build could not be started. Try again.'
-    });
+    // Any other failure may have reached the host, so the reserved row stays
+    // building and holds the next preview until refreshDeployment finds it on
+    // the host or ages it into a failure.
+    if (refused(error)) {
+      await saveDeployment(show.id, {
+        state: 'error',
+        id: reserved,
+        target: 'preview',
+        message: 'The build could not be started. Try again.'
+      });
+    }
     throw error;
   }
-  if (!recorded) throw new NotOwned();
+  const deployment = startDeployment(id, 'preview', new Date());
+  if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
   return deployment;
 }
 
@@ -127,6 +138,7 @@ export async function deploy(
   // recorded as pending before the host hears of it, so a rebuild's check
   // sees every Publish that may have gone out before it, recorded or not.
   // A Publish waits its turn; a rebuild yields, and the cron tries again.
+  await loaded(platform.hosting);
   const token = crypto.randomUUID();
   if (!(await waitForLock('submit', show.id, token, rebuilds === undefined ? 30_000 : 0))) {
     if (rebuilds !== undefined) throw new Superseded();

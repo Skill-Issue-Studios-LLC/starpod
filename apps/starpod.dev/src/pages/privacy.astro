@@ -1,0 +1,71 @@
+---
+import Site from '../layouts/Site.astro';
+import { CONTACT } from '../lib/product';
+
+const title = 'Privacy';
+const description = 'What Starpod collects when you sign in and host a show, who processes it, and how to have it deleted.';
+const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/privacy', Astro.site).href }];
+---
+
+<Site title={`${title} · Starpod`} description={description} schema={schema}>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <h1 class="display text-section">Privacy</h1>
+    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2026-12-22">December 22, 2026</time></p>
+    <div class="guide mt-10">
+      <p>
+        Starpod is run by Skill Issue Studios LLC. This page covers starpod.dev and the sites it hosts for shows. If you
+        run the open source Starpod yourself, none of it reaches us.
+      </p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li>
+          <strong>Your email address</strong>, when you sign in. We use it to send your sign-in links and to match you
+          to your billing.
+        </li>
+        <li>
+          <strong>Your sessions.</strong> While you are signed in, a cookie identifies your session, and we store the IP
+          address and browser it came from. We also count sign-in requests per address to limit abuse.
+        </li>
+        <li>
+          <strong>Your shows</strong>: the feed address you paste, what we read from that feed, your settings, the photos
+          and logos you upload, and the domains you connect.
+        </li>
+      </ul>
+      <p>
+        We do not run analytics or advertising on starpod.dev, and we do not sell anything we collect. The demo on the
+        home page is a live embed of whiskey.fm, a Starpod site that counts visits with Vercel Web Analytics and Speed
+        Insights.
+      </p>
+
+      <h2>Who processes it</h2>
+      <ul>
+        <li><strong>Vercel</strong> hosts starpod.dev and every show's site, and stores uploaded photos and logos.</li>
+        <li><strong>Turso</strong> holds our database: accounts, sessions and shows.</li>
+        <li><strong>Resend</strong> sends the sign-in emails.</li>
+        <li>
+          <strong>Polar</strong> is the merchant of record for Standard. It takes your payment details, collects sales tax
+          and sends receipts. We never see your card. Polar tells us your subscription's state and the email on it.
+        </li>
+      </ul>
+
+      <h2>Your show's site is public</h2>
+      <p>
+        A show's site publishes what its feed and settings hold, including people's names, bios and photos. Uploaded
+        photos and logos are served from public addresses. Every show site measures page speed with Vercel Speed
+        Insights and counts visits with Vercel Web Analytics. Visit counting is on for a new show, and its owner can turn
+        it off in the show's settings.
+      </p>
+
+      <h2>Keeping and deleting it</h2>
+      <p>
+        When a subscription ends, the site goes offline and we keep its settings, so it can come back as it was. To have
+        your account and shows deleted, email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from the address you sign in
+        with.
+      </p>
+
+      <h2>Questions</h2>
+      <p>Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. If this page changes, the date above changes with it.</p>
+    </div>
+  </main>
+</Site>

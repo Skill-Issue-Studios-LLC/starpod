@@ -90,7 +90,9 @@
   position: relative;
   aspect-ratio: var(--demo-w, 1440) / var(--demo-h, 900);
   overflow: hidden;
-  background: var(--color-night) url('/media/whiskey-poster.jpg') center / cover;
+  background-color: var(--color-night);
+  background-position: center;
+  background-size: cover;
 }
 .demo-viewport iframe {
   position: absolute;

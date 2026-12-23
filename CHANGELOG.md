@@ -1,5 +1,49 @@
 # Changelog
 
+## Release (2026-12-23)
+
+* starpod 3.1.0 (minor)
+
+#### :rocket: Enhancement
+* Other
+  * [#180](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/180) perf(starpod.dev): load SDKs on first use to cut cold starts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#174](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/174) perf(starpod.dev): cut landing-page weight ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#167](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/167) feat(starpod.dev): discovery files, structured data and guides ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#164](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/164) feat(starpod.dev): claim links to hand a trial show to its hosts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `starpod`
+  * [#178](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/178) feat(starpod): serve /llms-full.txt with every episode's show notes ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#176](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/176) perf(starpod): load art at its shown size and prefetch on hover ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#161](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/161) Motion that keeps its speed, and UX fixes from flow testing ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :bug: Bug Fix
+* `starpod`
+  * [#172](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/172) fix(starpod): titles, descriptions, linked structured data and sitemap dates ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#170](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/170) fix(starpod): deliver long contact messages and cap field lengths ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#166](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/166) fix(starpod): valid structured data and VideoObject for episodes ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#160](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/160) Use American spellings throughout ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#171](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/171) fix(starpod.dev): settle lost preview submissions, legacy checkouts and the limits flake ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#165](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/165) feat(starpod.dev): cap trial shows and preview builds ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :memo: Documentation
+* [#163](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/163) Record the Starpod 3.0 plan and its decisions ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* `starpod`
+  * [#184](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/184) docs(starpod): fix file paths in DESIGN.md ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#182](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/182) test(e2e): deflake the closing card's layer check ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#177](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/177) ci: run starpod.dev's unit and e2e tests ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#169](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/169) ci: preview whiskey.fm with a pull request's packages ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#159](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/159) Landing page: self-service sign-up, Skill Issue Studios footer, clearer FAQs ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#155](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/155) starpod.dev 4/4: staging suite and CI workflow ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#154](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/154) starpod.dev 3/4: onboarding, settings, publish and domains ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#153](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/153) starpod.dev 2/4: landing page and sign-in ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#152](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/152) starpod.dev 1/4: platform core (shows, services, site generation) ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-12-13)
 
 * starpod 3.0.0 (major)

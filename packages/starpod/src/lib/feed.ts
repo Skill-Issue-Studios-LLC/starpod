@@ -69,7 +69,7 @@ export function parseFeed(xml: string) {
           textIn(item.summary?.$text) ??
           item.description ??
           textIn(item.summary),
-        published: date ? Date.parse(date) : Date.now(),
+        published: date ? Date.parse(date) : undefined,
         enclosures: [
           ...list(item.enclosure),
           ...list(item['media:thumbnail']),

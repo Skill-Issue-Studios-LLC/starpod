@@ -81,13 +81,14 @@ export const FeedSnapshotSchema = v.object({
 export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
 
 /**
- * `ended` lists subscriptions that ended before the current one, so a late
- * event for one of them cannot bring it back. A canceled plan's own
- * subscription has ended too, without being listed.
+ * `ended` lists subscriptions that ended before the current one (on a
+ * trial, a former owner's that ended), so a late event for one of them
+ * cannot bring it back. A canceled plan's own subscription has ended too,
+ * without being listed.
  */
 const subscription = { subscriptionId: v.string(), ended: v.optional(v.array(v.string())) };
 export const PlanSchema = v.variant('state', [
-  v.object({ state: v.literal('trial') }),
+  v.object({ state: v.literal('trial'), ended: v.optional(v.array(v.string())) }),
   v.object({ state: v.literal('active'), ...subscription }),
   v.object({ state: v.literal('past_due'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })

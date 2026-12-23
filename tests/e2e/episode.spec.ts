@@ -32,7 +32,7 @@ const byNumber = (episode: Episode) => `/${episode.number}`;
 
 /** What an episode page's meta says about it. */
 const metaOf = (episode: Episode) => ({
-  title: `${episode.title} - ${show.title} - Episode ${episode.number ?? 'Bonus'}`,
+  title: `${episode.title} - ${show.title} - ${episode.number ? `Episode ${episode.number}` : 'Bonus episode'}`,
   // The summary's first words, as text.
   description: new RegExp(
     `^${episode.summary
@@ -159,6 +159,23 @@ test.describe('transcripts', () => {
     await expect(
       page.getByText('No transcript for this one yet.', { exact: false })
     ).toHaveCount(0);
+  });
+
+  // A bonus episode has no number to name its markdown transcript by, so
+  // the file is named by the episode's slug instead.
+  test('finds a bonus episode\'s markdown transcript by its slug', async ({
+    page,
+    request
+  }) => {
+    await page.goto(bonus.path);
+
+    await expect(timestampButtons(page).first()).toHaveText(/^\d{1,2}:\d{2}/);
+    await expect(
+      page.locator('article.transcript strong').first()
+    ).toHaveText('Ada Lovelace');
+
+    const twin = await (await request.get(`${bonus.path}.html.md`)).text();
+    expect(twin).toContain('**Ada Lovelace:** Line 1.');
   });
 
   // A real mouse on its way to a timestamp crosses the turn's head, which
@@ -293,9 +310,7 @@ test.describe('episode page navigation', () => {
     await expect(bar.locator('.ep-bar-name')).toContainText(sections.title);
 
     await play.click();
-    await expect(page.locator('.dock-controls')).toContainText(
-      sections.title
-    );
+    await expect(page.locator('.dock-controls')).toContainText(sections.title);
   });
 
   test('section links track the section in view and the indicator follows', async ({
@@ -525,9 +540,7 @@ test.describe('episode page navigation', () => {
       `#${await person.getAttribute('aria-controls')}`
     );
     await expect(panel).toBeVisible();
-    await expect(
-      panel.getByRole('link', { name: ethics.title })
-    ).toBeVisible();
+    await expect(panel.getByRole('link', { name: ethics.title })).toBeVisible();
     await expect(
       panel.getByRole('link', {
         name: `All 3 episodes with ${guests.casey.name}`
@@ -575,8 +588,12 @@ test.describe('episode page navigation', () => {
     const pager = page.getByRole('navigation', {
       name: 'Previous and next episode'
     });
-    await expect(pager.locator('a[rel="prev"]')).toContainText(`Ep ${sectionsNeighbour.number}`);
-    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${heroNeighbor.number}`);
+    await expect(pager.locator('a[rel="prev"]')).toContainText(
+      `Ep ${sectionsNeighbour.number}`
+    );
+    await expect(pager.locator('a[rel="next"]')).toContainText(
+      `Ep ${heroNeighbor.number}`
+    );
 
     const shelf = page.getByRole('list', { name: 'Related episodes' });
     await shelf.scrollIntoViewIfNeeded();
@@ -649,7 +666,9 @@ test.describe('episode page navigation', () => {
 const tabKey = (browserName: string) =>
   browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
 
-test("the stage's people link to the episodes they are on", async ({ page }) => {
+test("the stage's people link to the episodes they are on", async ({
+  page
+}) => {
   await page.goto(sections.path);
   const cast = page.locator('.stage .cast');
   const names = await cast.locator('.cast-name').allTextContents();
@@ -794,7 +813,9 @@ test.describe('episode page review fixes', () => {
       link.textContent = 'The long transcript';
       document.body.append(link);
     }, byNumber(longTranscript));
-    await page.locator('#to-long').evaluate((link: HTMLElement) => link.click());
+    await page
+      .locator('#to-long')
+      .evaluate((link: HTMLElement) => link.click());
     // Client-side navigations take up to ~9s on CI's runners under load.
     await expect(page).toHaveURL(new RegExp(`${byNumber(longTranscript)}$`), {
       timeout: 15_000
@@ -863,7 +884,10 @@ test.describe('the section bar and the dock', () => {
     await page.setViewportSize({
       width: 1460,
       height: Math.round(
-        before!.y + before!.height / 2 + (880 - floating!.y) - floating!.height / 2
+        before!.y +
+          before!.height / 2 +
+          (880 - floating!.y) -
+          floating!.height / 2
       )
     });
     await page.evaluate(() => scrollTo(0, 0));
@@ -1217,7 +1241,7 @@ test('going back to an episode left by its number morphs into its card', async (
 });
 
 test.describe('episode sponsors', () => {
-  test("a sponsor links to its own URL unless the episode gives one", async ({
+  test('a sponsor links to its own URL unless the episode gives one', async ({
     page
   }) => {
     const card = page
@@ -1249,10 +1273,14 @@ test.describe('the reading place', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   for (const place of [900, 1500]) {
-    test(`Back and a reload return to ${place}px down the page`, async ({ page }) => {
+    test(`Back and a reload return to ${place}px down the page`, async ({
+      page
+    }) => {
       // Loaded, hydrated, and done moving (its fonts and transcript arriving).
       const arrived = async () => {
-        await expect(page.locator('astro-island:has(.stage-play)').first()).not.toHaveAttribute('ssr', {
+        await expect(
+          page.locator('astro-island:has(.stage-play)').first()
+        ).not.toHaveAttribute('ssr', {
           timeout: 30_000
         });
         await page.waitForLoadState('load');
@@ -1260,19 +1288,29 @@ test.describe('the reading place', () => {
         await page.waitForTimeout(700);
       };
       const read = async () => {
-        await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), place);
+        await page.evaluate(
+          (top) => scrollTo({ top, behavior: 'instant' }),
+          place
+        );
         // The router keeps the place once the scroll has ended.
-        await expect.poll(() => page.evaluate(() => history.state?.scrollY)).toBe(place);
+        await expect
+          .poll(() => page.evaluate(() => history.state?.scrollY))
+          .toBe(place);
       };
       const expectPlace = async () => {
         await arrived();
-        expect(Math.abs((await page.evaluate(() => scrollY)) - place)).toBeLessThanOrEqual(2);
+        expect(
+          Math.abs((await page.evaluate(() => scrollY)) - place)
+        ).toBeLessThanOrEqual(2);
       };
       await page.goto(sections.path);
       await arrived();
       await read();
       // The page's own reload: Playwright's, in Firefox, is a new visit.
-      await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
+      await Promise.all([
+        page.waitForEvent('load'),
+        page.evaluate(() => location.reload())
+      ]);
       await expectPlace();
 
       await read();

@@ -163,9 +163,15 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
           inArray(t.domain.showId, db.select({ id: t.show.id }).from(t.show).where(claimable))
         )
       ),
-    db.update(t.show).set({ ownerId, claimToken: null }).where(claimable).returning()
+    db.update(t.show).set({ ownerId, claimToken: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
   ]);
   return row && toShow(row);
+}
+
+/** Who made the show; recorded by the time it first changes hands. */
+export async function creatorOf(id: string): Promise<string | undefined> {
+  const row = await db.query.show.findFirst({ columns: { createdBy: true }, where: eq(t.show.id, id) });
+  return row?.createdBy ?? undefined;
 }
 
 /**
