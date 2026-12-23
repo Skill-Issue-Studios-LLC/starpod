@@ -96,3 +96,58 @@ test.each([
     state
   });
 });
+
+test.each([
+  ['pending', 0, 'building'],
+  ['in-progress', 60_000, 'building'],
+  ['succeeded', 0, 'ready'],
+  ['failed', 0, 'ready'],
+  ['skipped', 0, 'ready'],
+  // Vercel has given up on it, and may never say so.
+  ['in-progress', 60 * 60_000, 'ready']
+])('production is %s to move, asked %i ms ago: it reads as %s', async (jobStatus, ago, state) => {
+  const getProject = vi.fn().mockImplementation(async ({ rollbackInfo }) => ({
+    targets: { production: { id: 'dpl_1', readyState: 'READY' } },
+    // Null unless it is asked for.
+    lastAliasRequest: rollbackInfo ? { jobStatus, requestedAt: Date.now() - ago, toDeploymentId: 'dpl_0' } : null
+  }));
+  const vercel = { projects: { getProject } } as unknown as Vercel;
+  expect(await vercelHosting(vercel, 'team_1', 'sites.example').productionDeployment('prj_1')).toEqual({ id: 'dpl_1', state });
+});
+
+test('every page of a project’s builds is listed, the ones already deleted left out', async () => {
+  const getDeployments = vi
+    .fn()
+    .mockResolvedValueOnce({
+      deployments: [
+        { uid: 'dpl_4', target: null, readyState: 'BUILDING', createdAt: 4_000, meta: { studioRef: 'pending:abc' } },
+        { uid: 'dpl_3', target: 'production', readyState: 'READY', createdAt: 3_000, ready: 3_500 }
+      ],
+      pagination: { next: 2_500 }
+    })
+    .mockResolvedValueOnce({
+      deployments: [
+        { uid: 'dpl_2', target: 'production', readyState: 'DELETED', createdAt: 2_000 },
+        { uid: 'dpl_1', target: null, readyState: 'CANCELED', createdAt: 1_000 }
+      ],
+      pagination: { next: null }
+    });
+  const vercel = { deployments: { getDeployments } } as unknown as Vercel;
+  expect(await vercelHosting(vercel, 'team_1', 'sites.example').listDeployments('prj_1')).toEqual([
+    { id: 'dpl_4', target: 'preview', state: 'building', createdAt: 4_000, ref: 'pending:abc' },
+    { id: 'dpl_3', target: 'production', state: 'ready', createdAt: 3_000, readyAt: 3_500 },
+    { id: 'dpl_1', target: 'preview', state: 'failed', createdAt: 1_000 }
+  ]);
+  expect(getDeployments.mock.calls[1][0]).toMatchObject({ projectId: 'prj_1', until: 2_500 });
+});
+
+test('deleting a build already gone is fine, and any other refusal is not', async () => {
+  const deleteDeployment = vi
+    .fn()
+    .mockRejectedValueOnce(Object.assign(new Error('Not found'), { statusCode: 404 }))
+    .mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+  const hosting = vercelHosting({ deployments: { deleteDeployment } } as unknown as Vercel, 'team_1', 'sites.example');
+  await hosting.deleteDeployment('dpl_1');
+  expect(deleteDeployment.mock.calls[0][0]).toEqual({ id: 'dpl_1', teamId: 'team_1' });
+  await expect(hosting.deleteDeployment('dpl_1')).rejects.toThrow('Forbidden');
+});

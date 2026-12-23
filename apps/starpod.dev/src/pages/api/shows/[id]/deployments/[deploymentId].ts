@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro';
 
 import { getDeployment, getShow, recordedAs } from '../../../../../server/db/store';
+import { unrecorded } from '../../../../../server/deployment';
 import { ownedShow, problem } from '../../../../../server/http';
-import { refreshDeployment, unrecorded } from '../../../../../server/publish';
+import { refreshDeployment } from '../../../../../server/publish';
 
 export const prerender = false;
 

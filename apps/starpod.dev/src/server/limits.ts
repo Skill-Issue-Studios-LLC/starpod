@@ -6,9 +6,10 @@
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
 import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import { pendingId } from './deployment';
 import type { Show } from './model';
 import { canGoLive } from './plan';
-import { pendingId, refreshDeployment } from './publish';
+import { refreshDeployment } from './publish';
 
 /** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;

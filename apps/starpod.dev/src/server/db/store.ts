@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -415,6 +415,24 @@ export async function publishIfNewer(
 
 export async function deleteDeployment(id: string): Promise<void> {
   await db.delete(t.deployment).where(eq(t.deployment.id, id));
+}
+
+/**
+ * Deletes the settled rows among `ids`, whose builds the host no longer has.
+ * A preview a limit counts keeps its row unless it started before `counted`:
+ * without it, an account could build past its limits.
+ */
+export async function forgetDeployments(ids: string[], counted: Date): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .delete(t.deployment)
+    .where(
+      and(
+        inArray(t.deployment.id, ids),
+        ne(t.deployment.state, 'building'),
+        or(isNull(t.deployment.countedFor), lt(t.deployment.createdAt, counted))
+      )
+    );
 }
 
 /**

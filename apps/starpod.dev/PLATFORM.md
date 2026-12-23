@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
+  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, delete old builds
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -159,9 +159,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
-  Vercel reports production serves it. The published settings, earlier
-  builds and domains stay, and once the plan may go live again, a site
-  whose production serves anything but its published build is rebuilt.
+  Vercel reports production serves it. The published settings and domains
+  stay, and once the plan may go live again, a site whose production serves
+  anything but its published build is rebuilt.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
   tell. Polar is
@@ -193,6 +193,28 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   record carries on how many failed in a row before it, so old records can
   go, and after the second the owner is emailed, once until a build works or
   they publish.
+- **Old builds.** A build stores the whole site, so `cleanup.ts` deletes
+  what a ready build supersedes, on Vercel and here. A show keeps:
+  production's target as Vercel reports it, the site build before it to roll
+  back to, a ready production build newer than both, the newest ready
+  preview, the newest build of each target if it failed, and whatever is
+  still building. Studio's own records don't decide what production serves:
+  the target is read from Vercel, again right before each production build
+  is deleted. While it is building or failed, or a rollback or promotion
+  made in Vercel's dashboard is still moving it, no ready production build
+  goes. A production build ready for less than ten minutes stays too, since
+  Vercel may be about to serve it. Once production serves the offline page,
+  an ended plan's site builds all go: until then each still answers at its
+  `*.vercel.app` address. Every pass works from what Vercel lists, deletes
+  at most ten builds, and logs a failure without failing the publish it runs
+  in. The hourly pass runs it for every show, which is the retry, and deletes
+  at most 100 builds in all, since Vercel allows a team 200 deletions in ten
+  minutes. A deleted preview's record stays for a day if a limit counts it.
+  Vercel stops billing a build's storage when it is deleted. A build that
+  succeeded can be restored under the project's Settings → Security for
+  about as long as it had existed, at least a day and at most 30.
+  All of this assumes that the project's `targets.production` names the build
+  visitors get, also after a rollback: [Staging](#staging) has the check.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
@@ -307,6 +329,35 @@ to run on a later commit). Each run makes four Vercel deployments. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
+
+One check is made by hand, because the suite never rolls back: that
+`targets.production` names the build visitors get after a rollback and after
+the next publish, when Vercel no longer moves the domains by itself. It makes
+three small deployments in the staging team, needs `jq` and the Vercel CLI,
+and runs from `apps/starpod.dev` in bash or zsh:
+
+```bash
+export $(grep -E '^VERCEL_(TOKEN|TEAM_ID)=' .env.staging | tr -d '"')
+name=starpod-stg-rollback-$(date +%s); cd "$(mktemp -d)"
+vc() { vercel "$@" --token "$VERCEL_TOKEN" --scope "$VERCEL_TEAM_ID"; }
+publish() { echo "build $1" > index.html; vc deploy --prod --yes; }
+show() {
+  curl -s -H "Authorization: Bearer $VERCEL_TOKEN" \
+    "https://api.vercel.com/v9/projects/$name?teamId=$VERCEL_TEAM_ID&rollbackInfo=true" |
+    jq '{named: .targets.production.id, job: .lastAliasRequest}'
+  curl -s -H "Authorization: Bearer $VERCEL_TOKEN" \
+    "https://api.vercel.com/v4/aliases/$name.vercel.app?teamId=$VERCEL_TEAM_ID" | jq '{served: .deploymentId}'
+}
+vc project create "$name" && vc link --project "$name" --yes
+first=$(publish 1); publish 2; show
+vc rollback "$first" --yes; show
+publish 3; show
+vc project delete "$name"
+```
+
+`named` and `served` must be the same ID all three times. If they differ,
+`deleteOldBuilds` can delete the build visitors get: don't ship it before
+`productionDeployment` reads the served build instead.
 
 Cost: Polar's sandbox is free. `show.spec.ts` takes one show
 through its whole life, so a run makes four Vercel deployments: two site
