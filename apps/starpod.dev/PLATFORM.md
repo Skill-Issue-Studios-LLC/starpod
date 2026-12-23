@@ -266,8 +266,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   subscription the show still has at Polar. Each step works from what is
   still there and takes "already gone" for an answer, so the hourly pass
   (`finishDeletions`) finishes one that failed or crashed. It does so before
-  it reads any feed, but starts no deletion after a minute, so that live
-  shows get the rest of its five. The deletion tried longest ago goes first.
+  it reads any feed, but waits a minute at most, so that live shows get the
+  rest of its five. A deletion still under way then goes on beside them, and
+  the one tried longest ago goes first on the next pass.
 - **What arrives after a deletion.** The emptied row, and with it the
   address, stays for 25 hours, and the owner is told so. Until then each
   hourly pass deletes the show again, with whatever has arrived since: an

@@ -662,6 +662,7 @@ test('the hourly pass finishes a deletion', async () => {
 });
 
 test('the hourly pass leaves time for live shows when deletions hang, and gives each deletion its turn', async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   const hanging = Array.from({ length: 6 }, (_, i) => `hanging${i}`);
   for (const id of hanging) {
     await makeShow(id);
@@ -670,7 +671,7 @@ test('the hourly pass leaves time for live shows when deletions hang, and gives 
   const tried = new Set<string>();
   vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(async ({ slug }) => {
     tried.add(slug);
-    pass(30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     throw new Error('timed out');
   });
   let began = Date.now();
@@ -678,13 +679,42 @@ test('the hourly pass leaves time for live shows when deletions hang, and gives 
   whileReading = async () => void (read = Date.now() - began);
   await makeShow('waiting', { plan: active, published: { ...settings(), rssFeed: 'https://example.com/waiting.xml' } });
   expect((await hourly()).status).toBe(200);
-  expect(read).toBeLessThanOrEqual(90_000);
+  expect(read).toBeLessThanOrEqual(60_000);
   for (let i = 0; i < 2; i++) {
     pass(HOUR);
     began = Date.now();
     await hourly();
   }
   expect([...tried].sort()).toEqual(hanging);
+});
+
+test('the hourly pass goes on to live shows after a minute though one deletion is still under way, and a later one finishes it', async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  const show = await fullShow('endless');
+  await store.markDeleted(show.id, 'u1');
+  let started = () => {};
+  const underWay = new Promise<void>((resolve) => (started = resolve));
+  let cutOff = (_: Error) => {};
+  vi.spyOn(platform.hosting, 'deleteProject').mockImplementationOnce(() => {
+    started();
+    return new Promise((_, reject) => (cutOff = reject));
+  });
+  let read = false;
+  whileReading = async () => void (read = true);
+  await makeShow('patient', { plan: active, published: { ...settings(), rssFeed: 'https://example.com/patient.xml' } });
+  const checked = hourly();
+  await underWay;
+  expect(read).toBe(false);
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  expect((await checked).status).toBe(200);
+  expect(read).toBe(true);
+  expect(await leftOf(show)).not.toEqual(nothing);
+
+  cutOff(new Error('the function ended'));
+  await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringContaining('endless'), expect.anything()));
+  pass(HOUR);
+  await hourly();
+  expect(await leftOf(show)).toEqual(nothing);
 });
 
 test('the hourly pass finishes a deletion before it waits for any feed', async () => {

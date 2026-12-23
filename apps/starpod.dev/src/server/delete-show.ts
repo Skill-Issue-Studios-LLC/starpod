@@ -112,22 +112,38 @@ export async function deleteForOwner(show: Show): Promise<boolean> {
   return true;
 }
 
-/** How long the hourly pass may go on starting deletions: the rest of its five minutes is for live shows. */
+/** How long the hourly pass waits for deletions: the rest of its five minutes is for live shows. */
 const PASS_MS = 60_000;
 
 /**
  * Finishes the deletions that stopped halfway, removes what has arrived for
- * deleted shows since, and forgets the ones whose time is up. Any it has no
- * time for come first on the next pass.
+ * deleted shows since, and forgets the ones whose time is up. One still
+ * under way after a minute goes on beside the rest of the pass, and if it
+ * is cut off, a later pass finishes it. The ones not reached come first on
+ * the next.
  */
 export async function finishDeletions(): Promise<void> {
-  const until = Date.now() + PASS_MS;
   const shows = await deletedShows();
-  for (const [done, { id, slug }] of shows.entries()) {
-    if (Date.now() >= until) {
-      console.warn(`[delete-show] ${shows.length - done} deleted shows wait for the next pass`);
-      return;
+  let over = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      over = true;
+      resolve();
+    }, PASS_MS);
+  });
+  try {
+    for (const [done, { id, slug }] of shows.entries()) {
+      const deletion = deleteShow(id).catch((error: unknown) =>
+        console.error(`[delete-show] could not finish deleting ${slug}`, error)
+      );
+      await Promise.race([deletion, deadline]);
+      if (over) {
+        console.warn(`[delete-show] out of time with ${shows.length - done} of ${shows.length} deleted shows to finish`);
+        return;
+      }
     }
-    await deleteShow(id).catch((error: unknown) => console.error(`[delete-show] could not finish deleting ${slug}`, error));
+  } finally {
+    clearTimeout(timer);
   }
 }
