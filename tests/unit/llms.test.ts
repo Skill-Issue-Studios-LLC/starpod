@@ -806,6 +806,28 @@ describe('LLM Utilities', () => {
       expect(result).toContain('Show notes 1');
     });
 
+    it('names each episode\'s guests, as its markdown twin does', () => {
+      const withGuests = generateLlmsFullTxt(
+        show,
+        episodes,
+        config,
+        new Set(),
+        site,
+        new Map([['episode-2', ['Grace Hopper']]])
+      );
+      const twin = generateEpisodeMarkdown(
+        episodes[0],
+        show,
+        config,
+        undefined,
+        ['Grace Hopper']
+      );
+      expect(withGuests).toContain(
+        twin.slice(0, twin.lastIndexOf('## Transcript'))
+      );
+      expect(withGuests).toContain('Grace Hopper');
+    });
+
     it('links transcripts instead of including them', () => {
       expect(result).toContain(
         '[Full transcript](https://podcast.example.com/episode-2.html.md)'

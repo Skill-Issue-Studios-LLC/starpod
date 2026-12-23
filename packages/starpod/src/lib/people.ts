@@ -136,6 +136,14 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
   return people;
 }
 
+/** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
+export async function guestNames(episodeSlug: string): Promise<Array<string>> {
+  return ((await peopleBySlug()).get(episodeSlug) ?? [])
+    .filter((person) => !person.isHost)
+    .map((person) => person.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * The configured host a cast person is, by the name `peopleBySlug()` gives
  * them, for their profile links.

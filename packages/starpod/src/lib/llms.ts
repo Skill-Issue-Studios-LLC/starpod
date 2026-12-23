@@ -505,14 +505,21 @@ export function generateLlmsFullTxt(
   episodes: Episode[],
   config: StarpodConfig,
   transcriptSlugs: Set<string>,
-  siteUrl?: URL
+  siteUrl?: URL,
+  guestsBySlug = new Map<string, Array<string>>()
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
   let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
   for (const episode of episodes) {
-    const markdown = generateEpisodeMarkdown(episode, show, config);
+    const markdown = generateEpisodeMarkdown(
+      episode,
+      show,
+      config,
+      undefined,
+      guestsBySlug.get(episode.episodeSlug)
+    );
     content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
     content += transcriptSlugs.has(episode.episodeSlug)
       ? `## Transcript\n\n[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)\n\n`

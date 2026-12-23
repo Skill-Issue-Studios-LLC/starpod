@@ -6,7 +6,7 @@ import {
   getEpisodeTranscriptText,
   prefetchFeedTranscripts
 } from '../lib/episode-cues';
-import { peopleBySlug } from '../lib/people';
+import { guestNames } from '../lib/people';
 import starpodConfig from 'virtual:starpod/config';
 
 export async function getStaticPaths() {
@@ -33,10 +33,7 @@ export const GET: APIRoute = async ({ props }) => {
 
   const transcriptContent = await getEpisodeTranscriptText(episode);
 
-  const guests = ((await peopleBySlug()).get(episode.episodeSlug) ?? [])
-    .filter((person) => !person.isHost)
-    .map((person) => person.name)
-    .sort((a, b) => a.localeCompare(b));
+  const guests = await guestNames(episode.episodeSlug);
 
   const markdown = generateEpisodeMarkdown(
     episode,
