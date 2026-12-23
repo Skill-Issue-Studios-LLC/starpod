@@ -951,11 +951,24 @@ const landed = (page: Page) =>
 const near = (at: number, from: number) =>
   expect(Math.abs(at - from)).toBeLessThanOrEqual(1);
 
+/** Scroll a share of the way down the page, with a row of cards in the middle
+    of the window: a card its edge cuts off is brought in when it takes focus. */
+const scrollPartway = (page: Page, share: number) =>
+  page.evaluate((share) => {
+    const target = document.documentElement.scrollHeight * share;
+    const off = (li: Element) => {
+      const box = li.getBoundingClientRect();
+      return scrollY + (box.top + box.bottom - innerHeight) / 2;
+    };
+    const [top] = [...document.querySelectorAll('.xp-list > .xp-card')]
+      .map(off)
+      .sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    scrollTo(0, top!);
+  }, share);
+
 /** Open a card partway down the archive. */
 async function openPartway(page: Page) {
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.35)
-  );
+  await scrollPartway(page, 0.35);
   await expect.poll(() => parksInView(page)).toBe(false);
   const from = await rested(page);
   const index = await page.evaluate(() => {
@@ -1738,9 +1751,7 @@ test('comes back to the card it left, closing or returning', async ({
       },
       [index, part] as const
     );
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.4)
-  );
+  await scrollPartway(page, 0.4);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   // The whole card nearest the middle of the view, once the window has
   // followed there. Cards run tall, so pick by distance rather than a band.
