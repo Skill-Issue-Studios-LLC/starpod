@@ -22,7 +22,7 @@ test('signs in with an emailed link and signs out', async ({ page }) => {
   await page.locator('#pricing').getByRole('link', { name: 'Preview your show free' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
 
-  await expect(page.getByText('$19/mo when you go live')).toBeVisible();
+  await expect(page.getByText('$19/mo from when you check out to go live')).toBeVisible();
   await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', '/terms');
   await expect(page.getByRole('link', { name: 'privacy page' })).toHaveAttribute('href', '/privacy');
 
