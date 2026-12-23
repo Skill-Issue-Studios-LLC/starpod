@@ -15,9 +15,11 @@ import {
 import { decodeEntities } from './entities';
 import { parseFeed } from './feed';
 import {
+  extractChaptersByGuid,
   extractGuids,
   extractPeopleByGuid,
   extractVideosByGuid,
+  type FeedChapters,
   type FeedPerson,
   type FeedVideo
 } from './feed-media';
@@ -118,6 +120,8 @@ export interface Episode {
   // The episode's hosts and guests from its `<podcast:person>` tags, when the
   // feed names them (src/lib/people.ts prefers the cast source's).
   people?: Array<FeedPerson>;
+  // The chapters the feed gives, for src/lib/chapters.ts to read.
+  chapters?: FeedChapters;
   // A transcript referenced by the feed's `<podcast:transcript>` tag, if any.
   // Used as a fallback when no explicit markdown transcript is provided for the
   // episode.
@@ -219,6 +223,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
   const [feed, xml] = await Promise.all([readFeed(feedUrl), fetchFeedXml(feedUrl)]);
   const videos = extractVideosByGuid(xml);
   const people = extractPeopleByGuid(xml);
+  const chapters = extractChaptersByGuid(xml);
   const guids = extractGuids(xml);
   let items = parse(FeedSchema, feed).items.map((item, index) => ({
     ...item,
@@ -277,7 +282,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
               type: audioEnclosure.type ?? 'audio/mpeg'
             },
             video: videos.get(id),
-            people: people.get(id)
+            people: people.get(id),
+            chapters: chapters.get(id)
           };
         }
       )

@@ -7,9 +7,11 @@
  * An item's video is its first alternate enclosure whose type is video or an
  * HLS playlist; the `<podcast:source uri>` inside it is the stream URL. Its
  * people are its `<podcast:person>` tags: a name, and a role, photo and link
- * when given.
+ * when given. Its chapters are the file `<podcast:chapters>` links to, or
+ * Podlove Simple Chapters written in the item itself.
  */
 
+import type { Chapter } from './chapters';
 import { decodeEntities } from './entities';
 
 export interface FeedVideo {
@@ -25,6 +27,13 @@ export interface FeedPerson {
   href?: string;
 }
 
+export interface FeedChapters {
+  /** The `<podcast:chapters>` JSON file. */
+  url?: string;
+  /** Podlove Simple Chapters (`<psc:chapter>`). */
+  inline?: Array<Chapter>;
+}
+
 const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
 
 // Attribute names are fixed by this module, never taken from the feed.
@@ -32,8 +41,11 @@ const ATTRIBUTE_PATTERNS = {
   href: /\bhref\s*=\s*(["'])(.*?)\1/i,
   img: /\bimg\s*=\s*(["'])(.*?)\1/i,
   role: /\brole\s*=\s*(["'])(.*?)\1/i,
+  start: /\bstart\s*=\s*(["'])(.*?)\1/i,
+  title: /\btitle\s*=\s*(["'])(.*?)\1/i,
   type: /\btype\s*=\s*(["'])(.*?)\1/i,
-  uri: /\buri\s*=\s*(["'])(.*?)\1/i
+  uri: /\buri\s*=\s*(["'])(.*?)\1/i,
+  url: /\burl\s*=\s*(["'])(.*?)\1/i
 } as const;
 
 function attribute(
@@ -54,6 +66,10 @@ function characterData(raw: string): string {
     .join('')
     .trim();
 }
+
+/** A link worth showing: one to the web. */
+export const webUrl = (url: unknown) =>
+  typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined;
 
 export function isVideoType(type: string): boolean {
   const lower = type.toLowerCase();
@@ -146,4 +162,43 @@ export function extractPeopleByGuid(
   }
 
   return people;
+}
+
+/**
+ * Map each item's guid to its chapters, for items that give any. A Podlove
+ * start is Normal Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction
+ * or not.
+ */
+export function extractChaptersByGuid(xml: string): Map<string, FeedChapters> {
+  const chapters = new Map<string, FeedChapters>();
+
+  for (const [guid, body] of itemsOf(xml)) {
+    if (!guid) {
+      continue;
+    }
+    const link = body.match(/<podcast:chapters\b[^>]*>/i)?.[0];
+    const url = link && attribute(link, 'url');
+    const inline: Array<Chapter> = [];
+    for (const [tag] of body.matchAll(/<psc:chapter\b[^>]*>/gi)) {
+      const at = attribute(tag, 'start') ?? '';
+      const title = attribute(tag, 'title')?.trim();
+      if (title && /^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(at)) {
+        inline.push({
+          start: at
+            .split(':')
+            .reduce((total, part) => total * 60 + Number(part), 0),
+          title,
+          url: webUrl(attribute(tag, 'href'))
+        });
+      }
+    }
+    if (url || inline.length) {
+      chapters.set(guid, {
+        url,
+        inline: inline.length ? inline : undefined
+      });
+    }
+  }
+
+  return chapters;
 }

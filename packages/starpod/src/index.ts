@@ -162,6 +162,10 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/episodes/[page].json.ts'
   },
   {
+    pattern: '/api/chapters/[episode].json',
+    entrypoint: 'api/chapters/[episode].json.ts'
+  },
+  {
     pattern: '/api/cues/[episode].json',
     entrypoint: 'api/cues/[episode].json.ts'
   },

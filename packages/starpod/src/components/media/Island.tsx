@@ -46,11 +46,14 @@ import {
 } from '../state';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
+import { currentChapter } from './chapters';
 import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine } from './engine';
+import { hangFromButton } from './hang';
 import MediumSwitch from './MediumSwitch';
 import PlayToggle from './PlayToggle';
-import Scrubber from './Scrubber';
+import Scrubber, { ChapterTicks } from './Scrubber';
 import { isTyping } from './shortcuts';
+import SleepButton from './SleepButton';
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 const HOME_NAME: Record<IslandHome, string> = { pill: 'Pill', card: 'Card', dock: 'Dock', rail: 'Rail' };
@@ -84,9 +87,9 @@ export type DockFit = 'full' | 'move' | 'icon' | 'fold' | 'lean' | 'tight';
  * pixels to spare). Narrower than all of them, the dock is 'tight'.
  */
 const DOCK_ROOM: Array<[DockFit, number]> = [
-  ['full', 1370],
-  ['move', 1217],
-  ['icon', 1136],
+  ['full', 1416],
+  ['move', 1263],
+  ['icon', 1182],
   ['fold', 1036],
   ['lean', 822]
 ];
@@ -187,6 +190,9 @@ function tabStops(island: HTMLElement) {
   );
 }
 
+/** A menu open in the island: it takes Tab and Escape before the card does. */
+const openMenu = (island: HTMLElement) => island.querySelector(':popover-open');
+
 /**
  * While the card is open, Tab and Shift+Tab wrap round the card's own stops,
  * so the keyboard never reaches the page under the scrim: before the card
@@ -196,7 +202,8 @@ function tabStops(island: HTMLElement) {
  */
 function trapTab(event: KeyboardEvent) {
   const island = document.getElementById('player');
-  if (event.key !== 'Tab' || islandAt.value !== 'card' || !island) {
+  // An open menu's own stops are the browser's to walk.
+  if (event.key !== 'Tab' || islandAt.value !== 'card' || !island || openMenu(island)) {
     return;
   }
   const stops = tabStops(island);
@@ -281,10 +288,11 @@ export function go(home: IslandHome) {
     islandHome.value = home;
     return;
   }
-  // The More popover belongs to the dock; it closes as the island leaves.
-  const pop = island.querySelector<HTMLElement>('.island-more-pop');
-  if (pop?.matches(':popover-open')) {
-    pop.hidePopover();
+  // Menus hang where the island was; they close as it leaves.
+  for (const pop of island.querySelectorAll<HTMLElement>('[popover]')) {
+    if (pop.matches(':popover-open')) {
+      pop.hidePopover();
+    }
   }
   // WebKit tweens the island's anchor() insets when its station changes, but
   // not a size given as anchor-size(): the box took its new size at once and
@@ -575,10 +583,10 @@ const MoveIcon = (p: IconProps) => (
 
 /**
  * What a narrow dock does not show, one button away: the home control
- * ("Move player"), and as the dock narrows, speed and mute, the switch and
- * the picture button, the times and Play next. Anchored to its button, it
- * opens above the dock, or below where there is no room, its caret turning
- * with it. Which rows show follows the dock's form (data-fit).
+ * ("Move player"), and as the dock narrows, speed, mute and the sleep timer,
+ * the switch and the picture button, the times and Play next. Hung from its
+ * button, it opens above the dock, or below where there is more room, its
+ * caret turning with it. Which rows show follows the dock's form (data-fit).
  */
 function More({ docked, episode, following }: { docked: boolean; episode: PlayableEpisode; following?: PlayableEpisode }) {
   const next = skipLabel(following);
@@ -586,7 +594,7 @@ function More({ docked, episode, following }: { docked: boolean; episode: Playab
     <div class="island-more PropFLIP">
       <button
         aria-label="Move player"
-        class="icon-button island-more-button anchor-name-[--island-more]"
+        class="icon-button island-more-button"
         popovertarget="island-more"
         title="Move player"
         type="button"
@@ -594,7 +602,7 @@ function More({ docked, episode, following }: { docked: boolean; episode: Playab
         <MoveIcon class="island-more-move" size={20} />
         <MoreIcon class="island-more-dots" size={20} />
       </button>
-      <div class="island-more-pop fixed top-auto right-6 bottom-[calc(var(--dock-h)+20px)] left-auto m-0 overflow-visible border-0 bg-transparent bg-none p-0" id="island-more" popover="auto">
+      <div class="island-more-pop fixed m-0 -mr-1.5 overflow-visible border-0 bg-transparent bg-none p-0" id="island-more" onBeforeToggle={hangFromButton} popover="auto">
         <div class="island-more-in relative grid justify-items-start gap-3 rounded-tray border border-hairline bg-surface p-3 text-ink shadow-float">
           <p class="island-more-times m-0 ml-1 gap-2 text-xs text-muted tabular-nums">
             <span>{elapsed}</span>
@@ -604,6 +612,7 @@ function More({ docked, episode, following }: { docked: boolean; episode: Playab
           <div class="island-more-row island-more-sound items-center gap-1.5">
             <SpeedButton />
             <MuteButton />
+            <SleepButton id="island-sleep-more" />
           </div>
           <div class="island-more-row island-more-picture items-center gap-1.5">
             {episode.video && <MediumSwitch compact />}
@@ -808,6 +817,9 @@ export default function Island() {
       if (home && homeOnScreen(home) === home) {
         go(home);
       } else if (event.key === 'Escape' && islandAt.value === 'card') {
+        if (openMenu(document.getElementById('player')!)) {
+          return;
+        }
         go(islandBack.value);
       } else {
         return;
@@ -859,7 +871,7 @@ export default function Island() {
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
         {episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus'}
         {' · '}
-        {watching ? 'Watching' : 'Listening'}
+        {currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')}
       </span>
     </>
   );
@@ -875,7 +887,7 @@ export default function Island() {
   const onBody = (event: MouseEvent) => {
     const path = event.composedPath();
     const inside = path.slice(0, path.indexOf(event.currentTarget as EventTarget));
-    const control = 'button, a, input, label, select, .island-scrub, .island-queue, .island-station, .island-more, .island-grab';
+    const control = 'button, a, input, label, select, .island-scrub, .island-queue, .island-station, .island-more, .island-grab, [popover]';
     if (!inside.some((el) => el instanceof Element && el.matches(control))) {
       toggleCard();
     }
@@ -987,6 +999,7 @@ export default function Island() {
           </span>
           <span class="island-track relative block min-w-0 flex-1">
             <LiveScrubber episode={episode} />
+            <ChapterTicks episode={episode} />
           </span>
           <span class="dock-time block w-[6.5ch] flex-none text-center text-xs tabular-nums text-muted">
             <span class="block h-lh whitespace-nowrap contain-strict">{remaining}</span>
@@ -1041,6 +1054,7 @@ export default function Island() {
           {episode.video && <MediumSwitch compact shortcut />}
           <SpeedButton />
           <MuteButton />
+          <SleepButton id="island-sleep" />
           <PipButton docked={docked} />
         </div>
 

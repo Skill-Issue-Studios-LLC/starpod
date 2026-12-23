@@ -1,0 +1,35 @@
+{
+  "version": "1.2.0",
+  "chapters": [
+    {
+      "startTime": 0,
+      "title": "Welcome back"
+    },
+    {
+      "startTime": 30,
+      "title": "The news, briefly",
+      "url": "https://example.com/news"
+    },
+    {
+      "startTime": 60,
+      "title": "An advertisement",
+      "toc": false
+    },
+    {
+      "startTime": 75.5,
+      "title": "How the color bars are made, one generated frame at a time"
+    },
+    {
+      "startTime": 140,
+      "title": "Letters from listeners"
+    },
+    {
+      "startTime": 200,
+      "title": "What we got wrong last time"
+    },
+    {
+      "startTime": 255,
+      "title": "Goodbye"
+    }
+  ]
+}

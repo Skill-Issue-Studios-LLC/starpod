@@ -42,10 +42,12 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
+import { chapters } from './chapters';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
+import { sleepsAtEnd, startSleep } from './sleep';
 import { startStageLight } from './stage-light';
 
 let element: HTMLVideoElement | null = null;
@@ -228,7 +230,9 @@ function createElement(): HTMLVideoElement {
       savePosition(id, 0);
     }
     isPlaying.value = false;
-    playNext();
+    if (!sleepsAtEnd()) {
+      playNext();
+    }
   });
 
   return video;
@@ -393,7 +397,11 @@ function setMediaSession(episode: PlayableEpisode) {
     artist: document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ?? '',
     artwork: episode.image
       ? [{ src: new URL(episode.image, location.href).href, sizes: '512x512' }]
-      : []
+      : [],
+    // Not in TypeScript's DOM types yet; browsers without it ignore it.
+    ...{
+      chapterInfo: chapters.peek().map(({ start, title }) => ({ startTime: start, title }))
+    }
   });
   const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
     ['play', () => (isPlaying.value = true)],
@@ -739,6 +747,7 @@ export function startEngine() {
     }
   });
   startStageLight(() => element);
+  startSleep(element);
   const outer = box();
   if (outer) {
     startPip(outer, placeMedia);
@@ -769,6 +778,14 @@ export function startEngine() {
     }
     if (loaded?.id !== episode.id || loaded.medium !== medium) {
       void loadSource(episode, medium);
+    }
+  });
+
+  // An episode's chapters arrive after its metadata was set.
+  effect(() => {
+    const episode = currentEpisode.peek();
+    if (chapters.value.length && episode) {
+      setMediaSession(episode);
     }
   });
 

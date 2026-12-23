@@ -466,6 +466,17 @@
   mask: var(--rocket) center / contain no-repeat;
 }
 
+/* The slider paints its own thumb, under these: they part around it. */
+.chapter-ticks {
+  --at: calc(var(--live-progress, 0) * 100%);
+  mask: linear-gradient(
+    to right,
+    oklch(0% 0 0) calc(var(--at) - var(--ship) / 2),
+    transparent 0 calc(var(--at) + var(--ship) / 2),
+    oklch(0% 0 0) 0
+  );
+}
+
 /* The thumb's travel, moved along by the progress: its left edge is the
    thumb's center, and the sparks start just behind the tail. */
 .ship-particles {
@@ -881,19 +892,18 @@
 
 :root[data-phone] [data-state='card'] .island-tools {
   justify-self: center;
+  gap: 2px;
 }
 
-/* Narrower than the tools' row (318px), they take two lines. */
-@media (max-width: 359px) {
-  :root[data-phone] .island[data-state='card'] {
-    grid-template-rows: 44px var(--art-h) auto 44px 64px 104px auto auto;
-  }
-
-  :root[data-phone] [data-state='card'] .island-tools {
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 8px;
-    width: var(--cw);
+/* Narrower than the tools' row (344px), the switch shows its icons only. */
+@media (max-width: 389px) {
+  :root[data-phone] [data-state='card'] .island-tools .medium-option span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1102,10 +1112,6 @@
       left: calc(var(--pip-gap) + env(safe-area-inset-left));
       right: auto;
     }
-
-    :root[data-phone] .island-more-pop {
-      right: calc(24px + env(safe-area-inset-right));
-    }
   }
 }
 
@@ -1272,7 +1278,7 @@
    full   everything, the home control as a segmented control;
    move   the home control folds into one "Move player" button;
    icon   the watch/listen switch shows its icons only;
-   fold   speed and mute go into the popover;
+   fold   speed, mute and the sleep timer go into the popover;
    lean   so do the switch, the picture button and the bars;
    tight  and the times and Play next; the title gives way. */
 @media (min-width: 1024px) {
@@ -1313,7 +1319,7 @@
     white-space: nowrap;
   }
 
-  .island[data-state='dock']:is([data-fit='fold'], [data-fit='lean'], [data-fit='tight']) .island-tools :is(.island-speed, .island-mute) {
+  .island[data-state='dock']:is([data-fit='fold'], [data-fit='lean'], [data-fit='tight']) .island-tools :is(.island-speed, .island-mute, .island-sleep) {
     display: none;
   }
 
@@ -1365,24 +1371,6 @@
   display: block;
 }
 
-@supports (anchor-name: --a) {
-  .island-more-pop {
-    position-anchor: --island-more;
-    inset: auto;
-    right: anchor(right);
-    bottom: anchor(top);
-    margin: 0 -6px 12px 0;
-    position-try-fallbacks: --island-more-below;
-    container-type: anchored;
-  }
-}
-
-@position-try --island-more-below {
-  bottom: auto;
-  top: anchor(bottom);
-  margin: 12px -6px 0 0;
-}
-
 /* The caret points at the button, and turns when the popover flips below. */
 .island-more-in::after {
   content: '';
@@ -1396,12 +1384,10 @@
   border-radius: 0 0 2px;
 }
 
-@container anchored(fallback: --island-more-below) {
-  .island-more-in::after {
-    top: -5px;
-    bottom: auto;
-    border-radius: 2px 0 0;
-  }
+[data-below] > .island-more-in::after {
+  top: -5px;
+  bottom: auto;
+  border-radius: 2px 0 0;
 }
 
 /* The popover's own radio group is not one of the island's parts: it is

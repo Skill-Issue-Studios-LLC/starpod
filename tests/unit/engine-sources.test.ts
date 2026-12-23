@@ -127,6 +127,25 @@ describe('the engine', () => {
     expect(video.crossOrigin).toBe('anonymous');
   });
 
+  it("gives the system's player the chapters once they are known", async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ chapters: [{ startTime: 0, title: 'One' }, { startTime: 60, title: 'Two' }] })
+    );
+    currentEpisode.value = { ...episode('chaptered'), slug: 'chaptered' };
+    await vi.waitFor(() =>
+      expect(navigator.mediaSession.metadata).toMatchObject({
+        title: 'chaptered',
+        chapterInfo: [
+          { startTime: 0, title: 'One' },
+          { startTime: 60, title: 'Two' }
+        ]
+      })
+    );
+    // The next episode does not inherit them.
+    currentEpisode.value = episode('unchaptered');
+    expect(navigator.mediaSession.metadata).toMatchObject({ title: 'unchaptered', chapterInfo: [] });
+  });
+
   it('loads a source that ran out of retries again on the next Play, where it stopped', () => {
     currentEpisode.value = episode('retry');
     isPlaying.value = true;
