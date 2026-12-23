@@ -2,7 +2,7 @@
  * Who is on each episode, for every page that shows people. Like
  * transcripts (a markdown file, else the feed's), people come from the first
  * source that names the episode: the site's cast source (src/cast), else the
- * feed's `<podcast:person>` tags (src/lib/feed-media.ts), else the show's
+ * feed's `<podcast:person>` tags (src/lib/feed.ts), else the show's
  * hosts from the config.
  *
  * Server-only.

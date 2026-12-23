@@ -167,6 +167,37 @@ describe('the feed', () => {
       expect(episodes[1].video?.src).toBe('https://show.example/plain.mp4');
     });
 
+    it('keeps ids, videos and people with their items when notes or comments hold an <item>', async () => {
+      const own = (id: string) =>
+        item(id, (xml) =>
+          xml
+            .replace(
+              '<description>Notes</description>',
+              '<description><![CDATA[Every <item><guid>fake</guid> needs a guid]]></description>\n<!-- <item><guid>hidden</guid></item> -->'
+            )
+            .replace(
+              /<\/item>$/,
+              `<podcast:alternateEnclosure type="video/mp4"><podcast:source uri="https://show.example/${id}.mp4"/></podcast:alternateEnclosure>
+              <podcast:person>Guest ${id}</podcast:person></item>`
+            )
+        );
+      const episodes = await episodesOf(own('a'), own('b'));
+
+      expect(
+        episodes
+          .slice(1)
+          .map(({ id, title, video, people }) => [
+            id,
+            title,
+            video?.src,
+            people?.[0].name
+          ])
+      ).toEqual([
+        ['a', 'Episode a', 'https://show.example/a.mp4', 'Guest a'],
+        ['b', 'Episode b', 'https://show.example/b.mp4', 'Guest b']
+      ]);
+    });
+
     it('keeps an all-digit title as text', async () => {
       const episodes = await episodesOf(
         item('digits', (xml) =>

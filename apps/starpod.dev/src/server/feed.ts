@@ -4,7 +4,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
-import { extractGuids, extractPeopleByGuid } from 'starpod/src/lib/feed-media.ts';
+import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
@@ -14,7 +14,7 @@ const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@',
   htmlEntities: true,
-  isArray: (name) => name === 'item' || name === 'podcast:person' || name === 'enclosure'
+  isArray: (name) => name === 'item' || name === 'podcast:person'
 });
 
 // fast-xml-parser gives a plain string for a bare element, or an object
@@ -41,13 +41,6 @@ const Person = v.object({
 const Item = v.object({
   guid: v.optional(Text),
   title: v.optional(Text),
-  pubDate: v.optional(Text),
-  'itunes:episode': v.optional(Text),
-  'itunes:episodeType': v.optional(Text),
-  enclosure: v.optional(
-    v.array(v.object({ '@url': v.optional(v.string()), '@type': v.optional(v.string()) })),
-    []
-  ),
   'podcast:person': v.optional(v.array(v.union([Person, Text])))
 });
 
@@ -117,30 +110,55 @@ export type FeedEpisode = {
   people: FeedPerson[];
 };
 
+const PlainText = v.pipe(
+  v.union([v.string(), v.number()]),
+  v.transform((text) => String(text).trim())
+);
+
+/** What the episode list reads of the items Starpod's own parser gives. */
+const Episodes = v.array(
+  v.object({
+    guid: v.optional(v.string()),
+    title: v.optional(PlainText, ''),
+    /** NaN when the feed's date doesn't parse. */
+    published: v.optional(v.union([v.number(), v.nan()])),
+    enclosures: v.array(v.object({ url: v.optional(v.string()), type: v.optional(v.string()) })),
+    people: v.optional(
+      v.array(
+        v.object({
+          name: v.string(),
+          role: v.string(),
+          img: v.optional(v.string()),
+          href: v.optional(v.string())
+        })
+      ),
+      []
+    ),
+    itunes_episode: v.optional(PlainText),
+    itunes_episodeType: v.optional(v.string())
+  })
+);
+
 /**
  * Every episode, oldest first, keyed exactly as Starpod keys them: the
  * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
  * left out, as Starpod leaves them off the site.
  */
 export function parseEpisodes(xml: string): FeedEpisode[] {
-  const { channel } = v.parse(Feed, parser.parse(xml)).rss;
-  const guids = extractGuids(xml);
-  const peopleOf = extractPeopleByGuid(xml);
-  return channel.item
-    .flatMap((item, index) => {
-      if (item['itunes:episodeType']?.toLowerCase() === 'trailer') return [];
-      const guid = guids[index];
-      const audio = item.enclosure.find((e) => e['@type']?.toLowerCase().startsWith('audio/')) ?? item.enclosure[0];
-      const id = guid ?? audio?.['@url'];
+  return v
+    .parse(Episodes, parseStarpodFeed(xml).items)
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+      if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
+      const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
+      const id = guid ?? audio?.url;
       if (!id) return [];
-      const published = Date.parse(item.pubDate ?? '');
       return [
         {
           id,
-          title: item.title ?? '',
-          ...(item['itunes:episode'] && { number: item['itunes:episode'] }),
-          published: Number.isNaN(published) ? 0 : published,
-          people: (guid && peopleOf.get(guid)) || []
+          title,
+          ...(itunes_episode && { number: itunes_episode }),
+          published: published || 0,
+          people
         }
       ];
     })
