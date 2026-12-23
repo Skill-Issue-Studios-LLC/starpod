@@ -69,10 +69,30 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         .map((person) => person.name)
         .filter((name, index, names) => names.indexOf(name) !== index)
     );
+    // The cast's one record for a name; none when two of its people share it.
+    const recordFor = (name: string) => {
+      const match = recordOf.get(name);
+      return match !== undefined && !shared.has(match)
+        ? byName.get(match)
+        : undefined;
+    };
     // A feed host no one in the cast could be goes by the configured host
     // their name surely is, as `matchEach` matches names, unless two
     // configured hosts share that name.
     const castNames = everyone.map((person) => person.name);
+    // The id of someone the cast has no one record for. A name that could be
+    // several of its people may not take the id of any one of them.
+    const idFor = (name: string) => {
+      const id = dasherize(name);
+      if (!personOf.has(id) || !couldBeAny(name, castNames)) {
+        return id;
+      }
+      let suffix = 2;
+      while (personOf.has(`${id}-${suffix}`)) {
+        suffix++;
+      }
+      return `${id}-${suffix}`;
+    };
     const hostNames = config.hosts.map((host) => host.name);
     const soleHost = (name: string | undefined) =>
       name && hostNames.indexOf(name) === hostNames.lastIndexOf(name)
@@ -94,7 +114,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       bySlug.set(
         episode.episodeSlug,
         episode.people.map((person) => {
-          const record = byName.get(recordOf.get(person.name) ?? '');
+          const record = recordFor(person.name);
           const host = soleHost(hostOf.get(person.name));
           if (
             host &&
@@ -104,26 +124,31 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
             nameHost(person.name, host);
           }
           return {
-            id: record?.id ?? dasherize(person.name),
+            bio: record?.bio,
+            id: record?.id ?? idFor(person.name),
             img: record?.img ?? person.img ?? null,
             isHost: person.role === 'host',
-            name: record?.name ?? person.name
+            name: record?.name ?? person.name,
+            url: record?.url ?? person.href
           };
         })
       );
     }
     // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map((host) => {
-      const record = byName.get(recordOf.get(host.name) ?? '');
+      const record = recordFor(host.name);
+      const match = recordOf.get(host.name);
       nameHost(
-        record?.name ?? host.name,
-        record && shared.has(record.name) ? null : host
+        match ?? host.name,
+        match !== undefined && shared.has(match) ? null : host
       );
       return {
-        id: record?.id ?? dasherize(host.name),
+        bio: record?.bio,
+        id: record?.id ?? idFor(host.name),
         img: record?.img ?? host.img ?? null,
         isHost: true,
-        name: record?.name ?? host.name
+        name: record?.name ?? host.name,
+        url: record?.url
       };
     });
     for (const episode of episodes) {

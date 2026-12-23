@@ -6,10 +6,12 @@ import type { ArchiveCard } from './archive';
 
 export interface Props {
   card: ArchiveCard;
+  /** Whether its artwork opens the close-up, as in the explorer, or the episode's page. */
+  opens?: boolean;
   show: Show;
 }
 
-const { card, show } = Astro.props;
+const { card, opens = true, show } = Astro.props;
 const { episode } = card;
 const date = new Date(episode.published);
 const number =
@@ -33,6 +35,11 @@ const media = {
       : undefined,
   'data-thumb': playable.image
 };
+const Art = opens ? 'button' : 'a';
+const artDoes: Record<string, string> = opens
+  ? { 'aria-controls': detailId, 'aria-expanded': 'false', type: 'button' }
+  : // The title links there too: once is enough for the keyboard.
+    { 'aria-hidden': 'true', href: `/${episode.episodeSlug}`, tabindex: '-1' };
 const ids = (people: typeof card.people) =>
   people.map((person) => encodeURIComponent(person.id)).join(' ');
 ---
@@ -58,13 +65,7 @@ const ids = (people: typeof card.people) =>
   data-year={card.year}
 >
   <div class="xp-art-box aspect-square min-w-0 [grid-area:art]">
-    <button
-      aria-controls={detailId}
-      aria-expanded="false"
-      class="xp-art PropFLIP"
-      data-props-for="img"
-      type="button"
-    >
+    <Art class="xp-art PropFLIP" data-props-for="img" {...artDoes}>
       {
         /* Depth lives one level below the box that travels, so its rect
           stays honest: the tilt leans to the pointer, the turn turns over. */
@@ -96,8 +97,8 @@ const ids = (people: typeof card.people) =>
           </span>
         </span>
       </span>
-      <span class="sr-only">Details for episode {number}: {episode.title}</span>
-    </button>
+      {opens && <span class="sr-only">Details for episode {number}: {episode.title}</span>}
+    </Art>
   </div>
   <div class="xp-text PropFLIP">
     <p class="xp-facts PropFLIP">
@@ -112,6 +113,7 @@ const ids = (people: typeof card.people) =>
       >
       <span class="xp-facts-length">{length}</span>
       {episode.video && <span class="xp-facts-kind text-accent-ink font-demibold">Video</span>}
+      <slot name="fact" />
     </p>
     <h3 class="xp-title PropFLIP">
       <a data-vt-title href={`/${episode.episodeSlug}`}>{episode.title}</a>

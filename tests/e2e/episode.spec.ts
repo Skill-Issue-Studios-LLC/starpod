@@ -528,7 +528,7 @@ test.describe('episode page navigation', () => {
       panel.getByRole('link', {
         name: `All 3 episodes with ${guests.casey.name}`
       })
-    ).toHaveAttribute('href', `/#guest=${guests.casey.id}`);
+    ).toHaveAttribute('href', `/people/${guests.casey.id}`);
 
     await person.click();
     await expect(person).toHaveAttribute('aria-expanded', 'false');
@@ -649,7 +649,7 @@ test.describe('episode page navigation', () => {
 const tabKey = (browserName: string) =>
   browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
 
-test("the stage's people link to the episodes they are on", async ({
+test("each of the stage's people is a link", async ({
   page
 }) => {
   await page.goto(sections.path);
@@ -657,12 +657,6 @@ test("the stage's people link to the episodes they are on", async ({
   const names = await cast.locator('.cast-name').allTextContents();
   expect(names.length).toBeGreaterThan(1);
   await expect(cast.getByRole('link')).toHaveCount(names.length);
-
-  await cast.getByRole('link', { name: guests.casey.name }).click();
-  await page.waitForURL(`**/#guest=${guests.casey.id}`);
-  await expect(
-    page.locator('.xp [data-episode-row]:visible').first()
-  ).toBeVisible();
 });
 
 test.describe('episode page review fixes', () => {

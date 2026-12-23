@@ -6,6 +6,9 @@ export interface CastPerson {
   img: string | null;
   isHost: boolean;
   name: string;
+  bio?: string | null;
+  /** Their site or profile, unchecked. */
+  url?: string | null;
 }
 
 /**

@@ -22,6 +22,7 @@ import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
 import { getEpisodeCues, prefetchFeedTranscripts } from '../lib/episode-cues';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
+import { personHrefs, personPages } from '../lib/person-pages';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
   episodeLabel,
@@ -30,6 +31,7 @@ import {
   seriesId
 } from '../lib/seo';
 import { episodeSponsors } from '../lib/sponsors';
+import { talkOf } from '../lib/talk';
 import {
   getRssTranscriptParagraphs,
   type TranscriptParagraph
@@ -81,14 +83,7 @@ const hasTranscript = Boolean(Transcript) || Boolean(rssTranscript?.length);
 // Who speaks, by the names the transcript gives: their voice, when they are
 // first heard, and how much of the talking is theirs.
 const cues = hasTranscript ? ((await getEpisodeCues(episode)) ?? []) : [];
-const talk = new Map<string, { chars: number; first: number; voice?: number }>();
-for (const cue of cues) {
-  if (cue.n) {
-    const said = talk.get(cue.n) ?? { chars: 0, first: cue.s, voice: cue.v };
-    said.chars += cue.t.length;
-    talk.set(cue.n, said);
-  }
-}
+const talk = talkOf(cues);
 const talked = [...talk.values()].reduce((sum, said) => sum + said.chars, 0);
 
 // Speakers in the transcript's gutter speak in the stage's voices: the two who
@@ -163,14 +158,20 @@ const cast = sortCast(
   hostsAndGuests,
   starpodConfig.hosts.map((host) => host.name)
 );
+const pages = await personPages();
+const hrefOf = await personHrefs();
+const pageOf = (id: string) =>
+  pages.has(id) ? new URL(hrefOf(id), Astro.site).href : undefined;
 const hostPeople = await Promise.all(
   cast
     .filter((person) => person.isHost)
-    .map(async (host) => personOf(host.name, await configuredHost(host.name)))
+    .map(async (host) =>
+      personOf(host.name, await configuredHost(host.name), pageOf(host.id))
+    )
 );
 const guestPeople = cast
   .filter((person) => !person.isHost)
-  .map((guest) => personOf(guest.name));
+  .map((guest) => personOf(guest.name, undefined, pageOf(guest.id)));
 // Who in the cast is which of the transcript's speakers: one each, the
 // surest first, so a guest never takes a host's lines for sharing a surname.
 const speakerOf = matchNames(
@@ -189,6 +190,7 @@ const people = await Promise.all(
     const said = speaker ? talk.get(speaker) : undefined;
     return {
       id: person.id,
+      href: hrefOf(person.id),
       name: person.name,
       guest: !person.isHost,
       src: await faceOf(person.img, 128),

@@ -37,13 +37,17 @@ export function seriesId(site: URL | string | undefined): string {
   return `${new URL('/', site).href}#series`;
 }
 
-/** Someone on the show, with their profiles when the config has them. */
-export function personOf(name: string, host?: Host): Person {
+/**
+ * Someone on the show, with their profiles when the config has them and the
+ * address of their own page when they have one.
+ */
+export function personOf(name: string, host?: Host, page?: string): Person {
   const sameAs = [host?.twitter, host?.github, host?.website].filter(
     (url): url is string => Boolean(url)
   );
   return {
     '@type': 'Person',
+    ...(page ? { '@id': `${page}#person`, url: page } : {}),
     name,
     ...(sameAs.length ? { sameAs } : {})
   };
