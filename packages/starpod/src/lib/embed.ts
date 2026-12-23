@@ -1,3 +1,5 @@
+import { readMoment, type Moment } from './moment';
+
 /** What the embed player (`/embed`) reads about its episode. */
 export interface EmbedEpisode {
   title: string;
@@ -8,39 +10,20 @@ export interface EmbedEpisode {
   art: string;
 }
 
-export interface EmbedQuery {
-  slug: string;
-  /** Where to start, when the link names a moment. */
-  start?: number;
-  /** Where to stop, when it names a clip. */
-  end?: number;
-}
-
-const SECONDS = /^\d{1,6}(?:\.\d{1,3})?$/;
-
-function seconds(value: string | null): number | undefined {
-  return value && SECONDS.test(value) ? Number(value) : undefined;
-}
+/** An episode, and where to start and stop when the link names a moment. */
+export type EmbedQuery = { slug: string } & Partial<Moment>;
 
 /**
- * The episode and moment in the page's own address, which anyone can write:
- * a time that isn't plain seconds, or an end that isn't after its start, is
- * left out. Undefined without an episode, or with a slash in its name: no slug
- * has one, and some servers decode it into a path to another file.
+ * The episode and moment in the page's own address, which anyone can write.
+ * Undefined without an episode, or with a slash in its name: no slug has one,
+ * and some servers decode it into a path to another file.
  */
 export function readEmbedQuery(search: string): EmbedQuery | undefined {
-  const query = new URLSearchParams(search);
-  const slug = query.get('episode')?.trim();
+  const slug = new URLSearchParams(search).get('episode')?.trim();
   if (!slug || /[/\\]/.test(slug)) {
     return undefined;
   }
-  const start = seconds(query.get('t'));
-  const end = seconds(query.get('end'));
-  return {
-    slug,
-    ...(start !== undefined && { start }),
-    ...(end !== undefined && end > (start ?? 0) && { start: start ?? 0, end })
-  };
+  return { slug, ...readMoment(search) };
 }
 
 /**

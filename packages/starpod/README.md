@@ -396,10 +396,11 @@ the time it is at:
 ></iframe>
 ```
 
-`t` and `end` are seconds, and both are optional. With `t` the player opens
-there and shows the words being said, when the episode has a timed
-transcript. With `end` too it is a clip, which stops there. Without either,
-`height="160"` is enough. It fits any width from 300px.
+`t` and `end` are written as in [a link to a moment](#links-to-a-moment), and
+both are optional. With `t` the player opens there and shows the words being
+said, when the episode has a timed transcript. With `end` as well it is a
+clip, which stops there. Without either, `height="160"` is enough. It fits any
+width from 300px.
 
 `/embed` is one static page for the whole site, and reads a small
 `/api/embed/<episode-slug>.json`. It plays the audio only, loads it when Play
