@@ -1,0 +1,43 @@
+---
+/** A photo with its caption, and a number over it on Media Glass. */
+import type { PagePhoto } from '../../lib/page-photo';
+import type { CustomPage } from '../../utils/pages';
+import Photo from './Photo.astro';
+
+export interface Props extends Pick<NonNullable<CustomPage['photo']>, 'alt' | 'caption' | 'stat'> {
+  photo: PagePhoto;
+  sizes: string;
+  loading?: 'eager' | 'lazy';
+}
+
+const { alt, caption, loading, photo, sizes, stat } = Astro.props;
+---
+
+<figure class="m-0">
+  <div class="@container relative">
+    <Photo
+      alt={alt}
+      class={`rounded-tile block h-auto w-full ${photo.svg ? '' : 'outline-hairline outline-1 -outline-offset-1'}`}
+      loading={loading}
+      photo={photo}
+      sizes={sizes}
+    />
+    {
+      stat && (
+        <p class="bg-media-glass text-on-media rounded-thumb absolute bottom-3 left-3 m-0 grid max-w-[calc(100%-1.5rem)] gap-1 px-3.5 pt-2.5 pb-3">
+          <span class="font-display text-[clamp(1.5rem,9cqi,2.5rem)] leading-none font-extrabold uppercase tabular-nums [font-stretch:72%]">
+            {stat.value}
+          </span>
+          <span class="font-demibold text-xs leading-snug">{stat.label}</span>
+        </p>
+      )
+    }
+  </div>
+  {
+    caption && (
+      <figcaption class="text-muted mt-2 px-1 text-sm leading-snug font-medium text-pretty">
+        {caption}
+      </figcaption>
+    )
+  }
+</figure>

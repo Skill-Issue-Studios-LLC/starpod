@@ -1,0 +1,99 @@
+---
+/**
+ * A video on a config page. It has no source, so nothing of it loads, until it
+ * is pressed; then it plays with the browser's own controls. It and the player take turns.
+ */
+import { pagePhoto } from '../../lib/page-photo';
+import type { PageSection } from '../../utils/pages';
+import { PlayIcon } from '../icons';
+import Photo from './Photo.astro';
+
+export interface Props {
+  video: Extract<PageSection, { type: 'video' }>;
+}
+
+const { caption, captions, poster, src, title } = Astro.props.video;
+const photo = poster ? await pagePhoto(poster) : undefined;
+const ratio = photo ? photo.width / photo.height : 16 / 9;
+---
+
+<figure class="m-0" style={`max-width: calc(${ratio} * 75svh)`}>
+  <div
+    class="bg-media-ground rounded-frame shadow-soft relative grid place-items-center overflow-clip"
+    data-page-video
+    style={`aspect-ratio: ${ratio}`}
+  >
+    <video
+      aria-label={title}
+      class="absolute inset-0 size-full"
+      playsinline
+      preload="none"
+      data-src={src}
+    >
+      {captions && <track kind="captions" label="Captions" src={captions} />}
+    </video>
+    {photo && <Photo alt="" class="absolute inset-0 size-full" photo={photo} sizes="(min-width: 1024px) 60rem, 94vw" />}
+    {/* The whole frame presses Play. */}
+    <button
+      aria-label={`Play ${title}`}
+      class="stage-play after:absolute after:-inset-[100vmax] after:content-['']"
+      type="button"
+    >
+      <PlayIcon size={30} />
+    </button>
+  </div>
+  {
+    caption && (
+      <figcaption class="text-muted mt-2 px-1 text-sm leading-snug font-medium text-pretty">
+        {caption}
+      </figcaption>
+    )
+  }
+</figure>
+
+<script>
+  import { effect } from '@preact/signals';
+
+  import { isPlaying } from '../state';
+
+  const pauseAll = (except?: HTMLVideoElement) => {
+    for (const video of document.querySelectorAll<HTMLVideoElement>('[data-page-video] video')) {
+      if (video !== except) video.pause();
+    }
+  };
+
+  document.addEventListener('click', ({ target }) => {
+    const button = (target as Element).closest?.('[data-page-video] > button');
+    if (!button) return;
+    const frame = button.parentElement!;
+    const video = frame.querySelector('video')!;
+    const poster = frame.querySelector('img');
+    // The same picture until the first frame, already loaded.
+    video.poster = poster?.currentSrc ?? '';
+    video.src = video.dataset.src!;
+    video.controls = true;
+    poster?.remove();
+    button.remove();
+    video.focus();
+    // Refused, or missing: the browser's controls say so.
+    video.play().catch(() => {});
+  });
+
+  // `play` doesn't bubble, and can arrive after the video was paused again.
+  document.addEventListener(
+    'play',
+    ({ target }) => {
+      const video = target as HTMLVideoElement;
+      if (!video.paused && video.closest('[data-page-video]')) {
+        isPlaying.value = false;
+        pauseAll(video);
+      }
+    },
+    true
+  );
+  effect(() => {
+    if (isPlaying.value) pauseAll();
+  });
+  // In picture-in-picture it would play on, past the page and out of reach.
+  document.addEventListener('astro:before-swap', () => pauseAll());
+</script>

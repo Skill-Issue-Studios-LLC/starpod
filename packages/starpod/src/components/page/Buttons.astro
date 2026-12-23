@@ -1,0 +1,21 @@
+---
+/** Links as buttons, the first one solid. */
+import { linkTo } from '../../lib/page-markdown';
+import type { CustomPage } from '../../utils/pages';
+
+export interface Props {
+  items: NonNullable<CustomPage['buttons']>;
+}
+---
+
+<ul class="m-0 flex list-none flex-wrap gap-3 p-0">
+  {
+    Astro.props.items.map(({ href, label }, index) => (
+      <li>
+        <a class={index === 0 ? 'button-primary' : 'button-secondary'} {...linkTo(href)}>
+          {label}
+        </a>
+      </li>
+    ))
+  }
+</ul>

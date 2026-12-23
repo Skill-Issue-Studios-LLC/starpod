@@ -8,7 +8,10 @@ export interface Props {
     img: string | null;
     name: string;
     url: string;
-    count: number;
+    /** How many episodes they presented. */
+    count?: number;
+    /** What they do, on a line of its own. */
+    text?: string;
   }>;
   /** On an episode's page, a first-time sponsor is presenting this one. */
   onEpisode?: boolean;
@@ -20,29 +23,35 @@ const { onEpisode = true, sponsors } = Astro.props;
 <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3">
   {
     sponsors.map((sponsor) => (
-      <li class="ep-reveal">
+      <li class="ep-reveal grid">
         <a
-          class="ep-sponsor halo flex items-center gap-3.5 rounded-card border border-line bg-surface py-3 pr-3 pl-3.5 text-muted no-underline"
+          class="ep-sponsor halo flex flex-wrap content-start items-center gap-3.5 rounded-card border border-line bg-surface py-3 pr-3 pl-3.5 text-muted no-underline"
           data-props-for="pointer-local"
           href={sponsor.url}
-          rel="noopener"
-          target="_blank"
+          {...(/^https?:/i.test(sponsor.url) && { rel: 'noopener', target: '_blank' })}
         >
           <SponsorLogo sponsor={sponsor} />
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="text-base leading-5 font-demibold text-ink">{sponsor.name}</span>
-            <span class="person-fact text-sm leading-4.5 font-medium text-muted tabular-nums">
-              {sponsor.count > 1
-                ? `Presented ${sponsor.count} episodes`
-                : onEpisode
-                  ? 'Presenting this episode'
-                  : 'Presented 1 episode'}
-            </span>
+            {sponsor.count !== undefined && (
+              <span class="person-fact text-sm leading-4.5 font-medium text-muted tabular-nums">
+                {sponsor.count > 1
+                  ? `Presented ${sponsor.count} episodes`
+                  : onEpisode
+                    ? 'Presenting this episode'
+                    : 'Presented 1 episode'}
+              </span>
+            )}
           </span>
           <span aria-hidden="true" class="ep-pill">
             Visit
             <ArrowOutIcon size={14} />
           </span>
+          {sponsor.text && (
+            <span class="text-md text-text basis-full px-0.5 pb-1 leading-normal text-pretty">
+              {sponsor.text}
+            </span>
+          )}
         </a>
       </li>
     ))

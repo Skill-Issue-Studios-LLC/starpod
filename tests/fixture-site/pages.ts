@@ -8,6 +8,16 @@ export const pages = [
     path: 'sponsor',
     title: 'Sponsor the show',
     intro: 'Put your **brand** in front of people who [listen](/about).',
+    photo: {
+      src: `${ORIGINS.art}/episode-amber.jpg`,
+      alt: 'Ada and Grace on a stage',
+      caption: 'Live in another test',
+      stat: { value: '2K', label: 'Seats, all of them made up' }
+    },
+    buttons: [
+      { label: 'See the numbers', href: '#the-numbers' },
+      { label: 'Talk to us', href: '/contact' }
+    ],
     sections: [
       {
         type: 'packages',
@@ -41,15 +51,69 @@ export const pages = [
         heading: 'On the road',
         items: [
           { src: `${ORIGINS.art}/episode-large.jpg`, alt: 'A large test picture', caption: 'Live in a test' },
+          {
+            src: `${ORIGINS.art}/episode-teal.jpg`,
+            alt: 'A teal test picture',
+            stat: { value: 'Top 10%', label: 'Of made-up shows' }
+          },
           { src: `${ORIGINS.art}/grace-host.jpg`, alt: 'Grace at the desk' }
+        ]
+      },
+      {
+        type: 'video',
+        heading: 'How it went',
+        intro: 'One sponsor’s **ninety days**.',
+        title: 'The campaign reel',
+        // Every browser the suite runs can play an MP3, which not all of them can an MP4.
+        src: `${ORIGINS.media}/quiet-5min.mp3?reel`,
+        poster: `${ORIGINS.art}/episode-large.jpg`,
+        caption: 'Five quiet minutes'
+      },
+      {
+        type: 'people',
+        heading: 'Who reads the ads',
+        items: [
+          {
+            name: 'Ada Example',
+            photo: `${ORIGINS.art}/person-feed.jpg`,
+            role: 'Host',
+            facts: ['Reads every ad herself', 'Has used the product'],
+            link: { label: 'Ada’s site', href: 'https://example.com/ada' }
+          },
+          { name: 'Grace Example', role: 'Also a host' }
         ]
       },
       {
         type: 'quotes',
         heading: 'Kind words',
-        items: [{ text: 'It sold out by lunch.', name: 'Acme', detail: 'A sponsor', href: 'https://example.com/acme' }]
+        items: [
+          { text: 'It sold out by lunch.', name: 'Acme', detail: 'A sponsor', href: 'https://example.com/acme' },
+          {
+            text: 'Never skipped the ad.',
+            name: 'Casey Archer',
+            detail: '@casey · Jan 5, 2026',
+            img: 'casey-archer.jpg',
+            counts: [
+              { value: '1.6K', label: 'likes' },
+              { value: '100K', label: 'views' }
+            ]
+          }
+        ]
       },
       { type: 'sponsors', heading: 'Past sponsors' },
+      {
+        type: 'sponsors',
+        heading: 'Friends of the show',
+        items: [
+          {
+            name: 'Example Hosting',
+            href: 'https://example.com/hosting',
+            img: `${ORIGINS.art}/episode-plum.png`,
+            text: 'Keeps the made-up servers running.'
+          },
+          { name: 'Example Mail', href: 'https://example.com/mail' }
+        ]
+      },
       {
         type: 'questions',
         heading: 'Questions',

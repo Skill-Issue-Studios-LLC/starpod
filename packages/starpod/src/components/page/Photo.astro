@@ -1,0 +1,41 @@
+---
+/** A config page's picture, in its own shape. */
+import { Image } from 'astro:assets';
+
+import type { PagePhoto } from '../../lib/page-photo';
+
+export interface Props {
+  photo: PagePhoto;
+  alt: string;
+  sizes: string;
+  class?: string;
+  loading?: 'eager' | 'lazy';
+}
+
+const { alt, class: className, loading = 'lazy', photo, sizes } = Astro.props;
+const { height, src, svg, width } = photo;
+---
+
+{
+  svg ? (
+    <img
+      alt={alt}
+      class={className}
+      height={height}
+      loading={loading}
+      src={String(src)}
+      width={width}
+    />
+  ) : (
+    <Image
+      alt={alt}
+      class={className}
+      height={height}
+      loading={loading}
+      sizes={sizes}
+      width={width}
+      widths={[320, 640, 960, 1280].filter((each) => each <= width)}
+      {...(typeof src === 'string' ? { src } : { src })}
+    />
+  )
+}

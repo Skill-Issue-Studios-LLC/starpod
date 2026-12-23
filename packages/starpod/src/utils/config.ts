@@ -124,8 +124,8 @@ export type StarpodConfig = {
   links?: Array<NavLink>;
   /**
    * Extra pages, such as a sponsor page: each a path, a title and a list of
-   * sections (text, packages, stats, shares, photos, quotes, questions,
-   * sponsors, buttons). Give one a place in the navigation with `links`. For
+   * sections (text, packages, stats, shares, photos, video, people, quotes,
+   * questions, sponsors, buttons). Give one a place in the navigation with `links`. For
    * anything these can't express, add an Astro page to your src/pages/.
    */
   pages?: Array<CustomPage>;

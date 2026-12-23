@@ -193,7 +193,7 @@ export function generateLlmsTxt(
  * Text as one line of literal markdown: whitespace collapsed, and anything
  * that would read as markup or start a block escaped.
  */
-function literalLine(text: string) {
+export function literalLine(text: string) {
   return text
     .replace(/\s+/g, ' ')
     .trim()

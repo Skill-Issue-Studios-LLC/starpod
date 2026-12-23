@@ -6,10 +6,13 @@ import pages from 'virtual:starpod/pages';
 import '../styles/episode.css';
 import JsonLd from '../components/JsonLd.astro';
 import PageHeader from '../components/PageHeader.astro';
+import Buttons from '../components/page/Buttons.astro';
+import Figure from '../components/page/Figure.astro';
 import Section from '../components/page/Section.astro';
 import Layout from '../layouts/Layout.astro';
 import { getAllEpisodes } from '../lib/rss';
-import { markdownText, renderMarkdown } from '../lib/page-markdown';
+import { markdownText, renderMarkdown, sectionIds } from '../lib/page-markdown';
+import { pagePhoto } from '../lib/page-photo';
 
 const page = pages.find(({ path }) => `/${path}` === Astro.routePattern)!;
 
@@ -23,7 +26,9 @@ if (taken) {
   );
 }
 
+const ids = sectionIds(page.sections);
 const intro = page.intro && (await renderMarkdown(page.intro));
+const photo = page.photo && (await pagePhoto(page.photo.src));
 const description =
   page.description?.trim() ||
   (page.intro && (await markdownText(page.intro))) ||
@@ -53,20 +58,48 @@ const faq: WithContext<FAQPage> | undefined = questions.length
 <Layout description={description} title={page.title}>
   {faq && <JsonLd item={faq} slot="head" />}
   <div class="relative z-10">
-    {
-      intro ? (
-        <PageHeader title={page.title}>
-          <div
-            class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
-            set:html={intro}
-          />
-        </PageHeader>
-      ) : (
-        <PageHeader title={page.title} />
-      )
-    }
+    <div
+      class:list={[
+        'mb-10 lg:mb-14 [&_header]:mb-0',
+        photo && 'grid items-center gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-12'
+      ]}
+    >
+      {
+        page.photo && photo && (
+          <div style={`max-width: min(${(photo.width / photo.height) * 30}rem, ${photo.svg ? '100%' : `${photo.width}px`})`}>
+            <Figure
+              {...page.photo}
+              loading="eager"
+              photo={photo}
+              sizes="(min-width: 1024px) 40rem, 94vw"
+            />
+          </div>
+        )
+      }
+      <div>
+        {
+          intro ? (
+            <PageHeader title={page.title}>
+              <div
+                class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
+                set:html={intro}
+              />
+            </PageHeader>
+          ) : (
+            <PageHeader title={page.title} />
+          )
+        }
+        {
+          page.buttons && (
+            <div class="mt-8">
+              <Buttons items={page.buttons} />
+            </div>
+          )
+        }
+      </div>
+    </div>
     <div>
-      {page.sections.map((section) => <Section section={section} />)}
+      {page.sections.map((section, index) => <Section id={ids[index]} section={section} />)}
     </div>
   </div>
 </Layout>
