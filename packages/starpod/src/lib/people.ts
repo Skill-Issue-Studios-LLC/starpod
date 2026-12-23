@@ -20,7 +20,14 @@ import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
 let people: Promise<Map<string, Array<CastPerson>>> | undefined;
-const hostByName = new Map<string, Host>();
+// A configured host by the name an episode gives them; null for a name more
+// than one person goes by, which links no one's profiles.
+const hostByName = new Map<string, Host | null>();
+
+function nameHost(name: string, host: Host | null) {
+  const known = hostByName.get(name);
+  hostByName.set(name, known === undefined || known === host ? host : null);
+}
 
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
@@ -57,6 +64,23 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       everyone.map((person) => person.name)
     );
     const byName = new Map(everyone.map((person) => [person.name, person]));
+    const shared = new Set(
+      everyone
+        .map((person) => person.name)
+        .filter((name, index, names) => names.indexOf(name) !== index)
+    );
+    // Without a cast record, a feed host goes by the configured host their
+    // name surely is, as `matchEach` matches names.
+    const hostNames = config.hosts.map((host) => host.name);
+    const hostOf = matchEach(
+      episodes.flatMap(
+        (episode) =>
+          episode.people
+            ?.filter((person) => person.role === 'host')
+            .map((person) => person.name) ?? []
+      ),
+      hostNames
+    );
     for (const episode of episodes) {
       if (!episode.people || bySlug.has(episode.episodeSlug)) {
         continue;
@@ -65,6 +89,11 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         episode.episodeSlug,
         episode.people.map((person) => {
           const record = byName.get(recordOf.get(person.name) ?? '');
+          const host =
+            config.hosts[hostNames.indexOf(hostOf.get(person.name) ?? '')];
+          if (!record && host && person.role === 'host') {
+            nameHost(person.name, host);
+          }
           return {
             id: record?.id ?? dasherize(person.name),
             img: record?.img ?? person.img ?? null,
@@ -77,7 +106,10 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map((host) => {
       const record = byName.get(recordOf.get(host.name) ?? '');
-      hostByName.set(record?.name ?? host.name, host);
+      nameHost(
+        record?.name ?? host.name,
+        record && shared.has(record.name) ? null : host
+      );
       return {
         id: record?.id ?? dasherize(host.name),
         img: record?.img ?? host.img ?? null,
@@ -101,7 +133,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
  */
 export async function configuredHost(name: string): Promise<Host | undefined> {
   await peopleBySlug();
-  return hostByName.get(name);
+  return hostByName.get(name) ?? undefined;
 }
 
 const photos = import.meta.glob<{ default: ImageMetadata }>(

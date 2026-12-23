@@ -1,7 +1,7 @@
 import { htmlToText } from 'html-to-text';
 import {
   array,
-  fallback,
+  nan,
   number,
   object,
   optional,
@@ -184,7 +184,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
       object({
         title: pipe(Text, transform(decodeEntities)),
         // Absent without a pubDate, NaN when it doesn't parse.
-        published: optional(fallback(number(), 0)),
+        published: optional(union([number(), nan()])),
         description: optional(Text),
         itunes_summary: optional(Text),
         content_encoded: optional(string()),
@@ -261,8 +261,10 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             episodeNumber,
             episodeSlug,
             episodeThumbnail: await optimizeImage(itunes_image?.href),
-            published: published ?? Date.now(),
-            ...(published ? {} : { undated: true as const }),
+            published: Number.isNaN(published) ? 0 : (published ?? Date.now()),
+            ...(published === undefined || Number.isNaN(published)
+              ? { undated: true as const }
+              : {}),
             transcriptUrl: transcript?.url,
             transcriptType: transcript?.type,
             audio: {

@@ -65,11 +65,12 @@ async function waitForPage(url: string) {
 // Only validate the fields this script actually uses — requiring unused
 // fields makes publishing break whenever the feed host changes something
 // irrelevant (e.g. Flightcast's image enclosures have no `type`).
-const FeedSchema = object({
+export const FeedSchema = object({
   items: array(
     object({
       title: string(),
-      published: number(),
+      // An episode without a pubDate is dated when it's published.
+      published: optional(number(), () => Date.now()),
       description: string(),
       content_encoded: optional(string()),
       itunes_episodeType: optional(string())

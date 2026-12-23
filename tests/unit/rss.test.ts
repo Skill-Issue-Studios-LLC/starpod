@@ -237,6 +237,20 @@ describe('the feed', () => {
       expect(episodes[1].undated).toBe(true);
     });
 
+    it('keeps an item dated at the epoch dated', async () => {
+      const episodes = await episodesOf(
+        item('epoch', (xml) =>
+          xml.replace(
+            /<pubDate>.*<\/pubDate>/,
+            '<pubDate>Thu, 01 Jan 1970 00:00:00 GMT</pubDate>'
+          )
+        )
+      );
+
+      expect(episodes[1].published).toBe(0);
+      expect(episodes[1].undated).toBeUndefined();
+    });
+
     it('decodes character references in titles before slugging them', async () => {
       const episodes = await episodesOf(
         item('refs', (xml) =>
