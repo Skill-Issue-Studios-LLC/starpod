@@ -156,17 +156,16 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         episode.episodeSlug,
         episode.people.map((person) => {
           const { record, respelled } = joinOf(person.name);
-          const host = soleHost(hostOf.get(person.name));
-          if (
-            host &&
-            person.role === 'host' &&
-            !couldBeAny(person.name, castNames)
-          ) {
+          const host =
+            person.role === 'host' && !couldBeAny(person.name, castNames)
+              ? soleHost(hostOf.get(person.name))
+              : undefined;
+          if (host) {
             nameHost(person.name, host);
           }
           return {
             bio: record?.bio,
-            id: record?.id ?? idFor(person.name),
+            id: record?.id ?? idFor(host?.name ?? person.name),
             img: record?.img ?? person.img ?? null,
             isHost: person.role === 'host',
             name: record?.name ?? person.name,
