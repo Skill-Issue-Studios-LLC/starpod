@@ -168,6 +168,12 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
   return row && toShow(row);
 }
 
+/** The account's sign-in address. */
+export async function emailOf(userId: string): Promise<string | undefined> {
+  const row = await db.query.user.findFirst({ columns: { email: true }, where: eq(t.user.id, userId) });
+  return row?.email;
+}
+
 /** Who made the show; recorded by the time it first changes hands. */
 export async function creatorOf(id: string): Promise<string | undefined> {
   const row = await db.query.show.findFirst({ columns: { createdBy: true }, where: eq(t.show.id, id) });

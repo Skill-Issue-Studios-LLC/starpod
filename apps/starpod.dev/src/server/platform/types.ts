@@ -109,8 +109,21 @@ export interface Dns {
   nameservers(apex: string): Promise<string[]>;
 }
 
+export type RebuildFailing = {
+  /** The failed build's ID. */
+  build: string;
+  show: string;
+  /** Visitors get the offline page, not an older build. */
+  offline: boolean;
+  /** What the build said. */
+  message: string;
+  settingsUrl: string;
+};
+
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
+  /** The show's site isn't updating. Sent again for the same `build`, it arrives once. */
+  sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
 }
 
 export interface Storage {

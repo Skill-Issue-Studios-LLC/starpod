@@ -26,7 +26,7 @@ starpod.dev (this app, Astro on Vercel)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
-  Mailer    Resend (sign-in links)
+  Mailer    Resend (sign-in links, a site whose rebuilds keep failing)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
@@ -186,7 +186,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `publishIfNewer`, one conditional write that never replaces a higher
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
-  a build that fails is retried on the next pass.
+  a build that fails is retried on the next pass, then after 2, 4, 8 and 16
+  hours and once a day (`rebuilds.ts`), but a newer episode or address is
+  always tried on the next pass and starts the waits over, and a site that
+  is offline though its plan is active is tried on every pass. Each rebuild's
+  record carries on how many failed in a row before it, so old records can
+  go, and after the second the owner is emailed, once until a build works or
+  they publish.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
@@ -241,7 +247,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
-  console and land in `.data/mail.json`. The two dev routes answer only
+  console and land in `.data/mail.json`, other emails in
+  `.data/notices.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
 
 ## Settings page

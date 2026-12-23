@@ -23,6 +23,39 @@ test('a brief Resend outage is retried with the same idempotency key, so the lin
   expect(keys[1]).toBe(keys[0]);
 });
 
+test('the notice that a site is not updating is one message per failed build, with a one-line subject', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const notice = { build: 'dpl_1', show: 'The Show\nBcc: x', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/show' };
+
+  await mailer.sendRebuildFailing('host@example.com', notice);
+  await mailer.sendRebuildFailing('host@example.com', notice);
+
+  const [first, second] = fetch.mock.calls.map(([, init]) => init);
+  const key = (init: RequestInit) => new Headers(init.headers).get('idempotency-key');
+  expect(key(first)).toBe('rebuild-failing/dpl_1');
+  expect(key(second)).toBe(key(first));
+  const sent = JSON.parse(first.body as string);
+  expect(sent.subject).toBe('The Show Bcc: x: your website isn’t updating');
+  expect(sent.text).toContain('exit code 1');
+  expect(sent.text).toContain('https://starpod.dev/app/show');
+});
+
+test('the notice for an offline site says it is offline, not that it stays as it was', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const notice = { build: 'dpl_1', show: 'The Show', message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/show' };
+
+  await mailer.sendRebuildFailing('host@example.com', { ...notice, offline: true });
+  await mailer.sendRebuildFailing('host@example.com', { ...notice, offline: false });
+
+  const [offline, live] = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(offline.subject).toBe('The Show: your website is still offline');
+  expect(offline.text).toContain('stays offline until a build works');
+  expect(offline.text).not.toContain('stays as it was');
+  expect(live.text).toContain('stays as it was');
+});
+
 test('a mistake on our side fails at once instead of retrying', async () => {
   const fetch = vi.fn().mockResolvedValue(respond(422, { statusCode: 422, name: 'invalid_from_address', message: 'bad from' }));
   vi.stubGlobal('fetch', fetch);

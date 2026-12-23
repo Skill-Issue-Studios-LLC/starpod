@@ -31,10 +31,17 @@ const realFetch = globalThis.fetch;
 // A feed of its own for the cron test, which takes it down for a while.
 const cronFeed = 'https://example.com/cron.xml';
 let cronFeedDown = false;
+// A feed the test of failing rebuilds adds episodes to.
+const growingFeed = 'https://example.com/growing.xml';
+let episodes = 1;
+const growingXml = () =>
+  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>Episode ${episodes - i}</title></item>`).join('')}</channel></rss>`;
 // A feed that, while it's read, has the show's subscription end.
 const cancelFeed = 'https://example.com/cancel.xml';
 vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) =>
-  String(input) === cancelFeed
+  String(input) === growingFeed
+    ? Promise.resolve(new Response(growingXml()))
+    : String(input) === cancelFeed
     ? store.updateShow('canceling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } }).then(() => new Response(feedXml))
     : String(input) === cronFeed && cronFeedDown
     ? Promise.resolve(new Response('', { status: 503 }))
@@ -635,6 +642,110 @@ test('a feed rebuild that fails is tried again on the next pass', async () => {
   expect((await store.getShow('cron'))!.feed.fingerprint).toBe(READ);
   expect(await redeployIfStale('cron', READ)).toBeNull();
   status.mockRestore();
+});
+
+test('a rebuild that keeps failing is tried less often, a new episode at once, and the owner is told once', async () => {
+  const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
+  const { fetchFeed } = await import('../src/server/feed');
+  const show = showFor('failing', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const production = vi.spyOn(platform.platform.hosting, 'productionDeployment').mockResolvedValue(null);
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const HOUR = 60 * 60_000;
+  const start = Date.parse('2027-01-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  try {
+    status.mockResolvedValueOnce({ state: 'ready', url: 'https://failing.example' });
+    const growing = { ...settings, rssFeed: growingFeed };
+    await refreshDeployment((await deploy(show, growing)).id);
+
+    /** One hourly pass: settles the last build as failed, then checks the feed. */
+    const pass = async (hour: number) => {
+      // The cron doesn't run on the second.
+      vi.setSystemTime(start + hour * HOUR + (hour % 2) * 90_000);
+      const building = (await store.deploymentsOf('failing')).find((d) => d.state === 'building');
+      status.mockResolvedValue({ state: 'error', message: 'exit code 1' });
+      if (building) await refreshDeployment(building.id);
+      // As cleanup may: only the newest failed row is kept.
+      const failed = (await store.deploymentsOf('failing')).filter((d) => d.state === 'error');
+      for (const old of failed.slice(1)) await store.deleteDeployment(old.id);
+      return Boolean(await redeployIfStale('failing', (await fetchFeed(growingFeed)).fingerprint));
+    };
+
+    const passes = async (from: number, to: number) => {
+      const built: number[] = [];
+      for (let hour = from; hour <= to; hour++) if (await pass(hour)) built.push(hour);
+      return built;
+    };
+
+    episodes = 2;
+    expect(await passes(1, 60)).toEqual([1, 2, 4, 8, 16, 32, 56]);
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture', message: 'exit code 1' }));
+
+    // A new episode doesn't wait, starts the waits over, and is no new failure to write about.
+    episodes = 3;
+    expect(await passes(61, 70)).toEqual([61, 62, 64, 68]);
+    expect(mail).toHaveBeenCalledTimes(1);
+
+    // A build that works ends the streak: the next failures start over, and are told.
+    episodes = 4;
+    expect(await pass(71)).toBe(true);
+    status.mockResolvedValue({ state: 'ready', url: 'https://failing.example' });
+    await refreshDeployment((await store.deploymentsOf('failing')).find((d) => d.state === 'building')!.id);
+    expect((await store.getShow('failing'))!.feed.fingerprint).toBe('ep-4:4');
+    production.mockImplementation(async () => {
+      const ready = (await store.deploymentsOf('failing')).find((d) => d.state === 'ready');
+      return ready ? { id: ready.id, state: 'ready' } : null;
+    });
+    expect(await passes(72, 74)).toEqual([]);
+    episodes = 5;
+    expect(await passes(75, 79)).toEqual([75, 76, 78]);
+    expect(mail).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+}, 30_000);
+
+test('a site that is offline though paid for is rebuilt on every pass, and the email says it is offline', async () => {
+  const { deploy, redeployIfStale, refreshDeployment, takeOffline } = await import('../src/server/publish');
+  const show = showFor('paidagain', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const rows = () => store.deploymentsOf('paidagain');
+  const settle = async (result: Awaited<ReturnType<typeof platform.platform.hosting.deploymentStatus>>) => {
+    status.mockResolvedValue(result);
+    await refreshDeployment((await rows()).find((d) => d.state === 'building')!.id);
+  };
+  const ready = { state: 'ready', url: 'https://paidagain.example' } as const;
+  const production = serves(latestProduction('paidagain'));
+  const start = Date.parse('2027-02-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  try {
+    await deploy(show, settings);
+    await settle(ready);
+    vi.setSystemTime(start + 60_000);
+    await store.updateShow('paidagain', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await takeOffline('paidagain');
+    await settle(ready);
+    await store.updateShow('paidagain', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+
+    for (let hour = 1; hour <= 6; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      // Vercel may name the failed build as production's target; the offline page is still what visitors get.
+      if (hour === 4) production.mockImplementation(async () => ({ id: (await rows())[0].id, state: 'failed' }));
+      expect(await redeployIfStale('paidagain', READ), `hour ${hour}`).toMatchObject({ state: 'building' });
+      await settle({ state: 'error', message: 'exit code 1' });
+    }
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
 });
 
 test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
