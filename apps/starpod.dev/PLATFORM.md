@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
+  /api/cron/feeds         hourly: finish deleting shows, rebuild shows whose feed changed, reconcile domains
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -70,7 +70,7 @@ type Show = {
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
-}
+}                                                // a deleted show's row (deleting_at) reads as no show at all
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
@@ -159,7 +159,7 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   deliveries handled at once, either may be saved last. Polar is told all is
   well even then, so no event uses up its tries for being early or late. A
   pause counts even if Studio never heard the subscription start, so the show
-  can't be bought again meanwhile. The webhook
+  can't be bought again or deleted meanwhile. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
@@ -168,9 +168,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
-  Vercel reports production serves it. The published settings, earlier
-  builds and domains stay, and once the plan may go live again, a site
-  whose production serves anything but its published build is rebuilt.
+  Vercel reports production serves it. The published settings and domains
+  stay, and once the plan may go live again, a site whose production serves
+  anything but its published build is rebuilt.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
   tell. Polar is
@@ -204,6 +204,17 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   goes offline. That they were is saved on the build they heard about, and
   looked for in every failure of the row, so a rebuild that began meanwhile
   doesn't have them told again.
+- **Old builds.** Studio never deletes a build, except with the show it
+  belongs to, when that show's owner deletes the show. A build stores the whole
+  site, so storage relies on
+  [Vercel's deployment retention](https://vercel.com/docs/deployment-retention).
+  By default, on Pro, it deletes builds older than 30 days, but never one with
+  a production alias, any of a project's last 10 builds, its last 20 ready
+  production builds or its last 20 other ready builds. A shorter policy in the
+  team's settings keeps those exceptions. No code needs an older build: a site
+  that comes back is rebuilt from its published settings, and the settings and
+  claim pages show only the newest ready build. An ended plan's site still
+  answers at its old builds' own `*.vercel.app` addresses while Vercel keeps them.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
@@ -213,19 +224,31 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   page is a build too.
 - **Rolling the app back.** Vercel's rollback restores old code, not old data.
   A version from before paused plans can't read one, and one paused show with a
-  site stops its whole hourly pass. So fix forward if you can. To roll back
-  past them:
+  site stops its whole hourly pass. A version from before deleting lists
+  deleted shows again until their rows go. So fix forward if you can. To roll
+  back past both (past deleting alone, leave out what is about pausing):
   1. In Polar, keep subscription pausing off in the customer portal, and
      pause none by hand.
-  2. Give paused plans a state the old version knows, which also keeps their
-     sites offline. Then roll back at once.
+  2. Finish the deletions: request `/api/cron/feeds` with `CRON_SECRET` as the
+     bearer token. This lists any that are stuck. Remove their Vercel project,
+     and their `photos/people/<id>/` and `photos/logos/<id>/` in Blob, by hand.
+     ```sql
+     select id, slug, project_id from show
+     where deleting_at is not null and json_extract(draft, '$.rssFeed') <> '';
+     ```
+  3. Give paused plans a state the old version knows, which also keeps their
+     sites offline, and remove the deleted shows. Then roll back at once.
      ```sql
      update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
      where plan_state = 'paused';
+     delete from deployment where show_id in (select id from show where deleting_at is not null);
+     delete from domain where show_id in (select id from show where deleting_at is not null);
+     delete from show where deleting_at is not null;
      ```
-  3. While rolled back, a subscription that resumes doesn't bring its site
-     back, and its owner is offered a second one. Watch Polar for both.
-  4. After going forward again, restore the paused plans. The old version drops
+  4. While rolled back, a subscription that resumes doesn't bring its site
+     back, its owner is offered a second one, and a checkout for a deleted show
+     isn't revoked. Watch Polar for all three.
+  5. After going forward again, restore the paused plans. The old version drops
      the mark from a plan if it handles an event for it, so compare with the
      paused subscriptions in Polar. Then have Polar send again the last event
      of each that has resumed or ended since.
@@ -233,7 +256,36 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
      where plan_state = 'canceled' and json_extract(plan, '$.paused');
      ```
-- **Photos and logos.** Sites link to them in Blob, so they stay. A show can upload 500 (`limits.ts`), counted by listing
+- **Deleting a show.** The owner types the show's address in settings.
+  `markDeleted`, one conditional write, refuses while the plan is `active`,
+  `past_due` or `paused` (it can resume and bill again), so of a deletion and a subscription at once one wins. From then
+  on every read but `deletedShows` finds no show, and nobody else can take
+  its locks. `deleteShow` then waits for both locks and removes the Vercel
+  project, which takes its builds and domains with it, then the photos and
+  logos, then the feed and settings in its row. Meanwhile it revokes any
+  subscription the show still has at Polar. Each step works from what is
+  still there and takes "already gone" for an answer, so the hourly pass
+  (`finishDeletions`) finishes one that failed or crashed. It does so before
+  it reads any feed, but waits a minute at most, so that live shows get the
+  rest of its five. A deletion still under way then goes on beside them, and
+  the one tried longest ago goes first on the next pass.
+- **What arrives after a deletion.** The emptied row, and with it the
+  address, stays for 25 hours, and the owner is told so. Until then each
+  hourly pass deletes the show again, with whatever has arrived since: an
+  upload whose request was cut off, or the subscription of a checkout that
+  was open. Polar keeps a checkout open for 24 hours and its API can't close
+  one. When such a checkout is paid, the webhook revokes the subscription
+  like a former owner's, if the buyer is in this database. The hourly pass
+  does it if the webhook couldn't, and the row stays until that has worked.
+  Either way the log names the subscription, to refund by hand.
+- **Whose project.** A show's project is found by its name until its ID is
+  recorded, so one that is linked to a repository or older than the show is
+  not the show's. `ensureProject` refuses to use it, and `deleteProject` to
+  delete it even if its ID is recorded. A show with such a project stays
+  hidden with its address taken, and the log says so each hour, but its
+  owner's domain is let go of.
+- **Photos and logos.** Sites link to them in Blob, so they stay until their
+  show is deleted. A show can upload 500 (`limits.ts`), counted by listing
   its folders. An upload is at most 4 MB, because Vercel refuses a request
   over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,

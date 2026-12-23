@@ -26,6 +26,8 @@ export const IMAGES_PER_SHOW = 500;
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
+/** The longest window previews are counted over. */
+export const COUNTED_MS = DAY_MS;
 
 export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
 export type Verdict = { ok: true } | Refusal;

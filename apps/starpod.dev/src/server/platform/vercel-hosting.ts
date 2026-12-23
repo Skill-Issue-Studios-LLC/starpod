@@ -62,6 +62,11 @@ const ASTRO_SITE = {
  */
 const DOMAIN_CALL = { timeoutMs: 20_000 };
 
+/** How far Vercel's clock may be behind ours. */
+const CLOCK_SKEW_MS = 60_000;
+
+const projectName = (slug: string) => `starpod-${slug}`;
+
 /** The deployment meta key a build's Studio reference goes under. */
 const STUDIO_REF = 'studioRef';
 
@@ -86,26 +91,36 @@ export function vercelHosting(
     }, DOMAIN_CALL);
   }
 
-  async function findProject(name: string): Promise<string | null> {
+  /**
+   * The ID of the show's project, by its name or ID, if there is one. Throws
+   * if it can't be the show's: Studio makes a show's project after the show,
+   * and deploys uploaded files to it, never a repository.
+   */
+  async function findProject(idOrName: string, showCreatedAt: Date): Promise<string | null> {
+    let project;
     try {
-      return (await vercel.projects.getProject({ idOrName: name, teamId })).id;
+      project = await vercel.projects.getProject({ idOrName, teamId }, { timeoutMs: 10_000 });
     } catch (error) {
       if (status(error) !== 404) {
         throw error;
       }
       return null;
     }
+    if (project.link || (project.createdAt ?? 0) < showCreatedAt.getTime() - CLOCK_SKEW_MS) {
+      throw new Error(`Project ${project.name} is linked to a repository or older than the show, so it is not the show's`);
+    }
+    return project.id;
   }
 
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
-    async ensureProject(slug, mayDeploy) {
-      const name = `starpod-${slug}`;
+    async ensureProject({ slug, createdAt }, mayDeploy) {
+      const name = projectName(slug);
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
       const projectId =
-        (await findProject(name)) ??
+        (await findProject(name, createdAt)) ??
         (
           await vercel.projects.createProject({
             teamId,
@@ -132,6 +147,19 @@ export function vercelHosting(
       }
       await addDomain(projectId, `${slug}.${sitesDomain}`);
       return projectId;
+    },
+
+    async deleteProject({ slug, projectId, createdAt }, fence) {
+      const id = await findProject(projectId ?? projectName(slug), createdAt);
+      if (!id) return;
+      await fence();
+      try {
+        await vercel.projects.deleteProject({ idOrName: id, teamId }, { timeoutMs: 30_000 });
+      } catch (error) {
+        if (status(error) !== 404) {
+          throw error;
+        }
+      }
     },
 
     async deploy(projectId, files, target, ref) {

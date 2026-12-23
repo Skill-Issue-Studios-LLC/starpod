@@ -2,6 +2,7 @@
 // the feed cron call deploy(), and a preview deployPreview().
 import {
   buildingDeploymentIds,
+  createdAtOf,
   deleteDeployment,
   deploymentsOf,
   domainsOf,
@@ -51,7 +52,7 @@ export async function projectOf(show: Show): Promise<string> {
     if (current?.projectId) return current.projectId;
     // Still ours, renewed, right before the placeholder goes out: a holder
     // that stalled past the lease must not send it after a real build.
-    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+    const projectId = await platform.hosting.ensureProject({ slug: show.slug, createdAt: await createdAtOf(show.id) }, () =>
       renewLock('submit', show.id, token)
     );
     await updateShow(show.id, { projectId });
@@ -63,7 +64,7 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
-/** The show was claimed while a preview of it was being sent. */
+/** The show was claimed or deleted while a preview of it was being sent. */
 export class NotOwned extends Error {}
 
 /** A rebuild of the published settings that a newer publish overtook. */
@@ -88,6 +89,8 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     const { episodes } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
     files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    // Deleted while the feed was read: its project must get no more builds.
+    if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
     // Nothing was sent, so nothing counts.
     await deleteDeployment(reserved);
@@ -317,8 +320,8 @@ async function serving(show: Hosted, deployments: Deployment[]) {
 
 /**
  * Takes a published show whose plan ended offline: production gets the
- * offline page, recorded like any build, and the published settings and
- * earlier builds stay, so subscribing again rebuilds the site as it was.
+ * offline page, recorded like any build, and the published settings stay, so
+ * subscribing again rebuilds the site as it was.
  * Null when there is nothing to do, or production is still settling: the
  * hourly pass looks again, and sends it again until production serves it.
  */

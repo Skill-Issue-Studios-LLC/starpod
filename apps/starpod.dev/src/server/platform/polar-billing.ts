@@ -41,7 +41,7 @@ export type Subscriptions = {
   list(query: {
     metadata: { showId: string };
     product_id: string;
-    status: Live[];
+    status: (Live | 'paused')[];
     limit: number;
   }): Promise<{ items: PolarSubscription[] }>;
 };
@@ -171,6 +171,16 @@ export function polarBilling(options: {
       const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
       if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    },
+
+    async openSubscriptions(showId) {
+      const { items } = await subscriptions.list({
+        metadata: { showId },
+        product_id: STANDARD_PRODUCT[options.environment],
+        status: [...LIVE, 'paused'],
+        limit: 100
+      });
+      return items.map((s) => s.id);
     },
 
     async revokeSubscription(subscriptionId) {

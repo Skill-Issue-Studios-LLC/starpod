@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+
+import type { Page } from '@playwright/test';
+
+import { expect, hydrated, signIn, test } from './fixture';
+
+const projects = (): Record<string, string> => JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')).projects;
+
+async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS) return;
+  const section = page.locator('#delete');
+  if (await section.count()) await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
+
+/** Makes the fixture show at `slug`, from /app/new, and waits for its first preview. */
+async function create(page: Page, feedUrl: string, slug: string) {
+  await hydrated(page);
+  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByRole('button', { name: 'Find my show' }).click();
+  await page.getByLabel('Your site’s address').fill(slug);
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create my site' }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
+  await hydrated(page);
+  await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
+}
+
+test('an owner deletes a show by typing its address, but not while subscribed', async ({ page, feedUrl }) => {
+  test.setTimeout(120_000);
+  const slug = `fixture-delete-${Date.now()}`;
+  await signIn(page, `delete-${Date.now()}@example.com`);
+  await create(page, feedUrl, slug);
+  expect(projects()).toHaveProperty(slug);
+
+  // Asked for, thought better of: nothing happens.
+  const section = page.locator('#delete');
+  await shot(page, 'delete-1-asked');
+  await section.getByRole('button', { name: 'Delete this show…' }).click();
+  const address = section.getByLabel(`Type ${slug} to delete this show for good.`);
+  await expect(address).toBeFocused();
+  await section.getByRole('button', { name: 'Keep it' }).click();
+  await expect(address).toHaveCount(0);
+
+  // Only the show's own address unlocks the button.
+  await section.getByRole('button', { name: 'Delete this show…' }).click();
+  const confirm = section.getByRole('button', { name: 'Delete for good' });
+  await expect(confirm).toBeDisabled();
+  // Not under the publish bar.
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await address.fill('some-other-show');
+  await expect(confirm).toBeDisabled();
+  await address.fill(slug);
+  await expect(confirm).toBeEnabled();
+  await shot(page, 'delete-2-confirm');
+  await confirm.click();
+
+  // It was the only one, so the owner is back where a show is made, and told.
+  await expect(page).toHaveURL(/\/app\/new\?deleted$/);
+  await expect(page.getByRole('status')).toHaveText('Your show is deleted. Its address is free for a new show in about a day.');
+  await shot(page, 'delete-3-deleted');
+  expect(projects()).not.toHaveProperty(slug);
+  expect((await page.goto(`/app/${slug}`))?.status()).toBe(404);
+
+  expect(await (await page.request.get(`/api/slugs/${slug}`)).json()).toMatchObject({ available: false });
+
+  // Subscribed, a show can't be deleted.
+  const next = `${slug}-next`;
+  await page.goto('/app/new');
+  await create(page, feedUrl, next);
+  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await hydrated(page);
+  await expect(section.getByText('Cancel Standard first.')).toBeVisible();
+  await expect(section.getByRole('button')).toHaveCount(0);
+  await shot(page, 'delete-4-subscribed');
+  const billing = (await section.getByRole('link', { name: 'billing portal' }).getAttribute('href'))!;
+  const refused = await page.request.delete(billing.replace(/\/billing$/, ''), {
+    data: { confirm: next },
+    headers: { origin: new URL(page.url()).origin }
+  });
+  expect(refused.status()).toBe(409);
+  expect(projects()).toHaveProperty(next);
+});

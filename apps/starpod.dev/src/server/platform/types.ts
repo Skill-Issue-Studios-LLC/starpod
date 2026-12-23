@@ -23,9 +23,20 @@ export interface Hosting {
   /**
    * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
    * A new project's placeholder goes to production only if `mayDeploy`
-   * still says yes just before it is sent.
+   * still says yes just before it is sent. Throws if the project by that
+   * name can't be the show's, such as one from before the show.
    */
-  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  ensureProject(show: { slug: string; createdAt: Date }, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /**
+   * Deletes the show's project with its builds and domains: `projectId`, or
+   * the one ensureProject made for `slug` and never answered for. One
+   * already gone is fine. Throws if it can't be the show's, or if `fence`,
+   * called right before the deletion, does.
+   */
+  deleteProject(
+    show: { slug: string; projectId: string | null; createdAt: Date },
+    fence: () => Promise<void>
+  ): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
@@ -46,7 +57,7 @@ export interface Hosting {
   productionDeployment(
     projectId: string
   ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
-  /** Sends production a page saying the site is offline; earlier builds stay. */
+  /** Sends production a page saying the site is offline. */
   takeOffline(projectId: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
@@ -98,6 +109,8 @@ export interface Billing {
    * bought the subscription doesn't show whose customer record it is on.
    */
   portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  /** The show's subscriptions that bill, or can start to again, whoever bought them. */
+  openSubscriptions(showId: string): Promise<string[]>;
   /** Ends the subscription now, without charging again. */
   revokeSubscription(subscriptionId: string): Promise<void>;
 }
