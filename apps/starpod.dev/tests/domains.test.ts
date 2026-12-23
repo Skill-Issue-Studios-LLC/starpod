@@ -829,6 +829,23 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   for (const spy of [offline, status, production]) spy.mockRestore();
 });
 
+test('publishing on a paused plan says to resume it, and sells no second subscription', async () => {
+  const { POST } = await import('../src/pages/api/shows/[id]/publish');
+  const show = showFor('pausedpublish', { state: 'paused', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const checkout = vi.spyOn(platform.platform.billing, 'checkoutSubscription');
+  const response = await POST({
+    params: { id: show.id },
+    request: new Request('https://starpod.dev/api', { method: 'POST', body: JSON.stringify(settings) }),
+    locals: { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } },
+    url: new URL('https://starpod.dev/api')
+  } as unknown as Parameters<typeof POST>[0]);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain('paused');
+  expect(checkout).not.toHaveBeenCalled();
+  checkout.mockRestore();
+});
+
 test('an offline page waits for production to settle, and is sent again until production serves it', async () => {
   const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('settling', { state: 'active', subscriptionId: 'sub_1' });

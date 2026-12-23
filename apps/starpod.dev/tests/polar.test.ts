@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { expect, test } from 'vitest';
 
+import type { Plan } from '../src/server/model';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
 import { BadSignature } from '../src/server/platform/types';
 
@@ -101,6 +102,41 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
     subscriptionId: 'sub_gone',
     changes: [{ type: 'ended', subscriptionId: 'sub_gone' }]
   });
+});
+
+test('a subscription Polar says has ended is ended, though a lookup that lags still shows it active', async () => {
+  held = [];
+  hold('sub_1', 'active', '2026-12-01T00:00:00Z');
+  const revoked = () => billing.parseWebhook(delivery(subscription('subscription.revoked')));
+  expect(await revoked()).toMatchObject({ changes: [{ type: 'ended', subscriptionId: 'sub_1' }] });
+  // Another one, still paid for, stays the plan's, even if the ended one is newer.
+  hold('sub_0', 'active', '2026-11-01T00:00:00Z');
+  expect(await revoked()).toMatchObject({
+    changes: [
+      { type: 'ended', subscriptionId: 'sub_1' },
+      { type: 'subscribed', subscriptionId: 'sub_0' }
+    ]
+  });
+});
+
+test('a paused subscription takes the plan with it until it resumes', async () => {
+  const { canGoLive, nextPlan } = await import('../src/server/plan');
+  let plan: Plan = { state: 'active', subscriptionId: 'sub_1' };
+  const deliver = async (type: string) => {
+    plan = (await billing.parseWebhook(delivery(subscription(type))))!.changes.reduce(nextPlan, plan);
+  };
+  held = [];
+  hold('sub_1', 'paused', '2026-12-01T00:00:00Z');
+  await deliver('subscription.paused');
+  expect(plan).toEqual({ state: 'paused', subscriptionId: 'sub_1' });
+  expect(canGoLive(plan)).toBe(false);
+  // A pause starts a paid period after the last activation, so this lookup lags behind the event.
+  await deliver('subscription.resumed');
+  expect(plan).toEqual({ state: 'active', subscriptionId: 'sub_1' });
+  await deliver('subscription.paused');
+  held[0].status = 'canceled';
+  await deliver('subscription.revoked');
+  expect(plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
 });
 
 test('a cancellation waits for the period to end; other events and other products are ignored', async () => {

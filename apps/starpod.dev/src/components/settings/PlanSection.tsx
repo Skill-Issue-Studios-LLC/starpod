@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 
 import CopyButton from '../domain/CopyButton';
+import { CONTACT } from '../../lib/product';
 import type { Plan } from '../../server/model';
 import { inputClass, quietButton, Section, textButton } from './ui';
 
@@ -8,6 +9,7 @@ const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
   active: 'Standard, $19 a month. Your card, receipts and canceling are in the billing portal.',
   past_due: 'Your last payment didn’t go through. Update your card to keep your site live.',
+  paused: `Your subscription is paused, so your site is offline. Resume it in the billing portal, or write to ${CONTACT}, and it comes back as you left it.`,
   canceled: 'Standard has ended, so your site is offline. Start it again and it comes back as you left it.'
 };
 
@@ -20,7 +22,7 @@ export default function PlanSection(props: {
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
 }) {
-  const subscribed = props.plan === 'active' || props.plan === 'past_due';
+  const subscribed = props.plan === 'active' || props.plan === 'past_due' || props.plan === 'paused';
   return (
     <Section id="plan" title="Plan" lede="Sold by Skill Issue Studios through Polar, which handles payment and sales tax.">
       <div class="flex flex-wrap items-center justify-between gap-4">

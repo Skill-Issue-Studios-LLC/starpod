@@ -372,7 +372,7 @@ export default function Settings(props: SettingsProps) {
             unpublished={unpublished}
             neverPublished={!published}
             problems={problems}
-            canGoLive={props.canGoLive}
+            canGoLive={props.canGoLive || props.plan === 'paused'}
             siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}

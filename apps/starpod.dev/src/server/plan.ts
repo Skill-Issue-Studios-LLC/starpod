@@ -4,6 +4,8 @@ export type PlanEvent =
   /** Paid: a new subscription, or a late payment that went through. */
   | { type: 'subscribed'; subscriptionId: string }
   | { type: 'payment_failed'; subscriptionId: string }
+  /** Not billed and without access until the same subscription is resumed, which is `subscribed` again. */
+  | { type: 'paused'; subscriptionId: string }
   /** The subscription ended: canceled at the end of its period, or unpaid. */
   | { type: 'ended'; subscriptionId: string };
 
@@ -31,6 +33,8 @@ export function nextPlan(plan: Plan, event: PlanEvent): Plan {
       return { state: 'active', subscriptionId: event.subscriptionId, ...withEnded(ended) };
     case 'payment_failed':
       return plan.state === 'active' && current ? { ...plan, state: 'past_due' } : plan;
+    case 'paused':
+      return current && plan.state !== 'canceled' ? { ...plan, state: 'paused' } : plan;
     case 'ended': {
       if (ended.includes(event.subscriptionId)) return plan;
       if (plan.state !== 'trial' && !current) {

@@ -76,6 +76,7 @@ type Plan =                                      // ended?: earlier subscription
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
+  | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
@@ -145,8 +146,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Someone who paid with another email is told to use the portal link in
   Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
-  `subscription.revoked` ends it; `subscription.canceled` only schedules
-  the end, so the site stays live until the period runs out. The webhook
+  `subscription.revoked` ends it, whatever a lagging lookup still says;
+  `subscription.canceled` only schedules
+  the end, so the site stays live until the period runs out.
+  `subscription.paused` takes the site offline, since Polar bills nothing and
+  revokes access until `subscription.resumed` brings it back. The endpoint in
+  Polar's dashboard must send all five. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`), since Polar gives up on an answer after 10 seconds and
   turns the endpoint off after 10 events in a row fail. Only a bad
