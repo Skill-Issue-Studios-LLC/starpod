@@ -14,12 +14,7 @@ export function numberAliases<
   const aliases = new Map<string, T>();
   for (const episode of episodes) {
     const alias = episode.episodeNumber;
-    if (
-      alias &&
-      // What rss.ts gives an episode the feed doesn't number.
-      alias !== 'undefined' &&
-      !slugs.has(alias.toLowerCase())
-    ) {
+    if (alias && !slugs.has(alias.toLowerCase())) {
       aliases.set(alias, episode);
     }
   }

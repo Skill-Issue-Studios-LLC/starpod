@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { aliasedPage, numberAliases } from 'starpod/src/lib/number-aliases';
+import { ownSlugs } from 'starpod/src/lib/rss';
 import { patchConfig } from 'starpod/src/vercel-md-negotiation.mjs';
 import { numberRedirectRoutes } from 'starpod/src/vercel-number-redirects.mjs';
 
 const slugsByAlias = (
-  episodes: Array<{ episodeNumber: string; episodeSlug: string }>
+  episodes: Array<{ episodeNumber?: string; episodeSlug: string }>
 ) =>
   [...numberAliases(episodes)].map(([alias, episode]) => [
     alias,
@@ -46,10 +47,22 @@ describe('numberAliases', () => {
     ).toEqual([['7', '100']]);
   });
 
-  it('skips episodes the feed does not number', () => {
+  it('leads each number to its own episode where titles repeat', () => {
     expect(
-      slugsByAlias([{ episodeNumber: 'undefined', episodeSlug: 'unnumbered' }])
-    ).toEqual([]);
+      slugsByAlias(
+        ownSlugs([
+          { episodeNumber: '50', episodeSlug: 'mail' },
+          { episodeNumber: '10', episodeSlug: 'mail' }
+        ])
+      )
+    ).toEqual([
+      ['50', 'mail-50'],
+      ['10', 'mail']
+    ]);
+  });
+
+  it('skips episodes the feed does not number', () => {
+    expect(slugsByAlias([{ episodeSlug: 'unnumbered' }])).toEqual([]);
   });
 });
 

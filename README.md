@@ -316,8 +316,8 @@ your `starpod.config.ts` and RSS feed:
 - `/contact.html.md` - Markdown version of the contact page
 - `/episodes-index.html.md` - Complete episode listing
 - `/{episode-slug}.html.md` - Individual episode with transcript
-- `/{episode-number}.html.md` - A summary that points to the episode's
-  markdown; on Vercel, a redirect to it
+- `/{episode-number}.html.md` - When the feed numbers the episode: a summary
+  that points to the episode's markdown; on Vercel, a redirect to it
 - `/openapi.json` - OpenAPI 3.1 spec describing the JSON API endpoints
   (episode search, episode pagination, contact form)
 

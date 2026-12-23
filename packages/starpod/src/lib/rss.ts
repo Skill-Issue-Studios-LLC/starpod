@@ -24,6 +24,7 @@ import {
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
+import { RESERVED } from '../utils/reserved-paths';
 import { truncate } from '../utils/truncate';
 
 // Shares one load among every caller in the process, concurrent ones
@@ -104,6 +105,7 @@ export interface Episode {
   duration: number;
   content: string;
   episodeImage?: string;
+  /** Digits, or "Bonus"; absent when the feed doesn't number the episode. */
   episodeNumber?: string;
   episodeSlug: string;
   episodeThumbnail?: string;
@@ -225,9 +227,17 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
     guid: guids[index]
   }));
 
-  let episodes: Array<Episode> = await Promise.all(
-    items
-      .filter((item) => item.itunes_episodeType !== 'trailer')
+  const playable = items.filter(({ enclosures, itunes_episodeType, title }) => {
+    if (itunes_episodeType === 'trailer') {
+      return false;
+    }
+    if (!enclosures.length) {
+      console.warn(`[starpod] Left out "${title}": the feed gives no file to play.`);
+    }
+    return enclosures.length > 0;
+  });
+  const episodes: Array<Episode> = await Promise.all(
+    playable
       .map(
         async ({
           description: feedDescription,
@@ -244,7 +254,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_image
         }) => {
           const episodeNumber =
-            itunes_episodeType === 'bonus' ? 'Bonus' : `${itunes_episode}`;
+            itunes_episodeType === 'bonus' ? 'Bonus' : itunes_episode?.toString();
           const episodeSlug = dasherize(title);
           const description =
             feedDescription ?? itunes_summary ?? content_encoded ?? '';
@@ -283,5 +293,34 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
       )
   );
 
-  return episodes;
+  return ownSlugs(episodes);
 });
+
+/**
+ * Give each episode a slug of its own. Where a title repeats, the last in the
+ * feed, usually the oldest, keeps the plain slug, so that a rerun never moves
+ * a link already shared; the others add their number. So does a title that is
+ * a page of Starpod's own, such as "Contact".
+ */
+export function ownSlugs<
+  T extends Pick<Episode, 'episodeNumber' | 'episodeSlug'>
+>(episodes: Array<T>): Array<T> {
+  const plain = new Set(episodes.map(({ episodeSlug }) => episodeSlug));
+  const taken = new Set(RESERVED);
+  const free = (slug: string) => !taken.has(slug) && !plain.has(slug);
+  return episodes
+    .toReversed()
+    .map((episode) => {
+      let slug = episode.episodeSlug;
+      if (taken.has(slug)) {
+        slug = `${slug}-${episode.episodeNumber?.toLowerCase() ?? 2}`;
+        let count = 2;
+        while (!free(slug)) {
+          slug = `${episode.episodeSlug}-${++count}`;
+        }
+      }
+      taken.add(slug);
+      return { ...episode, episodeSlug: slug };
+    })
+    .reverse();
+}

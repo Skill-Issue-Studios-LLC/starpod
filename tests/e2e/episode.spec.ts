@@ -29,7 +29,7 @@ const {
 
 /** What an episode page's meta says about it. */
 const metaOf = (episode: Episode) => ({
-  title: `${episode.title} - ${show.title} - ${episode.number ? `Episode ${episode.number}` : 'Bonus episode'}`,
+  title: `${episode.title} - ${show.title}${episode.number ? ` - Episode ${episode.number}` : episode.type === 'bonus' ? ' - Bonus episode' : ''}`,
   // The summary's first words, as text.
   description: new RegExp(
     `^${episode.summary

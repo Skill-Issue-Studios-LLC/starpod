@@ -35,6 +35,7 @@ import {
   type TranscriptParagraph
 } from '../lib/transcript';
 import { getDocumentRkeys } from '../lib/standardSite';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import { toPlayable } from '../utils/playable';
 
 const show = await getShowInfo();
@@ -135,11 +136,9 @@ const episodesOf = (personId: string) =>
     .filter((item): item is Episode => Boolean(item))
     .sort((a, b) => b.published - a.published);
 
-const numberOf = (item: Episode) =>
-  item.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${item.episodeNumber}`;
 const card = async (item: Episode, reason?: string, face?: string) => ({
   href: `/${item.episodeSlug}`,
-  number: numberOf(item),
+  number: shortEpisodeLabel(item.episodeNumber),
   title: item.title,
   art:
     (await optimizeImage(item.episodeImage ?? show.image, {
@@ -188,7 +187,7 @@ const people = await Promise.all(
       fact: personFact({
         appearance,
         count: theirs.length,
-        first: earliest && numberOf(earliest),
+        first: shortEpisodeLabel(earliest?.episodeNumber),
         host: person.isHost
       }),
       counted: factGivesCount({
@@ -398,7 +397,7 @@ const documentLinkTag =
     <SectionBar label="Episode sections" sections={sections}>
       <BarPlay client:load episode={playerEpisode} />
       <a class="ep-bar-title flex text-ink min-w-0 flex-col leading-tight no-underline max-sm:hidden" href="#main">
-        <span class="text-xs font-semibold tabular-nums text-muted">{numberOf(episode)}</span>
+        {episode.episodeNumber && <span class="text-xs font-semibold tabular-nums text-muted">{shortEpisodeLabel(episode.episodeNumber)}</span>}
         <span class="ep-bar-name truncate text-md font-bold">{episode.title}</span>
       </a>
     </SectionBar>

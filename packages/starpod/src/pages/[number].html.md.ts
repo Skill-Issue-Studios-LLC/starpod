@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 
 import { aliasedPage, numberAliases } from '../lib/number-aliases';
 import { getAllEpisodes } from '../lib/rss';
-import { episodeLabel } from '../lib/seo';
+import { episodeLabel } from '../utils/episode-label';
 
 export async function getStaticPaths() {
   return [...numberAliases(await getAllEpisodes())].map(
