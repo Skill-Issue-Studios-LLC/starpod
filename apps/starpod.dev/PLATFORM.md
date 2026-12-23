@@ -146,12 +146,15 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Someone who paid with another email is told to use the portal link in
   Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
-  `subscription.revoked` ends it, whatever a lagging lookup still says;
-  `subscription.canceled` only schedules
+  `subscription.revoked` ends it; `subscription.canceled` only schedules
   the end, so the site stays live until the period runs out.
   `subscription.paused` takes the site offline, since Polar bills nothing and
   revokes access until `subscription.resumed` brings it back. The endpoint in
-  Polar's dashboard must send all five. The webhook
+  Polar's dashboard must send all five. Each event has a copy of its
+  subscription, and Studio looks the subscription up as well. The lookup can
+  lag behind the event, and Polar can send an old event again, so the copy
+  with the later `modified_at` decides. Nothing is refused for being early or
+  late, so no event can use up its tries that way. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
