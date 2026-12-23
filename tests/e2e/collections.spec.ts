@@ -29,14 +29,9 @@ test('Play all plays the first episode and queues the rest in order', async ({ p
   ).toEqual([sections.guid, hero.guid]);
 
   // At its end the next one plays, and the page's cards follow.
-  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 0.5);
-  await page.evaluate(() => {
-    const video = document.querySelector('video')!;
-    video.currentTime = video.duration - 1;
-  });
-  await expect(page.locator('.xp-card[data-current]')).toHaveAttribute('data-id', sections.guid, {
-    timeout: 20_000
-  });
+  // (player.spec.ts plays one to its real end.)
+  await page.locator('video').evaluate((video) => video.dispatchEvent(new Event('ended')));
+  await expect(page.locator('.xp-card[data-current]')).toHaveAttribute('data-id', sections.guid);
 });
 
 test('a card plays its own episode', async ({ page }) => {

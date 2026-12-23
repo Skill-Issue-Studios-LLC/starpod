@@ -5,7 +5,7 @@
 import { effect, untracked } from '@preact/signals';
 import { h, render as mount } from 'preact';
 
-import FullPlayButton from '../FullPlayButton';
+import type FullPlayButton from '../FullPlayButton';
 import { currentEpisode, type PlayableEpisode } from '../state';
 
 /** The episode's playable slice, from its card (Card.astro writes it once). */
@@ -31,9 +31,13 @@ export function playableOf(li: HTMLElement): PlayableEpisode {
  * on-air levels, buffering; it marks its card current and playing). Every
  * other card's disc is plain markup until it is pressed. `changed` hears
  * which card is live, before its control is made. Returns how to stop.
+ *
+ * The control is handed in: this file is a chunk of its own, and importing
+ * the player from here would put one more round trip before the explorer.
  */
 export function keepLiveDisc(
   cards: Array<HTMLElement>,
+  Control: typeof FullPlayButton,
   changed: (live: HTMLElement | null) => void
 ): () => void {
   const byId = new Map(cards.map((li) => [li.dataset.id, li]));
@@ -64,7 +68,7 @@ export function keepLiveDisc(
           resting.set(li, disc);
           disc.remove();
         }
-        mount(h(FullPlayButton, { episode: playableOf(li), look: 'row' }), play);
+        mount(h(Control, { episode: playableOf(li), look: 'row' }), play);
         if (focused) {
           play.querySelector('button')?.focus({ preventScroll: true });
         }

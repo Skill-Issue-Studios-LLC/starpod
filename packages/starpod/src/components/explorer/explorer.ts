@@ -44,6 +44,7 @@ import {
   playEpisode,
   queue
 } from '../state';
+import FullPlayButton from '../FullPlayButton';
 import { keepLiveDisc, playableOf } from './cards';
 import { personFact } from '../../lib/cast';
 import { effect } from '@preact/signals';
@@ -2308,6 +2309,7 @@ export function startExplorer() {
   let live: Card | null = null;
   const stopLive = keepLiveDisc(
     cards.map((card) => card.li),
+    FullPlayButton,
     (li) => {
       live = li && cardOf.get(li)!;
       if (open) {
