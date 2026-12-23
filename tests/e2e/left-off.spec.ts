@@ -148,3 +148,28 @@ test('on a phone the words sit under the picture, and nothing moves to fit them'
   expect((await title.boundingBox())!.y).toBe(before.y);
   expect((await passage(page).boundingBox())!.y).toBeLessThan(before.y);
 });
+
+test('on a phone, a link from another page arrives with the title in its place', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await leave(page, markdownAndFeed, 212, 20 * HOUR);
+  await page.evaluate((path) => {
+    const link = Object.assign(document.createElement('a'), { href: path, id: 'go' });
+    link.textContent = 'Go';
+    document.querySelector('main')!.prepend(link);
+    const seen: Array<number> = [];
+    Object.assign(window, { seen });
+    // Where the title is as the swap ends, when Chromium first lays it out,
+    // and at each frame from then on.
+    const look = () => {
+      seen.push(Math.round(document.querySelector('.stage-title')!.getBoundingClientRect().y));
+      requestAnimationFrame(look);
+    };
+    document.addEventListener('astro:after-swap', () => queueMicrotask(look));
+  }, markdownAndFeed.path);
+  await page.locator('#go').click();
+  await expect(passage(page)).toBeInViewport({ ratio: 1 });
+  const seen = await page.evaluate(() => (window as unknown as { seen: Array<number> }).seen);
+  expect([...new Set(seen)]).toHaveLength(1);
+});
