@@ -34,6 +34,16 @@ describe('episodeSlugs', () => {
     expect(episodeSlugs([first!, second!, third!])).toEqual(['mail', 'mail-2', 'mail-3']);
   });
 
+  it('places an episode without a date by its neighbors', () => {
+    const older = item('Contact', { itunes_episode: 17, published: Date.UTC(2024, 0, 2) });
+    const oldest = item('Pilot', { published: Date.UTC(2024, 0, 1) });
+    for (const published of [undefined, NaN]) {
+      const newer = item('Contact 17', { itunes_episode: 18, published });
+      expect(episodeSlugs([newer, older, oldest])).toEqual(['contact-17-18', 'contact-17', 'pilot']);
+      expect(episodeSlugs([oldest, older, newer])).toEqual(['pilot', 'contact-17', 'contact-17-18']);
+    }
+  });
+
   it("moves a title off one of Starpod's own pages", () => {
     expect(
       episodeSlugs([
@@ -59,7 +69,7 @@ describe('episodeSlugs', () => {
         item('Hello', { itunes_episode: 1 }),
         item('Hello', { itunes_episodeType: 'trailer' }),
         item('Hello', { enclosures: [] }),
-        item('Hello', { enclosures: [{ url: `${cover}.jpg?w=600` }] }),
+        item('Hello', { enclosures: [{ url: `${cover}.jpg?w=600` }, { url: `${cover}.bmp` }] }),
         item('Hello', { enclosures: [{ url: cover, type: 'image/png' }] })
       ])
     ).toEqual(['hello', undefined, undefined, undefined, undefined]);
