@@ -27,13 +27,18 @@ export function failedRebuild(newestFirst: Deployment[], seq: number): FailedReb
   return undefined;
 }
 
+type Inputs = { fingerprint: string; siteUrl: string };
+
+/** Whether both are builds of the same episodes for the same address. */
+export const sameInputs = (a: Inputs, b: Inputs): boolean => a.fingerprint === b.fingerprint && a.siteUrl === b.siteUrl;
+
 /** Whether to build again after `failed`: at once for a newer episode or address, else after its wait. */
 export function retryDue(
   failed: FailedRebuild['failed'],
-  wanted: { fingerprint: string; siteUrl: string },
+  wanted: Inputs,
   now: number
 ): boolean {
-  if (failed.fingerprint !== wanted.fingerprint || failed.siteUrl !== wanted.siteUrl) return true;
+  if (!sameInputs(failed, wanted)) return true;
   const hours = WAIT_HOURS[Math.min(failed.count, WAIT_HOURS.length) - 1];
   return now - Date.parse(failed.startedAt) >= hours * HOUR_MS - SLACK_MS;
 }
@@ -42,7 +47,7 @@ export function retryDue(
  * Emails the owner that the site isn't updating, once for the failures in a
  * row. Never throws: one that isn't sent is tried on the next pass.
  */
-export async function tellOwner(show: Show, last: FailedRebuild): Promise<void> {
+export async function tellOwner(show: Show, last: FailedRebuild, offline: boolean): Promise<void> {
   const { failed } = last;
   if (failed.told || failed.count < TELL_AFTER) return;
   try {
@@ -51,6 +56,7 @@ export async function tellOwner(show: Show, last: FailedRebuild): Promise<void> 
     await platform.mailer.sendRebuildFailing(email, {
       build: last.id,
       show: show.feed.title,
+      offline,
       message: last.message,
       settingsUrl: `${DASHBOARD_ORIGIN}/app/${show.slug}`
     });

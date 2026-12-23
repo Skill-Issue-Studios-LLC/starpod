@@ -39,16 +39,18 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       );
     },
 
-    async sendRebuildFailing(email, { build, show, message, settingsUrl }) {
+    async sendRebuildFailing(email, { build, show, offline, message, settingsUrl }) {
       await send(
         {
           to: email,
           // The title comes from the feed, and a header holds one line.
-          subject: `${show.replace(/\s+/g, ' ').trim()}: your website isn’t updating`,
+          subject: `${show.replace(/\s+/g, ' ').trim()}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
           text: [
-            `Starpod tried to update the website for ${show}, and the build keeps failing. The site stays as it was until a build works, so your newest episodes may be missing from it.`,
+            offline
+              ? `Starpod tried to bring the website for ${show} back online, and the build keeps failing. The site stays offline until a build works.`
+              : `Starpod tried to update the website for ${show}, and the build keeps failing. The site stays as it was until a build works, so your newest episodes may be missing from it.`,
             `What the build said:\n${message}`,
-            `We keep trying: within the hour when a new episode comes out, and otherwise at least once a day. If you changed something just before this started, look it over on your settings page:\n${settingsUrl}`,
+            `We keep trying: ${offline ? 'every hour' : 'within the hour when a new episode comes out, and otherwise at least once a day'}. If you changed something just before this started, look it over on your settings page:\n${settingsUrl}`,
             `If you can’t tell what is wrong, write to ${CONTACT} and we will look into it.`
           ].join('\n\n')
         },

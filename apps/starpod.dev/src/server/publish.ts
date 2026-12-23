@@ -21,7 +21,7 @@ import type { Deployment, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
-import { failedRebuild, retryDue, tellOwner } from './rebuilds';
+import { failedRebuild, retryDue, sameInputs, tellOwner } from './rebuilds';
 import { siteFiles } from './site/files';
 import type { SiteFile } from './platform/types';
 
@@ -173,7 +173,12 @@ export async function deploy(
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
     const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
-    const failedBefore = failed && { count: failed.count, told: failed.told };
+    // A new episode or address may be what fixes it, so its waits start over;
+    // `told` stays, since the owner has heard the site isn't updating.
+    const failedBefore = failed && {
+      count: sameInputs(failed, { fingerprint, siteUrl: url }) ? failed.count : 0,
+      told: failed.told
+    };
     const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);
@@ -300,14 +305,14 @@ export const mayServe = (show: Show, deployments: Deployment[]): boolean =>
  * lost, such as an offline page whose response never came back). Asked of
  * the host because a stalled request can land after a later one, so
  * Studio's own records can't say. Null while a production build settles.
- * A target that failed counts as anything else, whatever it was meant to
- * be, so a stuck or failed one is acted on rather than waited for.
+ * A target that failed is 'failed', whatever it was meant to be, so a stuck
+ * or failed one is acted on rather than waited for.
  */
 async function serving(show: Hosted, deployments: Deployment[]) {
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const current = await platform.hosting.productionDeployment(show.projectId);
   if (!current || current.state === 'building') return null;
-  if (current.state === 'failed') return 'other';
+  if (current.state === 'failed') return 'failed';
   const row = deployments.find((d) => d.id === current.id);
   if (row?.offline) return 'offline';
   const published = row?.state === 'ready' && show.publication && row.publishes?.build === show.publication.build;
@@ -358,11 +363,19 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
   }
 }
 
-/** Whether a show that may go live serves something other than its published build. */
-async function servesOtherThanPublished(show: Show): Promise<boolean> {
-  if (!show.projectId || !show.publication) return false;
-  const now = await serving({ ...show, projectId: show.projectId }, await deploymentsOf(show.id));
-  return now === 'offline' || now === 'other';
+/**
+ * Whether a show that may go live serves something other than its published
+ * build, and whether that is the offline page.
+ */
+async function outOfPlace(show: Show, deployments: Deployment[]): Promise<{ replaced: boolean; offline: boolean }> {
+  if (!show.projectId || !show.publication) return { replaced: false, offline: false };
+  const now = await serving({ ...show, projectId: show.projectId }, deployments);
+  // A failed target never went live: visitors still get the last build that was ready.
+  const lastReady = deployments.find((d) => d.target === 'production' && d.state === 'ready');
+  return {
+    replaced: now !== null && now !== 'published',
+    offline: now === 'offline' || (now === 'failed' && Boolean(lastReady?.offline))
+  };
 }
 
 /**
@@ -375,7 +388,7 @@ export async function syncWithPlan(showId: string): Promise<void> {
   const show = await getShow(showId);
   if (!show) return;
   if (!canGoLive(show.plan)) await takeOffline(showId);
-  else if (await servesOtherThanPublished(show)) await rebuildPublished(show);
+  else if ((await outOfPlace(show, await deploymentsOf(showId))).replaced) await rebuildPublished(show);
 }
 
 /**
@@ -385,7 +398,7 @@ export async function syncWithPlan(showId: string): Promise<void> {
  * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
  * the build is ready, so a failed build is tried again on a later pass: each
  * failure in a row waits longer (retryDue), unless there is a newer episode
- * or address to build, and the owner is told once.
+ * or address to build or the site is offline, and the owner is told once.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
@@ -394,12 +407,13 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   const deployments = await deploymentsOf(showId);
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const url = await siteUrl(show);
-  const moved = (await servesOtherThanPublished(show)) || show.publication?.siteUrl !== url;
+  const { replaced, offline } = await outOfPlace(show, deployments);
+  const moved = replaced || show.publication?.siteUrl !== url;
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
-    await tellOwner(show, last);
-    if (!retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
+    await tellOwner(show, last, offline);
+    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
   }
   return rebuildPublished(show);
 }

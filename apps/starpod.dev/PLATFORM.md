@@ -178,9 +178,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   show whose published feed or address changed since its published build;
   a build that fails is retried on the next pass, then after 2, 4, 8 and 16
   hours and once a day (`rebuilds.ts`), but a newer episode or address is
-  always tried on the next pass. Each rebuild's record carries on how many
-  failed in a row before it, so old records can go, and after the second the
-  owner is emailed, once until a build works or they publish.
+  always tried on the next pass and starts the waits over, and a site that
+  is offline though its plan is active is tried on every pass. Each rebuild's
+  record carries on how many failed in a row before it, so old records can
+  go, and after the second the owner is emailed, once until a build works or
+  they publish.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

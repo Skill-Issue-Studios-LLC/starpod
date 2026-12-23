@@ -684,9 +684,9 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture', message: 'exit code 1' }));
 
-    // A new episode doesn't wait, and is no new failure to write about.
+    // A new episode doesn't wait, starts the waits over, and is no new failure to write about.
     episodes = 3;
-    expect(await passes(61, 70)).toEqual([61]);
+    expect(await passes(61, 70)).toEqual([61, 62, 64, 68]);
     expect(mail).toHaveBeenCalledTimes(1);
 
     // A build that works ends the streak: the next failures start over, and are told.
@@ -708,6 +708,45 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     for (const spy of [status, production, mail]) spy.mockRestore();
   }
 }, 30_000);
+
+test('a site that is offline though paid for is rebuilt on every pass, and the email says it is offline', async () => {
+  const { deploy, redeployIfStale, refreshDeployment, takeOffline } = await import('../src/server/publish');
+  const show = showFor('paidagain', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
+  const mail = vi.spyOn(platform.platform.mailer, 'sendRebuildFailing');
+  const rows = () => store.deploymentsOf('paidagain');
+  const settle = async (result: Awaited<ReturnType<typeof platform.platform.hosting.deploymentStatus>>) => {
+    status.mockResolvedValue(result);
+    await refreshDeployment((await rows()).find((d) => d.state === 'building')!.id);
+  };
+  const ready = { state: 'ready', url: 'https://paidagain.example' } as const;
+  const production = serves(latestProduction('paidagain'));
+  const start = Date.parse('2027-02-01T00:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  try {
+    await deploy(show, settings);
+    await settle(ready);
+    vi.setSystemTime(start + 60_000);
+    await store.updateShow('paidagain', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await takeOffline('paidagain');
+    await settle(ready);
+    await store.updateShow('paidagain', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+
+    for (let hour = 1; hour <= 6; hour++) {
+      vi.setSystemTime(start + hour * 60 * 60_000);
+      // Vercel may name the failed build as production's target; the offline page is still what visitors get.
+      if (hour === 4) production.mockImplementation(async () => ({ id: (await rows())[0].id, state: 'failed' }));
+      expect(await redeployIfStale('paidagain', READ), `hour ${hour}`).toMatchObject({ state: 'building' });
+      await settle({ state: 'error', message: 'exit code 1' });
+    }
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
+  } finally {
+    vi.useRealTimers();
+    for (const spy of [status, production, mail]) spy.mockRestore();
+  }
+});
 
 test('settings are published once their build is ready, and an older build never overwrites a newer one', async () => {
   const { deploy, refreshDeployment } = await import('../src/server/publish');
