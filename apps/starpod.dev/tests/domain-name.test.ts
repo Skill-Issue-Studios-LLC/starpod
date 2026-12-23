@@ -1,3 +1,4 @@
+import type { APIContext } from 'astro';
 import { describe, expect, test } from 'vitest';
 
 import { apexOf, parseDomain } from '../src/lib/domain-name';
@@ -38,6 +39,16 @@ describe('parseDomain', () => {
       problem: expect.stringContaining('free starpod.dev address')
     });
   });
+});
+
+test.each([
+  ['www.myshow.co.uk', { name: 'myshow.co.uk', www: 'www.myshow.co.uk' }],
+  ['podcast.myshow.co.uk', { name: 'podcast.myshow.co.uk', www: null }],
+  ['xn--mnchen-3ya.fm', { name: 'xn--mnchen-3ya.fm', www: 'www.xn--mnchen-3ya.fm' }]
+])('the connect form is told what %s connects', async (name, domain) => {
+  const { GET } = await import('../src/pages/api/domain-names/[name]');
+  const response = await GET({ params: { name } } as unknown as APIContext);
+  expect(await response.json()).toEqual({ ok: true, domain });
 });
 
 test('apexOf follows the public suffix list', () => {
