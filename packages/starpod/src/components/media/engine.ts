@@ -43,7 +43,7 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
-import { clipEnds, inClip, leaveMoment, takeMoment } from './linked';
+import { clipEnds, inClip, leaveMoment, linked, takeMoment } from './linked';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -193,7 +193,12 @@ function createElement(): HTMLVideoElement {
   });
   // Playing, the place is saved every few seconds; stopping anywhere, at once.
   video.addEventListener('seeked', saveProgress);
-  window.addEventListener('pagehide', saveProgress);
+  // Only a place moved to here: another tab may have saved a newer one.
+  window.addEventListener('pagehide', () => {
+    if (video.currentTime !== lastSaved) {
+      saveProgress();
+    }
+  });
   // A seek (skip, scrubber, transcript line) can take a moment to land on a
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
@@ -299,13 +304,15 @@ async function loadSource(
   // startAt if the source isn't ready yet); a new episode starts at the
   // moment their link named, or resumes where they left it last time; a
   // retry, where it stopped.
+  const moment = retry || sameEpisode ? undefined : takeMoment(episode.id);
   startAt =
     retry?.at ??
+    moment ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
         : startAt
-      : (takeMoment(episode.id) ?? resumePoint(episode.id)));
+      : resumePoint(episode.id));
   if (retry) {
     isPlaying.value = retry.resume;
   }
@@ -381,6 +388,11 @@ async function loadSource(
       return;
     }
     swapping = false;
+    // A link can name a time the feed's length has and the file does not.
+    if (startAt === moment && startAt >= video.duration) {
+      linked.value = null;
+      waitAt(resumePoint(episode.id));
+    }
     if (Math.abs(video.currentTime - startAt) > 1) {
       video.currentTime = startAt;
     }
@@ -821,7 +833,12 @@ export function startEngine() {
         void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
-        const at = loaded.id === episode.id ? takeMoment(episode.id) : undefined;
+        // So is the listener's own place, when the file ended before its clip.
+        const spent = inClip(episode.id) && element.ended;
+        const at =
+          loaded.id === episode.id
+            ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
+            : undefined;
         if (at !== undefined) {
           seek(at);
         }
