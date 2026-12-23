@@ -243,7 +243,7 @@ function createElement(): HTMLVideoElement {
     isBuffering.value = false;
     // At once: the place is next saved seconds from now, and a page left
     // before then may not save it (seen in Firefox).
-    if (playhead) {
+    if (playhead && !inClip(playhead)) {
       markHeard(playhead);
     }
   });

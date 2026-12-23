@@ -70,7 +70,7 @@ export const LEFT_OFF = { edge: 60, away: 3 * 60 * 60 * 1000 };
 /**
  * Where the visitor left this episode off, or 0. A place saved with no time
  * (by an older version) is never one: it may be from a minute ago.
- * EpisodeStage.astro asks the same before first paint.
+ * EpisodeStage.astro asks the same before first paint, on a full load.
  */
 export function leftOffAt(id: string, duration = Infinity): number {
   const seconds = readPosition(id);

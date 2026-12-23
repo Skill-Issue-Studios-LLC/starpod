@@ -879,6 +879,30 @@ const publicationLinkTag =
     </script>
 
     <script>
+      // The router runs a page's own scripts only after the browser may have
+      // laid it out, so an episode left off, or linked to at a moment, is
+      // marked here (EpisodeStage.astro does it on a full load, and renders
+      // the script this looks for).
+      import { leftOffAt } from '../components/media/position';
+
+      document.addEventListener('astro:after-swap', () => {
+        const script = document.querySelector<HTMLElement>(
+          '[data-left-off-id]'
+        );
+        if (!script) {
+          return;
+        }
+        const { duration, leftOffId } = script.dataset;
+        const stage = script.parentElement!.dataset;
+        if (new URLSearchParams(location.search).has('t')) {
+          stage.opensLater = '';
+        } else if (leftOffAt(leftOffId!, Number(duration))) {
+          stage.leftOff = stage.opensLater = '';
+        }
+      });
+    </script>
+
+    <script>
       // prop-for-that: binds every `data-props-for` element and keeps up with
       // the DOM, loading each source on demand.
       import 'prop-for-that/auto';

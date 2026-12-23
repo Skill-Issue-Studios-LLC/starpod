@@ -498,6 +498,7 @@ describe('the engine', () => {
       link('clip-e', { start: 95, end: 130 });
       playEpisode(episode('clip-e'));
       arrive();
+      video.dispatchEvent(new Event('playing'));
       tick(110);
       video.dispatchEvent(new Event('pause'));
       go(100);
@@ -507,10 +508,12 @@ describe('the engine', () => {
       video.dispatchEvent(new Event('pause'));
       window.dispatchEvent(new Event('pagehide'));
       expect(saved('clip-e')).toBe('754');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).toBe(null);
 
       isPlaying.value = true;
       tick(140);
       expect(saved('clip-e')).toBe('140');
+      expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).not.toBe(null);
     });
 
     it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
