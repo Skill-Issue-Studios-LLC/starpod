@@ -83,7 +83,8 @@ function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof s
       return;
     }
     status.textContent = '';
-    if (to && at >= to - 0.5) {
+    // The audio can be shorter than the feed says, and end before the clip.
+    if (audio.ended || (to && at >= to - 0.5)) {
       go(from);
     }
     if (!audio.hasAttribute('src')) {
