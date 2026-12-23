@@ -94,20 +94,27 @@ async function optimize(url: string) {
   return optimizeImage(url);
 }
 
-const optimized = (url: string) =>
-  `/_image?href=${encodeURIComponent(url)}`;
+/** What a load settles on once its timeouts and retries have run. */
+async function settled<T>(load: Promise<T>, withinMs = 10_000): Promise<T> {
+  await vi.advanceTimersByTimeAsync(withinMs);
+  return load;
+}
+
+const optimized = (url: string) => `/_image?href=${encodeURIComponent(url)}`;
 
 describe('remote artwork', () => {
   let warn: ReturnType<typeof vi.spyOn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
-    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 100 });
     getImage.mockClear();
     fetchMock.mockClear();
     refusals.clear();
     vi.stubGlobal('fetch', fetchMock);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Loaded before the clock is faked: a module loads in real time.
+    await import('starpod/src/lib/remote-image');
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
@@ -117,25 +124,26 @@ describe('remote artwork', () => {
   });
 
   it('is optimized when Astro can load it, through redirects too', async () => {
-    expect(await optimize('https://art.example/ep.png')).toBe(
+    expect(await settled(optimize('https://art.example/ep.png'))).toBe(
       '/_image?href=https%3A%2F%2Fart.example%2Fep.png'
     );
-    expect(await optimize('https://art.example/moved.png')).toBe(
+    expect(await settled(optimize('https://art.example/moved.png'))).toBe(
       '/_image?href=https%3A%2F%2Fart.example%2Fmoved.png'
     );
   });
 
   it('falls back to its own URL, never reaching Astro, when it is missing', async () => {
-    expect(await optimize('https://art.example/missing.png')).toBe(
+    expect(await settled(optimize('https://art.example/missing.png'))).toBe(
       'https://art.example/missing.png'
     );
     expect(getImage).not.toHaveBeenCalled();
   });
 
   it('falls back when the URL answers with something that is not an image', async () => {
-    expect(await optimize('https://art.example/page.png')).toBe(
+    expect(await settled(optimize('https://art.example/page.png'))).toBe(
       'https://art.example/page.png'
     );
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(getImage).not.toHaveBeenCalled();
   });
 
@@ -144,43 +152,42 @@ describe('remote artwork', () => {
       { length: 260 },
       (_, index) => `https://slow.example/${index}.png`
     );
-    const art = Promise.all(urls.map(optimize));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(await art).toEqual(urls.map(optimized));
+    expect(await settled(Promise.all(urls.map(optimize)), 60_000)).toEqual(
+      urls.map(optimized)
+    );
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('is optimized when a read fails and a later one succeeds', async () => {
     const url = 'https://flaky.example/ep.png';
-    const art = optimize(url);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await art).toBe(optimized(url));
+    expect(await settled(optimize(url))).toBe(optimized(url));
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('names an image it gave up on, once', async () => {
     const url = 'https://art.example/missing.png';
-    const art = Promise.all([optimize(url), optimize(url)]);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await art).toEqual([url, url]);
+    expect(await settled(Promise.all([optimize(url), optimize(url)]))).toEqual([
+      url,
+      url
+    ]);
     expect(warn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(url));
   });
 
-  it('falls back within 30s when a host stalls for a whole archive', async () => {
+  it('falls back within 21s when a host stalls for a whole archive', async () => {
     const urls = Array.from(
       { length: 260 },
       (_, index) => `https://stalled.example/${index}.png`
     );
-    const art = Promise.all(urls.map(optimize));
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(await art).toEqual(urls);
+    expect(await settled(Promise.all(urls.map(optimize)), 21_000)).toEqual(
+      urls
+    );
     expect(getImage).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(urls.length);
   });
 
   it('falls back to its own URL, never reaching Astro, when it is an SVG', async () => {
-    expect(await optimize('https://art.example/face.svg')).toBe(
+    expect(await settled(optimize('https://art.example/face.svg'))).toBe(
       'https://art.example/face.svg'
     );
     expect(getImage).not.toHaveBeenCalled();
@@ -189,12 +196,17 @@ describe('remote artwork', () => {
   it('is fetched once however many times a build asks for it', async () => {
     const { optimizeImage } =
       await import('starpod/src/lib/optimize-episode-image');
-    await Promise.all([
-      optimizeImage('https://art.example/ep.png'),
-      optimizeImage('https://art.example/ep.png', { width: 960, height: 960 }),
-      optimizeImage('https://art.example/missing.png'),
-      optimizeImage('https://art.example/missing.png')
-    ]);
+    await settled(
+      Promise.all([
+        optimizeImage('https://art.example/ep.png'),
+        optimizeImage('https://art.example/ep.png', {
+          width: 960,
+          height: 960
+        }),
+        optimizeImage('https://art.example/missing.png'),
+        optimizeImage('https://art.example/missing.png')
+      ])
+    );
     const reads = fetchMock.mock.calls.map(([request]) => request.url);
     expect(reads.filter((url) => url.endsWith('/ep.png'))).toHaveLength(1);
     expect(reads.filter((url) => url.endsWith('/missing.png'))).toHaveLength(3);
@@ -204,19 +216,23 @@ describe('remote artwork', () => {
   it('comes with a srcset at the widths asked for', async () => {
     const { optimizeImageSet } =
       await import('starpod/src/lib/optimize-episode-image');
-    const art = await optimizeImageSet('https://art.example/ep.png', {
-      width: 960,
-      height: 960,
-      widths: [320, 640, 960]
-    });
+    const art = await settled(
+      optimizeImageSet('https://art.example/ep.png', {
+        width: 960,
+        height: 960,
+        widths: [320, 640, 960]
+      })
+    );
     expect(art?.src).toBe('/_image?href=https%3A%2F%2Fart.example%2Fep.png');
     expect(getImage).toHaveBeenCalledWith(
       expect.objectContaining({ widths: [320, 640, 960] })
     );
     expect(
-      await optimizeImageSet('https://art.example/missing.png', {
-        widths: [320]
-      })
+      await settled(
+        optimizeImageSet('https://art.example/missing.png', {
+          widths: [320]
+        })
+      )
     ).toEqual({ src: 'https://art.example/missing.png' });
   });
 });
