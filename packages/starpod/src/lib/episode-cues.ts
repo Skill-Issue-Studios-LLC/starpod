@@ -1,8 +1,9 @@
 import { getCollection, getEntry } from 'astro:content';
 
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
+import { cleanTranscript } from './llms';
 import type { Episode } from './rss';
-import { prefetchTranscripts } from './transcript';
+import { getRssTranscriptText, prefetchTranscripts } from './transcript';
 
 /**
  * Timed lines for an episode: a markdown transcript in the site's content
@@ -26,6 +27,39 @@ export async function getEpisodeCues(
     }
   }
   return getRssCues(episode);
+}
+
+// Each episode's transcript text, once per build, so the episode's markdown
+// twin and /llms-full.txt agree on it even when a feed download fails for one
+// and not the other. In dev each request reads afresh.
+const transcriptTexts = new Map<string, Promise<string>>();
+
+/**
+ * An episode's transcript as plain markdown: the site's markdown transcript
+ * without its timestamps, else the feed's transcript when it parses. Empty
+ * when neither is usable. Server-only.
+ */
+export function getEpisodeTranscriptText(episode: Episode): Promise<string> {
+  if (import.meta.env.DEV) {
+    return readTranscriptText(episode);
+  }
+  let text = transcriptTexts.get(episode.episodeSlug);
+  if (!text) {
+    text = readTranscriptText(episode);
+    transcriptTexts.set(episode.episodeSlug, text);
+  }
+  return text;
+}
+
+async function readTranscriptText(episode: Episode): Promise<string> {
+  if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
+    const transcript = await getEntry('transcripts', episode.episodeNumber);
+    const cleaned = transcript?.body ? cleanTranscript(transcript.body) : '';
+    if (cleaned) {
+      return cleaned;
+    }
+  }
+  return (await getRssTranscriptText(episode)) || '';
 }
 
 /**
