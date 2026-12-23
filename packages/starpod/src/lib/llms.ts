@@ -198,6 +198,9 @@ export function generateLlmsTxt(
   content += `- [RSS Feed](${config.rssFeed}): Direct access to podcast RSS\n`;
 
   content += platformList(config, { verbs: true });
+  if (show.funding) {
+    content += `- [${literalLine(show.funding.label)}](${show.funding.url})\n`;
+  }
 
   return content;
 }

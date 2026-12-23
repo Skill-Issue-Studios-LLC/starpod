@@ -219,6 +219,14 @@ describe('LLM Utilities', () => {
       expect(result).toContain('episode-1.html.md');
     });
 
+    it('links to where listeners can support the show, as plain words', () => {
+      const funding = { label: 'Join [the] club', url: 'https://example.com/join' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join \\[the\\] club](https://example.com/join)\n'
+      );
+    });
+
     it('uses site URL when provided', () => {
       const siteUrl = new URL('https://podcast.example.com');
       const result = generateLlmsTxt(
