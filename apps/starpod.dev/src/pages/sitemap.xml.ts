@@ -7,6 +7,8 @@ export const GET: APIRoute = async ({ site }) => {
   const pages = [
     { path: '/', updated: undefined },
     { path: '/guides', updated: undefined },
+    { path: '/privacy', updated: undefined },
+    { path: '/terms', updated: undefined },
     ...guides.map(({ id, data }) => ({ path: `/guides/${id}`, updated: data.updated ?? data.published }))
   ];
   const urls = pages.map(({ path, updated }) => {
