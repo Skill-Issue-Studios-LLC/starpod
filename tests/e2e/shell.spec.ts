@@ -711,7 +711,7 @@ test.describe('rail popovers', () => {
     await toggle(page).click();
     await settled(page);
     // Collapsed, so is an icon.
-    const icon = page.locator('.rail-nav a').nth(1);
+    const icon = page.locator('.rail-nav').getByRole('link', { name: 'About' });
     await icon.hover();
     await expect(tip).toHaveText('About');
     const iconBox = await icon.boundingBox();

@@ -2,7 +2,7 @@
  * A config page's text: its markdown as HTML for the page, and the whole page
  * as markdown for its `.html.md` twin. Server-only.
  */
-import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import { createMarkdownProcessor, rehypeHeadingIds } from '@astrojs/markdown-remark';
 
 import { isSafeHref, type CustomPage, type PageSection } from '../utils/pages';
 
@@ -12,6 +12,12 @@ interface Node {
   properties?: Record<string, unknown>;
   children?: Array<Node>;
 }
+
+/**
+ * Where a link within a page's text goes: its headings' ids carry this prefix,
+ * as GitHub's do, so that a heading named "Player" can't take the player's id.
+ */
+export const pageHref = (href: string) => href.replace(/^#(?!user-content-|$)/, '#user-content-');
 
 /**
  * Markdown only: raw HTML and links or images with any other scheme are
@@ -25,11 +31,18 @@ function plainMarkdown() {
     for (const name of ['href', 'src']) {
       const url = properties[name];
       if (typeof url === 'string' && !isSafeHref(url)) {
+        console.warn(`[starpod] Left out "${url}" from a page: links and images start with https:// or /.`);
         delete properties[name];
         // A link to nowhere reads as plain text, not as a link.
         node.tagName = 'span';
       }
     }
+    if (/^h[1-6]$/.test(node.tagName ?? '')) {
+      // The page's title is its h1. Footnotes refer to their label's id.
+      if (node.tagName === 'h1') node.tagName = 'h2';
+      if (properties.id && properties.id !== 'footnote-label') properties.id = `user-content-${properties.id}`;
+    }
+    if (typeof properties.href === 'string') properties.href = pageHref(properties.href);
     if (node.tagName === 'a' && /^https?:/i.test(String(properties.href))) {
       Object.assign(properties, { rel: 'noopener', target: '_blank' });
     }
@@ -40,7 +53,8 @@ function plainMarkdown() {
 
 const processor = createMarkdownProcessor({
   syntaxHighlight: false,
-  rehypePlugins: [plainMarkdown as never]
+  // Before the prefix, or Astro would add its own ids after it.
+  rehypePlugins: [rehypeHeadingIds, plainMarkdown as never]
 });
 
 export async function renderMarkdown(markdown: string): Promise<string> {
@@ -52,7 +66,11 @@ export async function markdownText(markdown: string): Promise<string> {
   const { htmlToText } = await import('html-to-text');
   return htmlToText(await renderMarkdown(markdown), {
     wordwrap: false,
-    selectors: [{ selector: 'a', options: { ignoreHref: true } }]
+    selectors: [
+      { selector: 'a', options: { ignoreHref: true } },
+      { selector: 'img', format: 'skip' },
+      ...[1, 2, 3, 4, 5, 6].map((level) => ({ selector: `h${level}`, options: { uppercase: false } }))
+    ]
   })
     .replace(/\s+/g, ' ')
     .trim();
@@ -109,11 +127,10 @@ export function pageMarkdown(page: CustomPage, sponsors: Array<Sponsor>): string
   return `${[
     `# ${page.title}`,
     page.intro,
-    ...page.sections.flatMap((section) => [
-      section.heading && `## ${section.heading}`,
-      section.intro,
-      sectionMarkdown(section, sponsors)
-    ])
+    ...page.sections.flatMap((section) => {
+      const body = sectionMarkdown(section, sponsors);
+      return body ? [section.heading && `## ${section.heading}`, section.intro, body] : [];
+    })
   ]
     .filter(Boolean)
     .join('\n\n')}\n`;

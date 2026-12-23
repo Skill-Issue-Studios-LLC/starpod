@@ -40,7 +40,7 @@ describe('the pages option', () => {
     );
   });
 
-  it.each(['javascript:alert(1)', '//evil.example', 'data:text/html,x'])('refuses a link to %s', (href) => {
+  it.each(['javascript:alert(1)', '//evil.example', '/\\evil.example', '/\t/evil.example', 'data:text/html,x'])('refuses a link to %s', (href) => {
     const sections = [{ type: 'buttons', items: [{ label: 'Go', href }] }];
     expect(() => withPages([page({ sections })])).toThrow(/href must be/);
   });
@@ -57,6 +57,18 @@ describe('page markdown', () => {
     const html = await renderMarkdown('[a](https://example.com) [b](/about)');
     expect(html).toMatch(/<a href="https:\/\/example.com"[^>]*target="_blank"/);
     expect(html).toContain('<a href="/about">');
+  });
+
+  it('gives headings ids that cannot be the shell’s, and points links at them', async () => {
+    const html = await renderMarkdown('# Big\n\n## Player\n\n[down](#player)');
+    expect(html).toContain('<h2 id="user-content-player">');
+    expect(html).toContain('href="#user-content-player"');
+    expect(html).not.toMatch(/<h1|id="player"/);
+  });
+
+  it('leaves out a section with nothing in it', () => {
+    const [sponsor] = withPages([page({ sections: [{ type: 'sponsors', heading: 'Past sponsors' }] })]).pages!;
+    expect(pageMarkdown(sponsor!, [])).toBe('# Sponsor\n');
   });
 
   it('writes the whole page', () => {

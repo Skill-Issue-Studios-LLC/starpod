@@ -11,13 +11,13 @@ import {
   maxValue,
   minLength,
   minValue,
-  nonEmpty,
   number,
   object,
   optional,
   pipe,
   regex,
   string,
+  transform,
   variant
 } from 'valibot';
 
@@ -36,10 +36,10 @@ const RESERVED = new Set([
   'pagefind'
 ]);
 
-export const text = (name: string) => pipe(string(`${name} must be text`), nonEmpty(`${name} is required`));
+export const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));
 
 /** http(s), mail and phone links, and links within the site. */
-const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
+const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?![/\\\t\r\n])|#)/i;
 export const isSafeHref = (href: string) => SAFE_HREF.test(href);
 
 const LinkSchema = object({
@@ -91,7 +91,12 @@ const SECTIONS = [
     items: items(
       object({
         label: text('a share’s label'),
-        percent: pipe(number('percent must be a number'), minValue(0), maxValue(100, 'percent is at most 100'))
+        percent: pipe(
+          number('percent must be a number'),
+          minValue(0, 'percent is at least 0'),
+          maxValue(100, 'percent is at most 100'),
+          transform((percent) => Math.round(percent * 10) / 10)
+        )
       })
     )
   }),
@@ -142,7 +147,7 @@ const PageSchema = object({
       /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/,
       'path is lowercase words joined by hyphens, without a leading slash (e.g. "sponsor" or "events/live")'
     ),
-    check((path) => !RESERVED.has(path.split('/')[0]!), 'path is one Starpod already uses'),
+    check((path) => !RESERVED.has(path.split('/')[0]!), 'path starts with a name Starpod already uses'),
     check((path) => !/^(?:\d+|bonus)$/.test(path), 'path is one an episode’s number would use')
   ),
   title: text('title'),

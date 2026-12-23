@@ -2,7 +2,7 @@
 /** One section of a config page (utils/pages.ts). */
 import { Image } from 'astro:assets';
 
-import { renderMarkdown } from '../../lib/page-markdown';
+import { pageHref, renderMarkdown } from '../../lib/page-markdown';
 import { pagePhoto } from '../../lib/page-photo';
 import { allSponsors } from '../../lib/sponsors';
 import type { PageSection } from '../../utils/pages';
@@ -37,6 +37,9 @@ const answers =
       )
     : [];
 const sponsors = section.type === 'sponsors' ? await allSponsors() : [];
+const empty =
+  (section.type === 'sponsors' && sponsors.length === 0) ||
+  (section.type === 'photos' && photos.length === 0);
 const external = (href: string) => /^https?:/i.test(href);
 
 const prose = 'prose text-text max-w-notes text-lg leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0';
@@ -46,7 +49,7 @@ const figure =
 
 {/* Nothing to list yet: no heading over an empty section either. */}
 {
-  (section.type !== 'sponsors' || sponsors.length > 0) && (
+  !empty && (
     <section class="mt-16 first:mt-0 lg:mt-20">
       {section.heading && (
         <h2 class="section-title ep-reveal">{section.heading}</h2>
@@ -65,7 +68,8 @@ const figure =
                 action={item.link?.label ?? 'Get in touch'}
                 bullets={item.includes}
                 heading={item.name}
-                href={item.link?.href}
+                href={item.link && pageHref(item.link.href)}
+                level={section.heading ? 3 : 2}
                 period={item.period ?? ''}
                 price={item.price}
               />
@@ -91,7 +95,7 @@ const figure =
       )}
 
       {section.type === 'shares' && (
-        <dl class="m-0 grid grid-cols-[minmax(0,max-content)_1fr_max-content] items-center gap-x-4 gap-y-5">
+        <dl class="m-0 grid grid-cols-[minmax(0,max-content)_minmax(5rem,1fr)_max-content] items-center gap-x-4 gap-y-5">
           {section.items.map((item) => (
             <div class="contents">
               <dt class="text-ink">{item.label}</dt>
@@ -118,7 +122,7 @@ const figure =
             return (
               <li
                 class="ep-reveal"
-                style={`flex: ${ratio} 1 ${ratio * 12}rem; max-width: ${ratio * 26}rem`}
+                style={`flex: ${ratio} 1 ${ratio * 12}rem; max-width: min(${ratio * 26}rem, ${photo.svg ? '100%' : `${photo.width}px`})`}
               >
                 <figure class="m-0">
                   {photo.svg ? (
@@ -167,7 +171,7 @@ const figure =
                   {item.href ? (
                     <a
                       class="text-ink font-demibold underline decoration-transparent underline-offset-4 transition-[text-decoration-color] duration-300 hover:decoration-current"
-                      href={item.href}
+                      href={pageHref(item.href)}
                       rel={external(item.href) ? 'noopener' : undefined}
                       target={external(item.href) ? '_blank' : undefined}
                     >
@@ -219,7 +223,7 @@ const figure =
             <li>
               <a
                 class={index === 0 ? 'button-primary' : 'button-secondary'}
-                href={item.href}
+                href={pageHref(item.href)}
                 rel={external(item.href) ? 'noopener' : undefined}
                 target={external(item.href) ? '_blank' : undefined}
               >

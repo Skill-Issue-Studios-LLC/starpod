@@ -43,12 +43,13 @@ const collections = await getCollections();
 
 const title = collection?.title ?? 'Collections';
 const intro = collection?.intro && (await renderMarkdown(collection.intro));
+/** What it says of itself, as plain text. */
+const about = async ({ description, intro }: EpisodeCollection) =>
+  description?.trim() || (intro && (await markdownText(intro))) || undefined;
 const names = new Intl.ListFormat('en').format(collections.map((item) => item.title));
 const description = collection
-  ? (collection.description ??
-    (collection.intro
-      ? await markdownText(collection.intro)
-      : `${countEpisodes(collection.episodes.length)} of ${show.title}, starting with ${collection.episodes[0]!.title}.`))
+  ? ((await about(collection)) ??
+    `${countEpisodes(collection.episodes.length)} of ${show.title}, starting with ${collection.episodes[0]!.title}.`)
   : `Episodes of ${show.title} by collection: ${names}.`;
 
 const cards = collection ? (await loadArchive(collection.episodes, show)).cards : [];
@@ -63,12 +64,12 @@ const tile = async (episode: Episode) => ({
 const shelves = collection
   ? []
   : await Promise.all(
-      collections.map(async ({ description, episodes, intro, slug, title }) => ({
-        slug,
-        title,
-        summary: description ?? (intro && (await markdownText(intro))),
-        count: episodes.length,
-        tiles: await Promise.all(episodes.slice(0, 4).map(tile))
+      collections.map(async (item) => ({
+        slug: item.slug,
+        title: item.title,
+        summary: await about(item),
+        count: item.episodes.length,
+        tiles: await Promise.all(item.episodes.slice(0, 4).map(tile))
       }))
     );
 
@@ -100,16 +101,18 @@ const page: WithContext<CollectionPage> = {
 <Layout description={description} title={title}>
   <JsonLd item={page} slot="head" />
   <div class="relative z-10">
-    <PageHeader title={title}>
-      {
-        intro && (
+    {
+      intro ? (
+        <PageHeader title={title}>
           <div
             class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
             set:html={intro}
           />
-        )
-      }
-    </PageHeader>
+        </PageHeader>
+      ) : (
+        <PageHeader title={title} />
+      )
+    }
 
     {
       collection && (

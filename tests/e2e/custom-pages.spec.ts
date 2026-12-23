@@ -22,6 +22,12 @@ test('a page from the config shows its sections and its place in the nav', async
   await expect(page.getByText('every one')).toBeVisible();
 });
 
+test('a page under a path with no page of its own has no crumb for it', async ({ page }) => {
+  await page.goto('/events/live');
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
+  await expect(crumbs).toHaveCount(2);
+});
+
 test('photos keep their shape', async ({ page }) => {
   await page.goto('/sponsor');
   const photo = page.getByRole('img', { name: 'A large test picture' });

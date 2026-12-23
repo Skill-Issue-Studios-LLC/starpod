@@ -152,7 +152,7 @@ export function generateLlmsTxt(
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
   for (const { path, title, description } of pages) {
-    content += `- [${title}](${baseUrl}/${path}.html.md)${description ? `: ${description}` : ''}\n`;
+    content += `- [${literalLine(title)}](${baseUrl}/${path}.html.md)${description ? `: ${literalLine(description)}` : ''}\n`;
   }
   content += `\n`;
 
@@ -280,7 +280,7 @@ export function generateCollectionMarkdown(
   { title, intro, episodes }: EpisodeCollection,
   siteUrl?: URL
 ): string {
-  const opening = [`# ${title}`, intro, '---'].filter(Boolean).join('\n\n');
+  const opening = [`# ${literalLine(title)}`, intro, '---'].filter(Boolean).join('\n\n');
   return `${opening}\n\n${episodes.map((episode) => episodeEntry(episode, siteUrl?.origin || '')).join('')}`;
 }
 
@@ -292,7 +292,7 @@ export function generateCollectionsMarkdown(
 ): string {
   const lines = collections.map(
     ({ slug, title, description, episodes }) =>
-      `- [${title}](${siteUrl?.origin || ''}/collections/${slug}.html.md) (${countEpisodes(episodes.length)})${description ? `: ${description}` : ''}`
+      `- [${literalLine(title)}](${siteUrl?.origin || ''}/collections/${slug}.html.md) (${countEpisodes(episodes.length)})${description ? `: ${literalLine(description)}` : ''}`
   );
   return `# ${show.title} - Collections\n\n${lines.join('\n')}\n`;
 }
