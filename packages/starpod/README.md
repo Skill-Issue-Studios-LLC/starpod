@@ -460,10 +460,12 @@ export default defineStarpodConfig({
 - `episodes` lists them by feed id (the feed's `guid`, or the audio URL when
   it has none) or by slug, in the order they play. An entry that names no
   episode is skipped, with a warning in the build.
-- `match` picks every episode whose title or show notes contain one of its
-  entries, newest first, so new episodes join by themselves. It finds the
-  starts of words, in any case: `react` finds "React" and "Reactive" but not
-  "overreact". An entry of several words needs all of them, in any order.
+- `match` picks every episode whose title contains one of its entries, newest
+  first, so new episodes join by themselves. It finds the starts of words, in
+  any case: `react` finds "React" and "Reactive" but not "overreact". An entry
+  of several words needs all of them, in any order. It doesn't read show
+  notes, which mention far more than an episode is about: add an episode whose
+  title doesn't say it to `episodes`.
 
 Use either, or both: the listed episodes come first. Each collection gets a
 page at `/collections/<slug>` whose Play all button plays the first episode

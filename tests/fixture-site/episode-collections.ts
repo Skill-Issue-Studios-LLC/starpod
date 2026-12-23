@@ -5,7 +5,7 @@ import { featured } from './feed/episodes';
 const { firstTimer, hero, sections } = featured;
 
 /**
- * One listed by hand, one matched by words, one that no episode is in. (Not
+ * One listed by hand, one matched by title, one that no episode is in. (Not
  * collections.ts: Vite's dev server would answer /collections with it.)
  */
 export const collections = [
@@ -17,6 +17,6 @@ export const collections = [
     // By slug and by feed id, oldest first; the third names no episode.
     episodes: [firstTimer.slug, sections.guid, 'no-such-episode', hero.guid]
   },
-  { slug: 'css', title: 'CSS', match: ['css', 'design tokens'] },
+  { slug: 'css', title: 'CSS', match: ['css', 'markdown'] },
   { slug: 'zebras', title: 'Zebras', match: ['zebra'] }
 ] satisfies StarpodConfig['collections'];

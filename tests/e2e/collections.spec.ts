@@ -9,6 +9,7 @@ test('a collection lists its episodes in the order the config gives', async ({ p
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Start here');
   await expect(page.locator('main')).toContainText('3 episodes · 3 hr 21 min');
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Episodes');
   const titles = page.getByRole('list', { name: 'Episodes' }).getByRole('heading', { level: 3 });
   await expect(titles).toHaveText(startHere.map(({ title }) => title));
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Collections');
@@ -52,7 +53,7 @@ test('the collections page, the nav, home and an episode link to collections', a
   await page.getByRole('link', { name: 'Start here: 3 episodes' }).click();
   await expect(page).toHaveURL('/collections/start-here');
 
-  await page.goto(sections.path);
+  await page.goto(hero.path);
   const line = page.getByText('In collections');
   await expect(line).toHaveText('In collections Start here, CSS');
   await expect(line.getByRole('link')).toHaveText(['Start here', 'CSS']);

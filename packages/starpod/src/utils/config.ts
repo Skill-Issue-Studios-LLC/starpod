@@ -166,8 +166,8 @@ export type StarpodConfig = {
   /**
    * Groups of episodes, each with a page under /collections that plays them
    * in order: a slug, a title, and `episodes` (feed ids or slugs, in order),
-   * `match` (words to find in titles and show notes, so new episodes join by
-   * themselves), or both.
+   * `match` (words to find in titles, so new episodes join by themselves),
+   * or both.
    */
   collections?: Array<Collection>;
   /**
