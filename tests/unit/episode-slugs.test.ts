@@ -57,6 +57,18 @@ describe('episodeSlugs', () => {
     expect(slugs(['?!', 2], ['!!!', 1])).toEqual(['episode-2', 'episode']);
   });
 
+  it.each([
+    ['Cafe\u0301 Résumé', 'caf\u00e9-résumé'],
+    ["Cafe'\u0301", 'caf\u00e9'],
+    ['আজ কী হ\u09df', 'আজ-কী-হ\u09af\u09bc']
+  ])('gives %s the spelling its page’s file has', (title, slug) => {
+    expect(slugs([title])).toEqual([slug]);
+  });
+
+  it('tells titles apart that differ only in how their accents are written', () => {
+    expect(slugs(['Cafe\u0301', 2], ['Caf\u00e9', 1])).toEqual(['caf\u00e9-2', 'caf\u00e9']);
+  });
+
   it('plays an untyped file whose address mentions an image', () => {
     const url = 'https://show.example/1.mp3?art=https://show.example/cover.jpg';
     expect(episodeSlugs([item('Hello', { enclosures: [{ url }] })])).toEqual(['hello']);
