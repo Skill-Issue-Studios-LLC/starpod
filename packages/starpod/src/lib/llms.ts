@@ -148,7 +148,7 @@ export function generateLlmsTxt(
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
   for (const { path, title, description } of pages) {
-    content += `- [${title}](${baseUrl}/${path}.html.md)${description ? `: ${description}` : ''}\n`;
+    content += `- [${literalLine(title)}](${baseUrl}/${path}.html.md)${description ? `: ${literalLine(description)}` : ''}\n`;
   }
   content += `\n`;
 
