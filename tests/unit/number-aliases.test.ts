@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { aliasedPage, numberAliases } from 'starpod/src/lib/number-aliases';
-import { ownSlugs } from 'starpod/src/lib/rss';
 import { patchConfig } from 'starpod/src/vercel-md-negotiation.mjs';
 import { numberRedirectRoutes } from 'starpod/src/vercel-number-redirects.mjs';
 
@@ -48,12 +48,18 @@ describe('numberAliases', () => {
   });
 
   it('leads each number to its own episode where titles repeat', () => {
+    const items = [50, 10].map((itunes_episode) => ({
+      title: 'Mail',
+      itunes_episode,
+      enclosures: [{ url: 'https://show.example/1.mp3' }]
+    }));
+    const slugs = episodeSlugs(items);
     expect(
       slugsByAlias(
-        ownSlugs([
-          { episodeNumber: '50', episodeSlug: 'mail' },
-          { episodeNumber: '10', episodeSlug: 'mail' }
-        ])
+        items.map(({ itunes_episode }, index) => ({
+          episodeNumber: `${itunes_episode}`,
+          episodeSlug: slugs[index]!
+        }))
       )
     ).toEqual([
       ['50', 'mail-50'],
