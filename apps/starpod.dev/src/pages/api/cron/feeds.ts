@@ -10,21 +10,23 @@ import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../
 export const prerender = false;
 
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end, takes
+ * Hourly (vercel.json): finishDeletions removes what is left of shows their
+ * owners deleted. Then it settles builds no tab watched to the end, takes
  * offline each published show whose plan ended, and rebuilds each other
  * one whose published feed has a new episode or whose site is still built
  * for an old address or was offline. Then reconcileDomains takes off each
  * project any domain Studio has no record of, puts back any recorded one
- * that is missing, and releases any never verified in a week. Last,
- * finishDeletions removes what is left of shows their owners deleted.
- * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
- * dev` answers: a deployed dashboard never lists its shows to anyone.
+ * that is missing, and releases any never verified in a week. Vercel sends
+ * CRON_SECRET as a bearer token. Without one set, only `astro dev`
+ * answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
   const secret = process.env.CRON_SECRET;
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
+  // Before the feeds, which can take the rest of the function's time.
+  await finishDeletions();
   await refreshBuildingDeployments();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
@@ -55,7 +57,6 @@ export const GET: APIRoute = async ({ request }) => {
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
-  await finishDeletions();
   return Response.json({
     shows,
     domains: reconciled.flatMap((result) =>

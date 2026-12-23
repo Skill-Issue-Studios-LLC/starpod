@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains, finish deleting shows
+  /api/cron/feeds         hourly: finish deleting shows, rebuild shows whose feed changed, reconcile domains
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -216,7 +216,7 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   project, which takes its builds and domains with it, then the photos and
   logos, then the records. Each step works from what is still there and takes
   "already gone" for an answer, so the hourly pass (`finishDeletions`)
-  finishes one that failed or crashed. The row, and with it the address,
+  finishes one that failed or crashed, before it reads any feed. The row, and with it the address,
   stays while a limit still counts one of its previews, for up to a day. The
   owner is told so. A checkout paid after the show was deleted is revoked
   like a former owner's, if the buyer is in this database.

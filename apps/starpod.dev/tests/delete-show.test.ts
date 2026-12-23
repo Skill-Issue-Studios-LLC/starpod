@@ -549,3 +549,26 @@ test('the hourly pass finishes a deletion', async () => {
   expect((await GET({ request } as unknown as APIContext)).status).toBe(200);
   expect(await leftOf(show)).toEqual(nothing);
 });
+
+test('the hourly pass finishes a deletion before it waits for any feed', async () => {
+  const show = await fullShow('starved');
+  vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
+  await deletion.deleteForOwner(show);
+  const slow = { ...settings(), rssFeed: 'https://example.com/slow.xml' };
+  await makeShow('listening', { plan: active, published: slow });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  const reading = new Promise<void>((resolve) => {
+    whileReading = async () => {
+      resolve();
+      await answered;
+    };
+  });
+  const { GET } = await import('../src/pages/api/cron/feeds');
+  const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
+  const pass = GET({ request } as unknown as APIContext) as Promise<Response>;
+  await reading;
+  expect(await leftOf(show)).toEqual(nothing);
+  answer();
+  expect((await pass).status).toBe(200);
+});
