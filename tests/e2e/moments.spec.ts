@@ -224,6 +224,52 @@ test('a clip stops at its end, and then replays or goes on', async ({ page, brow
   await expect.poll(saved, { timeout: 15_000 }).toMatch(/^1\d\d$/);
 });
 
+// The feed says this episode is over an hour long; its file is five minutes.
+test("a link past the end of the file plays from the listener's own place", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=3000`);
+  await stage(page).getByRole('button', { name: 'Play from 50:00' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(200);
+  expect(await playhead(page)).toBeLessThan(220);
+  expect(await playing(page)).toBe(true);
+  expect(Number(await saved())).toBeGreaterThanOrEqual(200);
+});
+
+test('a clip the file ends before offers no playing on from the start', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=296&end=400`);
+  await stage(page).getByRole('button', { name: 'Play clip from 4:56' }).click();
+  await expect(stage(page).getByRole('button', { name: 'Replay the clip' })).toBeVisible({ timeout: 20_000 });
+  await expect(stage(page).getByRole('button', { name: 'Keep playing' })).toHaveCount(0);
+  expect(await saved()).toBe('200');
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeLessThan(220);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(200);
+});
+
+test('a paused tab leaves a newer place alone when it closes', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  await page.goto(feedOnly.path);
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  const key = await page.evaluate(
+    () => Object.keys(localStorage).find((name) => name.startsWith('starpod:pos:'))!
+  );
+  await page.waitForTimeout(500);
+  await page.evaluate((name) => localStorage.setItem(name, '200'), key);
+  await page.goto('/contact');
+  expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBe('200');
+});
+
 test('a clip can be let run past its end', async ({ page, browserName }) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await page.goto(`${feedOnly.path}?t=95&end=100`);

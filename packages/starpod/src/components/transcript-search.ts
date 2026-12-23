@@ -112,6 +112,11 @@ export async function searchTranscripts(
   if (index.episodes !== episodes.length) {
     return NONE; // The site was deployed between the two files.
   }
+  // One word that most episodes say is no answer; with another, it narrows.
+  const most =
+    indexed.length === 1
+      ? Math.max(MOST_HITS, index.transcribed / 2)
+      : Infinity;
   const said = await Promise.all(
     indexed.map(async (term) =>
       slicesSaying(
@@ -120,7 +125,8 @@ export async function searchTranscripts(
           shardsFor(index, term).map((file) =>
             kept(shards, file, async () => (await get(file, signal)).text())
           )
-        )
+        ),
+        most
       )
     )
   );
@@ -131,11 +137,7 @@ export async function searchTranscripts(
   const together = episodesOf(
     [...first].filter((slice) => others.every((slices) => slices.has(slice)))
   );
-  if (
-    indexed.length === 1 &&
-    together.size > MOST_HITS &&
-    together.size > index.transcribed / 2
-  ) {
+  if (together.size > most) {
     return TOO_MANY;
   }
   // Those that say them in the most places first, then the newest.

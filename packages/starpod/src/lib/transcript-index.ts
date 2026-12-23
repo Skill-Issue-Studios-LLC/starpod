@@ -168,14 +168,18 @@ export function episodesOf(slices: Iterable<number>): Map<number, number> {
 }
 
 /**
- * The slices that say a word the term starts, from its shards; undefined
- * when nearly every episode does.
+ * The slices that say a word the term starts, from its shards. When more than
+ * `most` episodes do ("bun" starts "bunch"), those that say the term itself;
+ * undefined when nearly every episode says that too, or none does.
  */
 export function slicesSaying(
   term: string,
-  shards: Array<string>
+  shards: Array<string>,
+  most = Infinity
 ): Set<number> | undefined {
   const said = new Set<number>();
+  let exact: Array<number> = [];
+  let common = false;
   for (const shard of shards) {
     let word = '';
     for (const line of shard.split('\n')) {
@@ -186,12 +190,16 @@ export function slicesSaying(
       word = word.slice(0, parseInt(line[0]!, 36)) + line.slice(1, space);
       if (word.startsWith(term)) {
         const slices = readSlices(line.slice(space + 1));
-        if (!slices.length) {
-          return undefined;
+        common ||= !slices.length;
+        if (word === term) {
+          exact = slices;
         }
         slices.forEach((slice) => said.add(slice));
       }
     }
   }
-  return said;
+  if (!common && episodesOf(said).size <= most) {
+    return said;
+  }
+  return exact.length ? new Set(exact) : undefined;
 }

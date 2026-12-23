@@ -21,6 +21,14 @@ vi.mock('starpod/src/lib/rss', () => ({
         { name: 'Adam', role: 'host' },
         { name: 'Robbie Wagnerson', role: 'guest' }
       ]
+    },
+    {
+      id: 'guid-2',
+      episodeSlug: 'two',
+      people: [
+        { name: 'Rob Wagner', role: 'host' },
+        { name: 'Adam', role: 'host' }
+      ]
     }
   ]
 }));
@@ -32,6 +40,12 @@ describe('configuredHost without a cast source', () => {
     const names = (await peopleBySlug()).get('one')?.map(({ name }) => name);
     expect(names).toEqual(['Robbie Wagner', 'Adam', 'Robbie Wagnerson']);
     expect(await configuredHost('Robbie Wagner')).toEqual(rob);
+  });
+
+  it('is one person, however the feed spells a host', async () => {
+    const [one, two] = ['one', 'two'].map(async (slug) => (await peopleBySlug()).get(slug)!);
+    expect((await one)![0]!.id).toBe((await two)![0]!.id);
+    expect((await one)![1]!.id).not.toBe((await one)![0]!.id);
   });
 
   it('finds no one for a name that could be either of two hosts', async () => {

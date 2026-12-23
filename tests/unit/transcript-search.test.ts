@@ -135,6 +135,18 @@ describe('searchTranscripts', () => {
     expect(asked(/cues/)).toEqual([]);
   });
 
+  it('finds a short word though most episodes say a longer one it starts', async () => {
+    const { episodes } = site([
+      ...Array(12).fill([say('a bunch of rye')]),
+      [say('bun is a runtime')],
+      [say('the runtime is bun')]
+    ]);
+    const search = await load();
+    expect(slugs(await search('bun', episodes))).toEqual(['episode-12', 'episode-13']);
+    expect(slugs(await search('bun runtime', episodes))).toEqual(['episode-12', 'episode-13']);
+    expect((await search('bunc', episodes)).tooMany).toBe(true);
+  });
+
   it('reads eight episodes at most for words said apart', async () => {
     const { episodes, asked } = site([
       ...Array(30).fill([

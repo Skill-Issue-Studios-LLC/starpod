@@ -12,17 +12,17 @@ import {
   minLength,
   minValue,
   number,
-  object,
   optional,
   pipe,
   regex,
+  strictObject,
   string,
   transform,
   variant
 } from 'valibot';
 
 /** First segments of the paths Starpod's own routes and files live under. */
-const RESERVED = new Set([
+export const RESERVED: ReadonlySet<string> = new Set([
   '404',
   '_astro',
   '_starpod',
@@ -46,7 +46,7 @@ const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?![/\\\t\r\n])|#)/i;
 export const isSafeHref = (href: string) => SAFE_HREF.test(href);
 const SAFE_SRC = /^(?:https?:\/\/|\/(?![/\\\t\r\n]))/i;
 
-const LinkSchema = object({
+const LinkSchema = strictObject({
   label: text('a link’s label'),
   href: pipe(
     text('a link’s href'),
@@ -69,24 +69,24 @@ const stat = {
   label: text('a stat’s label')
 };
 
-const PhotoSchema = object({
+const PhotoSchema = strictObject({
   /** A URL, or the filename of an image in the site's src/img/pages/. */
   src: text('a photo’s src'),
   alt: string('every photo needs alt text (an empty string for a decorative one)'),
   caption: optional(string()),
   /** Set over the photo. */
-  stat: optional(object(stat))
+  stat: optional(strictObject(stat))
 });
 
 const SECTIONS = [
   /** Markdown. */
-  object({ type: literal('text'), ...opening, body: text('body') }),
+  strictObject({ type: literal('text'), ...opening, body: text('body') }),
   /** What's for sale: a name, a price, what it includes, and where to buy. */
-  object({
+  strictObject({
     type: literal('packages'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         name: text('a package’s name'),
         price: text('a package’s price'),
         period: optional(string()),
@@ -96,17 +96,17 @@ const SECTIONS = [
     )
   }),
   /** Big numbers. */
-  object({
+  strictObject({
     type: literal('stats'),
     ...opening,
-    items: items(object({ ...stat, detail: optional(string()) }))
+    items: items(strictObject({ ...stat, detail: optional(string()) }))
   }),
   /** Parts of a whole as bars, such as listeners by country. */
-  object({
+  strictObject({
     type: literal('shares'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         label: text('a share’s label'),
         percent: pipe(
           number('percent must be a number'),
@@ -117,9 +117,9 @@ const SECTIONS = [
       })
     )
   }),
-  object({ type: literal('photos'), ...opening, items: items(PhotoSchema) }),
+  strictObject({ type: literal('photos'), ...opening, items: items(PhotoSchema) }),
   /** A video file, which loads once it is played. */
-  object({
+  strictObject({
     type: literal('video'),
     ...opening,
     title: text('a video’s title'),
@@ -140,11 +140,11 @@ const SECTIONS = [
     caption: optional(string())
   }),
   /** A card each: a photo, what they do, a few facts and a link. */
-  object({
+  strictObject({
     type: literal('people'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         name: text('a person’s name'),
         /** A URL, or a filename in src/img/pages/. */
         photo: optional(string()),
@@ -154,11 +154,11 @@ const SECTIONS = [
       })
     )
   }),
-  object({
+  strictObject({
     type: literal('quotes'),
     ...opening,
     items: items(
-      object({
+      strictObject({
         text: text('a quote’s text'),
         name: text('a quote’s name'),
         detail: optional(string()),
@@ -166,23 +166,23 @@ const SECTIONS = [
         /** Their face, as a host's `img`: a URL, or a filename in src/img/people/. */
         img: optional(string()),
         /** What a post drew, such as likes and views. */
-        counts: optional(array(object(stat), 'counts must be a list'))
+        counts: optional(array(strictObject(stat), 'counts must be a list'))
       })
     )
   }),
   /** Questions and answers; an answer is markdown. */
-  object({
+  strictObject({
     type: literal('questions'),
     ...opening,
-    items: items(object({ question: text('a question'), answer: text('an answer') }))
+    items: items(strictObject({ question: text('a question'), answer: text('an answer') }))
   }),
   /** Those in `items`, or everyone who has sponsored an episode, from the site's cast source. */
-  object({
+  strictObject({
     type: literal('sponsors'),
     ...opening,
     items: optional(
       items(
-        object({
+        strictObject({
           name: text('a sponsor’s name'),
           href: LinkSchema.entries.href,
           /** A square SVG or PNG: a URL, or a filename in src/img/sponsors/. */
@@ -193,14 +193,14 @@ const SECTIONS = [
     )
   }),
   /** Links as buttons, the first one solid. */
-  object({ type: literal('buttons'), ...opening, items: items(LinkSchema) })
+  strictObject({ type: literal('buttons'), ...opening, items: items(LinkSchema) })
 ] as const;
 
 export const SECTION_TYPES = SECTIONS.map((section) => section.entries.type.literal);
 
 const SectionSchema = variant('type', [...SECTIONS], `a section's type is one of: ${SECTION_TYPES.join(', ')}`);
 
-const PageSchema = object({
+const PageSchema = strictObject({
   path: pipe(
     string('every page needs a path'),
     regex(

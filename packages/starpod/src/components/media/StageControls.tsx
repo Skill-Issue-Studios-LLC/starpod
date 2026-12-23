@@ -10,6 +10,7 @@ import {
   enqueue,
   isBuffering,
   isPlaying,
+  mediaDuration,
   playEpisode,
   queue,
   type PlayableEpisode
@@ -55,11 +56,14 @@ export default function StageControls({ episode, part }: Props) {
   // episode is playing already, following the link goes there.
   useLayoutEffect(() => {
     const moment = readMoment(location.search);
+    // The file's own length, once it is known.
+    const length =
+      (currentEpisode.peek()?.id === episode.id && mediaDuration.peek()) || episode.duration;
     if (
       part !== 'overlay' ||
       !moment ||
       !anchor.current?.closest('[data-stage][data-variant="page"]') ||
-      (episode.duration && moment.start >= episode.duration)
+      (length && moment.start >= length)
     ) {
       return;
     }
@@ -98,7 +102,7 @@ export default function StageControls({ episode, part }: Props) {
   const ready = moment?.phase === 'ready' ? moment : null;
   const verb = playing
     ? 'Pause'
-    : moment?.phase === 'over'
+    : moment?.phase === 'over' && !(mediaDuration.value && moment.end >= mediaDuration.value)
       ? 'Keep playing'
       : resumes && !ready
         ? 'Resume'

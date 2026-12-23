@@ -33,6 +33,11 @@ describe('the pages option', () => {
     expect(() => withPages([page({ path })])).toThrow(message);
   });
 
+  it('names a key it does not know, in a page or a section', () => {
+    expect(() => withPages([page({ intr: 'Hello' })])).toThrow(/intr/);
+    expect(() => withPages([page({ sections: [{ type: 'text', headng: 'Hi', body: 'x' }] })])).toThrow(/headng/);
+  });
+
   it('refuses two pages at one path', () => {
     expect(() => withPages([page({}), page({})])).toThrow(/its own path/);
   });

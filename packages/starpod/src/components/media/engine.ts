@@ -45,7 +45,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { chapters } from './chapters';
-import { clipEnds, inClip, leaveMoment, takeMoment } from './linked';
+import { clipEnds, inClip, leaveMoment, linked, takeMoment } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -91,8 +91,6 @@ let stoppedAt = 0;
 let playhead: string | null = null;
 /** Where the source being loaded starts; a seek or skip meanwhile moves it. */
 let startAt = 0;
-/** Fired on the element when a source is ready and its playhead placed. */
-const READY = 'starpod:ready';
 /**
  * Episodes whose video host refused a CORS request: their video plays
  * without one (the stage light can't sample it, which costs only its tone).
@@ -194,7 +192,12 @@ function createElement(): HTMLVideoElement {
   });
   // Playing, the place is saved every few seconds; stopping anywhere, at once.
   video.addEventListener('seeked', saveProgress);
-  window.addEventListener('pagehide', saveProgress);
+  // Only a place moved to here: another tab may have saved a newer one.
+  window.addEventListener('pagehide', () => {
+    if (video.currentTime !== lastSaved) {
+      saveProgress();
+    }
+  });
   // A seek (skip, scrubber, transcript line) can take a moment to land on a
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
@@ -317,13 +320,15 @@ async function loadSource(
   // startAt if the source isn't ready yet); a new episode starts at the
   // moment their link named, or resumes where they left it last time; a
   // retry, where it stopped.
+  const moment = retry || sameEpisode ? undefined : takeMoment(episode.id);
   startAt =
     retry?.at ??
+    moment ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
         : startAt
-      : (takeMoment(episode.id) ?? resumePoint(episode.id)));
+      : resumePoint(episode.id));
   if (retry) {
     isPlaying.value = retry.resume;
   }
@@ -399,13 +404,16 @@ async function loadSource(
       return;
     }
     swapping = false;
+    // A link can name a time the feed's length has and the file does not.
+    if (startAt === moment && startAt >= video.duration) {
+      linked.value = null;
+      waitAt(resumePoint(episode.id));
+    }
     if (Math.abs(video.currentTime - startAt) > 1) {
       video.currentTime = startAt;
     }
     playhead = episode.id;
     lastSaved = video.currentTime;
-    // For a seek waiting on this source (seekTo's effect).
-    video.dispatchEvent(new Event(READY));
     // What the visitor wants now: a Pause while it loaded holds.
     if (isPlaying.value) {
       safePlay(video);
@@ -852,7 +860,12 @@ export function startEngine() {
         void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
-        const at = loaded.id === episode.id ? takeMoment(episode.id) : undefined;
+        // So is the listener's own place, when the file ended before its clip.
+        const spent = inClip(episode.id) && element.ended;
+        const at =
+          loaded.id === episode.id
+            ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
+            : undefined;
         if (at !== undefined) {
           seek(at);
         }
@@ -885,32 +898,12 @@ export function startEngine() {
     if (target === null || !element) {
       return;
     }
-    const video = element;
-    // The seek is for the episode chosen with it; another episode's source
-    // getting ready first must not take it.
-    const id = currentEpisode.peek()?.id;
-    const ready = () => playhead === id && video.readyState >= 1;
-    const apply = () => {
-      if (currentEpisode.peek()?.id !== id) {
-        seekTo.value = null;
-        return;
-      }
-      if (!ready()) {
-        return;
-      }
-      video.removeEventListener(READY, apply);
-      leaveMoment(id, target);
-      video.currentTime = target;
-      seekTo.value = null;
-      isPlaying.value = true;
-    };
-    if (ready()) {
-      apply();
-      return;
-    }
-    video.addEventListener(READY, apply);
-    // A newer seek, or a new episode, replaces this one.
-    return () => video.removeEventListener(READY, apply);
+    seekTo.value = null;
+    leaveMoment(currentEpisode.peek()?.id, target);
+    // One that ran out of retries loads again from here.
+    stoppedAt = target;
+    seek(target);
+    isPlaying.value = true;
   });
 
   // Client-side navigation. The box persists, and its view transition group

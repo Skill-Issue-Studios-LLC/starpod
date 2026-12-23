@@ -244,3 +244,22 @@ test.describe('the sleep timer', () => {
     }
   });
 });
+
+test('a chapter plays once the network is back, after its audio failed', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName === 'firefox', "CI's Firefox plays no audio");
+  let down = true;
+  await page.route('**/quiet-5min.mp3*', (route) =>
+    down ? route.fulfill({ status: 503, body: '' }) : route.fallback()
+  );
+  await open(page, fromFile);
+  const chapter = section(page).getByRole('listitem').nth(3).getByRole('link').first();
+  await chapter.click();
+  await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-playing', 'true', { timeout: 20_000 });
+  down = false;
+  await chapter.click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(140);
+});

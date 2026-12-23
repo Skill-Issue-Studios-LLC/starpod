@@ -6,10 +6,10 @@ import {
   array,
   check,
   type InferOutput,
-  object,
   optional,
   pipe,
   regex,
+  strictObject,
   string
 } from 'valibot';
 
@@ -17,7 +17,7 @@ import { queryTerms } from '../components/explorer/query';
 import { text } from './pages';
 
 const CollectionSchema = pipe(
-  object({
+  strictObject({
     slug: pipe(
       string('every collection needs a slug'),
       regex(
