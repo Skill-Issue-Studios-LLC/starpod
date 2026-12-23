@@ -15,7 +15,7 @@ type Props = {
   schema: object[];
 };
 const { title, description, type = 'website', markdown, schema } = Astro.props;
-const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const canonical = new URL(Astro.url.pathname.replace(/(.)\/$/, '$1'), Astro.site).href;
 const image = new URL('/media/og.png', Astro.site).href;
 ---
 
@@ -54,15 +54,15 @@ const image = new URL('/media/og.png', Astro.site).href;
           Starpod
         </a>
         <div class="hidden gap-7 text-[15px] text-muted md:flex">
-          <a class="transition-colors hover:text-ink" href="/#features">Features</a>
-          <a class="transition-colors hover:text-ink" href="/#pricing">Pricing</a>
-          <a class="transition-colors hover:text-ink" href="/guides">Guides</a>
-          <a class="transition-colors hover:text-ink" href={GITHUB}>GitHub</a>
+          <a class="inline-flex items-center transition-colors hover:text-ink pointer-coarse:min-h-11" href="/#features">Features</a>
+          <a class="inline-flex items-center transition-colors hover:text-ink pointer-coarse:min-h-11" href="/#pricing">Pricing</a>
+          <a class="inline-flex items-center transition-colors hover:text-ink pointer-coarse:min-h-11" href="/guides">Guides</a>
+          <a class="inline-flex items-center transition-colors hover:text-ink pointer-coarse:min-h-11" href={GITHUB}>GitHub</a>
         </div>
-        <a href="/app" class="ml-auto text-[15px] text-muted transition-colors hover:text-ink">Sign in</a>
+        <a href="/app" class="ml-auto inline-flex items-center text-[15px] pointer-coarse:min-h-11 text-muted transition-colors hover:text-ink">Sign in</a>
         <a
           href="/#pricing"
-          class="rounded-full bg-ink px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-aqua"
+          class="rounded-full bg-ink px-4 py-2 text-[15px] pointer-coarse:py-3 font-semibold text-deep transition hover:bg-aqua"
         >
           Get started
         </a>
@@ -75,10 +75,12 @@ const image = new URL('/media/og.png', Astro.site).href;
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
         <span>© {new Date().getFullYear()} Skill Issue Studios. Starpod is open source under the MIT license.</span>
         <div class="flex flex-wrap gap-6">
-          <a class="hover:text-ink" href="/guides">Guides</a>
-          <a class="hover:text-ink" href={GITHUB}>GitHub</a>
-          <a class="hover:text-ink" href="https://whiskey.fm">whiskey.fm</a>
-          <a class="hover:text-ink" href={`mailto:${CONTACT}`}>{CONTACT}</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href="/guides">Guides</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href={GITHUB}>GitHub</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href="https://whiskey.fm">whiskey.fm</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href="/privacy">Privacy</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href="/terms">Terms</a>
+          <a class="inline-flex items-center hover:text-ink pointer-coarse:min-h-11" href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
       </div>
     </footer>
