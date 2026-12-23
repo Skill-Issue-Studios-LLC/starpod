@@ -22,7 +22,7 @@ import {
 } from 'valibot';
 
 /** First segments of the paths Starpod's own routes and files live under. */
-const RESERVED = new Set([
+export const RESERVED: ReadonlySet<string> = new Set([
   '404',
   '_astro',
   '_starpod',
