@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+
+import { episodeSlugs, type FeedItem } from 'starpod/src/lib/episode-slugs';
+
+const AUDIO = [{ url: 'https://show.example/1.mp3' }];
+const item = (title: string, rest: Partial<FeedItem> = {}): FeedItem => ({
+  title,
+  enclosures: AUDIO,
+  ...rest
+});
+/** Episodes as most feeds list them: the newest first, without dates here. */
+const slugs = (...episodes: Array<[title: string, number?: number]>) =>
+  episodeSlugs(episodes.map(([title, itunes_episode]) => item(title, { itunes_episode })));
+
+describe('episodeSlugs', () => {
+  it('is the title where titles differ', () => {
+    expect(slugs(['B side', 2], ['A side', 1])).toEqual(['b-side', 'a-side']);
+  });
+
+  it('keeps the oldest of a repeated title at its link, and numbers the others', () => {
+    expect(slugs(['Mail', 50], ['Other', 49], ['Mail', 30], ['Mail', 10])).toEqual([
+      'mail-50',
+      'other',
+      'mail-30',
+      'mail'
+    ]);
+  });
+
+  it('goes by date in a feed that lists the oldest first', () => {
+    const [first, second, third] = [1, 2, 3].map((n) =>
+      item('Mail', { itunes_episode: n, published: Date.UTC(2024, 0, n) })
+    );
+    expect(episodeSlugs([first!, second!])).toEqual(['mail', 'mail-2']);
+    expect(episodeSlugs([first!, second!, third!])).toEqual(['mail', 'mail-2', 'mail-3']);
+  });
+
+  it("moves a title off one of Starpod's own pages", () => {
+    expect(
+      episodeSlugs([
+        item('Contact', { itunes_episode: 17 }),
+        item('About', { itunes_episodeType: 'bonus' })
+      ])
+    ).toEqual(['contact-17', 'about-bonus']);
+  });
+
+  it('counts where there is no number', () => {
+    expect(slugs(['Mail'], ['Mail'], ['Mail', 1])).toEqual(['mail-3', 'mail-2', 'mail']);
+  });
+
+  it('never moves a link when a newer title asks for it', () => {
+    expect(slugs(['Contact', 17])).toEqual(['contact-17']);
+    expect(slugs(['Contact 17', 18], ['Contact', 17])).toEqual(['contact-17-18', 'contact-17']);
+  });
+
+  it('has none for a trailer, or an item with nothing to play', () => {
+    const cover = 'https://show.example/cover';
+    expect(
+      episodeSlugs([
+        item('Hello', { itunes_episode: 1 }),
+        item('Hello', { itunes_episodeType: 'trailer' }),
+        item('Hello', { enclosures: [] }),
+        item('Hello', { enclosures: [{ url: `${cover}.jpg?w=600` }] }),
+        item('Hello', { enclosures: [{ url: cover, type: 'image/png' }] })
+      ])
+    ).toEqual(['hello', undefined, undefined, undefined, undefined]);
+  });
+});
