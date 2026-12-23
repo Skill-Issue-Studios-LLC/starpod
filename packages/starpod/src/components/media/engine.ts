@@ -88,8 +88,6 @@ let stoppedAt = 0;
 let playhead: string | null = null;
 /** Where the source being loaded starts; a seek or skip meanwhile moves it. */
 let startAt = 0;
-/** Fired on the element when a source is ready and its playhead placed. */
-const READY = 'starpod:ready';
 /**
  * Episodes whose video host refused a CORS request: their video plays
  * without one (the stage light can't sample it, which costs only its tone).
@@ -404,8 +402,6 @@ async function loadSource(
     }
     playhead = episode.id;
     lastSaved = video.currentTime;
-    // For a seek waiting on this source (seekTo's effect).
-    video.dispatchEvent(new Event(READY));
     // What the visitor wants now: a Pause while it loaded holds.
     if (isPlaying.value) {
       safePlay(video);
@@ -880,32 +876,10 @@ export function startEngine() {
     if (target === null || !element) {
       return;
     }
-    const video = element;
-    // The seek is for the episode chosen with it; another episode's source
-    // getting ready first must not take it.
-    const id = currentEpisode.peek()?.id;
-    const ready = () => playhead === id && video.readyState >= 1;
-    const apply = () => {
-      if (currentEpisode.peek()?.id !== id) {
-        seekTo.value = null;
-        return;
-      }
-      if (!ready()) {
-        return;
-      }
-      video.removeEventListener(READY, apply);
-      leaveMoment(id, target);
-      video.currentTime = target;
-      seekTo.value = null;
-      isPlaying.value = true;
-    };
-    if (ready()) {
-      apply();
-      return;
-    }
-    video.addEventListener(READY, apply);
-    // A newer seek, or a new episode, replaces this one.
-    return () => video.removeEventListener(READY, apply);
+    seekTo.value = null;
+    seek(target);
+    // Within the tap, before the source is ready: Safari refuses a later play().
+    isPlaying.value = true;
   });
 
   // Client-side navigation. The box persists, and its view transition group

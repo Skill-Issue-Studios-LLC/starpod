@@ -52,6 +52,25 @@ test('Pick up here plays from the start of those words', async ({ page, browserN
   await expect(actions(page).getByRole('button', { name: 'Pause' })).toBeFocused();
 });
 
+// Safari plays nothing that is asked for later than the tap.
+test('Pick up here asks for playback within the tap, on a page that has loaded no audio', async ({ page }) => {
+  await page.addInitScript(() => {
+    const asked: Array<string | undefined> = [];
+    Object.assign(window, { asked });
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      asked.push(window.event?.type);
+      return play.call(this);
+    };
+  });
+  await leave(page, markdownAndFeed, 212, 20 * HOUR);
+  await page.goto(markdownAndFeed.path);
+  await passage(page).getByRole('button', { name: 'Pick up here' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { asked: Array<string> }).asked[0]))
+    .toBe('click');
+});
+
 test('Start over plays from the beginning', async ({ page, browserName }) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await leave(page, markdownAndFeed, 212, 20 * HOUR);

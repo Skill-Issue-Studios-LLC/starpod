@@ -28,6 +28,7 @@ import {
   miniClosed,
   playEpisode,
   seekTo,
+  seekToEpisode,
   setMedium
 } from 'starpod/src/components/state';
 
@@ -240,6 +241,38 @@ describe('the engine', () => {
     expect(time).not.toBe(95);
     arrive();
     expect(time).toBe(95);
+    expect(isPlaying.value).toBe(true);
+  });
+
+  // Safari refuses a play() that comes later than the tap that asked for it.
+  it('plays from a chosen moment within the tap, before the episode has loaded', () => {
+    localStorage.setItem(POSITION_PREFIX + 'tap', '754');
+    video.removeAttribute('src');
+    ready = 0;
+    const plays = play.mock.calls.length;
+    seekToEpisode(episode('tap'), 740);
+    expect(play.mock.calls.length).toBe(plays + 1);
+    expect(currentTime.value).toBe(740);
+    arrive();
+    expect(time).toBe(740);
+  });
+
+  it('loads a source that ran out of retries again where the listener chose to play from', () => {
+    currentEpisode.value = episode('retry-chosen');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    fail();
+    arrive();
+    fail();
+    expect(isPlaying.value).toBe(false);
+
+    const loads = load.mock.calls.length;
+    seekToEpisode(episode('retry-chosen'), 150);
+    expect(load.mock.calls.length).toBe(loads + 1);
+    time = 0;
+    arrive();
+    expect(time).toBe(150);
     expect(isPlaying.value).toBe(true);
   });
 
