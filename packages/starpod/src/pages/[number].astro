@@ -1,5 +1,5 @@
 ---
-import { numberAliases } from '../lib/number-aliases';
+import { aliasedPage, numberAliases } from '../lib/number-aliases';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import { episodeTitle, metaDescription, pageTitle } from '../lib/seo';
 
@@ -19,7 +19,7 @@ const show = await getShowInfo();
 const title = pageTitle(episodeTitle(episode, show.title), show.title);
 const description = metaDescription(episode.description);
 const image = episode.episodeImage ?? show.image;
-const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
+const canonicalURL = aliasedPage(episode, Astro.url);
 const path = canonicalURL.pathname;
 ---
 

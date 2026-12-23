@@ -1,5 +1,6 @@
 export interface VercelRoute {
   src?: string;
+  caseSensitive?: boolean;
   dest?: string;
   headers?: Record<string, string>;
   status?: number;

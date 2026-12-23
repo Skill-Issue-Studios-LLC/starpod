@@ -504,7 +504,7 @@ export default function starpod(
           pagesToMarkdownPaths(generated).filter(
             (path) => !aliases.has(path.slice(1))
           ),
-          numberRedirectRoutes(aliases)
+          numberRedirectRoutes(aliases, base)
         );
       }
     }

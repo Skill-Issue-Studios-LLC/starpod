@@ -25,3 +25,13 @@ export function numberAliases<
   }
   return aliases;
 }
+
+/** The page a short path leads to: the episode's slug, under Astro's `base`. */
+export const aliasedPage = (
+  episode: Pick<Episode, 'episodeSlug'>,
+  site: URL
+): URL =>
+  new URL(
+    `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${episode.episodeSlug}`,
+    site
+  );

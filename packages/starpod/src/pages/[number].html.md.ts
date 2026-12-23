@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { numberAliases } from '../lib/number-aliases';
+import { aliasedPage, numberAliases } from '../lib/number-aliases';
 import { getAllEpisodes } from '../lib/rss';
 import { episodeLabel } from '../lib/seo';
 
@@ -13,7 +13,7 @@ export async function getStaticPaths() {
 /** Markdown has no redirect, so a number's twin says where the episode is. */
 export const GET: APIRoute = ({ props, url }) => {
   const { episode } = props;
-  const page = new URL(`/${episode.episodeSlug}`, url).href;
+  const page = aliasedPage(episode, url).href;
 
   return new Response(
     `# ${episodeLabel(episode.episodeNumber)}: ${episode.title}
