@@ -45,7 +45,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { clipEnds, leaveMoment, takeMoment } from './linked';
-import { POSITION_PREFIX, readPosition, resumePoint } from './position';
+import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
@@ -136,17 +136,12 @@ function recover(source = generation) {
   void loadSource(episode, activeMedium.value, { at, resume });
 }
 
-function savePosition(id: string, seconds: number) {
-  const place = Math.floor(seconds);
-  try {
-    localStorage.setItem(POSITION_PREFIX + id, String(place));
-  } catch {
-    // Storage unavailable: resuming is a nicety, never a requirement.
-    return;
+function keepPlace(id: string, seconds: number) {
+  const place = savePosition(id, seconds);
+  if (place !== undefined) {
+    savedPlace.value = { id, seconds: place };
   }
-  savedPlace.value = { id, seconds: place };
 }
-
 
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
@@ -232,7 +227,14 @@ function createElement(): HTMLVideoElement {
     }
   });
   video.addEventListener('waiting', () => (isBuffering.value = true));
-  video.addEventListener('playing', () => (isBuffering.value = false));
+  video.addEventListener('playing', () => {
+    isBuffering.value = false;
+    // At once: the place is next saved seconds from now, and a page left
+    // before then may not save it (seen in Firefox).
+    if (playhead) {
+      markHeard(playhead);
+    }
+  });
   video.addEventListener('canplay', () => (isBuffering.value = false));
   video.addEventListener('ratechange', () => {
     playbackRate.value = video.playbackRate;
@@ -240,7 +242,7 @@ function createElement(): HTMLVideoElement {
   video.addEventListener('ended', () => {
     const id = currentEpisode.value?.id;
     if (id) {
-      savePosition(id, 0);
+      keepPlace(id, 0);
     }
     isPlaying.value = false;
     playNext();
@@ -258,7 +260,7 @@ function saveProgress() {
   const id = currentEpisode.value?.id;
   if (element && id && id === playhead) {
     lastSaved = element.currentTime;
-    savePosition(id, element.currentTime);
+    keepPlace(id, element.currentTime);
   }
 }
 

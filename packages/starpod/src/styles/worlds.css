@@ -53,13 +53,28 @@
 /* Phones: the title and Play come first; once this episode is in the
    player, the script performs right under the picture. (The player's
    episode, not the script's own state: that is a preview again before the
-   first line and after a seek back to the top, and would move the title.) */
+   first line and after a seek back to the top, and would move the title.)
+   An episode left off has its last words there already (LeftOff.tsx). */
 @media (max-width: 1023px) {
-  .stage[data-current] {
+  .stage:is([data-current], [data-left-off]) {
     grid-template-areas:
       'frame'
       'script'
       'meta';
+  }
+
+  /* The row, not the script: the title may paint before the script is
+     parsed. And no guessed size for a frame (content-visibility). */
+  .stage[data-left-off] {
+    grid-template-rows: auto minmax(220px, auto) auto;
+  }
+
+  .stage[data-left-off] .script {
+    content-visibility: visible;
+  }
+
+  .stage[data-left-off] .script:not(.script-left-off) {
+    max-height: 220px;
   }
 }
 
@@ -68,7 +83,7 @@
    facts and Play beside it on the first screen, and the script below. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
   .stage,
-  .stage[data-current] {
+  .stage:is([data-current], [data-left-off]) {
     /* Below the top bar (its border too) and the page's top margin, and
        clear of the tab bar. */
     --stage-frame-h: calc(
@@ -77,6 +92,7 @@
     );
     --stage-frame-w: min(calc(var(--stage-frame-h) * 16 / 9), 58%);
     grid-template-columns: var(--stage-frame-w) minmax(0, 1fr);
+    grid-template-rows: none;
     grid-template-areas:
       'frame meta'
       'script script';
@@ -180,6 +196,24 @@
     transparent 34px 52px
   );
   opacity: 0.6;
+}
+
+/* Back after a break (LeftOff.tsx): the last words heard, already spoken, so
+   smaller than a live line. Never cut off: the way back in is below them. */
+.script-left-off {
+  justify-content: flex-start;
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  mask-image: none;
+}
+
+.script-left-off-text {
+  font-size: clamp(1.4rem, 8cqi, 2.6rem);
+}
+
+.script-left-off[data-long] .script-left-off-text {
+  font-size: clamp(1.25rem, 6.4cqi, 2.1rem);
 }
 
 /* Size, width, and case change instantly in the layout; LiveScript animates
@@ -335,6 +369,18 @@
     min-height: 0;
     max-height: 30vh;
   }
+
+  .script-left-off {
+    max-height: none;
+  }
+
+  .script-left-off-text {
+    font-size: var(--text-3xl);
+  }
+
+  .script-left-off[data-long] .script-left-off-text {
+    font-size: var(--text-2xl);
+  }
 }
 
 /* =====================================================================
@@ -359,7 +405,9 @@
     perspective: 1800px;
   }
 
-  .stage {
+  .stage,
+  .stage[data-left-off] {
+    grid-template-rows: none;
     grid-template-areas:
       'frame meta'
       'script script';
