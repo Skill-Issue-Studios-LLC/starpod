@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getEntry } from 'astro:content';
+import { getCollection } from 'astro:content';
 
 import {
   getEpisodeCues,
@@ -10,7 +10,6 @@ import {
 import type { Episode } from 'starpod/src/lib/rss';
 
 vi.mock('astro:content', () => ({
-  getEntry: vi.fn(),
   getCollection: vi.fn(async () => [
     { id: '7', body: '[00:00:05] **Al:** Timed and named.' },
     { id: '8', body: 'A transcript with no times.' },
@@ -101,6 +100,14 @@ describe('prefetchFeedTranscripts', () => {
 });
 
 describe('getEpisodeCues', () => {
+  it('fails, rather than drop the transcript, when the collection cannot be read', async () => {
+    vi.mocked(getCollection).mockRejectedValueOnce(new Error('unreadable'));
+
+    await expect(
+      getEpisodeCues({ episodeNumber: '7' } as Episode)
+    ).rejects.toThrow('unreadable');
+  });
+
   it('reads no transcript from a subfolder by slug', async () => {
     vi.stubGlobal('fetch', vi.fn());
     const episode = {
@@ -144,9 +151,9 @@ describe('getEpisodeTranscriptText', () => {
   });
 
   it('falls back to the feed transcript when the markdown one cleans to nothing', async () => {
-    vi.mocked(getEntry).mockResolvedValueOnce({
-      body: '[00:00:05]\n\n[00:01:00]\n'
-    } as never);
+    vi.mocked(getCollection).mockResolvedValueOnce([
+      { id: '12', body: '[00:00:05]\n\n[00:01:00]\n' }
+    ] as never);
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({

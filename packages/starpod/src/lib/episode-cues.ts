@@ -1,4 +1,4 @@
-import { getCollection, getEntry, type CollectionEntry } from 'astro:content';
+import { getCollection, type CollectionEntry } from 'astro:content';
 
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
 import { cleanTranscript } from './llms';
@@ -22,6 +22,25 @@ const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
       )
     : undefined;
 
+/** An episode's transcript among the site's: number first, else slug. */
+const pick = (entries: Array<TranscriptEntry>, episode: Episode) => {
+  const number = numberOf(episode);
+  return (
+    (number && entries.find((entry) => entry.id === number)) ||
+    bySlug(entries, episode.episodeSlug)
+  );
+};
+
+let transcripts: Promise<Array<TranscriptEntry>> | undefined;
+
+/** The site's markdown transcripts, read once per build: Astro copies the
+ * whole collection on every call, and for a site without one, returns none
+ * and logs a warning. In dev each request reads afresh. */
+const loadTranscripts = () =>
+  import.meta.env.DEV
+    ? getCollection('transcripts')
+    : (transcripts ??= getCollection('transcripts'));
+
 /**
  * An episode's markdown transcript in the site's `transcripts` collection:
  * the file named by its episode number (`42.md`), else the one named by its
@@ -33,16 +52,7 @@ const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
 export async function getTranscriptEntry(
   episode: Episode
 ): Promise<TranscriptEntry | undefined> {
-  try {
-    const number = numberOf(episode);
-    const byNumber = number && (await getEntry('transcripts', number));
-    return (
-      byNumber ||
-      bySlug(await getCollection('transcripts'), episode.episodeSlug)
-    );
-  } catch {
-    return undefined;
-  }
+  return pick(await loadTranscripts(), episode);
 }
 
 /**
@@ -98,23 +108,10 @@ async function readTranscriptText(episode: Episode): Promise<string> {
 export async function prefetchFeedTranscripts(
   episodes: Array<Episode>
 ): Promise<void> {
-  let entries: Array<TranscriptEntry>;
-  try {
-    entries = await getCollection('transcripts');
-  } catch {
-    entries = [];
-  }
-  // The transcript getTranscriptEntry picks for each episode: number first.
-  const picked = (episode: Episode) => {
-    const number = numberOf(episode);
-    return (
-      (number && entries.find((entry) => entry.id === number)) ||
-      bySlug(entries, episode.episodeSlug)
-    );
-  };
+  const entries = await loadTranscripts();
   prefetchTranscripts(
     episodes.filter((episode) => {
-      const body = picked(episode)?.body;
+      const body = pick(entries, episode)?.body;
       return !(body && parseMarkdownCues(body).length);
     })
   );
