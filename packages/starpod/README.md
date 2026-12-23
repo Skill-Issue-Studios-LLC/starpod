@@ -148,6 +148,9 @@ or a confirmation if it needs one.
 | Kit | your form → Embed → HTML, the `<form>` tag's `action` | `https://app.kit.com/forms/<id>/subscriptions` |
 | Mailchimp | the embedded form's code, the `<form>` tag's `action` | `https://<account>.list-manage.com/subscribe/post?u=…&id=…` |
 
+The address of your public signup page, such as `https://buttondown.com/show`,
+can't take a form. The config refuses it and says which address to paste.
+
 For another provider whose form is a plain HTML post, add `emailField`, the
 `name` its form gives the email input. A list that requires more than an email
 address refuses the signup on the provider's page, so make its other fields

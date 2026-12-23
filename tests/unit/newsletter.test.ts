@@ -5,6 +5,7 @@ import { newsletterForm } from 'starpod/src/utils/newsletter';
 describe('newsletterForm', () => {
   it.each([
     ['https://buttondown.com/api/emails/embed-subscribe/show', 'email', 'Buttondown'],
+    ['https://buttondown.email/api/emails/embed-subscribe/show?tag=site', 'email', 'Buttondown'],
     ['https://app.kit.com/forms/123/subscriptions', 'email_address', 'Kit'],
     ['https://app.convertkit.com/forms/123/subscriptions', 'email_address', 'Kit'],
     ['https://show.us1.list-manage.com/subscribe/post?u=a&id=b', 'EMAIL', 'Mailchimp']
