@@ -53,7 +53,15 @@ export interface CastSource {
  */
 export const CastSchema = object({
   people: array(
-    object({ id: string(), name: string(), img: nullable(string()) })
+    object({
+      id: string(),
+      name: string(),
+      img: nullable(string()),
+      /** A sentence or two about them, for their page. */
+      bio: nullish(string()),
+      /** Their site or profile, linked from their page. */
+      url: nullish(string())
+    })
   ),
   appearances: array(
     object({ episode: string(), personId: string(), isHost: boolean() })

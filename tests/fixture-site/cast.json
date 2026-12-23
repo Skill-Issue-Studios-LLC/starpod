@@ -13,7 +13,9 @@
     {
       "id": "caseyarcher",
       "name": "Casey Archer",
-      "img": "casey-archer.jpg"
+      "img": "casey-archer.jpg",
+      "bio": "Casey keeps an archive of made-up podcasts.",
+      "url": "https://example.com/casey"
     },
     {
       "id": "devonray",

@@ -33,7 +33,8 @@ const RESERVED = new Set([
   'episodes-index',
   'for-llms',
   'index',
-  'pagefind'
+  'pagefind',
+  'people'
 ]);
 
 export const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));

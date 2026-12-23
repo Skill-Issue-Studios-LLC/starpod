@@ -117,9 +117,9 @@ const page: WithContext<CollectionPage> = {
 
     {
       collection && (
-        <section aria-label="Episodes" class="xp" data-collection>
+        <section aria-label="Episodes" class="xp" data-episode-rows>
           <div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <button class="button-primary" data-collection-play type="button">
+            <button class="button-primary" data-play-all type="button">
               <PlayGlyph playing={false} size={18} />
               <span>{cards.length === 1 ? 'Play episode' : 'Play all'}</span>
             </button>
@@ -167,7 +167,7 @@ const page: WithContext<CollectionPage> = {
 </Layout>
 
 <script>
-  import { startCollection } from '../../components/collection';
+  import { startEpisodeRows } from '../../components/episode-rows';
 
-  document.addEventListener('astro:page-load', startCollection);
+  document.addEventListener('astro:page-load', startEpisodeRows);
 </script>

@@ -1,10 +1,11 @@
-/** A collection's page: play it through, or play any one card. Client-only. */
+/** Episode rows outside the explorer (a person's page, a collection's): play
+ * one, play them all in order, or go to one. Client-only. */
 import { keepLiveDisc, playableOf } from './FullPlayButton';
 import { resumePoint } from './media/position';
-import { playEpisode, playInOrder } from './state';
+import { playEpisode, playInOrder, seekToEpisode } from './state';
 
-export function startCollection() {
-  const root = document.querySelector<HTMLElement>('[data-collection]');
+export function startEpisodeRows() {
+  const root = document.querySelector<HTMLElement>('[data-episode-rows]');
   if (!root) {
     return;
   }
@@ -34,7 +35,7 @@ export function startCollection() {
 
   root.addEventListener('click', (event) => {
     const target = event.target as Element;
-    if (target.closest('[data-collection-play]')) {
+    if (target.closest('[data-play-all]')) {
       playInOrder(cards.map(playableOf));
       return;
     }
@@ -42,7 +43,10 @@ export function startCollection() {
     if (!li) {
       return;
     }
-    if (target.closest('.xp-play [data-static]')) {
+    const chip = target.closest<HTMLElement>('[data-seek]');
+    if (chip) {
+      seekToEpisode(playableOf(li), Number(chip.dataset.seek));
+    } else if (target.closest('.xp-play [data-static]')) {
       playEpisode(playableOf(li));
     } else if (!target.closest('a, button')) {
       // The rest of a card goes to its episode, as its title does.

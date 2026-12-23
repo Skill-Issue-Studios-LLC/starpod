@@ -171,6 +171,7 @@ export function generateLlmsTxt(
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
+  content += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
   for (const { path, title, description } of pages) {
@@ -205,7 +206,7 @@ export function generateLlmsTxt(
  * Text as one line of literal markdown: whitespace collapsed, and anything
  * that would read as markup or start a block escaped.
  */
-function literalLine(text: string) {
+export function literalLine(text: string) {
   return text
     .replace(/\s+/g, ' ')
     .trim()
@@ -452,6 +453,7 @@ export function generateHomeMarkdown(
   markdown += `## Explore\n\n`;
   markdown += `- [About the Show](${baseUrl}/about.html.md)\n`;
   markdown += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Every episode with descriptions\n`;
+  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
   markdown += `- [Contact](${baseUrl}/contact.html.md)\n`;
   markdown += `- [Guide for AI Assistants](${baseUrl}/for-llms.html.md)\n`;
   markdown += `- [llms.txt](${baseUrl}/llms.txt)\n`;

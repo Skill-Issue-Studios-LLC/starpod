@@ -114,6 +114,7 @@ const ids = (people: typeof card.people) =>
       >
       <span class="xp-facts-length">{length}</span>
       {episode.video && <span class="xp-facts-kind text-accent-ink font-demibold">Video</span>}
+      <slot name="fact" />
     </p>
     <h3 class="xp-title PropFLIP">
       <a data-vt-title href={`/${episode.episodeSlug}`}>{episode.title}</a>
