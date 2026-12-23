@@ -153,6 +153,51 @@ test('a chapter plays from its moment, and is marked in the list and the player'
   expect(told ?? listed.map(({ title }) => title)).toEqual(listed.map(({ title }) => title));
 });
 
+// Safari plays nothing that is asked for later than the tap.
+test('a chapter plays from the tap, however slowly its audio loads', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', "CI's Firefox plays no audio");
+  await page.addInitScript(() => {
+    const asked: Array<string | undefined> = [];
+    Object.assign(window, { asked });
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      asked.push(window.event?.type);
+      return play.call(this);
+    };
+  });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/quiet-5min.mp3*', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await open(page, fromFile);
+  const letters = listed[3]!;
+  await section(page).getByRole('link', { name: letters.title }).click();
+  expect(await page.evaluate(() => (window as unknown as { asked: Array<string> }).asked)).toEqual(['click']);
+  answer();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(letters.startTime);
+});
+
+test('a chapter plays once the network is back, after its audio failed', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName === 'firefox', "CI's Firefox plays no audio");
+  let down = true;
+  await page.route('**/quiet-5min.mp3*', (route) =>
+    down ? route.fulfill({ status: 503, body: '' }) : route.fallback()
+  );
+  await open(page, fromFile);
+  const chapter = section(page).getByRole('listitem').nth(3).getByRole('link').first();
+  await chapter.click();
+  await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-playing', 'true', { timeout: 20_000 });
+  down = false;
+  await chapter.click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(140);
+});
+
 test.describe('the sleep timer', () => {
   test('shows the time left on every page, and can be turned off', async ({ page }) => {
     test.slow();
