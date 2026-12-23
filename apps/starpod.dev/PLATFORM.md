@@ -221,6 +221,40 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   visitors get none of the builds Studio sends. Each hourly pass rebuilds the
   site again, and if the plan ends, the site stays online, because the offline
   page is a build too.
+- **Rolling the app back.** Vercel's rollback restores old code, not old data.
+  A version from before pausing and deleting (#214) can't read a paused plan,
+  and one paused show with a site stops its whole hourly pass. It also lists
+  deleted shows again until their rows go. So fix forward if you can. To roll
+  back past #214:
+  1. In Polar, keep subscription pausing off in the customer portal, and
+     pause none by hand.
+  2. Finish the deletions: request `/api/cron/feeds` with `CRON_SECRET` as the
+     bearer token. This lists any that are stuck. Remove their Vercel project,
+     and their `photos/people/<id>/` and `photos/logos/<id>/` in Blob, by hand.
+     ```sql
+     select id, slug, project_id from show
+     where deleting_at is not null and json_extract(draft, '$.rssFeed') <> '';
+     ```
+  3. Give paused plans a state the old version knows, which also keeps their
+     sites offline, and remove the deleted shows. Then roll back at once.
+     ```sql
+     update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
+     where plan_state = 'paused';
+     delete from deployment where show_id in (select id from show where deleting_at is not null);
+     delete from domain where show_id in (select id from show where deleting_at is not null);
+     delete from show where deleting_at is not null;
+     ```
+  4. While rolled back, a subscription that resumes doesn't bring its site
+     back, its owner is offered a second one, and a checkout for a deleted show
+     isn't revoked. Watch Polar for all three.
+  5. After going forward again, restore the paused plans. The old version drops
+     the mark from a plan if it handles an event for it, so compare with the
+     paused subscriptions in Polar. Then have Polar send again the last event
+     of each that has resumed or ended since.
+     ```sql
+     update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
+     where plan_state = 'canceled' and json_extract(plan, '$.paused');
+     ```
 - **Deleting a show.** The owner types the show's address in settings.
   `markDeleted`, one conditional write, refuses while the plan is `active`,
   `past_due` or `paused` (it can resume and bill again), so of a deletion and a subscription at once one wins. From then
