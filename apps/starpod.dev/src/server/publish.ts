@@ -178,7 +178,8 @@ export async function deploy(
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
     const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
     // A new episode or address may be what fixes it, so its waits start over.
-    const failedBefore = failed && { count: sameInputs(failed, { fingerprint, siteUrl: url }) ? failed.count : 0 };
+    const same = failed && sameInputs(failed, { fingerprint, siteUrl: url }, current.feed.read?.fingerprint);
+    const failedBefore = failed && { count: same ? failed.count : 0 };
     const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);
@@ -418,7 +419,7 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
     await tellOwner(show, last, offline);
-    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
+    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, feed.read?.fingerprint, Date.now())) return null;
   }
   return rebuildPublished(show);
 }

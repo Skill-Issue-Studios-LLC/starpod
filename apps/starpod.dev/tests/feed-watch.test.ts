@@ -146,6 +146,25 @@ test('a feed that reads differently every time is built for new episodes alone',
   expect(await hourly()).toEqual(['churning']);
 });
 
+test('builds that keep failing wait longer and tell the owner once, though the feed reads differently every time', async () => {
+  const { host } = await published('failing');
+  const { platform } = await import('../src/server/platform');
+  const told = vi.spyOn(platform.mailer, 'sendRebuildFailing').mockResolvedValue();
+  const status = vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'error', message: 'exit code 1' });
+  host.episodes = 2;
+  const built: number[] = [];
+  for (let hour = 0; hour < 24; hour++) {
+    host.title = `Read ${hour}`;
+    if ((await hourly()).length > 0) built.push(hour);
+  }
+  expect(built).toEqual([0, 1, 3, 7, 15]);
+  expect(told).toHaveBeenCalledOnce();
+  // An edit that stays may be what fixes it: built at once, and its waits start over.
+  host.title = 'Won';
+  expect([await hourly(), await hourly(), await hourly(), await hourly()]).toEqual([[], ['failing'], ['failing'], []]);
+  status.mockRestore();
+});
+
 test('shows published before edits counted aren’t rebuilt for it, and their next edit is noticed', async () => {
   const old = await published('old');
   const behind = await published('behind');
