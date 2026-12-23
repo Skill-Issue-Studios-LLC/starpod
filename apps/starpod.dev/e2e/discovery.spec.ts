@@ -36,3 +36,41 @@ test('robots.txt keeps crawlers out of the app and points to the sitemap', async
   expect(robots).toContain('Disallow: /app');
   expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
 });
+
+test('the landing page answers its questions as FAQPage data, from the same list it shows', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  const [, json] = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)!;
+  const faq = JSON.parse(json)['@graph'].find((item: { '@type': string }) => item['@type'] === 'FAQPage');
+  const shown = [...html.matchAll(/<summary[^>]*>\s*([^<]+?)\s*<svg/g)].map(([, q]) => q.replaceAll('&#39;', "'"));
+  expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(shown);
+  expect(faq.mainEntity[0].acceptedAnswer.text).toBeTruthy();
+});
+
+// Vercel redirects a slashed path (the adapter writes the route); the dev
+// server only refuses it.
+test('each page has one address, and old links redirect', async ({ request }) => {
+  expect((await request.get('/guides/', { maxRedirects: 0 })).status()).not.toBe(200);
+
+  const location = async (path: string) => {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBeGreaterThanOrEqual(300);
+    expect(response.status(), path).toBeLessThan(400);
+    return response.headers().location;
+  };
+  expect(await location('/pricing')).toBe('/#pricing');
+  expect(await location('/docs')).toBe('https://github.com/Skill-Issue-Studios-LLC/starpod#readme');
+});
+
+test('guides link each other and the free preview', async ({ request }) => {
+  const html = await (await request.get('/guides/podcast-website-builders')).text();
+  expect(html).toContain('href="/guides/open-source-podcast-website"');
+  expect(html).not.toContain('href="/guides/podcast-website-builders"');
+  expect(html).toContain('Preview your show free');
+  expect(html).toContain('$19/mo from when you check out to go live');
+});
+
+test('the footer links the privacy and terms pages', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  expect(html).toContain('href="/privacy"');
+  expect(html).toContain('href="/terms"');
+});
