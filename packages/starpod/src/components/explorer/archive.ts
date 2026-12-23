@@ -9,6 +9,7 @@
 import starpodConfig from 'virtual:starpod/config';
 
 import { sortCast, type CastPerson } from '../../lib/cast';
+import { once } from '../../lib/once';
 import { faceOf, peopleBySlug } from '../../lib/people';
 import { getLoadableImage } from '../../lib/remote-image';
 import type { Episode, Show } from '../../lib/rss';
@@ -60,16 +61,14 @@ async function cardArt(src: string | undefined, fallback: string) {
   }
 }
 
-let everyone: Promise<Array<ArchiveChoice>> | undefined;
-
 /**
  * Everyone in the archive and how many episodes they are on, most first: the
  * With filter's choices without the card art, for the search palette (every
  * page). Gathered once; empty when no episode names anyone. A cast source or
  * feed that fails to load rejects, as it does for every page with people.
  */
-export function loadPeople(): Promise<Array<ArchiveChoice>> {
-  everyone ??= (async () => {
+export const loadPeople = once(
+  async (): Promise<Array<ArchiveChoice>> => {
     const counted = new Map<
       string,
       CastPerson & { count: number; hosted: number }
@@ -98,9 +97,8 @@ export function loadPeople(): Promise<Array<ArchiveChoice>> {
     return choices.sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label)
     );
-  })();
-  return everyone;
-}
+  }
+);
 
 export async function loadArchive(episodes: Array<Episode>, show: Show) {
   const people = await peopleBySlug();

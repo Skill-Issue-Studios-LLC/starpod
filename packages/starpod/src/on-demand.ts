@@ -6,7 +6,7 @@
  */
 import { inferRemoteSize } from 'astro/assets/utils/inferRemoteSize.js';
 
-import type { RemoteSize } from './lib/remote-image';
+import { imageReader, type RemoteSize } from './lib/read-image';
 import { readShow, type Show } from './lib/rss';
 import type { StarpodConfig } from './utils/config';
 
@@ -16,29 +16,12 @@ export interface OnDemandData {
   images: Record<string, RemoteSize | null>;
 }
 
-const READ_TIMEOUT_MS = 10_000;
-
-async function readImage(src: string): Promise<RemoteSize | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const size = await Promise.race([
-      inferRemoteSize(src, {
-        domains: [],
-        remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }]
-      }),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS);
-      })
-    ]);
-    return size && size.width > 0 && size.height > 0
-      ? { width: size.width, height: size.height, format: size.format }
-      : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const readImage = imageReader((src) =>
+  inferRemoteSize(src, {
+    domains: [],
+    remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }]
+  })
+);
 
 export async function readOnDemandData(
   config: StarpodConfig
@@ -48,7 +31,7 @@ export async function readOnDemandData(
     (src): src is string => /^https?:\/\//i.test(src ?? '')
   );
   const images = await Promise.all(
-    urls.map(async (src) => [src, await readImage(src)] as const)
+    urls.map(async (src) => [src, (await readImage(src)) ?? null] as const)
   );
   return { show, images: Object.fromEntries(images) };
 }

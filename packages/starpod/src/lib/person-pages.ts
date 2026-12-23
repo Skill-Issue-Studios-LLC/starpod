@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { matchNames, personFact } from './cast';
 import { getEpisodeCues } from './episode-cues';
+import { once } from './once';
 import { configuredHost, peopleBySlug, photoOf } from './people';
 import { getAllEpisodes, type Episode } from './rss';
 import { talkOf, type Talk } from './talk';
@@ -147,16 +148,12 @@ async function gather(): Promise<Map<string, PersonPage>> {
   return new Map(pages.flat());
 }
 
-let pages: Promise<Map<string, PersonPage>> | undefined;
-
 /**
  * Everyone with a page, by id. Someone on a single episode with no photo,
  * link or bio has none: it could only repeat that episode's own page.
  * Gathered once.
  */
-export function personPages(): Promise<Map<string, PersonPage>> {
-  return (pages ??= gather());
-}
+export const personPages = once(gather);
 
 /**
  * Where a person's name leads: their page, or the archive filtered to them

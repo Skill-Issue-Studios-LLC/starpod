@@ -6,6 +6,7 @@ import { collections as configured } from 'virtual:starpod/pages';
 import { matchesWords } from '../components/explorer/query';
 import type { Collection } from '../utils/collections';
 import { notesText } from './notes-text';
+import { once } from './once';
 import { getAllEpisodes, type Episode } from './rss';
 
 export interface EpisodeCollection {
@@ -64,15 +65,10 @@ export function fillCollections(
   });
 }
 
-let filled: Promise<Array<EpisodeCollection>> | undefined;
-
 /** The site's published collections, in the config's order. Gathered once. */
-export function getCollections(): Promise<Array<EpisodeCollection>> {
-  filled ??= configured.length
-    ? getAllEpisodes().then((episodes) => fillCollections(configured, episodes))
-    : Promise.resolve([]);
-  return filled;
-}
+export const getCollections = once(async () =>
+  configured.length ? fillCollections(configured, await getAllEpisodes()) : []
+);
 
 /** The collections' pages, for llms.txt; none without a collection. */
 export async function collectionPages() {
