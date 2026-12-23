@@ -301,7 +301,8 @@ export function startExplorer() {
             .replace(/\s+/g, ' '));
         },
         video: li.dataset.video !== undefined,
-        year: li.dataset.year ?? ''
+        year: li.dataset.year ?? '',
+        season: li.dataset.season ?? ''
       },
       li,
       art: part<HTMLButtonElement>('.xp-art'),
@@ -315,10 +316,10 @@ export function startExplorer() {
   });
   const cardOf = new Map<Element, Card>(cards.map((card) => [card.li, card]));
 
-  /** A year or person the menus don't offer is no filter at all (a stale
-   * link, or people when no episode names anyone). */
+  /** A year, season or person the menus don't offer is no filter at all (a
+   * stale link, or people when no episode names anyone). */
   function known(next: ExplorerState): ExplorerState {
-    const offered = (name: 'year' | 'guest') => {
+    const offered = (name: 'year' | 'season' | 'guest') => {
       const field = form.elements.namedItem(name) as RadioNodeList | null;
       return new Set(
         field
@@ -329,6 +330,7 @@ export function startExplorer() {
     return {
       ...next,
       year: offered('year').has(next.year) ? next.year : '',
+      season: offered('season').has(next.season) ? next.season : '',
       guest: offered('guest').has(next.guest) ? next.guest : ''
     };
   }
@@ -1596,7 +1598,7 @@ export function startExplorer() {
     if (search.value.trim() !== next.q) {
       search.value = next.q;
     }
-    for (const name of ['view', 'kind', 'sort', 'year', 'guest'] as const) {
+    for (const name of ['view', 'kind', 'sort', 'year', 'season', 'guest'] as const) {
       // (Set through the list, '' checks nothing in Chromium and WebKit.)
       for (const input of form.querySelectorAll<HTMLInputElement>(
         `input[name="${name}"]`
@@ -1605,7 +1607,7 @@ export function startExplorer() {
       }
     }
     progressButton.setAttribute('aria-pressed', String(next.progress));
-    for (const name of ['sort', 'year', 'guest'] as const) {
+    for (const name of ['sort', 'year', 'season', 'guest'] as const) {
       const label = form.querySelector(`[data-xp-label="${name}"]`);
       const field = form.elements.namedItem(name) as RadioNodeList | null;
       const option = [...(field ?? [])].find(
@@ -1615,9 +1617,9 @@ export function startExplorer() {
         label.textContent = next[name]
           ? (option?.parentElement?.querySelector('span:not([class])')
               ?.textContent ?? next[name])
-          : name === 'year'
-            ? 'Any'
-            : 'Anyone';
+          : name === 'guest'
+            ? 'Anyone'
+            : 'Any';
         if (name !== 'sort') {
           label
             .closest('.xp-pick')!
@@ -2541,7 +2543,7 @@ export function startExplorer() {
       }
       const unset = target.closest<HTMLElement>('[data-xp-unset]');
       if (unset) {
-        const name = unset.dataset.xpUnset as 'year' | 'guest';
+        const name = unset.dataset.xpUnset as 'year' | 'season' | 'guest';
         commit({ ...state, [name]: '' }, name);
         unset
           .closest('.xp-filter')

@@ -2,7 +2,7 @@
  * Everything the home page's explorer renders, gathered once at build time:
  * each episode's artwork at card sizes, its hosts and guests (the cast
  * source's or the feed's: src/lib/people.ts), and the menus' choices
- * (years, people).
+ * (years, seasons, people).
  *
  * Server-only.
  */
@@ -128,9 +128,14 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
   );
 
   const years = new Map<string, number>();
+  const seasons = new Map<number, number>();
   const everyone = new Map<string, ArchiveChoice>();
   for (const card of cards) {
     years.set(card.year, (years.get(card.year) ?? 0) + 1);
+    const { season } = card.episode;
+    if (season) {
+      seasons.set(season, (seasons.get(season) ?? 0) + 1);
+    }
     for (const person of card.people) {
       const choice = everyone.get(person.id);
       everyone.set(person.id, {
@@ -149,6 +154,19 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
       .map(
         ([year, count]): ArchiveChoice => ({ value: year, label: year, count })
       ),
+    // One season is no choice.
+    seasons:
+      seasons.size > 1
+        ? [...seasons]
+            .sort(([a], [b]) => b - a)
+            .map(
+              ([season, count]): ArchiveChoice => ({
+                value: `${season}`,
+                label: `${season}`,
+                count
+              })
+            )
+        : [],
     people: [...everyone.values()].sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label)
     )

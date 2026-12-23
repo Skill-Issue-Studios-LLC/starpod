@@ -172,6 +172,23 @@ test('filters by year', async ({ page }) => {
   expect(results.every((card) => card.year === oldestYear)).toBe(true);
 });
 
+test('filters by season when the show has several', async ({ page }) => {
+  const season = 2;
+  await pick(page, 'xp-season', String(season));
+  await expect(page).toHaveURL(new RegExp(`#season=${season}$`));
+  await expect(page.locator('[popovertarget="xp-season"]')).toHaveText(
+    /Season\s+2/
+  );
+  expect((await shown(page)).map((card) => card.title)).toEqual(
+    episodes
+      .filter((episode) => episode.season === season)
+      .map((episode) => episode.title)
+  );
+  await page.getByRole('button', { name: 'Clear season filter' }).click();
+  await expect(page.locator('[data-xp-label="season"]')).toHaveText('Any');
+  await expect(page).toHaveURL(/#all$/);
+});
+
 test('a set filter turns solid, and its × clears it', async ({ page }) => {
   const year = page.locator('[popovertarget="xp-year"]');
   const clear = page.getByRole('button', { name: 'Clear year filter' });

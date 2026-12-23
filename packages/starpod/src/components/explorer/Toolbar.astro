@@ -6,11 +6,17 @@ import { ChevronIcon, GridIcon, ResumeIcon, SortIcon, UpIcon } from './icons';
 
 export interface Props {
   people: Array<ArchiveChoice>;
+  seasons: Array<ArchiveChoice>;
   total: number;
   years: Array<ArchiveChoice>;
 }
 
-const { people, total, years } = Astro.props;
+const { people, seasons, total, years } = Astro.props;
+
+const picks = [
+  { name: 'season', label: 'Season', title: 'Season', any: 'Any season', choices: seasons },
+  { name: 'year', label: 'Year', title: 'Released in', any: 'Any year', choices: years }
+].filter(({ choices, name }) => name === 'year' || choices.length > 0);
 
 const sorts = [
   { value: 'newest', label: 'Newest first' },
@@ -107,24 +113,28 @@ const segThumb = { 'data-⚓️-to': '--xp-on', 'data-⚓️-fill': '' };
       {
         /* A filter with a value set turns solid and gains a × that clears it. */
       }
-      <span class="xp-filter relative inline-flex flex-none">
-        <button
-          class="xp-pick halo"
-          popovertarget="xp-year"
-          style="anchor-name: --xp-year"
-          type="button"
-        >
-          <span>Year</span>
-          <b data-xp-label="year">Any</b>
-          <ChevronIcon class="xp-chevron" size={16} />
-        </button>
-        <button
-          class="xp-unset bg-on-ink/16 text-on-ink hover:bg-on-ink/30 focus-visible:outline-accent absolute inset-y-2 end-2 grid w-6 cursor-pointer place-items-center rounded-[50%] border-0 p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-          data-xp-unset="year" hidden type="button">
-          <CloseIcon size={14} />
-          <span class="sr-only">Clear year filter</span>
-        </button>
-      </span>
+      {
+        picks.map(({ label, name }) => (
+          <span class="xp-filter relative inline-flex flex-none">
+            <button
+              class="xp-pick halo"
+              popovertarget={`xp-${name}`}
+              style={`anchor-name: --xp-${name}`}
+              type="button"
+            >
+              <span>{label}</span>
+              <b data-xp-label={name}>Any</b>
+              <ChevronIcon class="xp-chevron" size={16} />
+            </button>
+            <button
+              class="xp-unset bg-on-ink/16 text-on-ink hover:bg-on-ink/30 focus-visible:outline-accent absolute inset-y-2 end-2 grid w-6 cursor-pointer place-items-center rounded-[50%] border-0 p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+              data-xp-unset={name} hidden type="button">
+              <CloseIcon size={14} />
+              <span class="sr-only">Clear {name} filter</span>
+            </button>
+          </span>
+        ))
+      }
       {
         people.length > 0 && (
           <span class="xp-filter relative inline-flex flex-none">
@@ -204,40 +214,44 @@ const segThumb = { 'data-⚓️-to': '--xp-on', 'data-⚓️-fill': '' };
       </div>
     </div>
 
-    <div
-      class="xp-menu text-text m-0 overflow-visible border-0 bg-transparent p-0"
-      id="xp-year"
-      popover
-      style="position-anchor: --xp-year"
-    >
-      <div
-        class="xp-menu-in border-line bg-surface relative min-w-60 origin-[34px_0] rounded-card border shadow-float [transition:opacity_calc(200ms*var(--slomo))_var(--ease-out),scale_calc(360ms*var(--slomo))_var(--ease-spring),translate_calc(360ms*var(--slomo))_var(--ease-out)]"
-      >
-        <fieldset
-          class="xp-menu-list m-0 max-h-[min(420px,62dvh)] min-w-0 overflow-auto overscroll-contain rounded-[inherit] border-0 p-3"
+    {
+      picks.map(({ any, choices, name, title }) => (
+        <div
+          class="xp-menu text-text m-0 overflow-visible border-0 bg-transparent p-0"
+          id={`xp-${name}`}
+          popover
+          style={`position-anchor: --xp-${name}`}
         >
-          <legend
-            class="xp-menu-title text-muted float-left w-full px-3 pt-1 pb-1.5 text-sm font-semibold"
-            >Released in</legend>
-          <label class="xp-option">
-            <input checked name="year" type="radio" value="" />
-            <span>Any year</span>
-            <small>{total}</small>
-            <span aria-hidden="true" class="xp-radio"></span>
-          </label>
-          {
-            years.map((year) => (
+          <div
+            class="xp-menu-in border-line bg-surface relative min-w-60 origin-[34px_0] rounded-card border shadow-float [transition:opacity_calc(200ms*var(--slomo))_var(--ease-out),scale_calc(360ms*var(--slomo))_var(--ease-spring),translate_calc(360ms*var(--slomo))_var(--ease-out)]"
+          >
+            <fieldset
+              class="xp-menu-list m-0 max-h-[min(420px,62dvh)] min-w-0 overflow-auto overscroll-contain rounded-[inherit] border-0 p-3"
+            >
+              <legend
+                class="xp-menu-title text-muted float-left w-full px-3 pt-1 pb-1.5 text-sm font-semibold"
+                >{title}</legend>
               <label class="xp-option">
-                <input name="year" type="radio" value={year.value} />
-                <span>{year.label}</span>
-                <small>{year.count}</small>
-                <span aria-hidden="true" class="xp-radio" />
+                <input checked name={name} type="radio" value="" />
+                <span>{any}</span>
+                <small>{total}</small>
+                <span aria-hidden="true" class="xp-radio"></span>
               </label>
-            ))
-          }
-        </fieldset>
-      </div>
-    </div>
+              {
+                choices.map((choice) => (
+                  <label class="xp-option">
+                    <input name={name} type="radio" value={choice.value} />
+                    <span>{choice.label}</span>
+                    <small>{choice.count}</small>
+                    <span aria-hidden="true" class="xp-radio" />
+                  </label>
+                ))
+              }
+            </fieldset>
+          </div>
+        </div>
+      ))
+    }
 
     {
       people.length > 0 && (

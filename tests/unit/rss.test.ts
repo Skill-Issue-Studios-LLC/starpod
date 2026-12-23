@@ -71,6 +71,44 @@ describe('the feed', () => {
     ]);
   });
 
+  it('keeps trailers out of the episodes, and gives the newest', async () => {
+    const trailer = (title: string, year: number) =>
+      `<item><title>${title}</title><pubDate>Mon, 01 Jan ${year} 00:00:00 GMT</pubDate><itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://show.example/${year}.mp3" type="audio/mpeg"/></item>`;
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          FEED.replace('</channel>', `${trailer('Old', 2018)}${trailer('New', 2024)}</channel>`)
+        )
+    );
+    const { getAllEpisodes, getTrailer } = await loadRss();
+
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect((await getTrailer(config))?.title).toBe('New');
+  });
+
+  it('has no trailer when the feed has none', async () => {
+    fetchMock.mockImplementation(async () => new Response(FEED));
+    const { getTrailer } = await loadRss();
+
+    expect(await getTrailer(config)).toBeUndefined();
+  });
+
+  it.each([
+    ['<itunes:season>2</itunes:season>', 2],
+    ['<itunes:season>Two</itunes:season>', undefined],
+    ['<itunes:season>0</itunes:season>', undefined],
+    ['<itunes:season>1.5</itunes:season>', undefined],
+    ['<itunes:season/>', undefined],
+    ['', undefined]
+  ])('reads the season in "%s"', async (tag, season) => {
+    fetchMock.mockImplementation(
+      async () => new Response(FEED.replace('</item>', `${tag}</item>`))
+    );
+    const { getAllEpisodes } = await loadRss();
+
+    expect((await getAllEpisodes(config))[0]!.season).toBe(season);
+  });
+
   it('is fetched again after a failed fetch', async () => {
     fetchMock
       .mockResolvedValueOnce(new Response('', { status: 503 }))

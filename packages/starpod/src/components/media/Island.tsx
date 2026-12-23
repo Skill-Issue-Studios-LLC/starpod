@@ -44,6 +44,7 @@ import {
   type IslandHome,
   type PlayableEpisode
 } from '../state';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
 import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine } from './engine';
@@ -725,6 +726,9 @@ function closeOnBack() {
   return () => watcher.destroy();
 }
 
+/** An episode's page; the trailer has none, so it leads home. */
+const pageOf = ({ slug, episodeNumber }: PlayableEpisode) => `/${slug ?? episodeNumber ?? ''}`;
+
 /**
  * The player: one island with four homes (pill, dock, card, rail), the
  * floating picture's bar, and the scrim behind the card. Lives in the
@@ -770,7 +774,7 @@ export default function Island() {
   }, [hasEpisode]);
 
   // Tapping the floating picture opens its episode, where it returns to the stage.
-  const target = episode ? `/${episode.slug ?? episode.episodeNumber}` : null;
+  const target = episode ? pageOf(episode) : null;
   useLayoutEffect(() => {
     const picture = document.querySelector<HTMLElement>('[data-player-media] > *');
     if (!picture || !target) {
@@ -845,7 +849,7 @@ export default function Island() {
     return null;
   }
 
-  const href = `/${episode.slug ?? episode.episodeNumber}`;
+  const href = pageOf(episode);
   const at = islandAt.value;
   const docked = miniClosed.value || pictureDocked.value;
   const floating = mediaStation.value === 'corner' && !docked;
@@ -857,9 +861,9 @@ export default function Island() {
         {episode.title}
       </b>
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus'}
-        {' · '}
-        {watching ? 'Watching' : 'Listening'}
+        {[shortEpisodeLabel(episode.episodeNumber), watching ? 'Watching' : 'Listening']
+          .filter(Boolean)
+          .join(' · ')}
       </span>
     </>
   );
@@ -964,13 +968,15 @@ export default function Island() {
               {name}
             </a>
           )}
-          <a
-            class="island-open hidden w-max items-center gap-1.5 text-sm font-semibold text-muted no-underline decoration-auto transition-colors hover:text-ink"
-            href={href}
-          >
-            Open the episode
-            <ArrowOutIcon size={14} />
-          </a>
+          {href !== '/' && (
+            <a
+              class="island-open hidden w-max items-center gap-1.5 text-sm font-semibold text-muted no-underline decoration-auto transition-colors hover:text-ink"
+              href={href}
+            >
+              Open the episode
+              <ArrowOutIcon size={14} />
+            </a>
+          )}
           <i aria-hidden="true" class="island-light" data-props-for="media-clock" />
         </div>
 

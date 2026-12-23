@@ -20,6 +20,7 @@ import { effect, signal, untracked } from '@preact/signals';
 
 import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip';
 import { trail, type Trail } from '../../motion/trail';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration } from '../../utils/playable';
 import {
   currentEpisode,
@@ -115,12 +116,14 @@ function loadShelf(): Promise<boolean> {
   return loading;
 }
 
-const number = (episode: PlayableEpisode) =>
-  episode.episodeNumber && episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus';
-
 /** One unit of proof under a title: "Ep 240 · 1 hr 5 min". */
 function caption(episode: PlayableEpisode) {
-  return episode.duration ? `${number(episode)} · ${formatDuration(episode.duration)}` : number(episode);
+  return [
+    shortEpisodeLabel(episode.episodeNumber),
+    episode.duration && formatDuration(episode.duration)
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export interface Board {
@@ -229,7 +232,9 @@ export function mountBoard(host: HTMLElement): Board {
     if (episode.image) {
       img.src = episode.image;
     }
-    tile.querySelector('.tile-chip')!.textContent = number(episode);
+    const chip = tile.querySelector<HTMLElement>('.tile-chip')!;
+    chip.textContent = shortEpisodeLabel(episode.episodeNumber) ?? '';
+    chip.hidden = !chip.textContent;
     tile.querySelector('.tile-remove')!.setAttribute('aria-label', `Remove ${episode.title} from Up next`);
     wire(tile);
     // One that appears with the card open (the shelf arriving late) fades in,
