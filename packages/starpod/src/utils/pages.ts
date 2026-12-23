@@ -30,6 +30,7 @@ const RESERVED = new Set([
   'api',
   'collections',
   'contact',
+  'embed',
   'episodes-index',
   'for-llms',
   'index',

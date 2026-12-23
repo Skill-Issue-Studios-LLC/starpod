@@ -25,6 +25,7 @@ describe('the pages option', () => {
     ['Sponsor', /lowercase/],
     ['about', /already uses/],
     ['api/things', /already uses/],
+    ['embed', /already uses/],
     ['people', /already uses/],
     ['transcript-index', /already uses/],
     ['42', /episode’s number/]

@@ -1,0 +1,62 @@
+---
+/**
+ * The player other sites frame: /embed?episode=<slug>&t=<seconds>&end=<seconds>.
+ * One static page for every episode. It stays off Layout, whose shell, fonts
+ * and islands weigh many times what it does.
+ */
+import 'virtual:starpod/user-css';
+
+import { ArrowOutIcon, PauseIcon, PlayIcon } from '../components/icons';
+import { getShowInfo } from '../lib/rss';
+import '../styles/embed.css';
+
+const show = await getShowInfo();
+---
+
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{show.title}</title>
+  </head>
+  <body>
+    <main class="embed">
+      <div class="embed-head">
+        <span class="embed-art"><img alt="" height="160" hidden width="160" /></span>
+        <div>
+          <p class="embed-show">{show.title}</p>
+          <h1 class="embed-title"></h1>
+        </div>
+      </div>
+      <p class="embed-words" hidden><b></b><span></span></p>
+      <div class="embed-controls">
+        <button aria-label="Play" class="embed-play" disabled type="button">
+          <PlayIcon />
+          <PauseIcon />
+        </button>
+        <input
+          aria-label="Seek"
+          class="embed-seek"
+          disabled
+          max="1"
+          min="0"
+          step="any"
+          type="range"
+          value="0"
+        />
+        <p class="embed-time"></p>
+        <a class="embed-open" data-astro-prefetch="false" href="/" target="_blank"
+          ><span>Open the show</span><ArrowOutIcon size={16} /></a
+        >
+      </div>
+      <p class="embed-status" role="status"></p>
+      <audio preload="none"></audio>
+      <noscript><p class="embed-status">Playing here needs JavaScript.</p></noscript>
+    </main>
+    <script>
+      import '../components/embed';
+    </script>
+  </body>
+</html>
