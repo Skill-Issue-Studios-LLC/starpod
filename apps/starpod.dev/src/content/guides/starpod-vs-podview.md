@@ -16,7 +16,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 | | Starpod | PodView |
 | --- | --- | --- |
-| Free plan | Free if you host it yourself | Yes, on a podview.com address |
+| Free plan | Free if you host it yourself, and a free hosted preview | Yes, on a podview.com address |
 | Lowest monthly price with your own domain | $19 | $5.99, billed yearly at $71.88 |
 | Video on the site | HLS from your feed | HLS from your feed, and YouTube |
 | Build a site from a YouTube channel, without a feed | No | Yes |
@@ -25,6 +25,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 | Click the transcript to seek | Yes | Yes |
 | Highlights the line being spoken | Yes | Not documented |
 | Player keeps playing across pages | Yes | Yes, on paid plans |
+| Choice of media player | Starpod's own | PodView's own, or your podcast host's |
 | llms.txt and markdown copies of pages | Yes | Yes, on paid plans |
 | Open source | Yes, MIT | Not documented |
 
@@ -40,7 +41,9 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 **It costs less.** PodView's Indie plan is $5.99 a month, billed yearly, with your own domain. Its free plan has no domain of your own. Starpod's hosted plan is $19 a month.
 
-**It can write your transcripts.** If your podcast host doesn't publish transcripts, PodView's Creator and Producer plans transcribe episodes with AI. Starpod shows the transcripts your feed already has. A self-hosted Starpod site can also add a Markdown transcript file for a numbered episode, named by its episode number. Bonus episodes can't use one.
+**It can write your transcripts.** If your podcast host doesn't publish transcripts, PodView's Creator and Producer plans transcribe episodes with AI. Starpod shows the transcripts your feed already has. A self-hosted Starpod site can also add a Markdown transcript file for any episode.
+
+**You can keep your host's player.** Since August 17, 2026, PodView can show your podcast host's player instead of its own, read from your feed. Its own player is still the one with transcripts, chapters and playback that follows listeners between pages. Starpod always uses its own.
 
 **It works from YouTube.** PodView can build a whole site from a YouTube channel, playlist or @handle, importing its videos into episode-style pages. Starpod plays video only from your feed.
 

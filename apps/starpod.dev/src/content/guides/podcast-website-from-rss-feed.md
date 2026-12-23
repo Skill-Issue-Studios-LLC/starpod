@@ -29,7 +29,7 @@ None of them is required. A feed with only audio still makes a full site. If a t
 
 **Hosted by Starpod, for $19 a month.**
 
-1. [Paste your feed URL](/app). You can preview your site right away, and it goes live at `yourshow.starpod.dev` when you start the Standard plan.
+1. [Sign in and paste your feed URL](/app). You can preview your site for free, and it goes live at `yourshow.starpod.dev` when you start the Standard plan.
 2. Add your hosts, platform links and colors on your settings page.
 3. Connect a domain you already own. We set up HTTPS.
 
