@@ -16,6 +16,8 @@
  *   pnpm publish:atproto:backfill # publish all episodes (backfill)
  */
 
+import { pathToFileURL } from 'node:url';
+
 import { htmlToText } from 'html-to-text';
 import { array, number, object, optional, parse, string } from 'valibot';
 
@@ -219,7 +221,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Fatal error:', err);
-  process.exit(1);
-});
+// Run when executed, not when a test imports the schema.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((err) => {
+    console.error('Fatal error:', err);
+    process.exit(1);
+  });
+}
