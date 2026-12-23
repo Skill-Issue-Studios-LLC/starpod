@@ -15,6 +15,7 @@ import * as pagefind from 'pagefind';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { castModule } from './cast/module';
+import { sitemapPage } from './lib/seo';
 import { withTranscriptTimestamps } from './markdown-processor';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
 import {
@@ -152,6 +153,7 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/for-llms', entrypoint: 'for-llms.astro' },
   { pattern: '/for-llms.html.md', entrypoint: 'for-llms.html.md.ts' },
   { pattern: '/llms.txt', entrypoint: 'llms.txt.ts' },
+  { pattern: '/llms-full.txt', entrypoint: 'llms-full.txt.ts' },
   { pattern: '/openapi.json', entrypoint: 'openapi.json.ts' },
   { pattern: '/robots.txt', entrypoint: 'robots.txt.ts' },
   { pattern: '/api/contact', entrypoint: 'api/contact.ts' },
@@ -211,11 +213,15 @@ const SEARCH_RECORDS = '_starpod/search-records.json';
  * Throws if Pagefind reports an error: a site whose index silently went
  * missing would only find titles.
  */
-async function writeSearchIndex(dir: URL, logger: AstroIntegrationLogger) {
-  const recordsFile = new URL(SEARCH_RECORDS, dir);
-  const records = JSON.parse(
-    await readFile(recordsFile, 'utf8')
-  ) as Array<SearchRecord>;
+async function readSearchRecords(dir: URL): Promise<Array<SearchRecord>> {
+  return JSON.parse(await readFile(new URL(SEARCH_RECORDS, dir), 'utf8'));
+}
+
+async function writeSearchIndex(
+  dir: URL,
+  records: Array<SearchRecord>,
+  logger: AstroIntegrationLogger
+) {
   const fail = (step: string, errors: string[]) => {
     if (errors.length) {
       throw new Error(`[starpod] Pagefind ${step}: ${errors.join('; ')}`);
@@ -330,11 +336,18 @@ export default function starpod(
   // through updateConfig(). Integrations added that way run after the Vercel
   // adapter has copied the static files to .vercel/output/static, so the
   // sitemap never got deployed. Starpod's own build:done runs before that copy.
+  // Each episode page's publish date, by path, from the build's search
+  // records: read in astro:build:done before the sitemap is written.
+  const published = new Map<string, string>();
+  // Known once astro:config:done runs.
+  let base = '/';
   const sitemapHooks = sitemap({
-    filter: (page) => {
-      const pathname = new URL(page).pathname;
-      // Exclude episode number pages and only include slug pages.
-      return !/^\/\d+\/?$/.test(pathname);
+    // Episodes by slug only: their number aliases (/42, /Bonus) are not
+    // canonical.
+    filter: (page) => !/^\/(?:\d+|Bonus)$/.test(sitemapPage(page, base)),
+    serialize: (item) => {
+      const lastmod = published.get(sitemapPage(item.url, base));
+      return lastmod ? { ...item, lastmod } : item;
     }
   }).hooks as Record<
     string,
@@ -439,11 +452,7 @@ export default function starpod(
             },
             plugins: [
               tailwindcss(),
-              starpodVitePlugin(
-                starpodConfig,
-                config.root,
-                () => onVercel
-              )
+              starpodVitePlugin(starpodConfig, config.root, () => onVercel)
             ]
           }
         });
@@ -454,13 +463,20 @@ export default function starpod(
         const { config, logger } = options;
         await sitemapHooks['astro:config:done']?.(options);
         onVercel = config.adapter?.name === '@astrojs/vercel';
+        base = config.base;
         warnOnVercelImageSizes(config, logger, onVercel);
       },
       'astro:build:done': async (options) => {
         const { dir, assets, logger } = options;
+        const records = await readSearchRecords(dir);
+        for (const record of records) {
+          if (record.published !== undefined) {
+            published.set(record.url, new Date(record.published).toISOString());
+          }
+        }
         await sitemapHooks['astro:build:done']?.(options);
         // Before the Vercel adapter copies `dir` to .vercel/output/static.
-        await writeSearchIndex(dir, logger);
+        await writeSearchIndex(dir, records, logger);
         if (!onVercel) {
           return;
         }

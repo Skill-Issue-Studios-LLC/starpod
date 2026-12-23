@@ -25,6 +25,7 @@ import {
 
 import { hostVoices } from '../lib/cast';
 import { getShowInfo } from '../lib/rss';
+import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
 import '../styles/global.css';
@@ -57,17 +58,22 @@ export interface Props {
   imageUrl?: string;
   /** The page's Open Graph type. */
   ogType?: 'website' | 'article';
+  /** The page's own name; the document title adds the show's after it. */
   title: string;
+  /** The last breadcrumb, when it should be shorter than the title. */
+  crumb?: string;
 }
 
-const { imageUrl, ogType = 'website', title } = Astro.props;
+const { crumb, imageUrl, ogType = 'website' } = Astro.props;
+const title = pageTitle(Astro.props.title, show.title);
 
 const canonicalURL =
   Astro.props.canonicalURL ?? new URL(Astro.url.pathname, Astro.site);
-const description = Astro.props.description ?? starpodConfig.description;
+const description = metaDescription(
+  Astro.props.description ?? starpodConfig.description
+);
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isHome = path === '/';
-const siteUrl = new URL('/', Astro.site).href;
 
 // standard.site publication discovery hint. Bluesky's AppView needs this
 // `<link rel="site.standard.publication">` tag on every page (home + episodes)
@@ -116,6 +122,12 @@ const publicationLinkTag =
     />
     <meta name="generator" content={Astro.generator} />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={show.title}
+      href={starpodConfig.rssFeed}
+    />
 
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
@@ -166,28 +178,7 @@ const publicationLinkTag =
     <Font cssVariable="--astro-font-archivo" preload />
     <Font cssVariable="--astro-font-young-serif" />
 
-    <JsonLd
-      item={{
-        '@context': 'https://schema.org',
-        '@type': 'PodcastSeries',
-        name: show.title,
-        about: starpodConfig.blurb,
-        description: show.description,
-        url: siteUrl,
-        webFeed: starpodConfig.rssFeed,
-        author: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        publisher: {
-          '@type': 'Organization',
-          name: show.title,
-          url: canonicalURL.origin
-        },
-        image: show.image
-      }}
-    />
+    <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
 
     {publicationLinkTag && <Fragment set:html={publicationLinkTag} />}
 
@@ -411,7 +402,7 @@ const publicationLinkTag =
         {
           !isHome && (
             <div class="crumbs mb-5 text-sm">
-              <Breadcrumbs title={title} />
+              <Breadcrumbs title={crumb ?? Astro.props.title} />
             </div>
           )
         }

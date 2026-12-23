@@ -4,6 +4,7 @@ import { vercel } from 'virtual:starpod/config';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { truncate } from '../utils/truncate';
+import { episodeLabel } from './seo';
 
 /**
  * Format duration in seconds to HH:MM:SS or MM:SS format
@@ -142,6 +143,7 @@ export function generateLlmsTxt(
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
+  content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
 
   // Machine-readable endpoints, listed by name for discoverability
@@ -182,24 +184,41 @@ export function generateLlmsTxt(
 }
 
 /**
+ * Text as one line of literal markdown: whitespace collapsed, and anything
+ * that would read as markup or start a block escaped.
+ */
+function literalLine(text: string) {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_[\]()<>#~|!&]/g, '\\$&')
+    .replace(/^[-+=]/, '\\$&')
+    .replace(/^(\d+)([.)])/, '$1\\$2');
+}
+/**
  * Generate markdown for a single episode
  */
 export function generateEpisodeMarkdown(
   episode: Episode,
   show: Show,
   config: StarpodConfig,
-  transcriptContent?: string
+  transcriptContent?: string,
+  guests: Array<string> = []
 ): string {
   const hostNames = config.hosts.map((h) => h.name).join(', ');
   const episodeContent = htmlToMarkdown(episode.content);
 
-  let markdown = `# Episode ${episode.episodeNumber}: ${episode.title}\n\n`;
+  let markdown = `# ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
   markdown += `**Episode Number**: ${episode.episodeNumber}\n\n`;
 
   markdown += `## Hosts\n\n${hostNames}\n\n`;
+
+  if (guests.length) {
+    markdown += `## Guests\n\n${guests.map((name) => `- ${literalLine(name)}`).join('\n')}\n\n`;
+  }
 
   markdown += `## Description\n\n${episodeContent}\n\n`;
 
@@ -229,7 +248,7 @@ export function generateEpisodesIndex(
   markdown += `---\n\n`;
 
   for (const episode of episodes) {
-    markdown += `## Episode ${episode.episodeNumber}: ${episode.title}\n\n`;
+    markdown += `## ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
     markdown += `**Published**: ${formatDate(episode.published)}\n`;
     markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
     markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
@@ -474,4 +493,38 @@ export function generateContactMarkdown(
   }
 
   return markdown;
+}
+
+/**
+ * Generate llms-full.txt: the llms.txt header, then every episode's markdown
+ * twin, in the feed's order, without its transcript, which is linked
+ * instead.
+ */
+export function generateLlmsFullTxt(
+  show: Show,
+  episodes: Episode[],
+  config: StarpodConfig,
+  transcriptSlugs: Set<string>,
+  siteUrl?: URL,
+  guestsBySlug = new Map<string, Array<string>>()
+): string {
+  const baseUrl = siteUrl?.origin || '';
+
+  let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
+
+  for (const episode of episodes) {
+    const markdown = generateEpisodeMarkdown(
+      episode,
+      show,
+      config,
+      undefined,
+      guestsBySlug.get(episode.episodeSlug)
+    );
+    content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
+    content += transcriptSlugs.has(episode.episodeSlug)
+      ? `## Transcript\n\n[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)\n\n`
+      : `## Transcript\n\nTranscript not available for this episode.\n\n`;
+  }
+
+  return content;
 }
