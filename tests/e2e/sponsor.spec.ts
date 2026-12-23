@@ -1,3 +1,5 @@
+import { type Locator } from '@playwright/test';
+
 import { featured, sponsor } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
@@ -6,12 +8,16 @@ import { expect, test } from './fixture';
 
 const role = 'Fixture sponsor';
 
+const drawn = (image: Locator) =>
+  expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
 test('the sponsor is in the sidebar of every page, as a paid link', async ({ page }) => {
   for (const path of ['/', '/about', `/${featured.sections.slug}`]) {
     await page.goto(path);
     const link = page.locator('.rail').getByRole('link', { name: `${sponsor.name}, ${role}` });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href', sponsor.url);
+    await drawn(link.locator('.show-sponsor-object'));
     await expect(link).toHaveAttribute('rel', /\bsponsored\b/);
   }
 });
@@ -25,6 +31,8 @@ test('the band ends a page, and the home page leaves it to the sidebar', async (
     /\bsponsored\b/
   );
   await expect(band.getByRole('link', { name: 'Meet the show' })).toHaveAttribute('href', '/about');
+  await band.scrollIntoViewIfNeeded();
+  await drawn(band.locator('img'));
   await expect(page.locator('main > :last-child')).toHaveAttribute('aria-label', role);
 
   await page.goto('/');
@@ -52,5 +60,15 @@ test.describe('on a phone', () => {
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: `${sponsor.name}, ${role}` })
     ).toBeVisible();
+  });
+
+  test("the band's text sits under its photo", async ({ page }) => {
+    await page.goto('/about');
+    const band = page.getByRole('region', { name: role });
+    await band.scrollIntoViewIfNeeded();
+    await drawn(band.locator('img'));
+    const photo = (await band.locator('img').boundingBox())!;
+    const name = (await band.getByRole('heading').boundingBox())!;
+    expect(name.y).toBeGreaterThanOrEqual(photo.y + photo.height);
   });
 });

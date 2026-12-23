@@ -62,7 +62,8 @@ describe('defineStarpodConfig', () => {
         cast: castFile('./cast.json'),
         sponsor: {
           id: 'acme',
-          role: '',
+          role: ' ',
+          action: '',
           // @ts-expect-error: not a placement
           placements: ['title'],
           photo: 'photos/acme.webp',
@@ -70,7 +71,7 @@ describe('defineStarpodConfig', () => {
         }
       })
     ).toThrow(
-      /sponsor\.role is required[\s\S]*can be: sidebar, band[\s\S]*sponsor\.photo must be[\s\S]*a date like/
+      /sponsor\.role is required[\s\S]*can be: sidebar, band[\s\S]*sponsor\.photo must be[\s\S]*sponsor\.action needs text[\s\S]*a date like/
     );
   });
 

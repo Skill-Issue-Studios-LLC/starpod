@@ -13,6 +13,7 @@ import {
   record,
   safeParse,
   string,
+  trim,
   union,
   url,
   type GenericSchema
@@ -286,6 +287,7 @@ const ShowSponsorSchema: GenericSchema<ShowSponsor> = object(
     id: pipe(string('sponsor.id must be a string'), nonEmpty('sponsor.id is required')),
     role: pipe(
       string('sponsor.role is required, e.g. "Glassware sponsor"'),
+      trim(),
       nonEmpty('sponsor.role is required, e.g. "Glassware sponsor"')
     ),
     placements: optional(
@@ -303,7 +305,13 @@ const ShowSponsorSchema: GenericSchema<ShowSponsor> = object(
     photo: optional(sponsorPhoto('sponsor.photo')),
     cutout: optional(sponsorPhoto('sponsor.cutout')),
     blurb: optional(string('sponsor.blurb must be a string')),
-    action: optional(string('sponsor.action must be a string')),
+    action: optional(
+      pipe(
+        string('sponsor.action must be a string'),
+        trim(),
+        nonEmpty('sponsor.action needs text; leave it out for "Visit" and their name')
+      )
+    ),
     link: optional(
       object(
         {

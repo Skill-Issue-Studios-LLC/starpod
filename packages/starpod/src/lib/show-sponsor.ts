@@ -65,6 +65,9 @@ async function imageOf(
     console.warn(`[starpod] The sponsor's image, ${img}, doesn't load; showing the logo instead.`);
     return undefined;
   }
+  if (natural.format === 'svg') {
+    throw new Error(`[starpod] The sponsor's image, ${img}, is an SVG; use a JPEG, PNG or WebP.`);
+  }
   const size = fitWidth(natural, Math.max(...widths));
   const smaller = widths.filter((width) => width < size.width);
   const image = await getLoadableImage({

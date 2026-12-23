@@ -18,13 +18,17 @@ const { cutout, name, role, url } = sponsor;
   rel="sponsored noopener"
   target="_blank"
 >
-  {
-    sponsor.img && (
-      <span class="show-sponsor-mark">
+  <span class="show-sponsor-mark">
+    {
+      sponsor.img ? (
         <SponsorLogo sponsor={sponsor} />
-      </span>
-    )
-  }
+      ) : (
+        <span class="ep-logo font-display text-2xl font-extrabold text-on-media-ink">
+          {[...name][0]}
+        </span>
+      )
+    }
+  </span>
   {
     cutout ? (
       <span class="show-sponsor-open flex items-end gap-3 border-b border-line-strong">
@@ -49,7 +53,7 @@ const { cutout, name, role, url } = sponsor;
           {role}
         </span>
         <span class="flex items-center gap-3">
-          <SponsorLogo sponsor={sponsor} />
+          {sponsor.img && <SponsorLogo sponsor={sponsor} />}
           <span class="show-sponsor-name min-w-0 text-md leading-snug font-demibold">{name}</span>
         </span>
       </span>
