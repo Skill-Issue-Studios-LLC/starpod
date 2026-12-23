@@ -12,6 +12,8 @@ declare module 'virtual:starpod/pages' {
   /** The `pages` option's pages. */
   const pages: Array<import('./utils/pages').CustomPage>;
   export default pages;
+  /** The `collections` option, without their episodes (see lib/collections.ts). */
+  export const collections: Array<import('./utils/collections').Collection>;
 }
 
 declare module 'virtual:starpod/cast' {

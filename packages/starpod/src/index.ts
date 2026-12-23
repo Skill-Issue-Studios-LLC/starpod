@@ -104,6 +104,7 @@ function starpodVitePlugin(
         // The show's details; the options below are served on their own.
         const {
           cast: _cast,
+          collections: _collections,
           components: _components,
           customCss: _customCss,
           head,
@@ -117,7 +118,10 @@ function starpodVitePlugin(
         ].join('\n');
       }
       if (id === RESOLVED_VIRTUAL_PAGES_ID) {
-        return `export default ${JSON.stringify(config.pages ?? [])};`;
+        return [
+          `export default ${JSON.stringify(config.pages ?? [])};`,
+          `export const collections = ${JSON.stringify(config.collections ?? [])};`
+        ].join('\n');
       }
       if (id === RESOLVED_VIRTUAL_CAST_ID) {
         // The source's options may hold secrets; the dev server must never
@@ -180,6 +184,15 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   },
   { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' }
 ];
+
+/** Injected only for a site with collections. */
+const COLLECTION_ROUTES = [
+  // The list of collections and each one's page: one route, so neither is
+  // built when every collection turns out empty.
+  ['/collections/[...slug]', 'collections/[...slug].astro'],
+  ['/collections.html.md', 'collections.html.md.ts'],
+  ['/collections/[slug].html.md', 'collections/[slug].html.md.ts']
+] as const;
 
 // Widths Starpod's own images ask for. Vercel's image CDN serves only the
 // widths in the adapter's imagesConfig.sizes and snaps any other request to
@@ -391,6 +404,14 @@ export default function starpod(
             pattern: `/${path}.html.md`,
             entrypoint: new URL('./pages/_page.html.md.ts', import.meta.url)
           });
+        }
+        if (starpodConfig.collections?.length) {
+          for (const [pattern, entrypoint] of COLLECTION_ROUTES) {
+            injectRoute({
+              pattern,
+              entrypoint: new URL(`./pages/${entrypoint}`, import.meta.url)
+            });
+          }
         }
         if (command === 'build') {
           injectRoute({

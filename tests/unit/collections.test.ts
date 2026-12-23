@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fillCollections } from 'starpod/src/lib/collections';
+import type { Episode } from 'starpod/src/lib/rss';
+import { validateStarpodConfig, type StarpodConfig } from 'starpod/src/utils/config';
+
+const withCollections = (collections: unknown) =>
+  validateStarpodConfig({
+    blurb: 'A test show.',
+    description: 'A show for testing Starpod.',
+    hosts: [{ name: 'Test Host', bio: '' }],
+    platforms: {},
+    rssFeed: 'https://example.com/feed.xml',
+    collections
+  } as StarpodConfig);
+
+const collection = (over: object) => ({ slug: 'react', title: 'React', match: ['react'], ...over });
+
+describe('the collections option', () => {
+  it('takes a list of episodes, words to match, or both', () => {
+    const collections = [
+      collection({ slug: 'a', episodes: ['one'], match: undefined }),
+      collection({ slug: 'b' }),
+      collection({ slug: 'c', episodes: ['one'], intro: 'Hi.', description: 'Some.' })
+    ];
+    expect(withCollections(collections).collections).toHaveLength(3);
+  });
+
+  it.each([
+    [{ slug: 'Start Here' }, /lowercase/],
+    [{ title: '' }, /title/],
+    [{ match: undefined }, /needs episodes, match, or both/],
+    // Each would match every episode, or every word in "c".
+    [{ match: ['c++'] }, /two or more/],
+    [{ match: ['  '] }, /two or more/],
+    [{ match: 'react' }, /list of words/]
+  ])('refuses %o', (over, message) => {
+    expect(() => withCollections([collection(over)])).toThrow(message);
+  });
+
+  it('refuses two collections with one slug', () => {
+    expect(() => withCollections([collection({}), collection({})])).toThrow(/its own slug/);
+  });
+});
+
+const episode = (id: string, title: string, content = '') =>
+  ({ id, title, content, episodeSlug: title.toLowerCase().replaceAll(' ', '-') }) as Episode;
+
+// Feed order: newest first.
+const episodes = [
+  episode('4', 'Career moves'),
+  episode('3', 'All about React'),
+  episode('2', 'Overreacting', '<p>See <a href="https://react.example">the docs</a>.</p>'),
+  episode('1', 'Hello', '<p>Signals and <b>Reactive</b> state.</p>'),
+  // Its slug is another episode's feed id.
+  episode('0', '3')
+];
+const idsOf = (over: object) =>
+  fillCollections([collection({ match: undefined, ...over })], episodes)[0]?.episodes.map(
+    ({ id }) => id
+  );
+
+describe('filling collections', () => {
+  const warn = vi.spyOn(console, 'warn');
+  beforeEach(() => void warn.mockImplementation(() => {}));
+  afterEach(() => void warn.mockReset());
+
+  it('keeps the listed order, by feed id first and then by slug', () => {
+    expect(idsOf({ episodes: ['1', 'career-moves', '3', '1'] })).toEqual(['1', '4', '3']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('matches the starts of words in titles and notes, newest first', () => {
+    expect(idsOf({ match: ['react'] })).toEqual(['3', '1']);
+    expect(idsOf({ match: ['REACT', 'career'] })).toEqual(['4', '3', '1']);
+  });
+
+  it('needs every word of an entry', () => {
+    expect(idsOf({ match: ['signals state'] })).toEqual(['1']);
+    expect(idsOf({ match: ['signals career'] })).toBeUndefined();
+  });
+
+  it('puts matches after the listed episodes, each once', () => {
+    expect(idsOf({ episodes: ['1'], match: ['react'] })).toEqual(['1', '3']);
+  });
+
+  it('skips an entry that names no episode, with a warning', () => {
+    expect(idsOf({ episodes: ['nope', '1'] })).toEqual(['1']);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/"react" lists "nope"/));
+  });
+
+  it('leaves out an empty collection, with a warning', () => {
+    expect(fillCollections([collection({ match: ['zebra'] })], episodes)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/"react" has no episodes/));
+  });
+});

@@ -1,5 +1,6 @@
 ---
 import UFOIllustration from '../components/illustrations/UFOIllustration.astro';
+import { getCollections } from '../lib/collections';
 import { ArrowOutIcon, CloseIcon, QueueIcon } from './icons';
 import type { Episode, Show } from '../lib/rss';
 import type { ArchiveCard, ArchiveChoice } from './explorer/archive';
@@ -16,6 +17,7 @@ export interface Props {
 }
 
 const { cards, episodes, people, show, years } = Astro.props;
+const hasCollections = (await getCollections()).length > 0;
 ---
 
 <script is:inline>
@@ -41,15 +43,28 @@ const { cards, episodes, people, show, years } = Astro.props;
     </div>
   ) : (
     <section aria-labelledby="xp-archive-title" class="xp" data-explorer>
-      <h2
-        class="xp-heading tracking-snug m-0 flex items-baseline gap-[0.6rem] font-display text-[clamp(1.35rem,1.1rem+0.8vw,1.75rem)] leading-tight font-extrabold uppercase font-stretch-[72%]"
-        id="xp-archive-title"
-      >
-        All episodes{' '}
-        <span class="text-muted text-md font-ui font-medium font-stretch-100%">
-          {episodes.length}
-        </span>
-      </h2>
+      <div class="relative">
+        <h2
+          class="xp-heading tracking-snug m-0 flex items-baseline gap-[0.6rem] font-display text-[clamp(1.35rem,1.1rem+0.8vw,1.75rem)] leading-tight font-extrabold uppercase font-stretch-[72%]"
+          id="xp-archive-title"
+        >
+          All episodes{' '}
+          <span class="text-muted text-md font-ui font-medium font-stretch-100%">
+            {episodes.length}
+          </span>
+        </h2>
+        {/* Over the heading's end, not beside it: the heading stays as wide as
+            the archive, which the explorer measures it for. */}
+        {hasCollections && (
+          <a
+            class="link-on text-accent-ink text-md font-demibold absolute end-0 bottom-0 inline-flex items-center gap-1 no-underline"
+            href="/collections"
+          >
+            Collections
+            <ArrowOutIcon size={16} />
+          </a>
+        )}
+      </div>
       <Toolbar people={people} total={episodes.length} years={years} />
       <div class="xp-stage">
         {/* The Close-Up: two skeletons, one change. Opening a card re-targets
