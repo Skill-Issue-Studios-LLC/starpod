@@ -31,10 +31,69 @@ document.addEventListener('astro:before-swap', ({ viewTransition }) => {
   viewTransition.finished.then(done, done);
 });
 
+const overlaid = (event: Event) =>
+  playing !== null && event.target === document.documentElement;
+
+/** Make a click again on what is under it, once the overlay has gone and the
+ * page can hear it. */
+function follow(event: MouseEvent, curtain?: ViewTransition | null) {
+  const click = (waiting = {});
+  void Promise.allSettled([loaded, curtain?.finished]).then(() => {
+    if (waiting !== click) {
+      return;
+    }
+    waiting = null;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    // What a press does and a click alone doesn't: give a field the focus.
+    target
+      ?.closest<HTMLElement>('input, select, textarea')
+      ?.focus({ preventScroll: true });
+    // WebKit drops a scripted click's modifier keys, so for a link they
+    // are also said as a target.
+    const link =
+      event.metaKey || event.ctrlKey || event.shiftKey
+        ? target?.closest('a[href]:not([target])')
+        : null;
+    link?.setAttribute('target', '_blank');
+    target?.dispatchEvent(new PointerEvent('click', event));
+    link?.removeAttribute('target');
+  });
+  curtain?.skipTransition();
+}
+
+/** Is a press let go here a click, and not the second half of a double click
+ * (meant for the page before) or a drag? */
+const clicks = ({ clientX, clientY, detail }: MouseEvent) =>
+  detail <= 1 &&
+  !(pressed && Math.hypot(clientX - pressed.x, clientY - pressed.y) > 10);
+
 window.addEventListener(
   'pointerdown',
   ({ clientX: x, clientY: y }) => {
     pressed = { x, y };
+  },
+  { capture: true }
+);
+
+// A press on the overlay can be let go after it has gone. The two halves then
+// have different targets, and the browser makes no click on what is there.
+// (Mouse events: after a touch they come together, and need no help.)
+let straddles = false;
+window.addEventListener(
+  'mousedown',
+  (event) => {
+    straddles = overlaid(event) && event.button === 0;
+  },
+  { capture: true }
+);
+window.addEventListener(
+  'mouseup',
+  (event) => {
+    if (straddles && !playing && clicks(event)) {
+      // (After the click some browsers then aim at <html>.)
+      setTimeout(follow, 0, event);
+    }
+    straddles = false;
   },
   { capture: true }
 );
@@ -45,46 +104,13 @@ window.addEventListener(
     if (event.isTrusted) {
       waiting = null;
     }
-    if (!playing || event.target !== document.documentElement) {
+    if (!overlaid(event)) {
       return;
     }
     event.stopImmediatePropagation();
-    // The second half of a double click was meant for the page before.
-    if (event.detail > 1) {
-      return;
+    if (clicks(event)) {
+      follow(event, playing);
     }
-    // Nor is a drag a click, though both its ends were on the overlay.
-    if (
-      pressed &&
-      Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 10
-    ) {
-      return;
-    }
-    const click = (waiting = {});
-    const follow = () => {
-      if (waiting !== click) {
-        return;
-      }
-      waiting = null;
-      const target = document.elementFromPoint(event.clientX, event.clientY);
-      // What a press does and a click alone doesn't: give a field the focus.
-      target
-        ?.closest<HTMLElement>('input, select, textarea')
-        ?.focus({ preventScroll: true });
-      // WebKit drops a scripted click's modifier keys, so for a link they
-      // are also said as a target.
-      const link =
-        event.metaKey || event.ctrlKey || event.shiftKey
-          ? target?.closest('a[href]:not([target])')
-          : null;
-      link?.setAttribute('target', '_blank');
-      target?.dispatchEvent(new PointerEvent('click', event));
-      link?.removeAttribute('target');
-    };
-    const ready = loaded;
-    const settled = () => ready.then(follow);
-    playing.finished.then(settled, settled);
-    playing.skipTransition();
   },
   { capture: true }
 );

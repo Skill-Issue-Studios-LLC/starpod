@@ -53,6 +53,16 @@ test('a click made while a page arrives is followed, once', async ({ page }) => 
   expect(await swaps(page)).toEqual(['/contact', '/about']);
 });
 
+test('a press let go just after a page has arrived is followed', async ({ page }) => {
+  const { about } = await midway(page);
+  await page.mouse.move(...about);
+  await page.mouse.down();
+  await played(page);
+  await page.mouse.up();
+  await page.waitForURL('**/about');
+  expect(await swaps(page)).toEqual(['/contact', '/about']);
+});
+
 test('a ⌘-click made while a page arrives still opens its own tab', async ({
   page,
   context
