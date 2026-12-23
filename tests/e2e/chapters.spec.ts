@@ -8,14 +8,20 @@ import {
 } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
-// Episode 28 has video, which plays in all three browsers on CI (its Firefox
-// can't play audio).
 const fromFile = archived(28);
 const fromPodlove = archived(27);
 const fromNotes = archived(26);
 const deadFile = archived(25);
 const onlyQuotes = archived(24);
 const listed = JSON_CHAPTERS.filter(({ toc }) => toc !== false);
+
+// These tests need a clock, not a picture: on a loaded machine WebKit's HLS
+// playhead has stood still after a seek. CI's Firefox plays no audio.
+test.beforeEach(async ({ browserName, page }) => {
+  if (browserName !== 'firefox') {
+    await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  }
+});
 
 const section = (page: Page) => page.getByRole('region', { name: 'Chapters' });
 const player = (page: Page) => page.locator('#player');
