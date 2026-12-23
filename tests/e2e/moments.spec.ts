@@ -53,6 +53,17 @@ const leaveAt200 = async (page: Page, episode = markdownAndFeed) => {
   return () => page.evaluate((key) => localStorage.getItem(`starpod:pos:${key}`), id);
 };
 
+/** Follow a link the way the site's own are followed, with the player playing on. */
+const follow = async (page: Page, path: string) => {
+  await page.evaluate((href) => {
+    const link = document.createElement('a');
+    link.href = href;
+    document.body.append(link);
+    link.click();
+  }, path);
+  await page.waitForURL(`**${path}`);
+};
+
 test('a link opens the episode at its time, without playing', async ({ page }) => {
   const saved = await leaveAt200(page);
   await page.goto(`${markdownAndFeed.path}?t=1m35s`);
@@ -226,14 +237,42 @@ test('a paused tab leaves a newer place alone when it closes', async ({ page, br
   expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBe('200');
 });
 
-test('a clip can be let run past its end', async ({ page, browserName }) => {
+test('a clip can be let run past its end, where the saved place moves again', async ({
+  page,
+  browserName
+}) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page, feedOnly);
   await page.goto(`${feedOnly.path}?t=95&end=100`);
   await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
   await stage(page).getByRole('button', { name: 'Keep playing after' }).click();
   await expect(stage(page).getByText('Stops at')).toBeHidden();
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  await expect.poll(() => playing(page)).toBe(false);
+  expect(await playhead(page)).toBeLessThan(100);
+  expect(await saved()).toBe('200');
+
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(101);
   expect(await playing(page)).toBe(true);
+  await expect.poll(saved, { timeout: 15_000 }).toMatch(/^1\d\d$/);
+});
+
+test("a clip still stops at its end on the page of another episode's link", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page, feedOnly);
+  await page.goto(`${feedOnly.path}?t=95&end=101`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  await follow(page, `${markdownAndFeed.path}?t=20`);
+  await expect(stage(page).getByRole('button', { name: 'Play from 0:20' })).toBeVisible();
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(101);
+  expect(await playhead(page)).toBeLessThan(103);
+  expect(await saved()).toBe('200');
 });
 
 test('Share copies the link, or the link at this time, and opens the share sheet', async ({

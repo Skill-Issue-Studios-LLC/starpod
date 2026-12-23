@@ -6,7 +6,7 @@ import { formatClock, momentUrl } from '../../lib/moment';
 import { CheckIcon, ClockIcon, LinkIcon, ShareIcon } from '../icons';
 import { canShare, copyText, openShareSheet } from '../share';
 import { currentEpisode, currentTime, type PlayableEpisode } from '../state';
-import { linked } from './linked';
+import { offered } from './linked';
 import { resumePoint } from './position';
 
 const ROW =
@@ -16,8 +16,8 @@ const DONE_MS = 2000;
 
 /** Where this episode is now: playing, waiting on a link's moment, or as it was left. */
 function placeIn(episode: PlayableEpisode) {
-  const moment = linked.value;
-  if (moment?.id === episode.id && moment.phase === 'ready') {
+  const moment = offered.value;
+  if (moment?.id === episode.id) {
     return moment.start;
   }
   return Math.floor(

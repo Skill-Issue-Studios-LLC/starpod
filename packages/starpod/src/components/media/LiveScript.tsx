@@ -5,7 +5,7 @@ import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
 import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
-import { linked } from './linked';
+import { offered } from './linked';
 
 type Props = { episode: PlayableEpisode };
 
@@ -129,10 +129,14 @@ export default function LiveScript({ episode }: Props) {
 
   const list = useRef<HTMLOListElement>(null);
   // Only the playing episode's stage reads the clock, and it re-renders only
-  // when the live line moves.
+  // when the live line moves. Under a link, Play starts somewhere else.
   const live = useComputed(() => {
     const lines = loaded.value;
-    if (!lines?.length || currentEpisode.value?.id !== episode.id) {
+    if (
+      !lines?.length ||
+      currentEpisode.value?.id !== episode.id ||
+      offered.value?.id === episode.id
+    ) {
       return -1;
     }
     return cueIndexAt(lines, currentTime.value + 0.25);
@@ -147,8 +151,8 @@ export default function LiveScript({ episode }: Props) {
   // opening one, or a link's) already holds the stage at full voice, with
   // what follows waiting below it.
   const opening = useComputed(() => {
-    const moment = linked.value;
-    return moment?.id === episode.id && moment.phase === 'ready' && loaded.value?.length
+    const moment = offered.value;
+    return moment?.id === episode.id && loaded.value?.length
       ? cueIndexAt(loaded.value, moment.start + 0.25)
       : 0;
   }).value;

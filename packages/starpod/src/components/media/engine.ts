@@ -43,7 +43,7 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
-import { clipEnds, inClip, leaveMoment, linked, takeMoment } from './linked';
+import { clip, clipEnds, inClip, leaveClip, leaveMoment, takeMoment } from './linked';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -206,7 +206,15 @@ function createElement(): HTMLVideoElement {
   video.addEventListener('seeking', () => {
     showTime();
     if (!loading()) {
-      leaveMoment(currentEpisode.peek()?.id, video.currentTime);
+      const id = currentEpisode.peek()?.id;
+      const at = video.currentTime;
+      // The browser's own controls seek for the visitor; a source going to
+      // where it starts does not.
+      if (Math.abs(at - startAt) > 1) {
+        leaveMoment(id, at);
+      } else {
+        leaveClip(id, at);
+      }
     }
   });
   // Ready once it has a frame to show: until then an episode's stage keeps
@@ -243,8 +251,7 @@ function createElement(): HTMLVideoElement {
     const id = currentEpisode.value?.id;
     isPlaying.value = false;
     // A clip that runs to the end of the episode stops there, like any other.
-    if (inClip(id)) {
-      clipEnds(id, Infinity);
+    if (clipEnds(id, Infinity) || inClip(id)) {
       return;
     }
     if (id) {
@@ -390,7 +397,7 @@ async function loadSource(
     swapping = false;
     // A link can name a time the feed's length has and the file does not.
     if (startAt === moment && startAt >= video.duration) {
-      linked.value = null;
+      clip.value = null;
       waitAt(resumePoint(episode.id));
     }
     if (Math.abs(video.currentTime - startAt) > 1) {
@@ -834,7 +841,7 @@ export function startEngine() {
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
         // So is the listener's own place, when the file ended before its clip.
-        const spent = inClip(episode.id) && element.ended;
+        const spent = clip.peek()?.phase === 'over' && element.ended;
         const at =
           loaded.id === episode.id
             ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
