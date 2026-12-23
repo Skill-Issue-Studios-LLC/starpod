@@ -89,6 +89,7 @@ beforeAll(() => {
         currentSrc: { get: () => video.getAttribute('src') ?? '' },
         currentTime: { get: () => time, set: (value: number) => (time = value) },
         readyState: { get: () => ready },
+        paused: { get: () => paused },
         error: { get: () => failure }
       });
     }
@@ -266,6 +267,19 @@ describe('the engine', () => {
     failure = null;
     video.dispatchEvent(new Event('pause'));
     expect(isPlaying.value).toBe(true);
+  });
+
+  it('holds a Pause pressed before the browser says it is playing', () => {
+    currentEpisode.value = episode('quick-pause');
+    arrive();
+    isPlaying.value = true;
+    isPlaying.value = false;
+    const plays = play.mock.calls.length;
+    // The browser queues both events, and delivers them late and in order.
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('pause'));
+    expect(isPlaying.value).toBe(false);
+    expect(play.mock.calls.length).toBe(plays);
   });
 
   it('saves the place at once on pause', () => {

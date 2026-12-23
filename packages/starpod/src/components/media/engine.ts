@@ -44,6 +44,7 @@ import {
 } from '../state';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
+import { landSeeks } from './seeks';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
 import { startStageLight } from './stage-light';
@@ -192,6 +193,7 @@ function createElement(): HTMLVideoElement {
   // the destination at once so the live transcript and the scrubber follow
   // the visitor, not the network.
   video.addEventListener('seeking', showTime);
+  landSeeks(video);
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
@@ -202,11 +204,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });
