@@ -1,9 +1,11 @@
-import { getEntry } from 'astro:content';
 import type { APIRoute } from 'astro';
 
 import { cleanTranscript, generateEpisodeMarkdown } from '../lib/llms';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
-import { prefetchFeedTranscripts } from '../lib/episode-cues';
+import {
+  getTranscriptEntry,
+  prefetchFeedTranscripts
+} from '../lib/episode-cues';
 import { getRssTranscriptText } from '../lib/transcript';
 import starpodConfig from 'virtual:starpod/config';
 
@@ -31,12 +33,10 @@ export const GET: APIRoute = async ({ props }) => {
 
   // Check for transcript (same logic as [episode].astro)
   let transcriptContent = '';
-  if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
-    const transcript = await getEntry('transcripts', episode.episodeNumber);
-    if (transcript?.body) {
-      // Clean the transcript by removing timestamps
-      transcriptContent = cleanTranscript(transcript.body);
-    }
+  const transcript = await getTranscriptEntry(episode);
+  if (transcript?.body) {
+    // Clean the transcript by removing timestamps
+    transcriptContent = cleanTranscript(transcript.body);
   }
 
   // Fall back to the RSS feed's `<podcast:transcript>` when no explicit

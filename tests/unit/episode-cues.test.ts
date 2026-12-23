@@ -10,7 +10,12 @@ vi.mock('astro:content', () => ({
   getEntry: vi.fn(),
   getCollection: vi.fn(async () => [
     { id: '7', body: '[00:00:05] **Al:** Timed and named.' },
-    { id: '8', body: 'A transcript with no times.' }
+    { id: '8', body: 'A transcript with no times.' },
+    {
+      id: 'a-bonus',
+      filePath: 'src/content/transcripts/a-bonus.md',
+      body: '[00:00:03] **Bo:** A bonus, by its slug.'
+    }
   ])
 }));
 
@@ -56,5 +61,19 @@ describe('prefetchFeedTranscripts', () => {
 
     expect(await getEpisodeCues(episode)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('getEpisodeCues', () => {
+  it("reads a bonus episode's markdown transcript by its slug", async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const episode = {
+      episodeNumber: 'Bonus',
+      episodeSlug: 'a-bonus'
+    } as unknown as Episode;
+
+    expect(await getEpisodeCues(episode)).toEqual([
+      expect.objectContaining({ n: 'Bo', s: 3 })
+    ]);
   });
 });

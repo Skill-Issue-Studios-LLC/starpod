@@ -161,6 +161,23 @@ test.describe('transcripts', () => {
     ).toHaveCount(0);
   });
 
+  // A bonus episode has no number to name its markdown transcript by, so
+  // the file is named by the episode's slug instead.
+  test('finds a bonus episode\'s markdown transcript by its slug', async ({
+    page,
+    request
+  }) => {
+    await page.goto(bonus.path);
+
+    await expect(timestampButtons(page).first()).toHaveText(/^\d{1,2}:\d{2}/);
+    await expect(
+      page.locator('article.transcript strong').first()
+    ).toHaveText('Ada Lovelace');
+
+    const twin = await (await request.get(`${bonus.path}.html.md`)).text();
+    expect(twin).toContain('**Ada Lovelace:** Line 1.');
+  });
+
   // A real mouse on its way to a timestamp crosses the turn's head, which
   // can open the speaker's card; the click must still reach the timestamp.
   test('a timestamp takes a mouse click, with the speaker card about', async ({

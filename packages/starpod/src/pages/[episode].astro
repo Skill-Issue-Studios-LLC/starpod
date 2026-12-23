@@ -1,5 +1,5 @@
 ---
-import { getEntry, render } from 'astro:content';
+import { render } from 'astro:content';
 
 import BarPlay from '../components/episode/BarPlay';
 import InteractiveTranscript from '../components/episode/InteractiveTranscript';
@@ -19,7 +19,11 @@ import starpodConfig from 'virtual:starpod/config';
 import Layout from '../layouts/Layout.astro';
 import '../styles/episode.css';
 import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
-import { getEpisodeCues, prefetchFeedTranscripts } from '../lib/episode-cues';
+import {
+  getEpisodeCues,
+  getTranscriptEntry,
+  prefetchFeedTranscripts
+} from '../lib/episode-cues';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
@@ -56,12 +60,10 @@ const { episode } = Astro.props;
 let Transcript;
 let rssTranscript: Array<TranscriptParagraph> | null = null;
 
-if (episode.episodeNumber && episode.episodeNumber !== 'Bonus') {
-  Transcript = await getEntry('transcripts', episode.episodeNumber);
-  if (Transcript) {
-    const { Content } = await render(Transcript);
-    Transcript = Content;
-  }
+const transcriptEntry = await getTranscriptEntry(episode);
+if (transcriptEntry) {
+  const { Content } = await render(transcriptEntry);
+  Transcript = Content;
 }
 
 // Fall back to the transcript referenced by the RSS feed's
