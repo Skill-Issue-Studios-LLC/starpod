@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { expect, test } from 'vitest';
 
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
+import { BadSignature } from '../src/server/platform/types';
 
 // Polar's webhooks, signed the way Polar signs them (Standard Webhooks:
 // HMAC-SHA256 of "<id>.<timestamp>.<body>" with the secret's base64 key).
@@ -111,7 +112,19 @@ test('a cancellation waits for the period to end; other events and other product
 
 test('a request not signed with our secret is refused', async () => {
   const forged = `whsec_${Buffer.from('someone else').toString('base64')}`;
-  await expect(billing.parseWebhook(delivery(subscription('subscription.active'), forged))).rejects.toThrow();
+  await expect(billing.parseWebhook(delivery(subscription('subscription.active'), forged))).rejects.toThrow(BadSignature);
+});
+
+test('a signed event Polar can’t be asked about fails as itself, not as a bad signature', async () => {
+  const down = polarBilling({
+    accessToken: 'unused',
+    webhookSecret: secret,
+    environment: 'sandbox',
+    subscriptions: { ...subscriptions, get: () => Promise.reject(new Error('Polar is down')) }
+  });
+  const failure = await down.parseWebhook(delivery(subscription('subscription.active'))).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Error);
+  expect(failure).not.toBeInstanceOf(BadSignature);
 });
 
 test('two deliveries read at different moments leave a show canceled once both subscriptions are revoked', async () => {

@@ -146,7 +146,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
-  the end, so the site stays live until the period runs out. Once the plan
+  the end, so the site stays live until the period runs out. The webhook
+  answers once the plan is saved and brings the site in line afterward
+  (`waitUntil`), since Polar gives up on an answer after 10 seconds and
+  turns the endpoint off after 10 events in a row fail. Only a bad
+  signature gets a 400; anything else that fails is logged and gets a 503.
+  Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings, earlier

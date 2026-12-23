@@ -74,6 +74,9 @@ export type BillingEvent = {
   changes: PlanEvent[];
 };
 
+/** The request is not signed by the billing provider: whoever sent it, it is not an event. */
+export class BadSignature extends Error {}
+
 export interface Billing {
   checkoutSubscription(input: {
     showId: string;
@@ -85,7 +88,8 @@ export interface Billing {
   }): Promise<Checkout>;
   /**
    * The event a webhook request carries, or null for ones we ignore. Throws
-   * when the request is not signed by the billing provider.
+   * BadSignature when the billing provider didn't sign it; any other error
+   * is ours or the provider's, and the event is still to be handled.
    */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
   /**

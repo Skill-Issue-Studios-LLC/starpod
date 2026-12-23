@@ -2,7 +2,7 @@ import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';
-import type { Billing, BillingEvent } from './types';
+import { BadSignature, type Billing, type BillingEvent } from './types';
 
 /**
  * Polar is the merchant of record: it sells Standard to the show, and
@@ -142,6 +142,7 @@ export function polarBilling(options: {
       } catch (error) {
         // A signed event of a type this SDK does not know yet is not ours to handle.
         if (error instanceof webhooks.PolarWebhookUnknownTypeError) return null;
+        if (error instanceof webhooks.PolarWebhookVerificationError) throw new BadSignature(error.message);
         throw error;
       }
       const parsed = toBillingEvent(event);
