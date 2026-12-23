@@ -62,15 +62,16 @@ export async function getTranscriptEntry(
 export async function getEpisodeCues(
   episode: Episode
 ): Promise<Array<TranscriptCue> | null> {
-  const entry = await getTranscriptEntry(episode);
-  if (entry?.body) {
-    const cues = parseMarkdownCues(entry.body);
-    if (cues.length) {
-      return cues;
-    }
-  }
-  return getRssCues(episode);
+  const cues = markdownCues(await getTranscriptEntry(episode));
+  return cues.length ? cues : getRssCues(episode);
 }
+
+/** A markdown transcript's timed lines; none when it has no words, only
+ * timestamps, so the feed's stand in as they do for the page. */
+const markdownCues = (entry: TranscriptEntry | undefined) =>
+  entry?.body && cleanTranscript(entry.body)
+    ? parseMarkdownCues(entry.body)
+    : [];
 
 // Each episode's transcript text, once per build, so the episode's markdown
 // twin and /llms-full.txt agree on it even when a feed download fails for one
@@ -110,9 +111,6 @@ export async function prefetchFeedTranscripts(
 ): Promise<void> {
   const entries = await loadTranscripts();
   prefetchTranscripts(
-    episodes.filter((episode) => {
-      const body = pick(entries, episode)?.body;
-      return !(body && parseMarkdownCues(body).length);
-    })
+    episodes.filter((episode) => !markdownCues(pick(entries, episode)).length)
   );
 }

@@ -129,6 +129,31 @@ describe('getEpisodeCues', () => {
       expect.objectContaining({ n: 'Bo', s: 3 })
     ]);
   });
+
+  it("gives the feed's lines when the markdown transcript has only timestamps", async () => {
+    vi.mocked(getCollection).mockResolvedValueOnce([
+      { id: '13', body: '[00:00] [00:10]\n' }
+    ] as never);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n',
+        headers: { get: () => 'text/vtt' }
+      }))
+    );
+    const episode = {
+      episodeNumber: '13',
+      episodeSlug: 'timestamps-only-13',
+      transcriptUrl: 'https://example.com/fallback-13.vtt',
+      transcriptType: 'text/vtt'
+    } as unknown as Episode;
+
+    expect(await getEpisodeCues(episode)).toEqual([
+      expect.objectContaining({ t: 'From the feed.' })
+    ]);
+  });
 });
 
 describe('getEpisodeTranscriptText', () => {
