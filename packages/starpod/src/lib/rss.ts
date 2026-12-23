@@ -12,8 +12,8 @@ import {
   union
 } from 'valibot';
 
-import { decodeEntities } from './entities';
 import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
+import { decodeEntities } from './entities';
 import { parseFeed } from './feed';
 import {
   extractGuids,
@@ -235,12 +235,13 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
   const episodes: Array<Episode> = await Promise.all(
     items
       .flatMap((item, index) => {
-        if (!playable(item.enclosures).length) {
+        const enclosures = playable(item.enclosures);
+        if (!enclosures.length) {
           console.warn(`[starpod] Left out "${item.title}": the feed gives no file to play.`);
           return [];
         }
         // A trailer has no page, so no slug of its own.
-        return { ...item, episodeSlug: slugs[index] ?? dasherize(item.title) };
+        return { ...item, enclosures, episodeSlug: slugs[index] ?? dasherize(item.title) };
       })
       .map(
         async ({
@@ -263,9 +264,10 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
             feedDescription ?? itunes_summary ?? content_encoded ?? '';
           const episodeContent = content_encoded || description;
           const transcript = pickTranscript(podcast_transcript);
-          const files = playable(enclosures);
           const audioEnclosure =
-            files.find((file) => file.type?.toLowerCase().startsWith('audio/')) ?? files[0];
+            enclosures.find((enclosure) =>
+              enclosure.type?.toLowerCase().startsWith('audio/')
+            ) ?? enclosures[0];
           const id = guid ?? audioEnclosure.url;
 
           return {
