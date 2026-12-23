@@ -208,6 +208,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   that comes back is rebuilt from its published settings, and the settings and
   claim pages show only the newest ready build. An ended plan's site still
   answers at its old builds' own `*.vercel.app` addresses while Vercel keeps them.
+- **Rolling back by hand.** If you roll a show's project back in Vercel,
+  promote a build afterward. A rollback
+  [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
+  of new production builds, and promoting one turns it on again. Until then
+  visitors get none of the builds Studio sends. Each hourly pass rebuilds the
+  site again, and if the plan ends, the site stays online, because the offline
+  page is a build too.
 - **Deleting a show.** The owner types the show's address in settings.
   `markDeleted`, one conditional write, refuses while the plan is `active`,
   `past_due` or `paused` (it can resume and bill again), so of a deletion and a subscription at once one wins. From then
