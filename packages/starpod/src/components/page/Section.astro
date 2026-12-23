@@ -1,6 +1,6 @@
 ---
 /** One section of a config page (utils/pages.ts). */
-import { headingId, linkTo, pageHref, renderMarkdown } from '../../lib/page-markdown';
+import { linkTo, pageHref, renderMarkdown } from '../../lib/page-markdown';
 import { pagePhoto } from '../../lib/page-photo';
 import { faceOf, photoOf } from '../../lib/people';
 import { allSponsors } from '../../lib/sponsors';
@@ -16,10 +16,11 @@ import Video from './Video.astro';
 import avatar from '../../assets/avatar.svg?url';
 
 export interface Props {
+  id?: string;
   section: PageSection;
 }
 
-const { section } = Astro.props;
+const { id, section } = Astro.props;
 const intro = section.intro && (await renderMarkdown(section.intro));
 
 const photos =
@@ -82,7 +83,7 @@ const figure =
 {
   !empty && (
     <section
-      id={section.heading && headingId(section.heading)}
+      id={id}
       class={
         // Buttons on their own belong to the section before them.
         section.type === 'buttons' && !section.heading && !intro

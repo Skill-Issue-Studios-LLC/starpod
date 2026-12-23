@@ -1,7 +1,7 @@
 ---
 /**
- * A video on a config page. Nothing of it loads until it is pressed; then it
- * plays with the browser's own controls. It and the player take turns.
+ * A video on a config page. It has no source, so nothing of it loads, until it
+ * is pressed; then it plays with the browser's own controls. It and the player take turns.
  */
 import { pagePhoto } from '../../lib/page-photo';
 import type { PageSection } from '../../utils/pages';
@@ -28,7 +28,7 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
       class="absolute inset-0 size-full"
       playsinline
       preload="none"
-      src={src}
+      data-src={src}
     >
       {captions && <track kind="captions" label="Captions" src={captions} />}
     </video>
@@ -56,7 +56,7 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
 
   import { isPlaying } from '../state';
 
-  const pauseAll = (except?: EventTarget | null) => {
+  const pauseAll = (except?: HTMLVideoElement) => {
     for (const video of document.querySelectorAll<HTMLVideoElement>('[data-page-video] video')) {
       if (video !== except) video.pause();
     }
@@ -70,6 +70,7 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
     const poster = frame.querySelector('img');
     // The same picture until the first frame, already loaded.
     video.poster = poster?.currentSrc ?? '';
+    video.src = video.dataset.src!;
     video.controls = true;
     poster?.remove();
     button.remove();
@@ -78,13 +79,14 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
     video.play().catch(() => {});
   });
 
-  // `play` doesn't bubble.
+  // `play` doesn't bubble, and can arrive after the video was paused again.
   document.addEventListener(
     'play',
     ({ target }) => {
-      if ((target as Element).closest?.('[data-page-video]')) {
+      const video = target as HTMLVideoElement;
+      if (!video.paused && video.closest('[data-page-video]')) {
         isPlaying.value = false;
-        pauseAll(target);
+        pauseAll(video);
       }
     },
     true

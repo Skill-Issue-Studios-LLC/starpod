@@ -37,6 +37,10 @@ test('a sponsor written in the config has its own words, not a count', async ({ 
 
 test('a video loads when pressed, and takes turns with the player', async ({ page }) => {
   const root = page.locator('html');
+  const asked: Array<string> = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.mp3?reel')) asked.push(request.url());
+  });
 
   // From the home page, where an episode plays, to the page by its link.
   await page.goto('/');
@@ -48,10 +52,12 @@ test('a video loads when pressed, and takes turns with the player', async ({ pag
   const video = page.getByLabel('The campaign reel', { exact: true });
   const paused = () => video.evaluate((media: HTMLVideoElement) => media.paused);
   await video.scrollIntoViewIfNeeded();
-  expect(await video.evaluate((media: HTMLVideoElement) => media.readyState)).toBe(0);
+  expect(asked).toEqual([]);
+  expect(await video.evaluate((media: HTMLVideoElement) => media.currentSrc)).toBe('');
 
   await page.getByRole('button', { name: 'Play The campaign reel' }).click();
   await expect.poll(paused).toBe(false);
+  expect(asked).not.toEqual([]);
   await expect(root).toHaveAttribute('data-playing', 'false');
   await expect(video).toBeFocused();
 

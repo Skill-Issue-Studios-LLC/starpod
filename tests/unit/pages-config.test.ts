@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { headingId, pageHref, pageMarkdown, renderMarkdown } from 'starpod/src/lib/page-markdown';
+import { headingId, pageHref, pageMarkdown, renderMarkdown, sectionIds } from 'starpod/src/lib/page-markdown';
 import { validateStarpodConfig, type StarpodConfig } from 'starpod/src/utils/config';
 
 const withPages = (pages: unknown) =>
@@ -81,6 +81,34 @@ describe('page markdown', () => {
   it('gives a section heading the id a "#" link to it gets', () => {
     expect(`#${headingId('Who’s sponsored us?')}`).toBe(pageHref('#whos-sponsored-us'));
     expect(`#${headingId('हमारे प्रायोजक')}`).toBe(pageHref('#हमारे-प्रायोजक'));
+  });
+
+  it('gives sections with one heading an id each', () => {
+    expect(
+      sectionIds([{ heading: 'Rates' }, {}, { heading: 'Rates!' }, { heading: 'Rates' }]).map((id) =>
+        id?.replace('user-content-', '')
+      )
+    ).toEqual(['rates', undefined, 'rates-1', 'rates-2']);
+  });
+
+  it('writes plain text as it reads, not as markup', () => {
+    const [sponsor] = withPages([
+      page({
+        buttons: [{ label: 'Buy\n# now [here]', href: 'https://a.example/x_(y) z' }],
+        sections: [
+          { type: 'photos', items: [{ src: 'a.jpg', alt: '', caption: '*Not* bold' }] },
+          { type: 'quotes', items: [{ text: '# One\n\nTwo', name: 'Ada' }] }
+        ]
+      })
+    ]).pages!;
+    expect(pageMarkdown(sponsor!, [])).toBe(
+      [
+        '# Sponsor',
+        '- [Buy \\# now \\[here\\]](https://a.example/x_%28y%29%20z)',
+        '- Photo: \\*Not\\* bold',
+        '> \\# One\n>\n> Two\n>\n> Ada\n'
+      ].join('\n\n')
+    );
   });
 
   it('drops raw HTML and unsafe links, and keeps their text', async () => {

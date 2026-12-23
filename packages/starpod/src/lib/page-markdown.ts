@@ -5,6 +5,7 @@
 import { createMarkdownProcessor, rehypeHeadingIds } from '@astrojs/markdown-remark';
 
 import { isSafeHref, type CustomPage, type PageSection } from '../utils/pages';
+import { literalLine } from './llms';
 
 interface Node {
   type: string;
@@ -26,6 +27,19 @@ export const headingId = (heading: string) =>
     .trim()
     .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-')}`;
+
+/** Each section's id, if it has a heading. One heading used again counts on, as markdown's do: "rates-1". */
+export function sectionIds(sections: Array<Pick<PageSection, 'heading'>>): Array<string | undefined> {
+  const taken = new Set<string>();
+  return sections.map(({ heading }) => {
+    if (!heading) return undefined;
+    const plain = headingId(heading);
+    let id = plain;
+    for (let count = 1; taken.has(id); count++) id = `${plain}-${count}`;
+    taken.add(id);
+    return id;
+  });
+}
 
 /** A link's attributes. Other sites open a tab, so the player plays on. */
 export const linkTo = (href: string) => ({
@@ -89,13 +103,17 @@ export async function markdownText(markdown: string): Promise<string> {
 
 type Sponsor = { name: string; url: string };
 
+/** A link in markdown, with whatever would end its address early encoded. */
+const linkLine = (label: string, href: string) =>
+  `[${literalLine(label)}](${href.trim().replace(/[\s()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)})`;
+
 const buttonLines = (buttons: Array<{ label: string; href: string }>) =>
-  buttons.map(({ label, href }) => `- [${label}](${href})`).join('\n');
+  buttons.map(({ label, href }) => `- ${linkLine(label, href)}`).join('\n');
 
 const photoLines = (photos: Array<NonNullable<CustomPage['photo']>>) =>
   photos
     .map(({ alt, caption, stat }) =>
-      [caption || alt, stat && `**${stat.value}** ${stat.label}`].filter(Boolean).join(': ')
+      [literalLine(caption || alt), stat && `**${literalLine(stat.value)}** ${literalLine(stat.label)}`].filter(Boolean).join(': ')
     )
     .filter(Boolean)
     .map((line) => `- Photo: ${line}`)
@@ -109,9 +127,9 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
       return section.items
         .map(({ name, price, period, includes, link }) =>
           [
-            `### ${name}: ${price}${period ? ` ${period}` : ''}`,
-            includes.map((item) => `- ${item}`).join('\n'),
-            link && `[${link.label}](${link.href})`
+            `### ${literalLine(name)}: ${literalLine(price)}${period ? ` ${literalLine(period)}` : ''}`,
+            includes.map((item) => `- ${literalLine(item)}`).join('\n'),
+            link && linkLine(link.label, link.href)
           ]
             .filter(Boolean)
             .join('\n\n')
@@ -119,22 +137,22 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
         .join('\n\n');
     case 'stats':
       return section.items
-        .map(({ value, label, detail }) => `- **${value}** ${label}${detail ? ` (${detail})` : ''}`)
+        .map(({ value, label, detail }) => `- **${literalLine(value)}** ${literalLine(label)}${detail ? ` (${literalLine(detail)})` : ''}`)
         .join('\n');
     case 'shares':
-      return section.items.map(({ label, percent }) => `- ${label}: ${percent}%`).join('\n');
+      return section.items.map(({ label, percent }) => `- ${literalLine(label)}: ${percent}%`).join('\n');
     case 'photos':
       return photoLines(section.items);
     case 'video':
-      return `[${section.title}](${section.src})${section.caption ? `\n\n${section.caption}` : ''}`;
+      return `${linkLine(section.title, section.src)}${section.caption ? `\n\n${literalLine(section.caption)}` : ''}`;
     case 'people':
       return section.items
         .map(({ name, role, facts, link }) =>
           [
-            `### ${name}`,
-            role,
-            facts?.map((fact) => `- ${fact}`).join('\n'),
-            link && `[${link.label}](${link.href})`
+            `### ${literalLine(name)}`,
+            role && literalLine(role),
+            facts?.map((fact) => `- ${literalLine(fact)}`).join('\n'),
+            link && linkLine(link.label, link.href)
           ]
             .filter(Boolean)
             .join('\n\n')
@@ -144,18 +162,19 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
       return section.items
         .map(({ text, name, detail, href, counts }) => {
           const by = `${name}${detail ? `, ${detail}` : ''}`;
-          const drew = counts?.map(({ value, label }) => `${value} ${label}`).join(', ');
-          return `${text.replace(/^/gm, '> ')}\n>\n> ${href ? `[${by}](${href})` : by}${drew ? `\n>\n> ${drew}` : ''}`;
+          const drew = counts?.map(({ value, label }) => `${literalLine(value)} ${literalLine(label)}`).join(', ');
+          const lines = text.split('\n').map((line) => `> ${literalLine(line)}`.trimEnd()).join('\n');
+          return `${lines}\n>\n> ${href ? linkLine(by, href) : literalLine(by)}${drew ? `\n>\n> ${drew}` : ''}`;
         })
         .join('\n\n');
     case 'questions':
-      return section.items.map(({ question, answer }) => `### ${question}\n\n${answer}`).join('\n\n');
+      return section.items.map(({ question, answer }) => `### ${literalLine(question)}\n\n${answer}`).join('\n\n');
     case 'sponsors':
       return section.items
         ? section.items
-            .map(({ name, href, text }) => `- [${name}](${href})${text ? `: ${text}` : ''}`)
+            .map(({ name, href, text }) => `- ${linkLine(name, href)}${text ? `: ${literalLine(text)}` : ''}`)
             .join('\n')
-        : sponsors.map(({ name, url }) => `- [${name}](${url})`).join('\n');
+        : sponsors.map(({ name, url }) => `- ${linkLine(name, url)}`).join('\n');
     case 'buttons':
       return buttonLines(section.items);
   }
@@ -164,13 +183,13 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
 /** The page as markdown, for `/<path>.html.md`. */
 export function pageMarkdown(page: CustomPage, sponsors: Array<Sponsor>): string {
   return `${[
-    `# ${page.title}`,
+    `# ${literalLine(page.title)}`,
     page.intro,
     page.photo && photoLines([page.photo]),
     page.buttons && buttonLines(page.buttons),
     ...page.sections.flatMap((section) => {
       const body = sectionMarkdown(section, sponsors);
-      return body ? [section.heading && `## ${section.heading}`, section.intro, body] : [];
+      return body ? [section.heading && `## ${literalLine(section.heading)}`, section.intro, body] : [];
     })
   ]
     .filter(Boolean)

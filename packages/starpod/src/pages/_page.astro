@@ -11,7 +11,7 @@ import Figure from '../components/page/Figure.astro';
 import Section from '../components/page/Section.astro';
 import Layout from '../layouts/Layout.astro';
 import { getAllEpisodes } from '../lib/rss';
-import { markdownText, renderMarkdown } from '../lib/page-markdown';
+import { markdownText, renderMarkdown, sectionIds } from '../lib/page-markdown';
 import { pagePhoto } from '../lib/page-photo';
 
 const page = pages.find(({ path }) => `/${path}` === Astro.routePattern)!;
@@ -26,6 +26,7 @@ if (taken) {
   );
 }
 
+const ids = sectionIds(page.sections);
 const intro = page.intro && (await renderMarkdown(page.intro));
 const photo = page.photo && (await pagePhoto(page.photo.src));
 const description =
@@ -98,7 +99,7 @@ const faq: WithContext<FAQPage> | undefined = questions.length
       </div>
     </div>
     <div>
-      {page.sections.map((section) => <Section section={section} />)}
+      {page.sections.map((section, index) => <Section id={ids[index]} section={section} />)}
     </div>
   </div>
 </Layout>

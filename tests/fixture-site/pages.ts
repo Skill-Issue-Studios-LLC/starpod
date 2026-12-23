@@ -65,7 +65,7 @@ export const pages = [
         intro: 'One sponsor’s **ninety days**.',
         title: 'The campaign reel',
         // Every browser the suite runs can play an MP3, which not all of them can an MP4.
-        src: `${ORIGINS.media}/quiet-5min.mp3`,
+        src: `${ORIGINS.media}/quiet-5min.mp3?reel`,
         poster: `${ORIGINS.art}/episode-large.jpg`,
         caption: 'Five quiet minutes'
       },
