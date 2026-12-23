@@ -421,6 +421,11 @@
   .xp-views label {
     padding: 0 0.6rem;
   }
+
+  /* The whole archive's count gives the placeholder its room. */
+  .xp-search:has(input:placeholder-shown):has([data-xp-of][hidden]) .xp-count {
+    display: none;
+  }
 }
 
 /* Pills that pick a value: sort, year, people, in progress. (Reset, a
@@ -700,13 +705,13 @@
 .xp-chips::before {
   left: calc(var(--gutter) * -1);
   margin-right: -40px;
-  background: linear-gradient(to right, var(--ground) 30%, transparent);
+  background: linear-gradient(to right, var(--ground) 30%, oklch(from var(--ground) l c h / 0));
 }
 
 .xp-chips::after {
   right: calc(var(--gutter) * -1);
   margin-left: -32px;
-  background: linear-gradient(to left, var(--ground) 30%, transparent);
+  background: linear-gradient(to left, var(--ground) 30%, oklch(from var(--ground) l c h / 0));
 }
 
 @container xp-chips scroll-state(scrollable: inline-start) {
@@ -718,6 +723,47 @@
 @container xp-chips scroll-state(scrollable: inline-end) {
   .xp-chips::after {
     opacity: 1;
+  }
+}
+
+/* Without scroll-state queries (WebKit), the row's own scroll timeline
+   fades its edges; a row that doesn't overflow has no timeline, and no
+   fades. */
+@supports (animation-timeline: scroll()) and (not (container-type: scroll-state)) {
+  .xp-chips::before,
+  .xp-chips::after {
+    animation: linear both;
+    animation-timeline: scroll(nearest inline);
+  }
+
+  .xp-chips::before {
+    animation-name: xp-chips-start;
+  }
+
+  .xp-chips::after {
+    animation-name: xp-chips-end;
+  }
+}
+
+@keyframes xp-chips-start {
+  from {
+    opacity: 0;
+  }
+
+  5%,
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes xp-chips-end {
+  from,
+  95% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
 
