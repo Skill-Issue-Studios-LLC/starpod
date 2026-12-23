@@ -85,8 +85,8 @@ const ids = (people: typeof card.people) =>
               srcset={card.art.srcset}
               width="320"
             />
-            <!-- Tinted glass, not blurred: a backdrop filter made every chip a
-                 composited layer of its own (about sixty on the archive). -->
+            {/* Tinted glass, not blurred: a backdrop filter made every chip a
+                 composited layer of its own (about sixty on the archive). */}
             <span aria-hidden="true" class="xp-chip xp-chip-kind absolute top-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
               >{episode.video ? 'Video' : 'Audio'}</span
             >
