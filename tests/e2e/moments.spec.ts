@@ -11,6 +11,8 @@ const playhead = (page: Page) =>
 const playing = (page: Page) =>
   page.evaluate(() => document.documentElement.dataset.playing === 'true');
 const stage = (page: Page) => page.locator('.stage-actions');
+/** CI's Firefox can't play an episode's audio: player.spec.ts says why. */
+const noAudioOutput = (browserName: string) => browserName === 'firefox' && !!process.env.CI;
 const copied = (page: Page) =>
   page.evaluate(() => (window as unknown as { copied: Array<string> }).copied);
 
@@ -39,9 +41,8 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('a link opens the episode at its time, without playing, and Play starts there', async ({
-  page
-}) => {
+/** Leave `markdownAndFeed` at 3:20, as an earlier visit would. Returns a reader of the saved place. */
+const leaveAt200 = async (page: Page) => {
   await page.goto('/');
   const id = await page.evaluate(async (path) => {
     const html = await (await fetch(path)).text();
@@ -49,21 +50,31 @@ test('a link opens the episode at its time, without playing, and Play starts the
     return doc.querySelector<HTMLElement>('[data-media-slot]')!.dataset.episodeId!;
   }, markdownAndFeed.path);
   await page.evaluate((key) => localStorage.setItem(`starpod:pos:${key}`, '200'), id);
+  return () => page.evaluate((key) => localStorage.getItem(`starpod:pos:${key}`), id);
+};
 
+test('a link opens the episode at its time, without playing', async ({ page }) => {
+  const saved = await leaveAt200(page);
   await page.goto(`${markdownAndFeed.path}?t=1m35s`);
-  const play = stage(page).getByRole('button', { name: 'Play from 1:35' });
-  await expect(play).toBeVisible();
+  await expect(stage(page).getByRole('button', { name: 'Play from 1:35' })).toBeVisible();
   await expect(page.locator('.stage-frame').getByText('From 1:35')).toBeVisible();
   // The live script waits on the line said then.
   await expect(page.locator('.script-line[data-d="0"]')).toContainText('Line 10.');
   expect(await playing(page)).toBe(false);
-  const saved = () => page.evaluate((key) => localStorage.getItem(`starpod:pos:${key}`), id);
   expect(await saved()).toBe('200');
   await expect(stage(page).getByRole('button', { name: 'Resume at 3:20 instead' })).toBeVisible();
   const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
   expect(new URL(canonical!).pathname + new URL(canonical!).search).toBe(markdownAndFeed.path);
+});
 
-  await play.click();
+test("Play starts at the link's time, and saves the place from there", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=1m35s`);
+  await stage(page).getByRole('button', { name: 'Play from 1:35' }).click();
   await expect.poll(() => playhead(page)).toBeGreaterThan(95);
   expect(await playhead(page)).toBeLessThan(110);
   await expect(stage(page).getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -71,7 +82,8 @@ test('a link opens the episode at its time, without playing, and Play starts the
   await expect.poll(saved, { timeout: 15_000 }).toMatch(/^(9\d|1\d\d)$/);
 });
 
-test('the saved place is one press away from a link', async ({ page }) => {
+test('the saved place is one press away from a link', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await page.goto(`${feedOnly.path}?t=95`);
   await stage(page).getByRole('button', { name: 'Start from the beginning' }).click();
   await expect.poll(() => playing(page)).toBe(true);
@@ -87,7 +99,8 @@ test('a time that is no time, or past the end, leaves the page as it is', async 
   }
 });
 
-test('a clip stops at its end, and then replays or goes on', async ({ page }) => {
+test('a clip stops at its end, and then replays or goes on', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await page.goto(`${feedOnly.path}?t=95&end=98`);
   await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
   await expect(stage(page).getByText('Stops at 1:38')).toBeVisible();
@@ -107,7 +120,8 @@ test('a clip stops at its end, and then replays or goes on', async ({ page }) =>
   expect(await playing(page)).toBe(true);
 });
 
-test('a clip can be let run past its end', async ({ page }) => {
+test('a clip can be let run past its end', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
   await page.goto(`${feedOnly.path}?t=95&end=100`);
   await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
   await stage(page).getByRole('button', { name: 'Keep playing after' }).click();
