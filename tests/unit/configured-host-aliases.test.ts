@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Cast } from 'starpod/cast';
 
 // One host who goes by two names: the cast and config say RobbieTheWagner,
-// and an episode the cast doesn't list names him Robbie Wagner in the feed.
-// Both names are the same person, so both get his profile links.
+// and an episode the cast doesn't list names them Robbie Wagner in the feed.
+// Both names are the same person, so both get their profile links.
 const cast: Cast = {
   people: [{ id: 'robbie', name: 'RobbieTheWagner', img: null }],
   appearances: [{ episode: 'guid-1', personId: 'robbie', isHost: true }],
