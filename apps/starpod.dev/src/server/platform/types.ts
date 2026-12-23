@@ -53,6 +53,7 @@ export interface Hosting {
   /**
    * Production's target deployment and where it stands: still building,
    * ready, or failed (errored or canceled); null when the project has none.
+   * While a rollback or promotion is moving production, it is building.
    */
   productionDeployment(
     projectId: string

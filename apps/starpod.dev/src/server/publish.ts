@@ -14,7 +14,7 @@ import {
   saveDeployment,
   updateShow
 } from './db/store';
-import { deleteOldBuilds } from './cleanup';
+import { deleteOldBuilds, type Budget } from './cleanup';
 import { nextDeployment, pendingId, startDeployment, unrecorded } from './deployment';
 import { readEpisodes } from './feed';
 import { releaseLock, waitForLock } from './lock';
@@ -232,9 +232,9 @@ export async function rebuildPublished(show: Show): Promise<Deployment | null> {
  * Asks the host how a building deployment is doing and stores the answer.
  * A production build that turns ready publishes its settings, unless
  * newer settings are published already. A ready build then supersedes older
- * ones, which are deleted.
+ * ones, which are deleted, within `budget` if given.
  */
-export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
+export async function refreshDeployment(id: string, budget?: Budget): Promise<Deployment | undefined> {
   const stored = await getDeployment(id);
   if (!stored) return undefined;
   const { showId, ...deployment } = stored;
@@ -250,7 +250,7 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
       : null;
     if (found) {
       const recorded = await recordSubmitted(showId, id, { ...deployment, id: found.id });
-      return refreshDeployment(recorded ? found.id : id);
+      return refreshDeployment(recorded ? found.id : id, budget);
     }
     if (age < PENDING_MS) return deployment;
   }
@@ -264,7 +264,7 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
     await publishIfNewer(showId, deployment.publishes);
   }
   await saveDeployment(showId, next);
-  if (next.state === 'ready') await deleteOldBuilds(showId);
+  if (next.state === 'ready') await deleteOldBuilds(showId, budget);
   return next;
 }
 
@@ -272,8 +272,8 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
  * Settles every build still marked building, for builds nobody's tab
  * watched to the end: the feed cron runs it before checking feeds.
  */
-export async function refreshBuildingDeployments(): Promise<void> {
-  const results = await Promise.allSettled((await buildingDeploymentIds()).map(refreshDeployment));
+export async function refreshBuildingDeployments(budget?: Budget): Promise<void> {
+  const results = await Promise.allSettled((await buildingDeploymentIds()).map((id) => refreshDeployment(id, budget)));
   for (const result of results) {
     if (result.status === 'rejected') console.error('Deployment refresh failed', result.reason);
   }

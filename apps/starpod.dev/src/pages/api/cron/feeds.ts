@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { deleteOldBuilds } from '../../../server/cleanup';
+import { DELETES_PER_HOUR, deleteOldBuilds } from '../../../server/cleanup';
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
@@ -26,7 +26,8 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
-  await refreshBuildingDeployments();
+  const budget = { left: DELETES_PER_HOUR };
+  await refreshBuildingDeployments(budget);
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
       // An ended plan's site goes offline whatever its feed is doing.
@@ -57,7 +58,7 @@ export const GET: APIRoute = async ({ request }) => {
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
-  await Promise.all(hosted.map((show) => deleteOldBuilds(show.id)));
+  await Promise.all(hosted.map((show) => deleteOldBuilds(show.id, budget)));
   return Response.json({
     shows,
     domains: reconciled.flatMap((result) =>

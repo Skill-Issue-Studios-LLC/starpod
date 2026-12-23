@@ -2,11 +2,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import type { Vercel } from '@vercel/sdk';
 import type { APIContext } from 'astro';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Deployment, type Show } from '../src/server/model';
 import type { HostBuild } from '../src/server/platform/types';
+import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
@@ -316,6 +318,33 @@ describe('on the fake host', () => {
     expect(await onHost('rolled')).toEqual([builds[0], builds[2]].sort());
   });
 
+  test.each([
+    ['is under way', []],
+    ['starts right after the pass asked', ['succeeded']]
+  ])('a rollback in Vercel’s dashboard that %s keeps its destination', async (_when, before) => {
+    const id = `rollback-${before.length}`;
+    await store.saveShow(showFor(id));
+    const unlisted = vi.spyOn(hosting, 'listDeployments').mockRejectedValue(new Error('not yet'));
+    const builds: string[] = [];
+    for (const blurb of ['one', 'two', 'three']) {
+      builds.push(await publishes(id, blurb));
+      pass(cleanup.SETTLED_MS);
+    }
+    unlisted.mockRestore();
+    // Vercel names the old target until its job has moved the domains to the first build.
+    const jobs = [...before];
+    const getProject = async ({ rollbackInfo }: { rollbackInfo?: boolean }) => ({
+      targets: { production: { id: builds[2], readyState: 'READY' } },
+      lastAliasRequest: rollbackInfo
+        ? { type: 'rollback', toDeploymentId: builds[0], jobStatus: jobs.shift() ?? 'in-progress', requestedAt: Date.now() }
+        : null
+    });
+    const asVercelSays = vercelHosting({ projects: { getProject } } as unknown as Vercel, 'team_1', 'sites.example');
+    vi.spyOn(hosting, 'productionDeployment').mockImplementation(asVercelSays.productionDeployment);
+    await cleanup.deleteOldBuilds(id);
+    expect(await onHost(id)).toEqual([...builds].sort());
+  });
+
   test('an ended plan’s site is deleted once production serves the offline page, and a renewal rebuilds it', async () => {
     await store.saveShow(showFor('ended'));
     const preview = await previews('ended');
@@ -371,6 +400,31 @@ describe('on the fake host', () => {
     expect(await onHost('backlog')).toEqual(made.slice(cleanup.DELETES_PER_PASS).sort());
     await hourly();
     expect(await onHost('backlog')).toEqual(made.slice(-2).sort());
+  });
+
+  test('the hourly pass stays under Vercel’s limit on deletions, however many shows have a backlog', async () => {
+    const shows = Array.from({ length: 11 }, (_, i) => `many${i}`);
+    for (const id of shows) await store.saveShow({ ...showFor(id), projectId: `prj_${id}` });
+    // Each has 13 builds and serves the last. One show's last settles within the pass.
+    const last = (projectId: string) => `${projectId}-12`;
+    await store.saveDeployment('many0', { state: 'building', id: last('prj_many0'), target: 'production', startedAt: new Date().toISOString() });
+    vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://many0.example' });
+    vi.spyOn(hosting, 'productionDeployment').mockImplementation(async (projectId) =>
+      projectId.startsWith('prj_many') ? { id: last(projectId), state: 'ready' } : null
+    );
+    const deleted: string[] = [];
+    vi.spyOn(hosting, 'deleteDeployment').mockImplementation(async (id) => void deleted.push(id));
+    vi.spyOn(hosting, 'listDeployments').mockImplementation(async (projectId) =>
+      projectId.startsWith('prj_many')
+        ? Array.from({ length: 13 }, (_, i) => build(`${projectId}-${i}`, 500 - i)).filter((b) => !deleted.includes(b.id))
+        : []
+    );
+    await hourly();
+    // Vercel allows a team 200 in ten minutes, and publishes delete some too.
+    expect(deleted).toHaveLength(100);
+    await hourly();
+    await hourly();
+    expect(deleted).toHaveLength(shows.length * 12);
   });
 
   test('a pass that stopped after deleting a build is finished by the next', async () => {

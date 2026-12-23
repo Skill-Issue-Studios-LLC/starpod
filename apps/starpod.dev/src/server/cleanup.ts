@@ -12,6 +12,10 @@ import type { HostBuild } from './platform/types';
 export const SETTLED_MS = 10 * 60_000;
 /** The most one pass deletes, so a long backlog can't hold up the request it runs in. */
 export const DELETES_PER_PASS = 10;
+/** The most the hourly pass deletes, over all shows. Vercel allows a team 200 in ten minutes, publishes included. */
+export const DELETES_PER_HOUR = 100;
+/** Deletions left to the passes that share it. */
+export type Budget = { left: number };
 /** The longest window limits.ts counts previews over. */
 const COUNTED_MS = 24 * 60 * 60_000;
 
@@ -76,7 +80,7 @@ export function supersededBuilds(
  * no longer has. Never throws: a build that could not be deleted is logged,
  * and the hourly pass tries again.
  */
-export async function deleteOldBuilds(showId: string): Promise<void> {
+export async function deleteOldBuilds(showId: string, budget: Budget = { left: DELETES_PER_PASS }): Promise<void> {
   try {
     const show = await getShow(showId);
     if (!show?.projectId) return;
@@ -92,8 +96,13 @@ export async function deleteOldBuilds(showId: string): Promise<void> {
     const onHost = new Set(builds.map((b) => b.id));
     for (const build of superseded.slice(0, DELETES_PER_PASS)) {
       try {
-        // Asked again right before: someone may have rolled production back by hand.
-        if (build.target === 'production' && (await platform.hosting.productionDeployment(projectId))?.id !== target?.id) continue;
+        // Asked again right before: someone may be rolling production back by hand.
+        if (build.target === 'production') {
+          const now = await platform.hosting.productionDeployment(projectId);
+          if (now?.id !== target?.id || now?.state !== target?.state) continue;
+        }
+        if (budget.left <= 0) break;
+        budget.left -= 1;
         await platform.hosting.deleteDeployment(build.id);
         onHost.delete(build.id);
       } catch (error) {
