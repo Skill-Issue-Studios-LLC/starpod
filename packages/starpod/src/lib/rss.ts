@@ -12,8 +12,8 @@ import {
   union
 } from 'valibot';
 
-import { decodeEntities } from './entities';
 import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
+import { decodeEntities } from './entities';
 import { parseFeed } from './feed';
 import {
   extractGuids,
@@ -236,7 +236,9 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
     items
       .flatMap((item, index) => {
         const episodeSlug = slugs[index];
-        return episodeSlug === undefined ? [] : { ...item, episodeSlug };
+        return episodeSlug === undefined
+          ? []
+          : { ...item, enclosures: playable(item.enclosures), episodeSlug };
       })
       .map(
         async ({
@@ -258,9 +260,10 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             feedDescription ?? itunes_summary ?? content_encoded ?? '';
           const episodeContent = content_encoded || description;
           const transcript = pickTranscript(podcast_transcript);
-          const files = playable(enclosures);
           const audioEnclosure =
-            files.find((file) => file.type?.toLowerCase().startsWith('audio/')) ?? files[0];
+            enclosures.find((enclosure) =>
+              enclosure.type?.toLowerCase().startsWith('audio/')
+            ) ?? enclosures[0];
           const id = guid ?? audioEnclosure.url;
 
           return {
