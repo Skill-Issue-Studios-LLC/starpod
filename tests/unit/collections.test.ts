@@ -50,8 +50,8 @@ const episode = (id: string, title: string, content = '') =>
 const episodes = [
   episode('4', 'Career moves'),
   episode('3', 'All about React'),
-  episode('2', 'Overreacting', '<p>See <a href="https://react.example">the docs</a>.</p>'),
-  episode('1', 'Hello', '<p>Signals and <b>Reactive</b> state.</p>'),
+  episode('2', 'Overreacting'),
+  episode('1', 'Hello', '<p>Signals in React.</p>'),
   // Its slug is another episode's feed id.
   episode('0', '3')
 ];
@@ -70,18 +70,23 @@ describe('filling collections', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('matches the starts of words in titles and notes, newest first', () => {
-    expect(idsOf({ match: ['react'] })).toEqual(['3', '1']);
-    expect(idsOf({ match: ['REACT', 'career'] })).toEqual(['4', '3', '1']);
+  it('matches the starts of words in titles, newest first', () => {
+    expect(idsOf({ match: ['reac'] })).toEqual(['3']);
+    expect(idsOf({ match: ['ABOUT', 'career'] })).toEqual(['4', '3']);
+  });
+
+  it('leaves out an episode that only mentions the word in its show notes', () => {
+    expect(idsOf({ match: ['signals'] })).toBeUndefined();
   });
 
   it('needs every word of an entry', () => {
-    expect(idsOf({ match: ['signals state'] })).toEqual(['1']);
-    expect(idsOf({ match: ['signals career'] })).toBeUndefined();
+    expect(idsOf({ match: ['react about'] })).toEqual(['3']);
+    expect(idsOf({ match: ['react career'] })).toBeUndefined();
   });
 
   it('puts matches after the listed episodes, each once', () => {
     expect(idsOf({ episodes: ['1'], match: ['react'] })).toEqual(['1', '3']);
+    expect(idsOf({ episodes: ['3'], match: ['react'] })).toEqual(['3']);
   });
 
   it('skips an entry that names no episode, with a warning', () => {

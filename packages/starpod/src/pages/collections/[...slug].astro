@@ -116,7 +116,8 @@ const page: WithContext<CollectionPage> = {
 
     {
       collection && (
-        <section aria-label="Episodes" class="xp" data-collection>
+        <section aria-labelledby="episodes-heading" class="xp" data-collection>
+          <h2 class="section-title" id="episodes-heading">Episodes</h2>
           <div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <button class="button-primary" data-collection-play type="button">
               <PlayGlyph playing={false} size={18} />

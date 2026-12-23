@@ -35,9 +35,10 @@ const CollectionSchema = pipe(
       array(text('an episode’s feed id or slug'), 'episodes must be a list of feed ids or slugs')
     ),
     /**
-     * Every episode whose title or show notes hold one of these, newest
-     * first, after `episodes`. Each is searched for as the site's search
-     * does (`matchesWords`).
+     * Every episode whose title holds one of these, newest first, after
+     * `episodes`. Each is searched for as the site's search does
+     * (`matchesWords`). Titles only: show notes mention far more than an
+     * episode is about.
      */
     match: optional(
       array(

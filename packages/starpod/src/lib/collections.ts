@@ -5,7 +5,6 @@ import { collections as configured } from 'virtual:starpod/pages';
 
 import { matchesWords } from '../components/explorer/query';
 import type { Collection } from '../utils/collections';
-import { notesText } from './notes-text';
 import { getAllEpisodes, type Episode } from './rss';
 
 export interface EpisodeCollection {
@@ -18,8 +17,9 @@ export interface EpisodeCollection {
 
 /**
  * Each collection's episodes: the ones it lists, in its order, then the ones
- * its words match, in feed order (newest first). An entry that names no episode is skipped
- * and a collection with no episodes left out, each with a warning.
+ * its words match by title, in feed order (newest first). An entry that names
+ * no episode is skipped and a collection with no episodes left out, each with
+ * a warning.
  */
 export function fillCollections(
   collections: Array<Collection>,
@@ -27,13 +27,6 @@ export function fillCollections(
 ): Array<EpisodeCollection> {
   const byId = new Map(episodes.map((episode) => [episode.id, episode]));
   const bySlug = new Map(episodes.map((episode) => [episode.episodeSlug, episode]));
-  const texts = new Map<Episode, string>();
-  const textOf = (episode: Episode) => {
-    if (!texts.has(episode)) {
-      texts.set(episode, `${episode.title}\n${notesText(episode.content)}`);
-    }
-    return texts.get(episode)!;
-  };
 
   return collections.flatMap(({ episodes: listed = [], match = [], ...collection }) => {
     const members = new Set<Episode>();
@@ -47,11 +40,9 @@ export function fillCollections(
         );
       }
     }
-    if (match.length) {
-      for (const episode of episodes) {
-        if (match.some((words) => matchesWords(textOf(episode), words))) {
-          members.add(episode);
-        }
+    for (const episode of episodes) {
+      if (match.some((words) => matchesWords(episode.title, words))) {
+        members.add(episode);
       }
     }
     if (!members.size) {
