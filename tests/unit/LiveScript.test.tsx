@@ -15,6 +15,7 @@ vi.mock('starpod/src/components/media/cue-cache', async (original) => ({
 }));
 
 import LiveScript from 'starpod/src/components/media/LiveScript';
+import { offerMoment } from 'starpod/src/components/media/linked';
 import { currentEpisode, currentTime } from 'starpod/src/components/state';
 
 const episode = (slug: string) => ({
@@ -92,6 +93,21 @@ describe('LiveScript', () => {
     });
     expect(script).toHaveAttribute('data-state', 'preview');
     expect(liveLine(container)).toBe('Line zero');
+  });
+
+  it('waits on the line a link names while its episode is paused somewhere else', async () => {
+    currentEpisode.value = episode('a');
+    currentTime.value = 25;
+    const { container } = await mount('a');
+    expect(liveLine(container)).toBe('Line two');
+
+    let withdraw: ReturnType<typeof offerMoment>;
+    act(() => {
+      withdraw = offerMoment('a', { start: 10 });
+    });
+    expect(liveLine(container)).toBe('Line one');
+    act(() => withdraw!());
+    expect(liveLine(container)).toBe('Line two');
   });
 
   it('renders only when the live line changes, and never for another episode’s clock', async () => {

@@ -13,5 +13,5 @@
     "jsxImportSource": "preact"
   },
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "packages/starpod/cli/template", "tests/fixture-site", "apps/starpod.dev"]
+  "exclude": ["dist", "apps/demo-video", "packages/starpod/cli/template", "tests/fixture-site", "apps/starpod.dev"]
 }

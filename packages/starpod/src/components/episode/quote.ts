@@ -6,7 +6,7 @@
 import type { TranscriptCue } from '../../lib/cues';
 import type { Moment } from '../../lib/moment';
 
-/** A stretch of transcript opened by a timestamp. */
+/** A stretch of transcript, and when it starts. */
 export interface Line {
   el: HTMLElement;
   start: number;
@@ -17,23 +17,54 @@ export interface Quote {
   text: string;
 }
 
-/** Every timed line, in the order shown. */
+/**
+ * Every line, in the order shown: one opened by a timestamp starts then, and
+ * an untimed one after it goes on from it, so it has the same start.
+ */
 export function linesOf(root: HTMLElement): Array<Line> {
   const lines: Array<Line> = [];
-  for (const chip of root.querySelectorAll<HTMLElement>('[data-seek]')) {
-    const el = chip.closest<HTMLElement>('.ep-turn, p, li') ?? chip.parentElement!;
-    if (lines.at(-1)?.el !== el) {
-      lines.push({ el, start: Number(chip.dataset.seek) });
+  let timed: HTMLElement | undefined;
+  for (const found of root.querySelectorAll<HTMLElement>('p, li, [data-seek]')) {
+    const last = lines.at(-1);
+    if (found.dataset.seek === undefined) {
+      // A list item around paragraphs has no words of its own.
+      if (last && found.firstElementChild?.tagName !== 'P') {
+        lines.push({ el: found, start: last.start });
+      }
+      continue;
+    }
+    const el = found.closest<HTMLElement>('p, li') ?? found.parentElement!;
+    if (el !== timed) {
+      timed = el;
+      if (last?.el === el) {
+        lines.pop();
+      }
+      lines.push({ el, start: Number(found.dataset.seek) });
     }
   }
   return lines;
 }
 
-/** The words of a range, without the timestamps set among them. */
-function wordsOf(range: Range): string {
-  const words = range.cloneContents();
-  words.querySelectorAll('button').forEach((button) => button.remove());
-  return words.textContent!.replace(/\s+/g, ' ').trim();
+/** What holds a line's words: a turn's, apart from its head, or all of a line. */
+const WORDS = '.ep-turn-text, p:not(.ep-turn), li';
+
+/** The words of `el` in `range`, without its timestamps or the items set inside it. */
+function wordsOf(el: HTMLElement, range: Range): string {
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let words = '';
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text;
+    if (
+      range.intersectsNode(text) &&
+      text.parentElement!.closest('button, .ep-turn-text, p, li') === el
+    ) {
+      words += text.data.slice(
+        text === range.startContainer ? range.startOffset : 0,
+        text === range.endContainer ? range.endOffset : undefined
+      );
+    }
+  }
+  return words.replace(/\s+/g, ' ').trim();
 }
 
 const letters = (text: string) => text.replace(/\s/g, '').length;
@@ -55,7 +86,7 @@ const holds = (line: Line, el: Element) =>
   line.el === el ||
   Boolean(line.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-/** The index of the timed line `el` belongs to: its own, or the last before it. */
+/** The index of the line `el` belongs to: its own, or the last before it. */
 function lineIndex(lines: Array<Line>, el: Element) {
   let low = 0;
   let high = lines.length - 1;
@@ -93,20 +124,19 @@ function spoken(cues: Array<TranscriptCue>, start: number, end = Infinity) {
   });
 }
 
-/** The quote a range over the transcript makes, or null when it holds no words. */
+/**
+ * The quote a range over the transcript makes, or null when it holds no words.
+ * The last line of the transcript runs to the end of the episode, `length`.
+ */
 export function quoteFrom(
   root: HTMLElement,
   range: Range,
-  cues: Array<TranscriptCue> = []
+  cues: Array<TranscriptCue> = [],
+  length = Infinity
 ): Quote | null {
-  const parts = Array.from(
-    root.querySelectorAll<HTMLElement>('.ep-turn-text, p:not(.ep-turn)')
-  )
+  const parts = Array.from(root.querySelectorAll<HTMLElement>(WORDS))
     .filter((el) => range.intersectsNode(el))
-    .map((el) => {
-      const part = within(range, el);
-      return { el, part, text: wordsOf(part) };
-    })
+    .map((el) => ({ el, part: within(range, el), text: wordsOf(el, range) }))
     .filter((part) => part.text);
   const first = parts[0];
   const last = parts.at(-1);
@@ -142,11 +172,10 @@ export function quoteFrom(
 
   const start = Math.floor(locate(first, 'start').start);
   // Timestamps are whole seconds, rounded down: a second more hears it out.
-  const next = locate(last, 'end').next;
-  const end =
-    next !== undefined && Number.isFinite(next) ? Math.floor(next) + 1 : undefined;
+  const { next = Infinity } = locate(last, 'end');
+  const end = Number.isFinite(next) ? Math.floor(next) + 1 : Math.ceil(length);
   return {
-    moment: end !== undefined && end > start ? { start, end } : { start },
+    moment: Number.isFinite(end) && end > start ? { start, end } : { start },
     text: parts.map((part) => part.text).join(' ')
   };
 }

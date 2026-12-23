@@ -10,13 +10,15 @@ import {
   enqueue,
   isBuffering,
   isPlaying,
+  lengthOf,
+  mediaDuration,
   playEpisode,
   queue,
   type PlayableEpisode
 } from '../state';
 import { formatClock, formatMoment, readMoment } from '../../lib/moment';
 import { seek, startEngine, watchStage } from './engine';
-import { linked, offerMoment, takeMoment } from './linked';
+import { clip, offered, offerMoment, takeMoment } from './linked';
 import { resumePoint } from './position';
 import MediumSwitch from './MediumSwitch';
 import ShareMenu from './ShareMenu';
@@ -54,11 +56,12 @@ export default function StageControls({ episode, part }: Props) {
   // episode is playing already, following the link goes there.
   useLayoutEffect(() => {
     const moment = readMoment(location.search);
+    const length = lengthOf(episode);
     if (
       part !== 'overlay' ||
       !moment ||
       !anchor.current?.closest('[data-stage][data-variant="page"]') ||
-      (episode.duration && moment.start >= episode.duration)
+      (length && moment.start >= length)
     ) {
       return;
     }
@@ -92,12 +95,12 @@ export default function StageControls({ episode, part }: Props) {
     return part === 'overlay' && isCurrent && room ? watchStage(room) : undefined;
   }, [isCurrent, part]);
 
-  const moment = mounted && linked.value?.id === episode.id ? linked.value : null;
+  const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
+  const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
   const resumes = resumeAt > 0 && !isCurrent;
-  const ready = moment?.phase === 'ready' ? moment : null;
   const verb = playing
     ? 'Pause'
-    : moment?.phase === 'over'
+    : inside?.phase === 'over' && !(mediaDuration.value && inside.end >= mediaDuration.value)
       ? 'Keep playing'
       : resumes && !ready
         ? 'Resume'
@@ -130,34 +133,42 @@ export default function StageControls({ episode, part }: Props) {
   const queued = queue.value.some((item) => item.id === episode.id);
   // The way out of the moment, whatever it is doing: past a clip's end, back
   // to its start, or to where the episode would have started without it.
-  const leave = () => (linked.value = null);
-  const other = !moment
-    ? null
-    : moment.phase === 'playing'
-      ? { note: `Stops at ${formatClock(moment.end)}`, label: 'Keep playing after', go: leave }
-      : moment.phase === 'over'
-        ? {
-            label: 'Replay the clip',
-            go: () => {
-              linked.value = { ...moment, phase: 'ready' };
-              isPlaying.value = true;
+  const other =
+    ready && !playing
+      ? {
+          label:
+            resumeAt > 0
+              ? `Resume at ${formatClock(resumeAt)} instead`
+              : 'Start from the beginning',
+          go: () => {
+            offered.value = null;
+            clip.value = null;
+            // Loaded already, Play alone goes on from where it is paused.
+            if (isCurrent) {
+              seek(resumeAt);
             }
+            playEpisode(episode);
           }
-        : playing
-          ? null
-          : {
-              label:
-                resumeAt > 0
-                  ? `Resume at ${formatClock(resumeAt)} instead`
-                  : 'Start from the beginning',
+        }
+      : inside?.phase === 'playing'
+        ? {
+            note: `Stops at ${formatClock(inside.end)}`,
+            label: 'Keep playing after',
+            go: () => (clip.value = { ...inside, phase: 'through' })
+          }
+        : inside?.phase === 'over'
+          ? {
+              label: 'Replay the clip',
               go: () => {
-                leave();
-                playEpisode(episode);
+                clip.value = { ...inside, phase: 'playing' };
+                seek(inside.start);
+                isPlaying.value = true;
               }
-            };
+            }
+          : null;
 
   return (
-    <div class="stage-actions flex flex-wrap items-center gap-3">
+    <div class="stage-actions @container/actions flex flex-wrap items-center gap-3">
       <button class="button-primary" onClick={() => playEpisode(episode)} type="button">
         <PlayGlyph playing={playing} size={18} />
         <span>
@@ -172,12 +183,12 @@ export default function StageControls({ episode, part }: Props) {
       </button>
       {episode.video && <MediumSwitch />}
       {/* Not offered for the episode that is playing, but it keeps its place
-          (unseen, and out of reach), so the row never changes height: on a
-          phone it can be a line of its own. */}
+          (unseen, and out of reach) at the end, so the row never changes
+          height: on a phone it can be a line of its own. */}
       <button
         aria-hidden={isCurrent ? 'true' : undefined}
         aria-pressed={queued}
-        class="button-secondary"
+        class="button-secondary inert:order-last"
         inert={isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
         title={queued ? 'Remove from Up next' : 'Play after the current episode'}

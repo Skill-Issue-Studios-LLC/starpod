@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { featured, type Episode } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
-const { feedOnly, markdownAndFeed, sections, shortStage, split } = featured;
+const { bonus, feedOnly, longTranscript, markdownAndFeed, sections, shortStage, split } = featured;
 
 /** Playback time, wherever the element is. */
 const playhead = (page: Page) =>
@@ -51,6 +51,17 @@ const leaveAt200 = async (page: Page, episode = markdownAndFeed) => {
   }, episode.path);
   await page.evaluate((key) => localStorage.setItem(`starpod:pos:${key}`, '200'), id);
   return () => page.evaluate((key) => localStorage.getItem(`starpod:pos:${key}`), id);
+};
+
+/** Follow a link the way the site's own are followed, with the player playing on. */
+const follow = async (page: Page, path: string) => {
+  await page.evaluate((href) => {
+    const link = document.createElement('a');
+    link.href = href;
+    document.body.append(link);
+    link.click();
+  }, path);
+  await page.waitForURL(`**${path}`);
 };
 
 test('a link opens the episode at its time, without playing', async ({ page }) => {
@@ -180,14 +191,108 @@ test('a clip stops at its end, and then replays or goes on', async ({ page, brow
   await expect.poll(saved, { timeout: 15_000 }).toMatch(/^1\d\d$/);
 });
 
-test('a clip can be let run past its end', async ({ page, browserName }) => {
+// The feed says this episode is over an hour long; its file is five minutes.
+test("a link past the end of the file plays from the listener's own place", async ({
+  page,
+  browserName
+}) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=3000`);
+  await stage(page).getByRole('button', { name: 'Play from 50:00' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(200);
+  expect(await playhead(page)).toBeLessThan(220);
+  expect(await playing(page)).toBe(true);
+  expect(Number(await saved())).toBeGreaterThanOrEqual(200);
+});
+
+test('a clip the file ends before offers no playing on from the start', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  const saved = await leaveAt200(page);
+  await page.goto(`${markdownAndFeed.path}?t=296&end=400`);
+  await stage(page).getByRole('button', { name: 'Play clip from 4:56' }).click();
+  await expect(stage(page).getByRole('button', { name: 'Replay the clip' })).toBeVisible({ timeout: 20_000 });
+  await expect(stage(page).getByRole('button', { name: 'Keep playing' })).toHaveCount(0);
+  expect(await saved()).toBe('200');
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeLessThan(220);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(200);
+});
+
+test('a paused tab leaves a newer place alone when it closes', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.addInitScript(() => localStorage.setItem('starpod:medium', 'listen'));
+  await page.goto(feedOnly.path);
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  const key = await page.evaluate(
+    () => Object.keys(localStorage).find((name) => name.startsWith('starpod:pos:'))!
+  );
+  await page.waitForTimeout(500);
+  await page.evaluate((name) => localStorage.setItem(name, '200'), key);
+  await page.goto('/contact');
+  expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBe('200');
+});
+
+test('a clip can be let run past its end, where the saved place moves again', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page, feedOnly);
   await page.goto(`${feedOnly.path}?t=95&end=100`);
   await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
   await stage(page).getByRole('button', { name: 'Keep playing after' }).click();
   await expect(stage(page).getByText('Stops at')).toBeHidden();
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  await expect.poll(() => playing(page)).toBe(false);
+  expect(await playhead(page)).toBeLessThan(100);
+  expect(await saved()).toBe('200');
+
+  await stage(page).getByRole('button', { name: 'Play episode' }).click();
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(101);
   expect(await playing(page)).toBe(true);
+  await expect.poll(saved, { timeout: 15_000 }).toMatch(/^1\d\d$/);
+});
+
+test("a clip still stops at its end on the page of another episode's link", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page, feedOnly);
+  await page.goto(`${feedOnly.path}?t=95&end=101`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  await follow(page, `${markdownAndFeed.path}?t=20`);
+  await expect(stage(page).getByRole('button', { name: 'Play from 0:20' })).toBeVisible();
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(101);
+  expect(await playhead(page)).toBeLessThan(103);
+  expect(await saved()).toBe('200');
+});
+
+test('a link to the episode that is paused shows its line, and the way out goes to the saved place', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await leaveAt200(page, feedOnly);
+  await page.goto(`${feedOnly.path}?t=95&end=130`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  await stage(page).getByRole('button', { name: 'Pause episode' }).click();
+  await follow(page, `${feedOnly.path}?t=60`);
+  await expect(stage(page).getByRole('button', { name: 'Play from 1:00' })).toBeVisible();
+  await expect(page.locator('.script-line[data-d="0"]')).toContainText('Line 6.');
+  await stage(page).getByRole('button', { name: 'Resume at 3:20 instead' }).click();
+  await expect.poll(() => playing(page)).toBe(true);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(200);
+  expect(await playhead(page)).toBeLessThan(215);
+  await expect(stage(page).getByText('Stops at')).toBeHidden();
 });
 
 test('Share copies the link, or the link at this time, and opens the share sheet', async ({
@@ -226,6 +331,31 @@ test('Share offers no time for an episode not started, and no sheet where there 
   await page.goto(feedOnly.path);
   await stage(page).getByRole('button', { name: 'Share' }).click();
   await expect(page.locator('#stage-share').getByRole('button')).toHaveText(['Copy link']);
+});
+
+for (const { path } of [split, bonus]) {
+  test(`the row under ${path} is as tall playing as before, on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const height = async () => (await stage(page).boundingBox())!.height;
+    const before = await height();
+    await stage(page).getByRole('button', { name: 'Play episode' }).click();
+    await expect(stage(page).locator('.button-secondary[inert]')).toBeAttached();
+    expect(await height()).toBeCloseTo(before, 1);
+    await expect(stage(page).getByRole('button', { name: 'Share' })).toBeVisible();
+  });
+}
+
+test('sharing lines leaves the page as long as its folded transcript', async ({ page }) => {
+  await page.goto(longTranscript.path);
+  await expect(page.locator('.transcript [role="status"]')).toBeAttached();
+  const past = await page.evaluate(
+    () =>
+      document.documentElement.scrollHeight -
+      scrollY -
+      document.querySelector('main')!.getBoundingClientRect().bottom
+  );
+  expect(past).toBeLessThan(200);
 });
 
 /** One quote per kind of transcript: its words, and the link they make. */
@@ -308,6 +438,67 @@ test('a link into a long transcript lands far down it and stays there', async ({
   // Past the time the page above takes to settle.
   await page.waitForTimeout(2500);
   await expect(quoted).toBeInViewport();
+});
+
+test('a link to words far down a long paragraph lands on the words', async ({ page }) => {
+  // The last words of a paragraph taller than the screen.
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.goto(`${sections.path}?t=136&end=148#transcript`);
+  const words = () =>
+    page.evaluate(() => {
+      const [range] = CSS.highlights.get('ep-quote') ?? [];
+      const box = (range as Range | undefined)?.getBoundingClientRect();
+      return box && { text: String(range), seen: box.top > 60 && box.bottom < innerHeight - 60 };
+    });
+  await expect.poll(words).toMatchObject({ seen: true });
+  // Past the time the page above takes to settle.
+  await page.waitForTimeout(2500);
+  expect(await words()).toMatchObject({ seen: true });
+});
+
+test('words found after the reader has gone on mark nothing on the next page', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/cues/${sections.slug}.json`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`${sections.path}?t=42&end=53#transcript`);
+  await expect(page.locator('[data-quoted]')).toHaveCount(1);
+  await follow(page, `${split.path}?t=81&end=88#transcript`);
+  await expect(page.locator('[data-quoted]')).toContainText('Line 1.');
+  const answered = page.waitForResponse(`**/api/cues/${sections.slug}.json`);
+  release();
+  await (await answered).finished();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => CSS.highlights.has('ep-quote'))).toBe(false);
+});
+
+test('a quote of the last line stops with the episode, and leaves the saved place', async ({
+  page,
+  browserName
+}) => {
+  const saved = await leaveAt200(page, feedOnly);
+  await page.goto(feedOnly.path);
+  await page.locator('.transcript').scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Read the full transcript' }).click();
+  const last = page.locator('.ep-turn-text').last();
+  await last.scrollIntoViewIfNeeded();
+  await last.evaluate((el) => el.setAttribute('data-test-turn', ''));
+  await selectWords(page, '[data-test-turn]', 'Line 30.');
+  await page.getByRole('button', { name: 'Share this quote' }).click();
+  await expect.poll(() => copied(page)).toHaveLength(1);
+  const link = (await copied(page))[0]!.split('\n')[1]!;
+  expect(link).toContain(`${feedOnly.path}?t=295&end=${feedOnly.duration}#transcript`);
+
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto('about:blank');
+  await page.goto(link);
+  await stage(page).getByRole('button', { name: 'Play clip from 4:55' }).click();
+  await expect(stage(page).getByRole('button', { name: 'Replay the clip' })).toBeVisible({
+    timeout: 20_000
+  });
+  expect(await saved()).toBe('200');
 });
 
 test('a line is shared from the keyboard, after its timestamp', async ({ browserName, page }) => {

@@ -56,9 +56,21 @@ describe('a quote', () => {
     });
   });
 
-  it('of the last line has no end', () => {
-    show(turn(10, 'First.') + turn(14, 'Last words.'));
+  it('of the last line ends with the episode, where its length is known', () => {
+    show(turn(10, 'First.') + turn(14, 'Last words.', { long: true }));
+    const cues = [
+      { s: 10, t: 'First.' },
+      { s: 14, t: 'Last words.' }
+    ];
+    expect(quoteFrom(root, select('Last'), [], 299.4)?.moment).toEqual({ start: 14, end: 300 });
+    expect(quoteFrom(root, select('First', 'Last'), cues, 299.4)?.moment).toEqual({
+      start: 10,
+      end: 300
+    });
     expect(quoteFrom(root, select('Last'))?.moment).toEqual({ start: 14 });
+    // The feed can have the length wrong.
+    expect(quoteFrom(root, select('Last'), [], 12)?.moment).toEqual({ start: 14 });
+    expect(quoteFrom(root, select('First'), [], 12)?.moment).toEqual({ start: 10, end: 15 });
   });
 
   it('works on speaker-first paragraphs and the untimed ones after them', () => {
@@ -67,6 +79,29 @@ describe('a quote', () => {
     );
     expect(quoteFrom(root, select('more'))).toEqual({ moment: { start: 5, end: 16 }, text: 'more' });
     expect(quoteFrom(root, select('Ada:', 'Hello'))?.text).toBe('Ada: Hello');
+  });
+
+  it('works on timed list items, counting the words of an item inside one once', () => {
+    show(
+      `<ul><li>${chip(5)} Hello there.</li>` +
+        `<li>${chip(9)} Outer words.<ul><li>Inner words.</li></ul></li>` +
+        `<li><p>${chip(15)} In a paragraph.</p></li>` +
+        `<li>${turn(20, 'A turn.', { name: 'Ada' })}</li></ul>`
+    );
+    expect(quoteFrom(root, select('Hello'))).toEqual({
+      moment: { start: 5, end: 10 },
+      text: 'Hello'
+    });
+    const line = document.createRange();
+    line.selectNodeContents(root.querySelector('li')!);
+    expect(quoteFrom(root, line)?.text).toBe('Hello there.');
+    expect(quoteFrom(root, select('Inner'))).toEqual({
+      moment: { start: 9, end: 16 },
+      text: 'Inner'
+    });
+    expect(quoteFrom(root, select('Outer', 'turn.'))?.text).toBe(
+      'Outer words. Inner words. In a paragraph. A turn.'
+    );
   });
 
   it('ends after the first line that starts later, when lines share a second', () => {
@@ -109,6 +144,18 @@ describe("a link's lines", () => {
     expect(starts({ start: 10, end: 15 })).toEqual([10]);
     expect(starts({ start: 10, end: 21 })).toEqual([10, 14, 14]);
     expect(starts({ start: 20 })).toEqual([20]);
+  });
+
+  it('take in the untimed paragraphs and items that go on from them', () => {
+    show(
+      `<p>Before any time.</p>` +
+        `<p><strong>Ada:</strong> ${chip(5)} Hello there.</p><p>And more.</p><ul><li>An item.</li></ul>` +
+        `<ul><li>${turn(15, 'Hi.')}</li></ul><p>Still going.</p>`
+    );
+    const words = (moment: { start: number; end?: number }) =>
+      quotedLines(linesOf(root), moment).map(({ el }) => el.textContent!.replace(/00:00:\d+/, '').trim());
+    expect(words({ start: 5, end: 16 })).toEqual(['Ada:  Hello there.', 'And more.', 'An item.']);
+    expect(words({ start: 15 })).toEqual(['Hi.', 'Still going.']);
   });
 
   it('are the line under way when the time falls inside one', () => {

@@ -43,7 +43,7 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
-import { clipEnds, inClip, leaveMoment, takeMoment } from './linked';
+import { clip, clipEnds, inClip, leaveClip, leaveMoment, takeMoment } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -184,7 +184,12 @@ function createElement(): HTMLVideoElement {
   });
   // Playing, the place is saved every few seconds; stopping anywhere, at once.
   video.addEventListener('seeked', saveProgress);
-  window.addEventListener('pagehide', saveProgress);
+  // Only a place moved to here: another tab may have saved a newer one.
+  window.addEventListener('pagehide', () => {
+    if (video.currentTime !== lastSaved) {
+      saveProgress();
+    }
+  });
   // A seek (skip, scrubber, transcript line) can take a moment to land on a
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
@@ -192,7 +197,15 @@ function createElement(): HTMLVideoElement {
   video.addEventListener('seeking', () => {
     showTime();
     if (!loading()) {
-      leaveMoment(currentEpisode.peek()?.id, video.currentTime);
+      const id = currentEpisode.peek()?.id;
+      const at = video.currentTime;
+      // The browser's own controls seek for the visitor; a source going to
+      // where it starts does not.
+      if (Math.abs(at - startAt) > 1) {
+        leaveMoment(id, at);
+      } else {
+        leaveClip(id, at);
+      }
     }
   });
   // Ready once it has a frame to show: until then an episode's stage keeps
@@ -236,8 +249,7 @@ function createElement(): HTMLVideoElement {
     const id = currentEpisode.value?.id;
     isPlaying.value = false;
     // A clip that runs to the end of the episode stops there, like any other.
-    if (inClip(id)) {
-      clipEnds(id, Infinity);
+    if (clipEnds(id, Infinity) || inClip(id)) {
       return;
     }
     if (id) {
@@ -296,14 +308,17 @@ async function loadSource(
   // Switching medium mid-episode keeps the visitor's place (still pending in
   // startAt if the source isn't ready yet); a new episode starts at the
   // moment their link named, or resumes where they left it last time; a
-  // retry, where it stopped.
+  // retry, where it stopped, unless a link was followed since.
+  const moment =
+    sameEpisode || retry?.resume === false ? undefined : takeMoment(episode.id);
   startAt =
+    moment ??
     retry?.at ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
         : startAt
-      : (takeMoment(episode.id) ?? resumePoint(episode.id)));
+      : resumePoint(episode.id));
   if (retry) {
     isPlaying.value = retry.resume;
   }
@@ -379,6 +394,11 @@ async function loadSource(
       return;
     }
     swapping = false;
+    // A link can name a time the feed's length has and the file does not.
+    if (startAt === moment && startAt >= video.duration) {
+      clip.value = null;
+      waitAt(resumePoint(episode.id));
+    }
     if (Math.abs(video.currentTime - startAt) > 1) {
       video.currentTime = startAt;
     }
@@ -449,11 +469,14 @@ function waitAt(seconds: number) {
   element?.dispatchEvent(new Event(READING));
 }
 
-/** Seek without changing play/pause (the scrubber). */
+/** The visitor seeks, without changing play/pause (the scrubber). */
 export function seek(seconds: number) {
   if (!element) {
     return;
   }
+  leaveMoment(currentEpisode.peek()?.id, seconds);
+  // A source that ran out of retries loads again from here.
+  stoppedAt = seconds;
   if (loading()) {
     waitAt(seconds);
     return;
@@ -819,7 +842,12 @@ export function startEngine() {
         void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
-        const at = loaded.id === episode.id ? takeMoment(episode.id) : undefined;
+        // So is the listener's own place, when the file ended before its clip.
+        const spent = clip.peek()?.phase === 'over' && element.ended;
+        const at =
+          loaded.id === episode.id
+            ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
+            : undefined;
         if (at !== undefined) {
           seek(at);
         }

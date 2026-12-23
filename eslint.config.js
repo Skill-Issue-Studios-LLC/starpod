@@ -20,8 +20,9 @@ export default [
     }
   },
   {
-    // The fixture site's feed host and its launcher run in Node.
-    files: ['tests/fixture-site/feed/*.mjs'],
+    // The fixture site's feed host, its launcher and the demo video's capture
+    // scripts run in Node.
+    files: ['tests/fixture-site/feed/*.mjs', 'apps/demo-video/capture/*.mjs'],
     languageOptions: { globals: { ...globals.node } }
   }
 ];
