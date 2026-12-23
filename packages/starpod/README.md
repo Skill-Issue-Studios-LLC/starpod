@@ -498,7 +498,7 @@ with "Pick up here" and "Start over". This stays on their device.
 
 ## Search
 
-The search palette (⌘K) answers from two places:
+The search palette (⌘K) answers from three places:
 
 - **Instantly**, as you type: episode titles, numbers, descriptions and
   people, matched in the browser.
@@ -507,16 +507,31 @@ The search palette (⌘K) answers from two places:
   come from a [Pagefind](https://pagefind.app) index that `astro build`
   writes to `pagefind/` in the build output. It holds each episode's title,
   people and show notes, and never its transcript.
+- **Said in episodes**: up to five moments from the transcripts, each with
+  the line, who says it if the transcript names speakers, and the time.
+  Choosing one opens the episode at `/<slug>?t=<seconds>`. All the words must
+  be said in one line.
 
-Both match a word you type where it starts a word: "ember" finds "Ember"
+All three match a word you type where it starts a word: "ember" finds "Ember"
 and "EmberConf", not "remember", and "12" finds episode 12 and 120 to 129.
 Words split the way Pagefind splits them, so "next", "js" and "next.js" all
 find "Next.js". Pagefind also stems words ("episodes" finds "episode"), so
-the show-notes results can find a little more than the instant ones.
+the show-notes results can find a little more than the others.
+
+For the transcripts, `astro build` writes `transcript-index/`: the words
+said, and which eighths of which episodes say them, but no text. For 265
+hour-long episodes it is 46 files, 0.7 MB (0.5 MB gzipped). A search loads
+the manifest and the files that cover its words, then reads the lines from at
+most eight episodes' `/api/cues/<slug>.json`, about 170 KB gzipped in all for
+a typical search of that archive. It starts once typing pauses, and stops if
+the query changes. When most episodes say a word, the palette lists none
+of them and asks for another word. Because only the eight likeliest episodes
+are read, words that many episodes say, but rarely in one line, can be
+missed.
 
 `astro dev` builds no index, so there the palette searches titles, numbers,
 descriptions and people only. Run `astro build` and `astro preview` to try
-show-notes search (the Vercel adapter has no preview: serve
+show-notes and transcript search (the Vercel adapter has no preview: serve
 `.vercel/output/static` with any static server instead). The home page's
 episode filter searches instantly only.
 

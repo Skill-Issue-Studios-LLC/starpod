@@ -34,7 +34,8 @@ const RESERVED = new Set([
   'for-llms',
   'index',
   'pagefind',
-  'people'
+  'people',
+  'transcript-index'
 ]);
 
 export const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));

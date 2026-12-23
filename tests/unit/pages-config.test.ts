@@ -26,6 +26,7 @@ describe('the pages option', () => {
     ['about', /already uses/],
     ['api/things', /already uses/],
     ['people', /already uses/],
+    ['transcript-index', /already uses/],
     ['42', /episode’s number/]
   ])('refuses the path %s', (path, message) => {
     expect(() => withPages([page({ path })])).toThrow(message);

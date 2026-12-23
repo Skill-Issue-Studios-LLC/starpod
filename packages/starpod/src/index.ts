@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,10 @@ import * as pagefind from 'pagefind';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { castModule } from './cast/module';
+import type { PaletteEpisode } from './components/palette-episodes';
+import type { TranscriptCue } from './lib/cues';
 import { sitemapPage } from './lib/seo';
+import { writeShards, type TranscriptManifest } from './lib/transcript-index';
 import { withTranscriptTimestamps } from './markdown-processor';
 import { readOnDemandData } from './on-demand';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
@@ -323,6 +327,42 @@ async function removeUnusedPagefindFiles(pagefindDir: URL) {
   }
 }
 
+/**
+ * Write the index the palette's "Said in episodes" results come from, out of
+ * the cue files this build wrote, to `<dir>/transcript-index`. Shards are
+ * named by their content, so a manifest never reads another build's.
+ */
+async function writeTranscriptIndex(dir: URL, logger: AstroIntegrationLogger) {
+  const read = async (path: string) =>
+    JSON.parse(await readFile(new URL(path, dir), 'utf8'));
+  const episodes: Array<PaletteEpisode> = await read('api/palette.json');
+  const transcripts = await Promise.all(
+    episodes.map(async ({ episodeSlug }) =>
+      (
+        (await read(`api/cues/${episodeSlug}.json`)) as Array<TranscriptCue>
+      ).map((cue) => cue.t)
+    )
+  );
+  const out = new URL('transcript-index/', dir);
+  await mkdir(out, { recursive: true });
+  const manifest: TranscriptManifest = {
+    episodes: episodes.length,
+    transcribed: transcripts.filter((lines) => lines.length).length,
+    shards: await Promise.all(
+      writeShards(transcripts).map(
+        async ({ first, text }): Promise<[string, string]> => {
+          const hash = createHash('sha256').update(text).digest('hex');
+          const file = `${hash.slice(0, 10)}.txt`;
+          await writeFile(new URL(file, out), text);
+          return [first, file];
+        }
+      )
+    )
+  };
+  await writeFile(new URL('index.json', out), JSON.stringify(manifest));
+  logger.info(`Indexed ${manifest.transcribed} transcripts for search`);
+}
+
 const MISSING_CONFIG_MESSAGE = `[starpod] Missing podcast config.
 
 Create starpod.config.ts at your project root:
@@ -552,6 +592,7 @@ export default function starpod(
         await sitemapHooks['astro:build:done']?.(options);
         // Before the Vercel adapter copies `dir` to .vercel/output/static.
         await writeSearchIndex(dir, records, logger);
+        await writeTranscriptIndex(dir, logger);
         if (!onVercel) {
           return;
         }
