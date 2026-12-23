@@ -440,6 +440,33 @@ test('a link into a long transcript lands far down it and stays there', async ({
   await expect(quoted).toBeInViewport();
 });
 
+test('a quote of the last line stops with the episode, and leaves the saved place', async ({
+  page,
+  browserName
+}) => {
+  const saved = await leaveAt200(page, feedOnly);
+  await page.goto(feedOnly.path);
+  await page.locator('.transcript').scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Read the full transcript' }).click();
+  const last = page.locator('.ep-turn-text').last();
+  await last.scrollIntoViewIfNeeded();
+  await last.evaluate((el) => el.setAttribute('data-test-turn', ''));
+  await selectWords(page, '[data-test-turn]', 'Line 30.');
+  await page.getByRole('button', { name: 'Share this quote' }).click();
+  await expect.poll(() => copied(page)).toHaveLength(1);
+  const link = (await copied(page))[0]!.split('\n')[1]!;
+  expect(link).toContain(`${feedOnly.path}?t=295&end=${feedOnly.duration}#transcript`);
+
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto('about:blank');
+  await page.goto(link);
+  await stage(page).getByRole('button', { name: 'Play clip from 4:55' }).click();
+  await expect(stage(page).getByRole('button', { name: 'Replay the clip' })).toBeVisible({
+    timeout: 20_000
+  });
+  expect(await saved()).toBe('200');
+});
+
 test('a line is shared from the keyboard, after its timestamp', async ({ browserName, page }) => {
   await page.goto(markdownAndFeed.path);
   const line = page.locator('.ep-turn').nth(1);

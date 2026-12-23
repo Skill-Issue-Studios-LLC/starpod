@@ -169,6 +169,10 @@ export const playbackRate = signal(
 );
 export const rememberRate = (rate: number) => store(RATE_KEY, rate);
 
+/** How long an episode is: its file's own length once that is known, else the feed's. */
+export const lengthOf = ({ duration, id }: PlayableEpisode) =>
+  (currentEpisode.peek()?.id === id && mediaDuration.peek()) || duration;
+
 export const isBuffering = signal(false);
 
 // Where the one media element currently lives: inside an episode stage on the

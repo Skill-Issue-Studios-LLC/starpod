@@ -10,6 +10,7 @@ import {
   enqueue,
   isBuffering,
   isPlaying,
+  lengthOf,
   mediaDuration,
   playEpisode,
   queue,
@@ -55,9 +56,7 @@ export default function StageControls({ episode, part }: Props) {
   // episode is playing already, following the link goes there.
   useLayoutEffect(() => {
     const moment = readMoment(location.search);
-    // The file's own length, once it is known.
-    const length =
-      (currentEpisode.peek()?.id === episode.id && mediaDuration.peek()) || episode.duration;
+    const length = lengthOf(episode);
     if (
       part !== 'overlay' ||
       !moment ||

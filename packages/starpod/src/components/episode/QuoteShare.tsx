@@ -6,7 +6,7 @@ import { momentUrl, readMoment } from '../../lib/moment';
 import { CheckIcon, LinkIcon, ShareIcon } from '../icons';
 import { loadCues } from '../media/cue-cache';
 import { canShare, copyText, openShareSheet } from '../share';
-import { coarsePointer, type PlayableEpisode } from '../state';
+import { coarsePointer, lengthOf, type PlayableEpisode } from '../state';
 import { openPreview } from './preview';
 import { linesOf, quotedLines, quotedWords, quoteFrom, type Quote } from './quote';
 
@@ -257,7 +257,7 @@ export default function QuoteShare({ episode, root }: Props) {
         range = document.createRange();
         range.selectNodeContents(line);
       }
-      const quote = range && quoteFrom(article, range, cues);
+      const quote = range && quoteFrom(article, range, cues, lengthOf(episode));
       const copied = quote ? await send(quote) : null;
       if (copied === null || signal.aborted) {
         return;
