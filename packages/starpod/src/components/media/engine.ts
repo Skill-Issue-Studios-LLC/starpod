@@ -48,7 +48,6 @@ import { chapters } from './chapters';
 import { clipEnds, inClip, leaveMoment, takeMoment } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
-import { landSeeks } from './seeks';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
 import { sleepsAtEnd, startSleep } from './sleep';
@@ -206,7 +205,6 @@ function createElement(): HTMLVideoElement {
       leaveMoment(currentEpisode.peek()?.id, video.currentTime);
     }
   });
-  landSeeks(video);
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
