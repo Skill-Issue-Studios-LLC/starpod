@@ -193,9 +193,10 @@ function createElement(): HTMLVideoElement {
   });
   // Playing, the place is saved every few seconds; stopping anywhere, at once.
   video.addEventListener('seeked', saveProgress);
-  // Only a place moved to here: another tab may have saved a newer one.
+  // Only a place moved to here: another tab may have saved a newer one. Paused,
+  // WebKit's clock can still settle a little after its event.
   window.addEventListener('pagehide', () => {
-    if (video.currentTime !== lastSaved) {
+    if (Math.abs(video.currentTime - lastSaved) > (video.paused ? 1 : 0)) {
       saveProgress();
     }
   });
