@@ -7,9 +7,20 @@ import { getRssTranscriptText, prefetchTranscripts } from './transcript';
 
 type TranscriptEntry = CollectionEntry<'transcripts'>;
 
-/** A transcript file's name without its folder or extension. */
-const fileName = (entry: TranscriptEntry) =>
-  entry.filePath?.replace(/^.*\//, '').replace(/\.mdx?$/, '');
+/** The number an episode's transcript can be named by: none for a bonus. */
+const numberOf = ({ episodeNumber }: Episode) =>
+  episodeNumber && episodeNumber !== 'Bonus' ? episodeNumber : undefined;
+
+/** The transcript named by an episode's slug, directly in the transcripts
+ * folder (not in a subfolder), by its file name without the extension. */
+const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
+  slug
+    ? entries.find(
+        (entry) =>
+          !entry.id.includes('/') &&
+          entry.filePath?.replace(/^.*\//, '').replace(/\.mdx?$/, '') === slug
+      )
+    : undefined;
 
 /**
  * An episode's markdown transcript in the site's `transcripts` collection:
@@ -23,17 +34,12 @@ export async function getTranscriptEntry(
   episode: Episode
 ): Promise<TranscriptEntry | undefined> {
   try {
-    const { episodeNumber } = episode;
-    if (episodeNumber && episodeNumber !== 'Bonus') {
-      const byNumber = await getEntry('transcripts', episodeNumber);
-      if (byNumber) {
-        return byNumber;
-      }
-    }
-    const entries = await getCollection('transcripts');
-    return episode.episodeSlug
-      ? entries.find((entry) => fileName(entry) === episode.episodeSlug)
-      : undefined;
+    const number = numberOf(episode);
+    const byNumber = number && (await getEntry('transcripts', number));
+    return (
+      byNumber ||
+      bySlug(await getCollection('transcripts'), episode.episodeSlug)
+    );
   } catch {
     return undefined;
   }
@@ -92,26 +98,24 @@ async function readTranscriptText(episode: Episode): Promise<string> {
 export async function prefetchFeedTranscripts(
   episodes: Array<Episode>
 ): Promise<void> {
-  let timed: Array<TranscriptEntry>;
+  let entries: Array<TranscriptEntry>;
   try {
-    const entries = await getCollection('transcripts');
-    timed = entries.filter(
-      (entry) => entry.body && parseMarkdownCues(entry.body).length
-    );
+    entries = await getCollection('transcripts');
   } catch {
-    timed = [];
+    entries = [];
   }
-  const byNumber = new Set(timed.map((entry) => entry.id));
-  const bySlug = new Set(timed.map(fileName).filter(Boolean));
+  // The transcript getTranscriptEntry picks for each episode: number first.
+  const picked = (episode: Episode) => {
+    const number = numberOf(episode);
+    return (
+      (number && entries.find((entry) => entry.id === number)) ||
+      bySlug(entries, episode.episodeSlug)
+    );
+  };
   prefetchTranscripts(
-    episodes.filter(
-      ({ episodeNumber, episodeSlug }) =>
-        !(
-          (episodeNumber &&
-            episodeNumber !== 'Bonus' &&
-            byNumber.has(episodeNumber)) ||
-          bySlug.has(episodeSlug)
-        )
-    )
+    episodes.filter((episode) => {
+      const body = picked(episode)?.body;
+      return !(body && parseMarkdownCues(body).length);
+    })
   );
 }
