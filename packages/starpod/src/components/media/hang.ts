@@ -22,5 +22,7 @@ export function hangFromButton(event: ToggleEvent) {
   pop.style.right = `${document.documentElement.clientWidth - right}px`;
   pop.style.setProperty('--room', `${Math.max(top, under) - GAP - EDGE}px`);
   // The button may move with the window; the menu does not follow it.
-  addEventListener('resize', () => pop.hidePopover(), { once: true });
+  const open = new AbortController();
+  addEventListener('resize', () => pop.hidePopover(), { signal: open.signal });
+  pop.addEventListener('beforetoggle', () => open.abort(), { once: true });
 }
