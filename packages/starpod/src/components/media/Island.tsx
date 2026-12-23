@@ -190,7 +190,7 @@ function tabStops(island: HTMLElement) {
   );
 }
 
-/** A menu open in the island: it takes Tab and Escape before the card does. */
+/** A menu open in the island: it takes Escape, and Tab from inside it, before the card does. */
 const openMenu = (island: HTMLElement) => island.querySelector(':popover-open');
 
 /**
@@ -202,8 +202,12 @@ const openMenu = (island: HTMLElement) => island.querySelector(':popover-open');
  */
 function trapTab(event: KeyboardEvent) {
   const island = document.getElementById('player');
-  // An open menu's own stops are the browser's to walk.
-  if (event.key !== 'Tab' || islandAt.value !== 'card' || !island || openMenu(island)) {
+  if (
+    event.key !== 'Tab' ||
+    islandAt.value !== 'card' ||
+    !island ||
+    openMenu(island)?.contains(document.activeElement)
+  ) {
     return;
   }
   const stops = tabStops(island);

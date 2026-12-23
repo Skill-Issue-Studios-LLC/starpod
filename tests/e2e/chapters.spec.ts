@@ -192,7 +192,7 @@ test.describe('the sleep timer', () => {
     );
   });
 
-  test('its menu takes Tab and Escape from the open card', async ({ page }) => {
+  test('its menu takes Tab and Escape from the open card', async ({ browserName, page }) => {
     await open(page, fromFile);
     await playFrom(page, listed[1]!);
     await page.keyboard.press('2');
@@ -201,7 +201,8 @@ test.describe('the sleep timer', () => {
     const menu = page.locator('#island-sleep');
     const first = menu.getByRole('button', { name: '15 minutes' });
     await first.focus();
-    await page.keyboard.press('Shift+Tab');
+    // WebKit tabs to buttons only with Alt.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
     await expect(page.locator('.island-tools .island-sleep')).toBeFocused();
 
     await page.keyboard.press('Escape');
