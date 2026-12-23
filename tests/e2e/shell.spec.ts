@@ -6,7 +6,7 @@ import {
   hosts as showHosts,
   show
 } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const [firstHost, secondHost] = [showHosts.ada.name, showHosts.grace.name];
 
@@ -28,12 +28,7 @@ const hydrated = (page: Page) =>
 // rail's own transitions: scroll-driven animations elsewhere always run.)
 // A click or a release settles in the next frame, so wait two first.
 const settled = async (page: Page) => {
-  await page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done))
-      )
-  );
+  await rendered(page);
   await page.waitForFunction(() =>
     document
       .querySelector('.rail')!
@@ -951,6 +946,7 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
     main.append(link);
     link.focus();
   });
+  await rendered(page);
   const below = await page.evaluate(
     () =>
       document.querySelector('#player')!.getBoundingClientRect().top -

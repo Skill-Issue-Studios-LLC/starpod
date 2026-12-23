@@ -10,7 +10,7 @@ import { episodeLabel } from '../utils/episode-label';
 import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
-import LiveScript from './media/LiveScript';
+import LiveScript, { OPENING } from './media/LiveScript';
 import { HEARD_PREFIX, LEFT_OFF, POSITION_PREFIX } from './media/position';
 import PersonFace from './PersonFace.astro';
 import StageControls from './media/StageControls';
@@ -59,7 +59,8 @@ const presets = [
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
-const cues = people.length || split ? await getEpisodeCues(episode) : null;
+const cues = await getEpisodeCues(episode);
+const opening = [...(cues ?? [])].sort((a, b) => a.s - b.s).slice(0, OPENING);
 const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
@@ -101,22 +102,28 @@ const cast = await Promise.all(
           placeKey: POSITION_PREFIX + episode.id
         }}
       >
-        // leftOffAt() (media/position.ts), before first paint: a phone puts
-        // the script above the title for it, which must not move afterwards.
-        try {
-          const place = Number(localStorage.getItem(placeKey));
-          const heard = Number(localStorage.getItem(heardKey));
-          if (
-            heard > 0 &&
-            Date.now() - heard >= away &&
-            place > edge &&
-            place < duration - edge &&
-            !new URLSearchParams(location.search).has('t')
-          ) {
-            document.currentScript.parentElement.dataset.leftOff = '';
+        // Before first paint: a script that opens on other lines than its
+        // first ones (LiveScript.tsx) doesn't show those first.
+        const { dataset } = document.currentScript.parentElement;
+        if (new URLSearchParams(location.search).has('t')) {
+          dataset.opensLater = '';
+        } else {
+          // leftOffAt() (media/position.ts). A phone puts the script above
+          // the title for it, which must not move afterwards.
+          try {
+            const place = Number(localStorage.getItem(placeKey));
+            const heard = Number(localStorage.getItem(heardKey));
+            if (
+              heard > 0 &&
+              Date.now() - heard >= away &&
+              place > edge &&
+              place < duration - edge
+            ) {
+              dataset.leftOff = dataset.opensLater = '';
+            }
+          } catch {
+            // No storage: nothing was saved.
           }
-        } catch {
-          // No storage: nothing was saved.
         }
       </script>
     )
@@ -255,7 +262,7 @@ const cast = await Promise.all(
         </div>
       )
     }
-    <LiveScript client:only="preact" episode={playable} />
+    <LiveScript client:load episode={playable} opening={opening} />
   </div>
 
 </section>

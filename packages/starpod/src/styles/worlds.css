@@ -189,13 +189,19 @@
   display: none;
 }
 
-.script[data-state='loading'] {
+/* The script opens on other lines than the page came with (left off, or a
+   link to a moment): bars hold their place until those arrive. */
+.stage[data-opens-later] .script:not([data-loaded]) {
   background: repeating-linear-gradient(
     transparent 0 22px,
     var(--line) 22px 34px,
     transparent 34px 52px
   );
   opacity: 0.6;
+
+  > * {
+    visibility: hidden;
+  }
 }
 
 /* Back after a break (LeftOff.tsx): the last words heard, already spoken, so

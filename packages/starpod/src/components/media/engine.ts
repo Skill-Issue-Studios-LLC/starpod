@@ -48,6 +48,7 @@ import { chapters } from './chapters';
 import { clipEnds, leaveMoment, takeMoment } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
+import { landSeeks } from './seeks';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
 import { sleepsAtEnd, startSleep } from './sleep';
@@ -204,6 +205,7 @@ function createElement(): HTMLVideoElement {
       leaveMoment(currentEpisode.peek()?.id, video.currentTime);
     }
   });
+  landSeeks(video);
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
@@ -214,11 +216,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });

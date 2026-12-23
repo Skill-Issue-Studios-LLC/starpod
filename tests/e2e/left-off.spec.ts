@@ -33,6 +33,7 @@ async function leave(page: Page, episode: Episode, seconds: number, ago: number)
 test('after a break, the last words heard are there', async ({ page }) => {
   await leave(page, markdownAndFeed, 212, 20 * HOUR);
   await page.goto(markdownAndFeed.path);
+  await expect(passage(page)).toBeVisible();
   await expect(passage(page)).toContainText('Where you left off · 3:25 · Ada Lovelace');
   await expect(passage(page)).toContainText('Line 21. Every word of this conversation is made up');
   await expect(passage(page)).not.toContainText('Line 22.');
@@ -142,6 +143,9 @@ test('on a phone the words sit under the picture, and nothing moves to fit them'
   const title = page.locator('.stage-title');
   await expect(title).toBeVisible();
   const before = (await title.boundingBox())!;
+  // The lines the page came with are not the ones it opens on.
+  await expect(page.locator('.script-line').first()).toBeAttached();
+  await expect(page.locator('.script-line').first()).toBeHidden();
 
   answer();
   await expect(passage(page)).toBeInViewport({ ratio: 1 });
