@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { featured, type Episode } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
-const { feedOnly, markdownAndFeed, sections, shortStage, split } = featured;
+const { bonus, feedOnly, longTranscript, markdownAndFeed, sections, shortStage, split } = featured;
 
 /** Playback time, wherever the element is. */
 const playhead = (page: Page) =>
@@ -171,6 +171,31 @@ test('Share offers no time for an episode not started, and no sheet where there 
     'Copy link',
     'Copy embed code'
   ]);
+});
+
+for (const { path } of [split, bonus]) {
+  test(`the row under ${path} is as tall playing as before, on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const height = async () => (await stage(page).boundingBox())!.height;
+    const before = await height();
+    await stage(page).getByRole('button', { name: 'Play episode' }).click();
+    await expect(stage(page).locator('.button-secondary[inert]')).toBeAttached();
+    expect(await height()).toBe(before);
+    await expect(stage(page).getByRole('button', { name: 'Share' })).toBeVisible();
+  });
+}
+
+test('sharing lines leaves the page as long as its folded transcript', async ({ page }) => {
+  await page.goto(longTranscript.path);
+  await expect(page.locator('.transcript [role="status"]')).toBeAttached();
+  const past = await page.evaluate(
+    () =>
+      document.documentElement.scrollHeight -
+      scrollY -
+      document.querySelector('main')!.getBoundingClientRect().bottom
+  );
+  expect(past).toBeLessThan(200);
 });
 
 /** One quote per kind of transcript: its words, and the link they make. */

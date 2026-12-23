@@ -580,10 +580,10 @@ button beside the play button copies the code:
 ```
 
 `t` and `end` are written as in [a link to a moment](#links-to-a-moment), and
-both are optional. With `t` the player opens
-there and shows the words being said, when the episode has a timed
-transcript. With `end` as well it is a clip, which stops there. Without either,
-`height="160"` is enough. It fits any width from 300px.
+both are optional. With `t` the player opens there and shows the words being
+said, when the episode has a timed transcript. With `end` as well it is a
+clip, which stops there. Without either, `height="160"` is enough. It fits any
+width from 300px.
 
 `/embed` is one static page for the whole site, and reads a small
 `/api/embed/<episode-slug>.json`. It plays the audio only, loads it when Play

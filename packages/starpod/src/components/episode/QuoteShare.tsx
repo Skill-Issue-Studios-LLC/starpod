@@ -295,7 +295,9 @@ export default function QuoteShare({ episode, root }: Props) {
         <LinkIcon class="group-data-done:hidden" size={16} />
         <CheckIcon class="hidden group-data-done:block" size={16} />
       </button>
-      <span class="sr-only" role="status">
+      {/* At the top: at the end of a folded transcript it would stretch the
+          page by all the lines folded away. */}
+      <span class="sr-only top-0" role="status">
         {status}
       </span>
     </>
