@@ -21,10 +21,10 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 | Video on the site | HLS from your feed | HLS from your feed (plan not stated), and YouTube on Pro |
 | Matches episodes to YouTube videos | No | Yes, on Pro |
 | Transcript on the site | Yes, from your feed | Yes, on Pro, from your feed or pasted in |
-| Click the transcript to seek | Yes | Yes, on Pro, with Podpage's own player |
+| Click the transcript to seek | Yes, with timestamps in the transcript | Yes, on Pro, with timestamps and Podpage's own player |
 | Highlights the line being spoken | Yes, with a timed transcript in the feed | Not documented |
 | Player keeps playing across pages | Yes | Not documented |
-| Choice of media player | Starpod's own | Podpage's own, your host's or Fusebox |
+| Choice of media player | Starpod's own | Podpage's own, your host's, Fusebox, or your own embed on any episode |
 | llms.txt | Yes | Yes |
 | Markdown copies of pages | Yes | Yes, for AI agents that ask for markdown |
 | Open source | Yes, MIT | Not documented |
@@ -45,7 +45,7 @@ Podpage shows two prices for each plan. The lower one is the price billed yearly
 
 **You can try it first, and pay less for a simple site.** Every Podpage plan has a 14-day free trial. Basic, at $12 a month billed yearly, gives you your own domain. Transcripts and YouTube matching need Pro. We didn't find which plans show the HLS video that comes from your feed.
 
-**You can keep your player.** Podpage lets you swap its player for your podcast host's or Fusebox. Transcript timestamps are clickable only with Podpage's own player. Starpod always uses its own.
+**You can keep your player.** Podpage lets you swap its player for your podcast host's or Fusebox, or paste your own player's embed code into any episode page. Transcript timestamps are clickable only with Podpage's own player. Starpod always uses its own.
 
 ## Sources
 
