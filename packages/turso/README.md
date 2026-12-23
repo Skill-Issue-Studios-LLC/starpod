@@ -31,8 +31,9 @@ When the URL isn't set, the build warns and the cast is empty: episodes show
 the people their feed names, else the show's hosts, and no sponsors.
 
 When the URL is set but the database can't be read (it's out of reach, the
-token is wrong, or a table or column is missing), the build fails. A rebuild
-during an outage then leaves your live site as it is instead of publishing
+token is wrong, or a table or column is missing), the build tries three
+times, a few seconds apart, and then fails. It waits 15 seconds for each
+answer. A rebuild during an outage then leaves your live site as it is instead of publishing
 one without its guests and sponsors. In 1.0.0 it only warned. To build
 without the database, unset the URL.
 

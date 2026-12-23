@@ -21,25 +21,11 @@ import {
   type FeedPerson,
   type FeedVideo
 } from './feed-media';
+import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
 import { truncate } from '../utils/truncate';
-
-// Shares one load among every caller in the process, concurrent ones
-// included. A failed load is forgotten so the next call tries again.
-function once<Args extends Array<unknown>, T>(
-  load: (...args: Args) => Promise<T>
-): (...args: Args) => Promise<T> {
-  let pending: Promise<T> | undefined;
-  return (...args) => {
-    if (!pending) {
-      pending = load(...args);
-      pending.catch(() => (pending = undefined));
-    }
-    return pending;
-  };
-}
 
 // The deadline covers the whole request, body included, so a server that
 // stalls fails the build instead of hanging it. Every page needs the feed, so

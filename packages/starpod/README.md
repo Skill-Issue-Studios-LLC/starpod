@@ -435,8 +435,8 @@ Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
 `ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
 [README](../turso/README.md) has the schema, the seed and the upgrade notes.
 When the URL isn't set, the build warns and episodes fall back to the feed's
-people and the hosts. When it is set and the database can't be read, the
-build fails, so an outage can't publish your site without its guests and
+people and the hosts. When it is set and the database can't be read in
+three tries, the build fails, so an outage can't publish your site without its guests and
 sponsors.
 
 ### Your own source
