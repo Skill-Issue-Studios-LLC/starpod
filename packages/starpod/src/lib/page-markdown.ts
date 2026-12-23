@@ -19,10 +19,24 @@ interface Node {
  */
 export const pageHref = (href: string) => href.replace(/^#(?!user-content-|$)/, '#user-content-');
 
+/** A section's id, made from its heading as a markdown heading's is, for a "#" link to go to. */
+export const headingId = (heading: string) =>
+  `user-content-${heading
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-')}`;
+
+/** A link's attributes. Other sites open a tab, so the player plays on. */
+export const linkTo = (href: string) => ({
+  href: pageHref(href),
+  ...(/^https?:/i.test(href) && { rel: 'noopener', target: '_blank' })
+});
+
 /**
  * Markdown only: raw HTML and links or images with any other scheme are
  * dropped, since a page's text may come from a form rather than from whoever
- * runs the site. Links to other sites open a tab, so the player plays on.
+ * runs the site.
  */
 function plainMarkdown() {
   const clean = (node: Node) => {
@@ -42,10 +56,7 @@ function plainMarkdown() {
       if (node.tagName === 'h1') node.tagName = 'h2';
       if (properties.id && properties.id !== 'footnote-label') properties.id = `user-content-${properties.id}`;
     }
-    if (typeof properties.href === 'string') properties.href = pageHref(properties.href);
-    if (node.tagName === 'a' && /^https?:/i.test(String(properties.href))) {
-      Object.assign(properties, { rel: 'noopener', target: '_blank' });
-    }
+    if (typeof properties.href === 'string') Object.assign(properties, linkTo(properties.href));
     node.children?.forEach(clean);
   };
   return clean;
@@ -78,6 +89,18 @@ export async function markdownText(markdown: string): Promise<string> {
 
 type Sponsor = { name: string; url: string };
 
+const buttonLines = (buttons: Array<{ label: string; href: string }>) =>
+  buttons.map(({ label, href }) => `- [${label}](${href})`).join('\n');
+
+const photoLines = (photos: Array<NonNullable<CustomPage['photo']>>) =>
+  photos
+    .map(({ alt, caption, stat }) =>
+      [caption || alt, stat && `**${stat.value}** ${stat.label}`].filter(Boolean).join(': ')
+    )
+    .filter(Boolean)
+    .map((line) => `- Photo: ${line}`)
+    .join('\n');
+
 function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string {
   switch (section.type) {
     case 'text':
@@ -101,24 +124,40 @@ function sectionMarkdown(section: PageSection, sponsors: Array<Sponsor>): string
     case 'shares':
       return section.items.map(({ label, percent }) => `- ${label}: ${percent}%`).join('\n');
     case 'photos':
+      return photoLines(section.items);
+    case 'video':
+      return `[${section.title}](${section.src})${section.caption ? `\n\n${section.caption}` : ''}`;
+    case 'people':
       return section.items
-        .map(({ alt, caption }) => caption || alt)
-        .filter(Boolean)
-        .map((line) => `- Photo: ${line}`)
-        .join('\n');
+        .map(({ name, role, facts, link }) =>
+          [
+            `### ${name}`,
+            role,
+            facts?.map((fact) => `- ${fact}`).join('\n'),
+            link && `[${link.label}](${link.href})`
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        )
+        .join('\n\n');
     case 'quotes':
       return section.items
-        .map(({ text, name, detail, href }) => {
+        .map(({ text, name, detail, href, counts }) => {
           const by = `${name}${detail ? `, ${detail}` : ''}`;
-          return `${text.replace(/^/gm, '> ')}\n>\n> ${href ? `[${by}](${href})` : by}`;
+          const drew = counts?.map(({ value, label }) => `${value} ${label}`).join(', ');
+          return `${text.replace(/^/gm, '> ')}\n>\n> ${href ? `[${by}](${href})` : by}${drew ? `\n>\n> ${drew}` : ''}`;
         })
         .join('\n\n');
     case 'questions':
       return section.items.map(({ question, answer }) => `### ${question}\n\n${answer}`).join('\n\n');
     case 'sponsors':
-      return sponsors.map(({ name, url }) => `- [${name}](${url})`).join('\n');
+      return section.items
+        ? section.items
+            .map(({ name, href, text }) => `- [${name}](${href})${text ? `: ${text}` : ''}`)
+            .join('\n')
+        : sponsors.map(({ name, url }) => `- [${name}](${url})`).join('\n');
     case 'buttons':
-      return section.items.map(({ label, href }) => `- [${label}](${href})`).join('\n');
+      return buttonLines(section.items);
   }
 }
 
@@ -127,6 +166,8 @@ export function pageMarkdown(page: CustomPage, sponsors: Array<Sponsor>): string
   return `${[
     `# ${page.title}`,
     page.intro,
+    page.photo && photoLines([page.photo]),
+    page.buttons && buttonLines(page.buttons),
     ...page.sections.flatMap((section) => {
       const body = sectionMarkdown(section, sponsors);
       return body ? [section.heading && `## ${section.heading}`, section.intro, body] : [];

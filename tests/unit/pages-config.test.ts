@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pageMarkdown, renderMarkdown } from 'starpod/src/lib/page-markdown';
+import { headingId, pageHref, pageMarkdown, renderMarkdown } from 'starpod/src/lib/page-markdown';
 import { validateStarpodConfig, type StarpodConfig } from 'starpod/src/utils/config';
 
 const withPages = (pages: unknown) =>
@@ -49,7 +49,27 @@ describe('the pages option', () => {
   });
 });
 
+describe('a video', () => {
+  const withVideo = (src: string) =>
+    withPages([page({ sections: [{ type: 'video', title: 'Reel', src }] })]);
+
+  it.each(['/video/reel.mp4', 'https://media.example/reel.mp4'])('plays %s', (src) => {
+    expect(() => withVideo(src)).not.toThrow();
+  });
+
+  it.each(['reel.mp4', '//evil.example/reel.mp4', 'javascript:alert(1)', 'mailto:a@b.example', '#reel'])(
+    'refuses %s',
+    (src) => {
+      expect(() => withVideo(src)).toThrow(/src must be/);
+    }
+  );
+});
+
 describe('page markdown', () => {
+  it('gives a section heading the id a "#" link to it gets', () => {
+    expect(`#${headingId('Who’s sponsored us?')}`).toBe(pageHref('#whos-sponsored-us'));
+  });
+
   it('drops raw HTML and unsafe links, and keeps their text', async () => {
     const html = await renderMarkdown('<script>alert(1)</script>\n\n[here](javascript:alert(1)) <b onclick="x()">bold</b>');
     expect(html).not.toMatch(/script|onclick/);
@@ -86,6 +106,39 @@ describe('page markdown', () => {
     ]).pages!;
     expect(pageMarkdown(sponsor!, [{ name: 'Acme', url: 'https://acme.example' }])).toBe(
       '# Sponsor\n\nHello.\n\n## Buy\n\n### Ad: $5\n\n- One read\n\n- [Acme](https://acme.example)\n'
+    );
+  });
+
+  it('writes the opening and every kind of card', () => {
+    const [sponsor] = withPages([
+      page({
+        photo: { src: 'a.jpg', alt: 'On stage', stat: { value: '2K', label: 'seats' } },
+        buttons: [{ label: 'Talk to us', href: '/contact' }],
+        sections: [
+          { type: 'video', title: 'Reel', src: '/reel.mp4', caption: 'Ninety days' },
+          {
+            type: 'people',
+            items: [{ name: 'Ada', role: 'Host', facts: ['Reads the ads'], link: { label: 'Site', href: 'https://ada.example' } }]
+          },
+          { type: 'quotes', items: [{ text: 'Hi.', name: 'Ada', counts: [{ value: '9', label: 'likes' }] }] },
+          { type: 'sponsors', items: [{ name: 'Acme', href: 'https://acme.example', text: 'Makes things.' }] }
+        ]
+      })
+    ]).pages!;
+    expect(pageMarkdown(sponsor!, [{ name: 'Someone else', url: 'https://else.example' }])).toBe(
+      [
+        '# Sponsor',
+        '- Photo: On stage: **2K** seats',
+        '- [Talk to us](/contact)',
+        '[Reel](/reel.mp4)',
+        'Ninety days',
+        '### Ada',
+        'Host',
+        '- Reads the ads',
+        '[Site](https://ada.example)',
+        '> Hi.\n>\n> Ada\n>\n> 9 likes',
+        '- [Acme](https://acme.example): Makes things.\n'
+      ].join('\n\n')
     );
   });
 });

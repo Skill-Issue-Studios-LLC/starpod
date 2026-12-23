@@ -22,6 +22,44 @@ test('a page from the config shows its sections and its place in the nav', async
   await expect(page.getByText('every one')).toBeVisible();
 });
 
+test('the opening’s button goes to a section by its heading', async ({ page }) => {
+  await page.goto('/sponsor');
+  await page.getByRole('link', { name: 'See the numbers' }).click();
+  await expect(page.getByRole('heading', { name: 'The numbers' })).toBeInViewport();
+});
+
+test('a sponsor written in the config has its own words, not a count', async ({ page }) => {
+  await page.goto('/sponsor');
+  const card = page.getByRole('link', { name: /Example Hosting/ });
+  await expect(card).toContainText('Keeps the made-up servers running.');
+  await expect(card).not.toContainText('Presented');
+});
+
+test('a video loads when pressed, and takes turns with the player', async ({ page }) => {
+  const root = page.locator('html');
+
+  // From the home page, where an episode plays, to the page by its link.
+  await page.goto('/');
+  await page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click();
+  await expect(root).toHaveAttribute('data-playing', 'true');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sponsor' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sponsor the show');
+
+  const video = page.getByLabel('The campaign reel', { exact: true });
+  const paused = () => video.evaluate((media: HTMLVideoElement) => media.paused);
+  await video.scrollIntoViewIfNeeded();
+  expect(await video.evaluate((media: HTMLVideoElement) => media.readyState)).toBe(0);
+
+  await page.getByRole('button', { name: 'Play The campaign reel' }).click();
+  await expect.poll(paused).toBe(false);
+  await expect(root).toHaveAttribute('data-playing', 'false');
+  await expect(video).toBeFocused();
+
+  await page.locator('.dock [data-shortcut="play"]').click();
+  await expect(root).toHaveAttribute('data-playing', 'true');
+  await expect.poll(paused).toBe(true);
+});
+
 test('a page under a path with no page of its own has no crumb for it', async ({ page }) => {
   await page.goto('/events/live');
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');

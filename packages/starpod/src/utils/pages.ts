@@ -44,6 +44,7 @@ export const text = (name: string) => pipe(string(`${name} must be text`), regex
 /** http(s), mail and phone links, and links within the site. */
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|\/(?![/\\\t\r\n])|#)/i;
 export const isSafeHref = (href: string) => SAFE_HREF.test(href);
+const SAFE_SRC = /^(?:https?:\/\/|\/(?![/\\\t\r\n]))/i;
 
 const LinkSchema = object({
   label: text('a link’s label'),
@@ -61,6 +62,21 @@ const opening = {
 
 const items = <T extends Parameters<typeof array>[0]>(item: T) =>
   pipe(array(item, 'items must be a list'), minLength(1, 'items needs at least one entry'));
+
+/** A big number and what it counts. */
+const stat = {
+  value: text('a stat’s value'),
+  label: text('a stat’s label')
+};
+
+const PhotoSchema = object({
+  /** A URL, or the filename of an image in the site's src/img/pages/. */
+  src: text('a photo’s src'),
+  alt: string('every photo needs alt text (an empty string for a decorative one)'),
+  caption: optional(string()),
+  /** Set over the photo. */
+  stat: optional(object(stat))
+});
 
 const SECTIONS = [
   /** Markdown. */
@@ -83,9 +99,7 @@ const SECTIONS = [
   object({
     type: literal('stats'),
     ...opening,
-    items: items(
-      object({ value: text('a stat’s value'), label: text('a stat’s label'), detail: optional(string()) })
-    )
+    items: items(object({ ...stat, detail: optional(string()) }))
   }),
   /** Parts of a whole as bars, such as listeners by country. */
   object({
@@ -103,15 +117,33 @@ const SECTIONS = [
       })
     )
   }),
+  object({ type: literal('photos'), ...opening, items: items(PhotoSchema) }),
+  /** A video file, which loads once it is played. */
   object({
-    type: literal('photos'),
+    type: literal('video'),
+    ...opening,
+    title: text('a video’s title'),
+    /** A URL, or the path of a file in the site's public/. */
+    src: pipe(
+      text('a video’s src'),
+      regex(SAFE_SRC, 'src must be an http(s) URL, or the path of a file in public/, like "/video/reel.mp4"')
+    ),
+    /** The picture before it plays: a URL, or a filename in src/img/pages/. */
+    poster: optional(string()),
+    caption: optional(string())
+  }),
+  /** A card each: a photo, what they do, a few facts and a link. */
+  object({
+    type: literal('people'),
     ...opening,
     items: items(
       object({
-        /** A URL, or the filename of an image in the site's src/img/pages/. */
-        src: text('a photo’s src'),
-        alt: string('every photo needs alt text (an empty string for a decorative one)'),
-        caption: optional(string())
+        name: text('a person’s name'),
+        /** A URL, or a filename in src/img/pages/. */
+        photo: optional(string()),
+        role: optional(string()),
+        facts: optional(array(string(), 'facts must be a list')),
+        link: optional(LinkSchema)
       })
     )
   }),
@@ -123,7 +155,11 @@ const SECTIONS = [
         text: text('a quote’s text'),
         name: text('a quote’s name'),
         detail: optional(string()),
-        href: optional(LinkSchema.entries.href)
+        href: optional(LinkSchema.entries.href),
+        /** Their face, as a host's `img`: a URL, or a filename in src/img/people/. */
+        img: optional(string()),
+        /** What a post drew, such as likes and views. */
+        counts: optional(array(object(stat), 'counts must be a list'))
       })
     )
   }),
@@ -133,8 +169,22 @@ const SECTIONS = [
     ...opening,
     items: items(object({ question: text('a question'), answer: text('an answer') }))
   }),
-  /** Everyone who has sponsored an episode, from the site's cast source. */
-  object({ type: literal('sponsors'), ...opening }),
+  /** Those in `items`, or everyone who has sponsored an episode, from the site's cast source. */
+  object({
+    type: literal('sponsors'),
+    ...opening,
+    items: optional(
+      items(
+        object({
+          name: text('a sponsor’s name'),
+          href: LinkSchema.entries.href,
+          /** A square SVG or PNG: a URL, or a filename in src/img/sponsors/. */
+          img: optional(string()),
+          text: optional(string())
+        })
+      )
+    )
+  }),
   /** Links as buttons, the first one solid. */
   object({ type: literal('buttons'), ...opening, items: items(LinkSchema) })
 ] as const;
@@ -156,6 +206,10 @@ const PageSchema = object({
   title: text('title'),
   /** The lede under the title; markdown. */
   intro: optional(string('intro must be markdown text')),
+  /** Beside the title. */
+  photo: optional(PhotoSchema),
+  /** Under the intro. */
+  buttons: optional(items(LinkSchema)),
   /** For search results and link previews; the intro by default. */
   description: optional(string('description must be text')),
   sections: array(SectionSchema, 'sections must be a list')

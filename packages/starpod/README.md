@@ -405,16 +405,51 @@ export default defineStarpodConfig({
 | `packages`  | `items` for sale: `name`, `price`, `includes`, and optionally `period` and a `link`, such as a Stripe or Polar payment link |
 | `stats`     | `items` with a `value`, a `label` and an optional `detail`                                          |
 | `shares`    | `items` with a `label` and a `percent`, as bars                                                     |
-| `photos`    | `items` with a `src`, `alt` and optional `caption`; `src` is a URL or a filename in `src/img/pages/` |
-| `quotes`    | `items` with `text`, a `name`, and an optional `detail` and `href`                                  |
+| `photos`    | `items` with a `src`, `alt`, and optional `caption` and `stat` (a `value` and a `label` set over the photo) |
+| `video`     | one video: a `title`, a `src`, and optional `poster` and `caption`                                  |
+| `people`    | a card for each of `items`: a `name`, and optional `photo`, `role`, `facts` (a short list) and `link` |
+| `quotes`    | `items` with `text`, a `name`, and optional `detail`, `href`, `img` and `counts`                    |
 | `questions` | `items` with a `question` and an `answer` in markdown                                               |
-| `sponsors`  | everyone in your cast source who has sponsored an episode                                           |
+| `sponsors`  | everyone in your cast source who has sponsored an episode, or your own `items`: a `name`, an `href`, and optional `img` and `text` |
 | `buttons`   | `items` with a `label` and an `href`; the first is solid                                            |
 
-Every section can open with a `heading` and an `intro`. Markdown here is
-markdown only: raw HTML is dropped. Each page also gets a markdown twin at
-`/<path>.html.md` and a line in `llms.txt`. A page isn't in the navigation
-until you add it to `links`.
+Every section can open with a `heading` and an `intro`. A `buttons` section
+with neither sits close under the section before it. An `href` of `#` and a
+heading's words joined by hyphens, such as `#past-sponsors`, goes to that
+section.
+
+The page itself can open with a `photo` beside its title, written like an
+item of `photos`, and with `buttons` under its intro.
+
+An image is a URL or the name of a file: in `src/img/pages/` for a photo or
+a `poster`, in `src/img/people/` for a quote's `img`, and in
+`src/img/sponsors/` for a sponsor's `img`.
+
+A video's `src` is a URL, or the path of a file in your `public/` folder,
+such as `/video/reel.mp4`. Use a format browsers play by themselves, such as
+MP4. Starpod serves the file as it is, loads it only when a visitor presses
+play, and pauses the episode while it plays.
+
+A quote's `counts` say how a social post did:
+
+```ts
+{
+  type: 'quotes',
+  items: [
+    {
+      text: 'The post, word for word.',
+      name: 'Ada Example',
+      detail: '@ada · Jan 5, 2026',
+      href: 'https://social.example.com/ada/1',
+      counts: [{ value: '1.6K', label: 'likes' }, { value: '100K', label: 'views' }]
+    }
+  ]
+}
+```
+
+Markdown here is markdown only: raw HTML is dropped. Each page also gets a
+markdown twin at `/<path>.html.md` and a line in `llms.txt`. A page isn't in
+the navigation until you add it to `links`.
 
 For anything these can't express, add a normal Astro page to your own
 `src/pages/`, composed from the package's building blocks:
