@@ -28,8 +28,7 @@ const { onEpisode = true, sponsors } = Astro.props;
           class="ep-sponsor halo flex flex-wrap content-start items-center gap-3.5 rounded-card border border-line bg-surface py-3 pr-3 pl-3.5 text-muted no-underline"
           data-props-for="pointer-local"
           href={sponsor.url}
-          rel="noopener"
-          target="_blank"
+          {...(/^https?:/i.test(sponsor.url) && { rel: 'noopener', target: '_blank' })}
         >
           <SponsorLogo sponsor={sponsor} />
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">

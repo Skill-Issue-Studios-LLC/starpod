@@ -60,6 +60,21 @@ test('a video loads when pressed, and takes turns with the player', async ({ pag
   await expect.poll(paused).toBe(true);
 });
 
+test('a video in picture-in-picture stops as its page is left', async ({ browserName, page }) => {
+  test.skip(browserName !== 'chromium', 'Playwright opens picture-in-picture in Chromium alone');
+  await page.goto('/sponsor');
+  const video = page.getByLabel('The campaign reel', { exact: true });
+  await page.getByRole('button', { name: 'Play The campaign reel' }).click();
+  await expect.poll(() => video.evaluate((media: HTMLVideoElement) => media.readyState)).toBeGreaterThan(0);
+  const reel = await video.elementHandle();
+  await video.evaluate((media: HTMLVideoElement) => media.requestPictureInPicture());
+  await expect.poll(() => page.evaluate(() => !!document.pictureInPictureElement)).toBe(true);
+  expect(await reel!.evaluate((media) => (media as HTMLVideoElement).paused)).toBe(false);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' }).click();
+  await expect(page).toHaveURL(/about/);
+  await expect.poll(() => reel!.evaluate((media) => (media as HTMLVideoElement).paused)).toBe(true);
+});
+
 test('a page under a path with no page of its own has no crumb for it', async ({ page }) => {
   await page.goto('/events/live');
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');

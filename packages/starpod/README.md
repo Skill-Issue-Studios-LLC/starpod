@@ -406,7 +406,7 @@ export default defineStarpodConfig({
 | `stats`     | `items` with a `value`, a `label` and an optional `detail`                                          |
 | `shares`    | `items` with a `label` and a `percent`, as bars                                                     |
 | `photos`    | `items` with a `src`, `alt`, and optional `caption` and `stat` (a `value` and a `label` set over the photo) |
-| `video`     | one video: a `title`, a `src`, and optional `poster` and `caption`                                  |
+| `video`     | one video: a `title`, a `src`, and optional `poster`, `captions` and `caption`                      |
 | `people`    | a card for each of `items`: a `name`, and optional `photo`, `role`, `facts` (a short list) and `link` |
 | `quotes`    | `items` with `text`, a `name`, and optional `detail`, `href`, `img` and `counts`                    |
 | `questions` | `items` with a `question` and an `answer` in markdown                                               |
@@ -428,7 +428,8 @@ a `poster`, in `src/img/people/` for a quote's `img`, and in
 A video's `src` is a URL, or the path of a file in your `public/` folder,
 such as `/video/reel.mp4`. Use a format browsers play by themselves, such as
 MP4. Starpod serves the file as it is, loads it only when a visitor presses
-play, and pauses the episode while it plays.
+play, and pauses the episode while it plays. If anyone speaks in it, add
+`captions`: the path of a WebVTT file in `public/`, such as `/video/reel.vtt`.
 
 A quote's `counts` say how a social post did:
 

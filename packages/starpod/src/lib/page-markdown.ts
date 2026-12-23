@@ -24,7 +24,7 @@ export const headingId = (heading: string) =>
   `user-content-${heading
     .toLowerCase()
     .trim()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-')}`;
 
 /** A link's attributes. Other sites open a tab, so the player plays on. */

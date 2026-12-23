@@ -130,6 +130,13 @@ const SECTIONS = [
     ),
     /** The picture before it plays: a URL, or a filename in src/img/pages/. */
     poster: optional(string()),
+    /** A WebVTT file in the site's public/. From another site, browsers would refuse it. */
+    captions: optional(
+      pipe(
+        string('captions must be text'),
+        regex(/^\/(?![/\\\t\r\n])/, 'captions must be the path of a file in public/, like "/video/reel.vtt"')
+      )
+    ),
     caption: optional(string())
   }),
   /** A card each: a photo, what they do, a few facts and a link. */

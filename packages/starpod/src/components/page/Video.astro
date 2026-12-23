@@ -12,7 +12,7 @@ export interface Props {
   video: Extract<PageSection, { type: 'video' }>;
 }
 
-const { caption, poster, src, title } = Astro.props.video;
+const { caption, captions, poster, src, title } = Astro.props.video;
 const photo = poster ? await pagePhoto(poster) : undefined;
 const ratio = photo ? photo.width / photo.height : 16 / 9;
 ---
@@ -28,7 +28,10 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
       class="absolute inset-0 size-full"
       playsinline
       preload="none"
-      src={src}></video>
+      src={src}
+    >
+      {captions && <track kind="captions" label="Captions" src={captions} />}
+    </video>
     {photo && <Photo alt="" class="absolute inset-0 size-full" photo={photo} sizes="(min-width: 1024px) 60rem, 94vw" />}
     {/* The whole frame presses Play. */}
     <button
@@ -89,4 +92,6 @@ const ratio = photo ? photo.width / photo.height : 16 / 9;
   effect(() => {
     if (isPlaying.value) pauseAll();
   });
+  // In picture-in-picture it would play on, past the page and out of reach.
+  document.addEventListener('astro:before-swap', () => pauseAll());
 </script>

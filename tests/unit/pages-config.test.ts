@@ -50,8 +50,15 @@ describe('the pages option', () => {
 });
 
 describe('a video', () => {
-  const withVideo = (src: string) =>
-    withPages([page({ sections: [{ type: 'video', title: 'Reel', src }] })]);
+  const withVideo = (src: string, captions?: string) =>
+    withPages([page({ sections: [{ type: 'video', title: 'Reel', src, captions }] })]);
+
+  it('takes captions from this site only', () => {
+    expect(() => withVideo('/reel.mp4', '/reel.vtt')).not.toThrow();
+    for (const captions of ['https://media.example/reel.vtt', '//evil.example/reel.vtt', 'reel.vtt']) {
+      expect(() => withVideo('/reel.mp4', captions)).toThrow(/captions must be/);
+    }
+  });
 
   it.each(['/video/reel.mp4', 'https://media.example/reel.mp4'])('plays %s', (src) => {
     expect(() => withVideo(src)).not.toThrow();
@@ -68,6 +75,7 @@ describe('a video', () => {
 describe('page markdown', () => {
   it('gives a section heading the id a "#" link to it gets', () => {
     expect(`#${headingId('Who’s sponsored us?')}`).toBe(pageHref('#whos-sponsored-us'));
+    expect(`#${headingId('हमारे प्रायोजक')}`).toBe(pageHref('#हमारे-प्रायोजक'));
   });
 
   it('drops raw HTML and unsafe links, and keeps their text', async () => {

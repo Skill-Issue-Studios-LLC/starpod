@@ -2,7 +2,7 @@
 /** One section of a config page (utils/pages.ts). */
 import { headingId, linkTo, pageHref, renderMarkdown } from '../../lib/page-markdown';
 import { pagePhoto } from '../../lib/page-photo';
-import { faceOf } from '../../lib/people';
+import { faceOf, photoOf } from '../../lib/people';
 import { allSponsors } from '../../lib/sponsors';
 import type { PageSection } from '../../utils/pages';
 import AdPackageCard from '../AdPackageCard.astro';
@@ -54,14 +54,19 @@ const people =
 const quotes =
   section.type === 'quotes'
     ? await Promise.all(
-        section.items.map(async (item) => ({ ...item, face: item.img && (await faceOf(item.img, 80)) }))
+        section.items.map(async (item) => {
+          if (item.img && !(await photoOf(item.img))) {
+            console.warn(`[starpod] A quote's img, ${item.img}, did not load or is not in src/img/people/, so an avatar stands in.`);
+          }
+          return { ...item, face: item.img && (await faceOf(item.img, 80)) };
+        })
       )
     : [];
 const sponsors =
   section.type !== 'sponsors'
     ? []
     : section.items
-      ? section.items.map(({ href, img = null, name, text }) => ({ id: name, img, name, text, url: href }))
+      ? section.items.map(({ href, img = null, name, text }) => ({ id: name, img, name, text, url: pageHref(href) }))
       : await allSponsors();
 const empty =
   (section.type === 'sponsors' && sponsors.length === 0) ||
