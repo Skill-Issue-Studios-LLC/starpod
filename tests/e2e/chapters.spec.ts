@@ -157,8 +157,10 @@ test.describe('the sleep timer', () => {
     await expect(menu).toBeHidden();
 
     await page.locator('#more').getByRole('link').first().click();
-    await expect(page).not.toHaveURL(new RegExp(`${fromFile.path}$`));
-    await expect(page.locator('#player')).toBeVisible();
+    await expect(page).not.toHaveURL(new RegExp(`${fromFile.path}$`), { timeout: 20_000 });
+    // The timer counts what is heard, so wait for the sound to carry on.
+    const from = await playhead(page);
+    await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(from + 1);
     menu = await openSleepMenu(page);
     await expect(menu).toContainText(/29:\d\d/);
     await expect(menu.getByRole('button', { name: '30 minutes' })).toHaveAttribute(
@@ -175,11 +177,17 @@ test.describe('the sleep timer', () => {
     const [, , , , wrong, goodbye] = listed;
     await playFrom(page, wrong!);
     const end = goodbye!.startTime;
+    // Set while paused: a slow machine would play past the chapter's end.
+    await player(page).getByRole('button', { name: 'Pause', exact: true }).click();
     await page.getByRole('slider', { name: 'Seek' }).fill(String(end - 6));
     const menu = await openSleepMenu(page);
     await menu.getByRole('button', { name: 'End of chapter' }).click();
+    await page.keyboard.press('Escape');
+    await player(page).getByRole('button', { name: 'Play', exact: true }).click();
 
-    await expect.poll(() => media(page, (video) => video.volume), { intervals: [100] }).toBeLessThan(0.5);
+    await expect
+      .poll(() => media(page, (video) => video.volume), { intervals: [100], timeout: 20_000 })
+      .toBeLessThan(0.5);
     await expect
       .poll(() => media(page, (video) => video.paused), { timeout: 30_000 })
       .toBe(true);
