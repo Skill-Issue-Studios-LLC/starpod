@@ -416,6 +416,55 @@ describe('on the fake host', () => {
     expect(await onHost('paused')).toEqual(await recorded('paused'));
   });
 
+  test('a failed Publish does not make a rebuild that keeps failing start its waits over', async () => {
+    const { platform } = await import('../src/server/platform');
+    const mail = vi.spyOn(platform.mailer, 'sendRebuildFailing');
+    await store.saveShow(showFor('streak'));
+    const site = await publishes('streak', 'one');
+    // An episode has come out since.
+    const { feed } = (await store.getShow('streak'))!;
+    await store.updateShow('streak', { feed: { ...feed, fingerprint: 'before' } });
+    // From here on every build of the show fails, on the host and in what it reports.
+    const failed = new Set<string>();
+    const asBuilt = { deploymentStatus: hosting.deploymentStatus, listDeployments: hosting.listDeployments };
+    vi.spyOn(hosting, 'deploymentStatus').mockImplementation(async (id) =>
+      failed.has(id) ? { state: 'error', message: 'exit code 1' } : asBuilt.deploymentStatus(id)
+    );
+    vi.spyOn(hosting, 'listDeployments').mockImplementation(async (projectId) =>
+      (await asBuilt.listDeployments(projectId)).map((b) => (failed.has(b.id) ? { ...b, state: 'failed' as const } : b))
+    );
+    const { projectId } = (await store.getShow('streak'))!;
+    vi.spyOn(hosting, 'productionDeployment').mockImplementation(async (id) =>
+      id === projectId ? { id: site, state: 'ready' } : null
+    );
+    /** An hourly pass. Says whether it sent a build, which fails. */
+    const passes = async () => {
+      pass(60 * MINUTE);
+      await cleanup.deleteOldBuilds('streak');
+      const sent = await publish.redeployIfStale('streak', feed.fingerprint);
+      if (sent) {
+        failed.add(sent.id);
+        pass(MINUTE);
+        await publish.refreshDeployment(sent.id);
+      }
+      return sent !== null;
+    };
+    expect([await passes(), await passes(), await passes()]).toEqual([true, true, false]);
+    expect(mail).toHaveBeenCalledTimes(1);
+
+    // The owner tries a Publish, and it fails too. Its build is newer, so the rebuild's goes.
+    const theirs = await publish.deploy((await store.getShow('streak'))!, { ...settings, blurb: 'two' });
+    failed.add(theirs.id);
+    pass(MINUTE);
+    await publish.refreshDeployment(theirs.id);
+    const later: boolean[] = [];
+    for (let i = 0; i < 6; i++) later.push(await passes());
+    expect(await onHost('streak')).toHaveLength(2);
+    // Two hours after the second failure, then four after the third. No second email.
+    expect(later.filter(Boolean)).toHaveLength(2);
+    expect(mail).toHaveBeenCalledTimes(1);
+  });
+
   test('deleted previews still count towards the limits for a day, then their records go', async () => {
     await store.saveShow(showFor('counted', { state: 'trial' }));
     for (let i = 0; i < limits.TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR; i++) await previews('counted');

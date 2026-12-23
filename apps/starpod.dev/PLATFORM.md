@@ -211,7 +211,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   at most ten builds, and logs a failure without failing the publish it runs
   in. The hourly pass runs it for every show, which is the retry, and deletes
   at most 100 builds in all, since Vercel allows a team 200 deletions in ten
-  minutes. A deleted preview's record stays for a day if a limit counts it.
+  minutes. A deleted preview's record stays for a day if a limit counts it,
+  and a failed rebuild's while the next one counts on from it.
   Vercel stops billing a build's storage when it is deleted. A build that
   succeeded can be restored under the project's Settings → Security for
   about as long as it had existed, at least a day and at most 30.

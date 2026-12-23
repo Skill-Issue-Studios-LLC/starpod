@@ -7,6 +7,7 @@ import type { Deployment } from './model';
 import { hasEnded } from './plan';
 import { platform } from './platform';
 import type { HostBuild } from './platform/types';
+import { failedRebuild } from './rebuilds';
 
 /** How long a production build has been ready before it can go: until then the host may be about to serve it. */
 export const SETTLED_MS = 10 * 60_000;
@@ -109,9 +110,13 @@ export async function deleteOldBuilds(showId: string, budget: Budget = { left: D
         console.error(`[cleanup] could not delete build ${build.id} of ${show.slug}`, error);
       }
     }
-    // A production build never recorded under its host ID may be serving all
-    // the same (mayServe), so its record stays.
-    const gone = deployments.filter((d) => !onHost.has(d.id) && !(unrecorded(d.id) && d.target === 'production'));
+    // The failure a rebuild counts on from (rebuilds.ts) keeps its record.
+    const counting = failedRebuild(deployments, show.publication?.seq ?? 0)?.id;
+    // So does a production build never recorded under its host ID, which may
+    // be serving all the same (mayServe).
+    const gone = deployments.filter(
+      (d) => !onHost.has(d.id) && d.id !== counting && !(unrecorded(d.id) && d.target === 'production')
+    );
     await forgetDeployments(gone.map((d) => d.id), new Date(Date.now() - COUNTED_MS));
   } catch (error) {
     console.error(`[cleanup] could not check the old builds of show ${showId}`, error);
