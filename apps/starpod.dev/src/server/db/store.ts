@@ -55,7 +55,7 @@ export async function getShowBySlug(slug: string): Promise<Show | undefined> {
   return row && toShow(row);
 }
 
-/** Whether a show has the address, or a deleted one still does until its project is gone. */
+/** Whether a show has the address, or a deleted one whose row is still there. */
 export async function slugTaken(slug: string): Promise<boolean> {
   return Boolean(await db.query.show.findFirst({ columns: { id: true }, where: eq(t.show.slug, slug) }));
 }
@@ -177,6 +177,13 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
     db.update(t.show).set({ ownerId, claimToken: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
   ]);
   return row && toShow(row);
+}
+
+/** When the show was made. */
+export async function createdAtOf(id: string): Promise<Date> {
+  const row = await db.query.show.findFirst({ columns: { createdAt: true }, where: eq(t.show.id, id) });
+  if (!row) throw new Error(`No show ${id}`);
+  return row.createdAt;
 }
 
 /** Who made the show; recorded by the time it first changes hands. */
@@ -587,9 +594,6 @@ export async function deleteDomain(showId: string, name: string, lock: string): 
   return result.rowsAffected > 0;
 }
 
-/** What delete-show.ts needs of a deleted show. */
-export type DeletedShow = { id: string; slug: string; projectId: string | null; createdAt: Date };
-
 /**
  * Marks the show deleted, and says whether it did: only while `ownerId` owns
  * it and no subscription is paying for it. One write, so a subscription that
@@ -604,54 +608,33 @@ export async function markDeleted(id: string, ownerId: string): Promise<boolean>
   return result.rowsAffected > 0;
 }
 
-/** The address an emptied show's row has: longer than any a show may pick, which frees its own. */
-const emptiedSlug = sql`'deleted-' || ${t.show.id}`;
-
-/** The deleted shows that still have a project, files or records, or `id` if it is one. */
-export async function showsToDelete(id?: string): Promise<DeletedShow[]> {
+/** The deleted shows that still have a row, or `id` if it is one. */
+export async function deletedShows(id?: string): Promise<{ id: string; slug: string; projectId: string | null; createdAt: Date }[]> {
   return db
     .select({ id: t.show.id, slug: t.show.slug, projectId: t.show.projectId, createdAt: t.show.createdAt })
     .from(t.show)
-    .where(and(isNotNull(t.show.deletingAt), ne(t.show.slug, emptiedSlug), id === undefined ? undefined : eq(t.show.id, id)));
+    .where(and(isNotNull(t.show.deletingAt), id === undefined ? undefined : eq(t.show.id, id)));
 }
 
 /**
- * Deletes a deleted show's records, once its project and files are gone, and
- * frees its address. Its row stays while it has a preview that a limit
- * counts: see forgetEmptiedShows.
+ * Deletes a deleted show's records, but not the previews a limit counts that
+ * started since `counted`, or the show while it has any: deleting a show
+ * gives its account no fresh start.
  */
-export async function emptyDeletedShow(id: string): Promise<void> {
+export async function forgetDeletedShow(id: string, counted: Date): Promise<void> {
   const deleted = and(eq(t.show.id, id), isNotNull(t.show.deletingAt));
-  const ofDeleted = db.select({ id: t.show.id }).from(t.show).where(deleted);
-  await db.batch([
-    db.delete(t.domain).where(inArray(t.domain.showId, ofDeleted)),
-    db.delete(t.deployment).where(and(inArray(t.deployment.showId, ofDeleted), isNull(t.deployment.countedFor))),
-    db
-      .update(t.show)
-      .set({ slug: emptiedSlug, projectId: null, published: null, publication: null })
-      .where(deleted)
-  ]);
-}
-
-/**
- * Deletes the rows of emptied shows whose previews no limit counts any more,
- * all started before `counted`. Until then deleting a show gives its account
- * no fresh start.
- */
-export async function forgetEmptiedShows(counted: Date): Promise<void> {
-  const emptied = and(isNotNull(t.show.deletingAt), eq(t.show.slug, emptiedSlug));
   await db.batch([
     db
       .delete(t.deployment)
       .where(
         and(
-          lt(t.deployment.createdAt, counted),
-          inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(emptied))
+          inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(deleted)),
+          or(isNull(t.deployment.countedFor), lt(t.deployment.createdAt, counted))
         )
       ),
     db
       .delete(t.show)
-      .where(and(emptied, notExists(db.select({ id: t.deployment.id }).from(t.deployment).where(eq(t.deployment.showId, t.show.id)))))
+      .where(and(deleted, notExists(db.select({ id: t.deployment.id }).from(t.deployment).where(eq(t.deployment.showId, t.show.id)))))
   ]);
 }
 

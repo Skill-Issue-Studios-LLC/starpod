@@ -72,7 +72,7 @@ const wwwOf = (name: string) => (isApex(name) ? `www.${name}` : null);
 
 /** Serves the domain, and points its www twin at it. */
 /** Renews the domain lock right before a write at Vercel; see withDomainLock. */
-export type Fence = () => Promise<void>;
+type Fence = () => Promise<void>;
 
 async function attach(projectId: string, name: string, fence: Fence) {
   await fence();

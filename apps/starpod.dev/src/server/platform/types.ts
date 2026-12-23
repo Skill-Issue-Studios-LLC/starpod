@@ -34,16 +34,20 @@ export interface Hosting {
   /**
    * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
    * A new project's placeholder goes to production only if `mayDeploy`
-   * still says yes just before it is sent.
+   * still says yes just before it is sent. Throws if the project by that
+   * name can't be the show's, such as one from before the show.
    */
-  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  ensureProject(show: { slug: string; createdAt: Date }, mayDeploy: () => Promise<boolean>): Promise<string>;
   /**
    * Deletes the show's project with its builds and domains: `projectId`, or
    * the one ensureProject made for `slug` and never answered for. One
-   * already gone is fine. Throws rather than delete a project that can't be
-   * the show's, such as one by that name from before the show.
+   * already gone is fine. Throws if it can't be the show's, or if `fence`,
+   * called right before the deletion, does.
    */
-  deleteProject(show: { slug: string; projectId: string | null; createdAt: Date }): Promise<void>;
+  deleteProject(
+    show: { slug: string; projectId: string | null; createdAt: Date },
+    fence: () => Promise<void>
+  ): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
@@ -132,13 +136,10 @@ export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
 }
 
-/** An uploaded picture: its size in bytes, and when it was uploaded (ms). */
-export type StoredImage = { url: string; size: number; uploadedAt: number };
-
 export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
-  /** Every picture whose name starts with `prefix`. */
-  listImages(prefix: string): Promise<StoredImage[]>;
+  /** The URLs of the pictures whose name starts with `prefix`. */
+  listImages(prefix: string): Promise<string[]>;
   /** Deletes the pictures at these URLs; ones already gone are fine. */
   deleteImages(urls: string[]): Promise<void>;
 }

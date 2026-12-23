@@ -2,6 +2,7 @@
 // the feed cron call deploy(), and a preview deployPreview().
 import {
   buildingDeploymentIds,
+  createdAtOf,
   deleteDeployment,
   deploymentsOf,
   domainsOf,
@@ -23,7 +24,6 @@ import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
 import { siteFiles } from './site/files';
-import { deleteUnusedImages, imagesIn } from './photos';
 import type { SiteFile } from './platform/types';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
@@ -52,7 +52,7 @@ export async function projectOf(show: Show): Promise<string> {
     if (current?.projectId) return current.projectId;
     // Still ours, renewed, right before the placeholder goes out: a holder
     // that stalled past the lease must not send it after a real build.
-    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+    const projectId = await platform.hosting.ensureProject({ slug: show.slug, createdAt: await createdAtOf(show.id) }, () =>
       renewLock('submit', show.id, token)
     );
     await updateShow(show.id, { projectId });
@@ -113,7 +113,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     }
     throw error;
   }
-  const deployment: Deployment = { ...startDeployment(id, 'preview', new Date()), images: imagesIn(settings) };
+  const deployment = startDeployment(id, 'preview', new Date());
   if (!(await recordSubmitted(show.id, reserved, deployment))) throw new NotOwned();
   return deployment;
 }
@@ -267,13 +267,7 @@ export async function refreshDeployment(id: string, budget?: Budget): Promise<De
     await publishIfNewer(showId, deployment.publishes);
   }
   await saveDeployment(showId, next);
-  if (next.state === 'ready') {
-    await deleteOldBuilds(showId, budget);
-    // Pictures the last published settings used may be nobody's now.
-    if (next.target === 'production') {
-      await deleteUnusedImages(showId).catch((error: unknown) => console.error(`[photos] could not check the pictures of show ${showId}`, error));
-    }
-  }
+  if (next.state === 'ready') await deleteOldBuilds(showId, budget);
   return next;
 }
 

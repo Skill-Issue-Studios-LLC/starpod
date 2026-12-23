@@ -125,9 +125,6 @@ export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), 
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 
-/** The photos and logos a preview links to; none on one from before they were recorded. */
-const ImagesSchema = v.optional(v.array(v.string()));
-
 export const DeploymentSchema = v.variant('state', [
   v.object({
     state: v.literal('building'),
@@ -135,7 +132,6 @@ export const DeploymentSchema = v.variant('state', [
     target: TargetSchema,
     startedAt: v.string(),
     publishes: v.optional(PublishesSchema),
-    images: ImagesSchema,
     offline: v.optional(v.literal(true))
   }),
   v.object({
@@ -144,7 +140,6 @@ export const DeploymentSchema = v.variant('state', [
     target: TargetSchema,
     url: v.string(),
     publishes: v.optional(PublishesSchema),
-    images: ImagesSchema,
     offline: v.optional(v.literal(true))
   }),
   v.object({

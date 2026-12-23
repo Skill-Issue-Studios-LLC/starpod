@@ -1,6 +1,6 @@
 import { del, list, put } from '@vercel/blob';
 
-import type { Storage, StoredImage } from './types';
+import type { Storage } from './types';
 
 export function blobStorage(token: string): Storage {
   return {
@@ -14,14 +14,14 @@ export function blobStorage(token: string): Storage {
       return blob.url;
     },
     async listImages(prefix) {
-      const images: StoredImage[] = [];
+      const urls: string[] = [];
       let cursor: string | undefined;
       do {
         const page = await list({ prefix: `photos/${prefix}`, cursor, token });
-        images.push(...page.blobs.map(({ url, size, uploadedAt }) => ({ url, size, uploadedAt: uploadedAt.getTime() })));
+        urls.push(...page.blobs.map((blob) => blob.url));
         cursor = page.hasMore ? page.cursor : undefined;
       } while (cursor);
-      return images;
+      return urls;
     },
     async deleteImages(urls) {
       if (urls.length > 0) await del(urls, { token });

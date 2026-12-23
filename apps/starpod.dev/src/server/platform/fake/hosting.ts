@@ -99,14 +99,15 @@ export const fakeDns: Dns = {
  */
 export function fakeHosting(siteUrl: string): Hosting {
   return {
-    async ensureProject(slug) {
+    async ensureProject({ slug }) {
       const { projects } = read();
       if (Object.hasOwn(projects, slug)) return projects[slug];
       const projectId = id('prj');
       update((state) => ({ ...state, projects: { ...state.projects, [slug]: projectId } }));
       return projectId;
     },
-    async deleteProject({ slug, projectId }) {
+    async deleteProject({ slug, projectId }, fence) {
+      await fence();
       update((state) => {
         const gone = projectId ?? (Object.hasOwn(state.projects, slug) ? state.projects[slug] : null);
         const without = <T,>(entries: Record<string, T>, isGone: (entry: T) => boolean) =>
@@ -183,7 +184,9 @@ export function fakeHosting(siteUrl: string): Hosting {
         : { state: 'ready', url: siteUrl };
     },
     async addDomain(projectId, name, redirectTo) {
-      if (read().domains[name]) return;
+      const held = read().domains[name];
+      if (held?.projectId === projectId) return;
+      if (held) throw Object.assign(new Error(`${name} is on another project`), { statusCode: 409 });
       update((state) => ({
         ...state,
         domains: { ...state.domains, [name]: { projectId, verified: false, redirectTo } }

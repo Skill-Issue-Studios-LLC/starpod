@@ -57,14 +57,17 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
 
   // It was the only one, so the owner is back where a show is made, and told.
   await expect(page).toHaveURL(/\/app\/new\?deleted$/);
-  await expect(page.getByRole('status')).toHaveText('Your show is deleted.');
+  await expect(page.getByRole('status')).toHaveText('Your show is deleted. Its address is free for a new show in about a day.');
   await shot(page, 'delete-3-deleted');
   expect(projects()).not.toHaveProperty(slug);
   expect((await page.goto(`/app/${slug}`))?.status()).toBe(404);
 
-  // Its address is free again. Subscribed, the new show can't be deleted.
+  expect(await (await page.request.get(`/api/slugs/${slug}`)).json()).toMatchObject({ available: false });
+
+  // Subscribed, a show can't be deleted.
+  const next = `${slug}-next`;
   await page.goto('/app/new');
-  await create(page, feedUrl, slug);
+  await create(page, feedUrl, next);
   await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 15_000 });
   await hydrated(page);
@@ -73,9 +76,9 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   await shot(page, 'delete-4-subscribed');
   const billing = (await section.getByRole('link', { name: 'billing portal' }).getAttribute('href'))!;
   const refused = await page.request.delete(billing.replace(/\/billing$/, ''), {
-    data: { confirm: slug },
+    data: { confirm: next },
     headers: { origin: new URL(page.url()).origin }
   });
   expect(refused.status()).toBe(409);
-  expect(projects()).toHaveProperty(slug);
+  expect(projects()).toHaveProperty(next);
 });

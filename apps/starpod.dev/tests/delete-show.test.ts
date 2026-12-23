@@ -2,13 +2,15 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import type { Vercel } from '@vercel/sdk';
 import type { APIContext } from 'astro';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
+import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
-// Deleting a show and its pictures, on the fake platform and a scratch database.
+// Deleting a show, on the fake platform and a scratch database.
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
 let db: typeof import('../src/server/db').db;
@@ -114,10 +116,11 @@ let serial = 0;
 /** Uploads a picture of its own bytes, as storage has it. */
 const upload = (showId: string, kind: 'photo' | 'logo' = 'photo') =>
   photos.storeImage(showId, kind, { extension: 'png', contentType: 'image/png' }, new TextEncoder().encode(`picture ${serial++}`));
-const uploaded = async (showId: string) =>
-  [...(await platform.storage.listImages(`people/${showId}/`)), ...(await platform.storage.listImages(`logos/${showId}/`))]
-    .map((image) => image.url)
-    .sort();
+/** A day on, no limit counts the deleted show's previews, and the hourly pass lets go of its address. */
+const dayLater = async () => {
+  pass(DAY + MINUTE);
+  await deletion.finishDeletions();
+};
 async function previews(id: string, what?: Show['draft']) {
   const show = await now(id);
   const started = await limits.startPreview(ada, show, Date.now());
@@ -150,7 +153,7 @@ async function leftOf(show: Show) {
   return {
     builds: (await platform.hosting.listDeployments(projectId!)).length,
     bindings: (await platform.hosting.listDomains(projectId!)).length,
-    images: (await uploaded(show.id)).length,
+    images: (await photos.imagesOf(show.id)).length,
     domains: (await store.domainsOf(show.id)).length,
     seen: Boolean(await store.getShow(show.id))
   };
@@ -166,16 +169,18 @@ describe('deleting a show', () => {
     expect(await leftOf(mine)).toEqual(nothing);
     expect(await leftOf(other)).toEqual(before);
     expect((await store.showsOf('u1')).map((s) => s.id)).toEqual(['other']);
-    expect(logged).not.toHaveBeenCalled();
-    // Its domain and address are free again, and the new project is not the old one.
-    expect(await onboarding.slugAvailable('mine')).toBe(true);
-    await makeShow('second', { slug: 'mine' });
-    expect(await publish.projectOf(await now('second'))).not.toBe(mine.projectId);
+    // Its domain is free again at once, and its address a day later. The new project is not the old one.
+    await makeShow('second');
     expect(await domains.connectDomain(await now('second'), 'mine.com')).toMatchObject({ ok: true });
+    expect(await onboarding.slugAvailable('mine')).toBe(false);
+    await dayLater();
+    expect(await onboarding.slugAvailable('mine')).toBe(true);
+    await makeShow('third', { slug: 'mine' });
+    expect(await publish.projectOf(await now('third'))).not.toBe(mine.projectId);
+    expect(logged).not.toHaveBeenCalled();
   });
 
   test.each([
-    ['taking a domain off', () => vi.spyOn(platform.hosting, 'removeDomain')],
     ['deleting the project', () => vi.spyOn(platform.hosting, 'deleteProject')],
     ['listing the pictures', () => vi.spyOn(platform.storage, 'listImages')],
     ['deleting the pictures', () => vi.spyOn(platform.storage, 'deleteImages')]
@@ -185,19 +190,45 @@ describe('deleting a show', () => {
     expect(await deletion.deleteForOwner(show)).toBe(true);
     expect(logged).toHaveBeenCalled();
     expect(await store.getShow('halfway')).toBeUndefined();
-    // Its project may still be there, so nobody can take the address yet.
-    expect(await onboarding.slugAvailable('halfway')).toBe(false);
-
     await deletion.finishDeletions();
     expect(await leftOf(show)).toEqual(nothing);
-    expect(await onboarding.slugAvailable('halfway')).toBe(true);
+  });
+
+  test('a project that can’t be deleted keeps its address, but not the owner’s own domain', async () => {
+    const show = await fullShow('refused');
+    vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(new Error('linked to a repository'));
+    await deletion.deleteForOwner(show);
+    await deletion.finishDeletions();
+    expect(await onboarding.slugAvailable('refused')).toBe(false);
+    await makeShow('fresh');
+    expect(await domains.connectDomain(await now('fresh'), 'refused.com')).toMatchObject({ ok: true });
+  });
+
+  test('one that stalled looking its project up can’t delete the next show’s at the address', async () => {
+    const show = await makeShow('reused');
+    const deleteProject = vi.fn();
+    const getProject = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('Not found'), { statusCode: 404 }))
+      .mockImplementationOnce(async () => {
+        pass(3 * MINUTE);
+        await deletion.finishDeletions();
+        expect(await onboarding.slugAvailable('reused')).toBe(true);
+        await makeShow('next', { slug: 'reused', ownerId: 'u2' });
+        return { id: 'prj_next', name: 'starpod-reused', createdAt: Date.now() };
+      });
+    const real = vercelHosting({ projects: { getProject, deleteProject } } as unknown as Vercel, 'team_1', 'sites.example');
+    vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(real.deleteProject);
+    await deletion.deleteForOwner(show);
+    expect(deleteProject).not.toHaveBeenCalled();
+    expect(await store.getShow('next')).toBeDefined();
   });
 
   test('a crash after everything but the records went is finished too', async () => {
     const show = await fullShow('nearly');
     await store.markDeleted('nearly', 'u1');
-    await platform.hosting.deleteProject({ ...show, createdAt: new Date() });
-    await photos.deleteImagesOf('nearly');
+    await platform.hosting.deleteProject({ ...show, createdAt: new Date() }, async () => {});
+    await platform.storage.deleteImages(await photos.imagesOf('nearly'));
     await deletion.finishDeletions();
     expect(await leftOf(show)).toEqual(nothing);
   });
@@ -205,6 +236,7 @@ describe('deleting a show', () => {
   test('running it again leaves a new show at the same address alone', async () => {
     const show = await fullShow('again');
     await deletion.deleteForOwner(show);
+    await dayLater();
     await makeShow('successor', { slug: 'again' });
     await previews('successor');
     const successor = await now('successor');
@@ -265,7 +297,7 @@ describe('deleting a show', () => {
 
   test('a project made but never recorded is deleted by its name', async () => {
     const show = await makeShow('unrecorded');
-    const projectId = await platform.hosting.ensureProject('unrecorded', async () => true);
+    const projectId = await platform.hosting.ensureProject({ slug: 'unrecorded', createdAt: new Date() }, async () => true);
     await platform.hosting.addDomain(projectId, 'unrecorded.starpod.dev');
     await deletion.deleteForOwner(show);
     expect(await leftOf({ ...show, projectId })).toEqual(nothing);
@@ -275,15 +307,15 @@ describe('deleting a show', () => {
     const show = await makeShow('settingup');
     expect(await store.takeLock('submit', 'settingup', 'setup')).toBe(true);
     setTimeout(async () => {
-      const projectId = await platform.hosting.ensureProject('settingup', async () => true);
+      const projectId = await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true);
       await store.updateShow('settingup', { projectId });
       await store.releaseLock('submit', 'settingup', 'setup');
     }, 600);
     await store.markDeleted('settingup', 'u1');
     vi.useRealTimers();
     await deletion.deleteShow('settingup', 5000);
-    expect(await store.showsToDelete('settingup')).toEqual([]);
-    expect(await leftOf({ ...show, projectId: await platform.hosting.ensureProject('settingup', async () => true) })).toEqual(nothing);
+    expect(await store.deletedShows('settingup')).toEqual([]);
+    expect(await leftOf({ ...show, projectId: await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true) })).toEqual(nothing);
   });
 
   test('one that stalled holding a lock is overtaken, and can’t go on', async () => {
@@ -325,8 +357,7 @@ describe('deleting a show', () => {
     });
     const rows = () => db.select({ id: t.show.id }).from(t.show).where(eq(t.show.id, 'spent'));
     expect(await rows()).toHaveLength(1);
-    pass(DAY + MINUTE);
-    await deletion.finishDeletions();
+    await dayLater();
     expect(await rows()).toEqual([]);
     expect(await store.deploymentsOf('spent')).toEqual([]);
   });
@@ -343,7 +374,7 @@ describe('deleting a show', () => {
     const second = await platform.billing.checkoutSubscription({ showId: 'paying', ownerId: 'u1', ...urls });
     vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
     await deletion.deleteForOwner(show);
-    expect(await store.showsToDelete('paying')).toHaveLength(1);
+    expect(await store.deletedShows('paying')).toHaveLength(1);
     const early = await pay(first);
     await deletion.finishDeletions();
     expect(await db.select().from(t.show).where(eq(t.show.id, 'paying'))).toEqual([]);
@@ -392,65 +423,6 @@ describe('the request to delete a show', () => {
   });
 });
 
-describe('pictures nothing uses', () => {
-  test('go once they are an hour old: not the draft’s, the published ones, or a kept build’s', async () => {
-    await makeShow('pictures', { plan: active });
-    const [first, second, third, drafted, replaced] = await Promise.all([1, 2, 3, 4, 5].map(() => upload('pictures')));
-    await publishes('pictures', settings(first));
-    pass(11 * MINUTE);
-    await publishes('pictures', settings(second));
-    pass(11 * MINUTE);
-    const running = await publish.deploy(await now('pictures'), settings(third));
-    await store.updateShow('pictures', { draft: settings(drafted) });
-    pass(2 * 60 * MINUTE);
-    const fresh = await upload('pictures', 'logo');
-
-    // Published, the build to roll back to, a running build's, the draft's, and one just uploaded.
-    await photos.deleteUnusedImages('pictures');
-    expect(await uploaded('pictures')).toEqual([first, second, third, drafted, fresh].sort());
-    expect(await uploaded('pictures')).not.toContain(replaced);
-
-    // Published, the third takes the second's place, and the first is nobody's.
-    await publish.refreshDeployment(running.id);
-    expect(await uploaded('pictures')).toEqual([second, third, drafted, fresh].sort());
-  });
-
-  test('a preview keeps the ones it shows until a newer preview is ready', async () => {
-    await makeShow('previewed');
-    const [old, next] = [await upload('previewed'), await upload('previewed')];
-    await previews('previewed', settings(old));
-    await store.updateShow('previewed', { draft: settings(next) });
-    pass(2 * 60 * MINUTE);
-    await photos.deleteUnusedImages('previewed');
-    expect(await uploaded('previewed')).toContain(old);
-    await previews('previewed', settings(next));
-    // The replaced preview's record counts towards a limit for a day.
-    pass(DAY);
-    await (await import('../src/server/cleanup')).deleteOldBuilds('previewed');
-    await photos.deleteUnusedImages('previewed');
-    expect(await uploaded('previewed')).toEqual([next]);
-  });
-
-  test('none go while a preview may use any of them', async () => {
-    await makeShow('unknown');
-    const image = await upload('unknown');
-    pass(2 * 60 * MINUTE);
-    // Reserved, its settings not recorded yet.
-    const started = await limits.startPreview(ada, await now('unknown'), Date.now());
-    expect(started.ok).toBe(true);
-    await photos.deleteUnusedImages('unknown');
-    expect(await uploaded('unknown')).toEqual([image]);
-  });
-
-  test('storage failing leaves a publish alone', async () => {
-    await makeShow('storage', { plan: active });
-    vi.spyOn(platform.storage, 'listImages').mockRejectedValueOnce(new Error('Blob is down'));
-    await publishes('storage', settings());
-    expect((await now('storage')).published).not.toBeNull();
-    expect(logged).toHaveBeenCalled();
-  });
-});
-
 describe('uploading a picture', () => {
   const send = async (id: string, size: number) => {
     const { POST } = await import('../src/pages/api/shows/[id]/photo');
@@ -462,25 +434,18 @@ describe('uploading a picture', () => {
       locals: { signedIn: { user: ada } }
     } as unknown as APIContext);
   };
-  const stored = (size: number) => ({ url: `data:image/png;base64,${serial++}`, size, uploadedAt: NOW });
 
-  test('is refused past what a show may keep, and the file is not kept', async () => {
+  test('is refused past what a show may have, and the file is not kept', async () => {
     await makeShow('hoarder');
     expect((await send('hoarder', 10)).status).toBe(201);
     const list = platform.storage.listImages.bind(platform.storage);
-    const full = Array.from({ length: limits.IMAGES_PER_SHOW - 1 }, () => stored(1));
+    const full = Array.from({ length: limits.IMAGES_PER_SHOW - 1 }, (_, i) => `https://blob.example/${i}.png`);
     vi.spyOn(platform.storage, 'listImages').mockImplementation(async (prefix) => [...(await list(prefix)), ...(prefix.startsWith('people') ? full : [])]);
     const refused = await send('hoarder', 10);
     expect(refused.status).toBe(429);
-    expect(await refused.json()).toEqual({ error: expect.stringContaining(`${limits.IMAGES_PER_SHOW} files`) });
+    expect(await refused.json()).toEqual({ error: expect.stringContaining(`${limits.IMAGES_PER_SHOW} photos`) });
     vi.restoreAllMocks();
-    expect(await uploaded('hoarder')).toHaveLength(1);
-  });
-
-  test('the limit is on their size too', () => {
-    const mb = 1024 * 1024;
-    expect(limits.canKeepImages([stored(limits.IMAGE_MB_PER_SHOW * mb)])).toEqual({ ok: true });
-    expect(limits.canKeepImages([stored(limits.IMAGE_MB_PER_SHOW * mb), stored(1)])).toMatchObject({ ok: false });
+    expect(await photos.imagesOf('hoarder')).toHaveLength(1);
   });
 
   test('one that lands after its show was deleted is not kept', async () => {
@@ -491,7 +456,7 @@ describe('uploading a picture', () => {
       return put(...args);
     });
     expect((await send('uploading', 10)).status).toBe(404);
-    expect(await uploaded('uploading')).toEqual([]);
+    expect(await photos.imagesOf('uploading')).toEqual([]);
   });
 });
 

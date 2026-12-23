@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 
-import { noSuchShow, ownedShow, problem, tooMany } from '../../../../server/http';
+import { CONTACT } from '../../../../lib/product';
+import { getShow } from '../../../../server/db/store';
+import { noSuchShow, ownedShow, problem } from '../../../../server/http';
 import { checkImage } from '../../../../server/images';
-import { canKeepImages } from '../../../../server/limits';
-import { deleteUnusedImages, storeImage } from '../../../../server/photos';
+import { IMAGES_PER_SHOW } from '../../../../server/limits';
+import { imagesOf, storeImage } from '../../../../server/photos';
 import { platform } from '../../../../server/platform';
 
 export const prerender = false;
@@ -21,9 +23,10 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   if (!checked.ok) return problem(checked.problem, checked.status);
   const url = await storeImage(show.id, kind, checked, bytes);
   // Counted once it is stored, so uploads at once can't all pass.
-  const kept = await deleteUnusedImages(show.id);
-  const verdict = kept && canKeepImages(kept);
-  if (verdict?.ok) return Response.json({ url }, { status: 201 });
+  const full = (await imagesOf(show.id)).length > IMAGES_PER_SHOW;
+  if (!full && (await getShow(show.id))) return Response.json({ url }, { status: 201 });
   await platform.storage.deleteImages([url]);
-  return verdict ? tooMany(verdict) : noSuchShow();
+  return full
+    ? problem(`This show has uploaded ${IMAGES_PER_SHOW} photos and logos, the most it can. Email ${CONTACT} if you need more.`, 429)
+    : noSuchShow();
 };

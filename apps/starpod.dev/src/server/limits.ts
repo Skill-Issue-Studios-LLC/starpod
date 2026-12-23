@@ -22,9 +22,8 @@ export const TRIAL_PREVIEWS_PER_HOUR = 200;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
-/** Photos and logos one show may keep in storage, by count and in all. */
+/** Photos and logos one show may upload: each stays until the show is deleted. */
 export const IMAGES_PER_SHOW = 500;
-export const IMAGE_MB_PER_SHOW = 250;
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -79,17 +78,6 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
     return OK;
   }
   return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
-}
-
-/** Whether a show may keep these photos and logos, the one it just uploaded included. */
-export function canKeepImages(images: { size: number }[]): Verdict {
-  const bytes = images.reduce((sum, image) => sum + image.size, 0);
-  if (images.length <= IMAGES_PER_SHOW && bytes <= IMAGE_MB_PER_SHOW * 1024 * 1024) return OK;
-  return {
-    ok: false,
-    message: `Your show’s photos and logos are at their limit: ${IMAGES_PER_SHOW} files, or ${IMAGE_MB_PER_SHOW} MB in all. Remove some you don’t need and publish. A file goes once no recent build of your site uses it.`,
-    retryAfterSeconds: 0
-  };
 }
 
 /** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */

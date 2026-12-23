@@ -59,7 +59,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
     <Section
       id="delete"
       title="Delete this show"
-      lede="This deletes its site and previews, its settings, and the photos and logos you uploaded. It can’t be undone. Your podcast, its feed and any domain you own stay yours."
+      lede="This deletes its site and previews, its settings, and the photos and logos you uploaded. It can’t be undone, and its address stays taken for about a day. Your podcast, its feed and any domain you own stay yours."
     >
       {confirming ? (
         // The margin clears the publish bar, which floats over the end of the page.

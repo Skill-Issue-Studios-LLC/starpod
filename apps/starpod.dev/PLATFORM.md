@@ -79,8 +79,8 @@ type Plan =                                      // ended?: earlier subscription
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
-  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes?; images? }
-  | { state: 'ready'; id; target; url; publishes?; images? }  // publishes: production's seq, settings, siteUrl, fingerprint; images: a preview's
+  | { state: 'building'; id; target: 'preview' | 'production'; startedAt; publishes? }
+  | { state: 'ready'; id; target; url; publishes? }  // publishes: production's seq, settings, siteUrl, fingerprint
   | { state: 'error'; id; target; message }
 
 type Domain =                                    // keyed by name; one the show owns
@@ -202,25 +202,25 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Deleting a show.** The owner types the show's address in settings.
   `markDeleted`, one conditional write, refuses while the plan is `active` or
   `past_due`, so of a deletion and a subscription at once one wins. From then
-  on every read but `showsToDelete` finds no show, and nobody else can take
-  its locks. `deleteShow` then waits for both locks and removes the domains,
-  the Vercel project with its builds, the photos and logos, and the records,
-  in that order. Each step works from what is still there and takes
+  on every read but `deletedShows` finds no show, and nobody else can take
+  its locks. `deleteShow` then waits for both locks and removes the Vercel
+  project, which takes its builds and domains with it, then the photos and
+  logos, then the records. Each step works from what is still there and takes
   "already gone" for an answer, so the hourly pass (`finishDeletions`)
-  finishes one that failed or crashed. The slug stays taken until the
-  project is gone, since the project is found by it. A project linked to a
-  repository, or known only by name and older than the show, isn't the
-  show's: deleting stops there, and the log says so each hour. The bare row
-  outlives the rest for a day if a limit still counts its previews. A
-  checkout paid after the show was deleted is revoked like a former owner's,
-  if the buyer is in this database.
-- **Photos and logos.** Sites link to them in Blob, so `photos.ts` deletes
-  one only when it isn't in the draft, the published settings, or any build
-  Studio still has a record of, and is over an hour old (its draft may not
-  be saved yet). It runs on each upload and when a production build turns
-  ready. While a preview is being sent, nothing goes. A show keeps at most
-  500 files and 250 MB (`limits.ts`). An upload is at most 4 MB, because
-  Vercel refuses a request over 4.5 MB before Studio sees it.
+  finishes one that failed or crashed. The row, and with it the address,
+  stays while a limit still counts one of its previews, for up to a day. The
+  owner is told so. A checkout paid after the show was deleted is revoked
+  like a former owner's, if the buyer is in this database.
+- **Whose project.** A show's project is found by its name until its ID is
+  recorded, so one that is linked to a repository or older than the show is
+  not the show's. `ensureProject` refuses to use it, and `deleteProject` to
+  delete it even if its ID is recorded. A show with such a project stays
+  hidden with its address taken, and the log says so each hour, but its
+  owner's domain is let go of.
+- **Photos and logos.** Sites link to them in Blob, so they stay until their
+  show is deleted. A show can upload 500 (`limits.ts`), counted by listing
+  its folders. An upload is at most 4 MB, because Vercel refuses a request
+  over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview

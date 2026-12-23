@@ -442,7 +442,7 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
   const show = showFor('lapsedlease', { state: 'trial' });
   await store.saveShow(show);
   // Set up first, so the stall below happens in the attach itself.
-  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject('lapsedlease', async () => true) });
+  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject({ slug: 'lapsedlease', createdAt: new Date() }, async () => true) });
   const real = platform.platform.hosting.addDomain;
   const realNow = Date.now;
   let stalled = false;
