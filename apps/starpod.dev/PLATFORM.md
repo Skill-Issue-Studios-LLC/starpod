@@ -181,8 +181,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   always tried on the next pass and starts the waits over, and a site that
   is offline though its plan is active is tried on every pass. Each rebuild's
   record carries on how many failed in a row before it, so old records can
-  go, and after the second the owner is emailed, once until a build works or
-  they publish.
+  go, and after the second the owner is emailed, once until a build works,
+  they publish or the site goes offline.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
