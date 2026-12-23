@@ -91,6 +91,7 @@ export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial'), ended: v.optional(v.array(v.string())) }),
   v.object({ state: v.literal('active'), ...subscription }),
   v.object({ state: v.literal('past_due'), ...subscription }),
+  v.object({ state: v.literal('paused'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })
 ]);
 export type Plan = v.InferOutput<typeof PlanSchema>;

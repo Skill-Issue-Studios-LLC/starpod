@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
+import { nextLookMs } from '../../lib/payment-looks';
+import { mail } from '../../lib/product';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
@@ -23,7 +25,7 @@ import SharingSection from './SharingSection';
 import ShowSection from './ShowSection';
 import SponsorPage from './SponsorPage';
 import SponsorsSection from './SponsorsSection';
-import { CheckIcon, Section, Spinner } from './ui';
+import { CheckIcon, quietButton, Section, Spinner } from './ui';
 
 export type SettingsProps = {
   show: { id: string; ownerId: string; slug: string; title: string; artwork?: string };
@@ -43,6 +45,8 @@ export type SettingsProps = {
   building: Deployment | null;
   /** Back from Standard's checkout. */
   subscribed: 'paid' | 'pending' | null;
+  /** Which look for a pending payment this page is, from 1. */
+  look: number;
   /** The feed's episodes, oldest first, for the people and sponsor pages. */
   episodes: EpisodeOption[];
   /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
@@ -157,8 +161,20 @@ export default function Settings(props: SettingsProps) {
 
   // Back from checkout, paid: publish what Publish was pressed on, if that
   // is still the draft; edited meanwhile (another tab), leave it to the
-  // owner. Still confirming: look again shortly.
+  // owner. Still confirming: look again shortly, for a while.
   const [returnPublish, setReturnPublish] = useState<'started' | 'left' | null>(null);
+  const wait = props.subscribed === 'pending' ? nextLookMs(props.look) : null;
+  const [checking, setChecking] = useState(false);
+  // Reloads to look again, but only once every edit is saved: a reload
+  // would drop one still on its way, and the page that would retry it.
+  const lookAgain = async (look: number) => {
+    const saved = await save.flush();
+    if (saved && sameSettings(saved, onScreen.current)) {
+      location.replace(`${location.pathname}?subscribed=${look}`);
+      return true;
+    }
+    return false;
+  };
   useEffect(() => {
     if (!props.subscribed) return;
     history.replaceState(null, '', location.pathname);
@@ -176,18 +192,12 @@ export default function Settings(props: SettingsProps) {
       }
       return;
     }
-    // Reloads to look again, but only once every edit is saved: a reload
-    // would drop one still on its way, and the page that would retry it.
+    if (wait === null) return;
     let timer: ReturnType<typeof setTimeout>;
-    const lookAgain = async () => {
-      const saved = await save.flush();
-      if (saved && sameSettings(saved, onScreen.current)) {
-        location.replace(`${location.pathname}?subscribed=1`);
-      } else {
-        timer = setTimeout(lookAgain, 2500);
-      }
+    const look = async () => {
+      if (!(await lookAgain(props.look + 1))) timer = setTimeout(look, wait);
     };
-    timer = setTimeout(lookAgain, 2500);
+    timer = setTimeout(look, wait);
     return () => clearTimeout(timer);
   }, []);
 
@@ -255,7 +265,30 @@ export default function Settings(props: SettingsProps) {
           </button>
         </div>
 
-        {props.subscribed && (
+        {props.subscribed === 'pending' && wait === null ? (
+          <div class="mt-6 space-y-3 rounded-2xl bg-panel p-5 ring-1 ring-hair-strong" role="status">
+            <p class="display text-xl text-ink">We haven’t heard about your payment yet</p>
+            <p class="max-w-prose text-[15px] text-soft">
+              If you paid, you don’t need to pay again. Polar can take up to half an hour to tell us. Your plan starts by
+              itself when it does, and then you can press Publish. If it hasn’t started by then,{' '}
+              <a class="text-aqua underline-offset-4 hover:underline" href={mail(`My payment for ${show.slug} is not confirmed`)}>
+                email us
+              </a>
+              .
+            </p>
+            <button
+              type="button"
+              class={quietButton}
+              disabled={checking}
+              onClick={async () => {
+                setChecking(true);
+                if (!(await lookAgain(1))) setChecking(false);
+              }}
+            >
+              {checking ? 'Checking…' : 'Check again'}
+            </button>
+          </div>
+        ) : props.subscribed && (
           <div class="subscribed mt-6 rounded-2xl bg-aqua/10 p-5 ring-1 ring-aqua/40" role="status">
             <p class="display text-xl text-ink">You’re on Standard. Thank you.</p>
             <p class="mt-1 flex items-center gap-2 text-[15px] text-soft">
@@ -339,7 +372,7 @@ export default function Settings(props: SettingsProps) {
             unpublished={unpublished}
             neverPublished={!published}
             problems={problems}
-            canGoLive={props.canGoLive}
+            canGoLive={props.canGoLive || props.plan === 'paused'}
             siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}

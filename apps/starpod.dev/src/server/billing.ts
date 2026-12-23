@@ -7,9 +7,8 @@ import { syncWithPlan } from './publish';
 
 /**
  * Applies a payment event, from Polar's webhook or the fake checkout. Safe
- * to repeat: the plan machine ignores events that no longer apply. Then
- * takes the site offline or brings it back; if that fails, the hourly
- * pass does it (takeOffline, redeployIfStale).
+ * to repeat: the plan machine ignores events that no longer apply. The
+ * site follows with syncAfterBilling.
  *
  * The plan changes only while the owner who bought the subscription still
  * holds the show. A former owner's checkout that completes after a claim
@@ -40,6 +39,15 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
       await platform.billing.revokeSubscription(subscriptionId);
     }
   }
+}
+
+/**
+ * Takes the site offline or brings it back, as the saved plan now has it. It
+ * may send a whole build, which takes longer than Polar waits for an answer.
+ * Never throws: if it fails, the hourly pass does it (takeOffline,
+ * redeployIfStale).
+ */
+export async function syncAfterBilling(showId: string): Promise<void> {
   try {
     await syncWithPlan(showId);
   } catch (error) {

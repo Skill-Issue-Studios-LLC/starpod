@@ -797,7 +797,11 @@ const latestProduction = (showId: string) => async () =>
 
 test('a site whose plan ends goes offline, keeps what it published, and comes back on subscribing again', async () => {
   const { deploy, redeployIfStale, refreshDeployment } = await import('../src/server/publish');
-  const { handleBillingEvent } = await import('../src/server/billing');
+  const { handleBillingEvent, syncAfterBilling } = await import('../src/server/billing');
+  const deliver = async (event: BillingEvent) => {
+    await handleBillingEvent(event);
+    await syncAfterBilling(event.showId);
+  };
   const show = showFor('lapsing', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus');
@@ -807,22 +811,39 @@ test('a site whose plan ends goes offline, keeps what it published, and comes ba
   const offline = vi.spyOn(platform.platform.hosting, 'takeOffline');
 
   const ended = { showId: 'lapsing', subscriptionId: 'sub_1', changes: [{ type: 'ended', subscriptionId: 'sub_1' }] } satisfies BillingEvent;
-  await handleBillingEvent(ended);
+  await deliver(ended);
   // Sent once: not again while it builds, nor once production serves it.
-  await handleBillingEvent(ended);
+  await deliver(ended);
   const sent = (await store.deploymentsOf('lapsing')).find((d) => d.offline)!;
   await refreshDeployment(sent.id);
-  await handleBillingEvent(ended);
+  await deliver(ended);
   expect(offline).toHaveBeenCalledTimes(1);
   expect((await store.getShow('lapsing'))!.published?.blurb).toBe('mine');
 
-  await handleBillingEvent({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
+  await deliver({ showId: 'lapsing', subscriptionId: 'sub_2', changes: [{ type: 'subscribed', subscriptionId: 'sub_2' }] });
   const rebuilt = (await store.deploymentsOf('lapsing')).find((d) => d.state === 'building')!;
   expect(rebuilt).toMatchObject({ target: 'production', publishes: { settings: { blurb: 'mine' } } });
   await refreshDeployment(rebuilt.id);
   // Production serves the published build again: nothing left to bring back.
   expect(await redeployIfStale('lapsing', (await store.getShow('lapsing'))!.feed.fingerprint)).toBeNull();
   for (const spy of [offline, status, production]) spy.mockRestore();
+});
+
+test('publishing on a paused plan says to resume it, and sells no second subscription', async () => {
+  const { POST } = await import('../src/pages/api/shows/[id]/publish');
+  const show = showFor('pausedpublish', { state: 'paused', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const checkout = vi.spyOn(platform.platform.billing, 'checkoutSubscription');
+  const response = await POST({
+    params: { id: show.id },
+    request: new Request('https://starpod.dev/api', { method: 'POST', body: JSON.stringify(settings) }),
+    locals: { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } },
+    url: new URL('https://starpod.dev/api')
+  } as unknown as Parameters<typeof POST>[0]);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain('paused');
+  expect(checkout).not.toHaveBeenCalled();
+  checkout.mockRestore();
 });
 
 test('an offline page waits for production to settle, and is sent again until production serves it', async () => {

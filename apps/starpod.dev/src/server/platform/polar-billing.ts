@@ -2,7 +2,7 @@ import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';
-import type { Billing, BillingEvent } from './types';
+import { BadSignature, type Billing, type BillingEvent } from './types';
 
 /**
  * Polar is the merchant of record: it sells Standard to the show, and
@@ -15,7 +15,13 @@ import type { Billing, BillingEvent } from './types';
  * read here are parsed.
  */
 const SubscriptionEvent = v.object({
-  type: v.picklist(['subscription.active', 'subscription.past_due', 'subscription.revoked']),
+  type: v.picklist([
+    'subscription.active',
+    'subscription.past_due',
+    'subscription.paused',
+    'subscription.resumed',
+    'subscription.revoked'
+  ]),
   data: v.object({ id: v.string(), metadata: v.object({ showId: v.string(), ownerId: v.optional(v.string()) }) })
 });
 
@@ -23,17 +29,21 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
   const parsed = v.safeParse(SubscriptionEvent, payload);
   if (!parsed.success) return null;
   const { type, data } = parsed.output;
-  const change: PlanEvent =
-    // Sent when a subscription starts, and again when a late payment recovers it.
-    type === 'subscription.active'
-      ? { type: 'subscribed', subscriptionId: data.id }
-      : type === 'subscription.past_due'
-        ? { type: 'payment_failed', subscriptionId: data.id }
-        : // Access ends: at the end of a canceled period, or when retries run out.
-          // `subscription.canceled` only schedules that, so the site stays live until then.
-          { type: 'ended', subscriptionId: data.id };
+  const change: PlanEvent = { type: CHANGES[type], subscriptionId: data.id };
   return { showId: data.metadata.showId, ownerId: data.metadata.ownerId, subscriptionId: data.id, changes: [change] };
 }
+
+const CHANGES = {
+  // Sent when a subscription starts, and again when a late payment recovers it.
+  'subscription.active': 'subscribed',
+  'subscription.resumed': 'subscribed',
+  'subscription.past_due': 'payment_failed',
+  // Polar stops billing and revokes access until the subscription resumes.
+  'subscription.paused': 'paused',
+  // Access ends: at the end of a canceled period, or when retries run out.
+  // `subscription.canceled` only schedules that, so the site stays live until then.
+  'subscription.revoked': 'ended'
+} as const satisfies Record<v.InferOutput<typeof SubscriptionEvent>['type'], PlanEvent['type']>;
 
 /** Polar's subscription calls that the plan is read from. */
 export type Subscriptions = {
@@ -67,7 +77,12 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  * An event's own subscription that no longer gives access is recorded as
  * ended first, whatever else holds: ended ones never come back, so of two
  * deliveries read at different moments, the one committed last can't make
- * a revoked subscription current again.
+ * a revoked subscription current again. A paused one can come back, so it
+ * is recorded as paused.
+ *
+ * Polar reads its API from a replica, which can lag behind the event. So a
+ * revocation holds whatever the lookup says, and so does an activation that
+ * finds the subscription paused: a pause only starts a paid period later.
  *
  * Only subscriptions bought by the event's owner count (and ones from
  * before owners were recorded), so a former owner's subscription never
@@ -79,19 +94,23 @@ export async function currentChange(
   event: BillingEvent
 ): Promise<BillingEvent> {
   const { showId, ownerId, subscriptionId } = event;
+  const said = event.changes[0]?.type;
   const sameOwner = (s: PolarSubscription) => {
     const bought = s.metadata?.ownerId;
     return typeof bought !== 'string' || ownerId === undefined || bought === ownerId;
   };
-  const [own, { items }] = await Promise.all([
+  const [found, { items }] = await Promise.all([
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
   ]);
+  const status =
+    said === 'ended' ? 'canceled' : said === 'subscribed' && found.status === 'paused' ? 'active' : found.status;
+  const own = { ...found, status };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
   const newest = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))]
     .filter((s) => isLive(s.status))
     .sort((a, b) => since(b) - since(a))[0];
-  const changes: PlanEvent[] = isLive(own.status) ? [] : [{ type: 'ended', subscriptionId }];
+  const changes: PlanEvent[] = isLive(status) ? [] : [{ type: status === 'paused' ? 'paused' : 'ended', subscriptionId }];
   if (newest) {
     changes.push({ type: 'subscribed', subscriptionId: newest.id });
     if (newest.status === 'past_due') changes.push({ type: 'payment_failed', subscriptionId: newest.id });
@@ -142,6 +161,7 @@ export function polarBilling(options: {
       } catch (error) {
         // A signed event of a type this SDK does not know yet is not ours to handle.
         if (error instanceof webhooks.PolarWebhookUnknownTypeError) return null;
+        if (error instanceof webhooks.PolarWebhookVerificationError) throw new BadSignature(error.message);
         throw error;
       }
       const parsed = toBillingEvent(event);

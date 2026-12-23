@@ -2,7 +2,9 @@ import { createHmac } from 'node:crypto';
 
 import { expect, test } from 'vitest';
 
+import type { Plan } from '../src/server/model';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
+import { BadSignature } from '../src/server/platform/types';
 
 // Polar's webhooks, signed the way Polar signs them (Standard Webhooks:
 // HMAC-SHA256 of "<id>.<timestamp>.<body>" with the secret's base64 key).
@@ -102,6 +104,41 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   });
 });
 
+test('a subscription Polar says has ended is ended, though a lookup that lags still shows it active', async () => {
+  held = [];
+  hold('sub_1', 'active', '2026-12-01T00:00:00Z');
+  const revoked = () => billing.parseWebhook(delivery(subscription('subscription.revoked')));
+  expect(await revoked()).toMatchObject({ changes: [{ type: 'ended', subscriptionId: 'sub_1' }] });
+  // Another one, still paid for, stays the plan's, even if the ended one is newer.
+  hold('sub_0', 'active', '2026-11-01T00:00:00Z');
+  expect(await revoked()).toMatchObject({
+    changes: [
+      { type: 'ended', subscriptionId: 'sub_1' },
+      { type: 'subscribed', subscriptionId: 'sub_0' }
+    ]
+  });
+});
+
+test('a paused subscription takes the plan with it until it resumes', async () => {
+  const { canGoLive, nextPlan } = await import('../src/server/plan');
+  let plan: Plan = { state: 'active', subscriptionId: 'sub_1' };
+  const deliver = async (type: string) => {
+    plan = (await billing.parseWebhook(delivery(subscription(type))))!.changes.reduce(nextPlan, plan);
+  };
+  held = [];
+  hold('sub_1', 'paused', '2026-12-01T00:00:00Z');
+  await deliver('subscription.paused');
+  expect(plan).toEqual({ state: 'paused', subscriptionId: 'sub_1' });
+  expect(canGoLive(plan)).toBe(false);
+  // A pause starts a paid period after the last activation, so this lookup lags behind the event.
+  await deliver('subscription.resumed');
+  expect(plan).toEqual({ state: 'active', subscriptionId: 'sub_1' });
+  await deliver('subscription.paused');
+  held[0].status = 'canceled';
+  await deliver('subscription.revoked');
+  expect(plan).toEqual({ state: 'canceled', subscriptionId: 'sub_1' });
+});
+
 test('a cancellation waits for the period to end; other events and other products are ignored', async () => {
   expect(await billing.parseWebhook(delivery(subscription('subscription.canceled')))).toBeNull();
   expect(await billing.parseWebhook(delivery({ type: 'order.paid', data: { id: 'ord_1', metadata: {} } }))).toBeNull();
@@ -111,7 +148,19 @@ test('a cancellation waits for the period to end; other events and other product
 
 test('a request not signed with our secret is refused', async () => {
   const forged = `whsec_${Buffer.from('someone else').toString('base64')}`;
-  await expect(billing.parseWebhook(delivery(subscription('subscription.active'), forged))).rejects.toThrow();
+  await expect(billing.parseWebhook(delivery(subscription('subscription.active'), forged))).rejects.toThrow(BadSignature);
+});
+
+test('a signed event Polar can’t be asked about fails as itself, not as a bad signature', async () => {
+  const down = polarBilling({
+    accessToken: 'unused',
+    webhookSecret: secret,
+    environment: 'sandbox',
+    subscriptions: { ...subscriptions, get: () => Promise.reject(new Error('Polar is down')) }
+  });
+  const failure = await down.parseWebhook(delivery(subscription('subscription.active'))).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Error);
+  expect(failure).not.toBeInstanceOf(BadSignature);
 });
 
 test('two deliveries read at different moments leave a show canceled once both subscriptions are revoked', async () => {
