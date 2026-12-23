@@ -47,6 +47,33 @@ describe('defineStarpodConfig', () => {
     ).toThrow(/link icon must be one of/);
   });
 
+  it("accepts a sponsor from the cast, and refuses one without a cast", () => {
+    const sponsor = { id: 'acme', role: 'Glassware sponsor', until: '2027-06-30' };
+    expect(
+      defineStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor }).sponsor
+    ).toEqual(sponsor);
+    expect(() => validateStarpodConfig({ ...validConfig, sponsor })).toThrow(/needs cast too/);
+  });
+
+  it("names what is wrong with a sponsor", () => {
+    expect(() =>
+      validateStarpodConfig({
+        ...validConfig,
+        cast: castFile('./cast.json'),
+        sponsor: {
+          id: 'acme',
+          role: '',
+          // @ts-expect-error: not a placement
+          placements: ['title'],
+          photo: 'photos/acme.webp',
+          until: 'June'
+        }
+      })
+    ).toThrow(
+      /sponsor\.role is required[\s\S]*can be: sidebar, band[\s\S]*sponsor\.photo must be[\s\S]*a date like/
+    );
+  });
+
   it('rejects a non-URL rssFeed and names the field', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, rssFeed: 'not a url' })

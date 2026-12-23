@@ -1,0 +1,57 @@
+---
+import type { SponsorOnShow } from '../../lib/show-sponsor';
+import SponsorLogo from './SponsorLogo.astro';
+
+export interface Props {
+  class?: string;
+  sponsor: SponsorOnShow;
+}
+
+const { class: className, sponsor } = Astro.props;
+const { action, blurb, link, name, photo, role, url } = sponsor;
+const elsewhere = link && /^https?:\/\//i.test(link.href);
+---
+
+<section
+  aria-label={role}
+  class:list={['sponsor-band', photo ? 'sponsor-band-photo' : 'sponsor-band-type', className]}
+>
+  {
+    photo && (
+      <img
+        alt=""
+        class="sponsor-band-img"
+        decoding="async"
+        height={photo.height}
+        loading="lazy"
+        sizes="(min-width: 1024px) min(1230px, calc(100vw - 330px)), 100vw"
+        src={photo.src}
+        srcset={photo.srcset}
+        width={photo.width}
+      />
+    )
+  }
+  <h2 class="sponsor-band-name m-0 text-balance">
+    {!photo && sponsor.img && <SponsorLogo sponsor={sponsor} />}
+    <span>{name}</span>
+  </h2>
+  <p class="sponsor-band-blurb m-0 max-w-blurb leading-normal">
+    <span class="font-demibold">{role}.</span>
+    {blurb}
+  </p>
+  <p class="sponsor-band-links m-0 flex flex-wrap items-center gap-x-5.5 gap-y-2.5 font-demibold">
+    <a class="sponsor-band-action" href={url} rel="sponsored noopener" target="_blank">{action}</a>
+    {
+      link && (
+        <a
+          class="sponsor-band-link"
+          href={link.href}
+          rel={elsewhere ? 'noopener' : undefined}
+          target={elsewhere ? '_blank' : undefined}
+        >
+          {link.label}
+        </a>
+      )
+    }
+  </p>
+</section>

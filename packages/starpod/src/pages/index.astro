@@ -4,16 +4,20 @@ import '../styles/explorer.css';
 import EpisodeList from 'virtual:starpod/components/EpisodeList';
 import { loadArchive } from '../components/explorer/archive';
 import Hero from '../components/explorer/Hero.astro';
+import SponsorBand from '../components/sponsor/SponsorBand.astro';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
+import { getShowSponsor } from '../lib/show-sponsor';
 
 const episodes = await getAllEpisodes();
 const show = await getShowInfo();
+const sponsor = await getShowSponsor();
 const { cards, people, years } = await loadArchive(episodes, show);
 ---
 
 <Layout title={show.title}>
   <h1 class="sr-only">{show.title}</h1>
   {cards[0] && <Hero card={cards[0]} show={show} />}
+  {sponsor?.inBand && !sponsor.inSidebar && <SponsorBand class="sponsor-band-home" sponsor={sponsor} />}
   <EpisodeList
     cards={cards}
     episodes={episodes}

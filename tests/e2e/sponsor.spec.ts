@@ -1,0 +1,56 @@
+import { featured, sponsor } from '../fixture-site/feed/episodes';
+import { expect, test } from './fixture';
+
+// The show's own sponsor, from the fixture config's `sponsor`: placed in the
+// sidebar and as a band at the end of each page.
+
+const role = 'Fixture sponsor';
+
+test('the sponsor is in the sidebar of every page, as a paid link', async ({ page }) => {
+  for (const path of ['/', '/about', `/${featured.sections.slug}`]) {
+    await page.goto(path);
+    const link = page.locator('.rail').getByRole('link', { name: `${sponsor.name}, ${role}` });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', sponsor.url);
+    await expect(link).toHaveAttribute('rel', /\bsponsored\b/);
+  }
+});
+
+test('the band ends a page, and the home page leaves it to the sidebar', async ({ page }) => {
+  await page.goto('/about');
+  const band = page.getByRole('region', { name: role });
+  await expect(band.getByRole('heading', { name: sponsor.name })).toBeVisible();
+  await expect(band.getByRole('link', { name: 'See the fixtures' })).toHaveAttribute(
+    'rel',
+    /\bsponsored\b/
+  );
+  await expect(band.getByRole('link', { name: 'Meet the show' })).toHaveAttribute('href', '/about');
+  await expect(page.locator('main > :last-child')).toHaveAttribute('aria-label', role);
+
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: role })).toHaveCount(0);
+});
+
+test('a collapsed sidebar keeps the logo and names the sponsor on hover', async ({ page }) => {
+  await page.goto('/about');
+  await page.locator('.rail-toggle').click();
+  await expect(page.locator('html')).toHaveAttribute('data-rail', 'collapsed');
+  const link = page.locator('.rail').getByRole('link', { name: `${sponsor.name}, ${role}` });
+  await expect(link.locator('.show-sponsor-mark svg')).toBeVisible();
+  await expect(link.locator('.show-sponsor-open')).toBeHidden();
+  await expect.poll(async () => (await link.boundingBox())!.width).toBeLessThanOrEqual(48);
+  await link.hover();
+  await expect(page.locator('#rail-tip')).toHaveText(`${sponsor.name}, ${role}`);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the sponsor is in the More sheet', async ({ page }) => {
+    await page.goto('/about');
+    await page.locator('.tabbar').getByRole('button', { name: 'More' }).click();
+    await expect(
+      page.locator('#more-sheet').getByRole('link', { name: `${sponsor.name}, ${role}` })
+    ).toBeVisible();
+  });
+});
