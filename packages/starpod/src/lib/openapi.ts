@@ -231,7 +231,7 @@ export function generateOpenApiSpec(
               in: 'path',
               required: true,
               description:
-                'Episode slug, or episode number when the feed gives one, as listed in the episodes index',
+                'Episode slug, as listed in the episodes index. An episode number redirects to it, or gives a summary with a link to it',
               schema: { type: 'string' }
             }
           ],
