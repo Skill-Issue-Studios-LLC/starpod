@@ -197,7 +197,8 @@ export function faceOf(
               src,
               width: size,
               height: size,
-              format: 'webp'
+              format: 'webp',
+              quality: 75
             })
           ).src;
         } catch {

@@ -143,6 +143,7 @@ export function generateLlmsTxt(
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
+  content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
 
   // Machine-readable endpoints, listed by name for discoverability
@@ -492,4 +493,31 @@ export function generateContactMarkdown(
   }
 
   return markdown;
+}
+
+/**
+ * Generate llms-full.txt: the llms.txt header, then every episode's markdown
+ * twin, in the feed's order, without its transcript, which is linked
+ * instead.
+ */
+export function generateLlmsFullTxt(
+  show: Show,
+  episodes: Episode[],
+  config: StarpodConfig,
+  transcriptSlugs: Set<string>,
+  siteUrl?: URL
+): string {
+  const baseUrl = siteUrl?.origin || '';
+
+  let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
+
+  for (const episode of episodes) {
+    const markdown = generateEpisodeMarkdown(episode, show, config);
+    content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
+    content += transcriptSlugs.has(episode.episodeSlug)
+      ? `## Transcript\n\n[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)\n\n`
+      : `## Transcript\n\nTranscript not available for this episode.\n\n`;
+  }
+
+  return content;
 }

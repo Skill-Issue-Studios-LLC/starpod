@@ -25,6 +25,7 @@ describe('Robots.txt', () => {
 
     it('should reference LLM-specific resources', () => {
       expect(robotsTxt).toContain('/llms.txt');
+      expect(robotsTxt).toContain('/llms-full.txt');
       expect(robotsTxt).toContain('/for-llms');
       expect(robotsTxt).toContain('/episodes-index.html.md');
     });

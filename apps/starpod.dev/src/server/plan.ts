@@ -8,10 +8,10 @@ export type PlanEvent =
   | { type: 'ended'; subscriptionId: string };
 
 /** Every subscription of the plan's that has ended. */
-const endedOf = (plan: Plan): string[] =>
-  plan.state === 'trial'
-    ? []
-    : [...(plan.ended ?? []), ...(plan.state === 'canceled' ? [plan.subscriptionId] : [])];
+const endedOf = (plan: Plan): string[] => [
+  ...(plan.ended ?? []),
+  ...(plan.state === 'canceled' ? [plan.subscriptionId] : [])
+];
 
 const withEnded = (ended: string[]) => (ended.length ? { ended } : {});
 

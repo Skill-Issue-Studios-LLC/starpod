@@ -79,3 +79,20 @@ test('the send button keeps its focus, and sends once, while sending', async ({ 
   await expect(page.getByText('Message sent')).toBeVisible();
   expect(sent).toHaveLength(1);
 });
+
+test('a message over the limit is not sent, and says how long it is', async ({ page }) => {
+  const sent = await open(page, { status: 200, json: { message: 'Thanks!' } });
+  await fill(page, 'a'.repeat(4001));
+  await send(page).click();
+  const message = page.getByLabel('Message');
+  await expect(message).toBeFocused();
+  expect(
+    await message.evaluate((el: HTMLTextAreaElement) => el.validationMessage)
+  ).toBe('Keep your message to 4,000 characters. It is 4,001.');
+  expect(sent).toEqual([]);
+
+  await message.fill('a'.repeat(4000));
+  await send(page).click();
+  await expect(page.getByText('Message sent')).toBeVisible();
+  expect(sent).toHaveLength(1);
+});

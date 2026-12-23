@@ -174,9 +174,8 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <link rel="preload" as="image" href={show.image} />
     <Font cssVariable="--astro-font-familjen" preload />
-    <Font cssVariable="--astro-font-archivo" />
+    <Font cssVariable="--astro-font-archivo" preload />
     <Font cssVariable="--astro-font-young-serif" />
 
     <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
@@ -238,7 +237,7 @@ const publicationLinkTag =
                 data-tip={show.title}
                 {...{ 'data-⚓️-to': '--slot', 'data-⚓️-fill': '' }}
               >
-                <ShowArtwork image={show.image} />
+                <ShowArtwork image={show.image} sizes="72px" srcset={show.imageSrcset} />
                 <!-- The now-playing ring holds the media clock itself: the art
                      is an anchored piece, and a write to it re-lays them all. -->
                 <i
@@ -374,7 +373,9 @@ const publicationLinkTag =
              keyboard and assistive tech it's the same link, so it stays out
              of their way. -->
         <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
-          <span class="w-9 flex-none"><ShowArtwork image={show.image} /></span>
+          <span class="w-9 flex-none"
+            ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
+          >
           <a aria-hidden="true" class="truncate no-underline" href="/" tabindex="-1"
             >{show.title}</a
           >

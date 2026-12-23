@@ -21,7 +21,7 @@ import {
   type FeedPerson,
   type FeedVideo
 } from './feed-media';
-import { optimizeImage } from './optimize-episode-image';
+import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
 import { truncate } from '../utils/truncate';
@@ -88,6 +88,8 @@ export interface Show {
   title: string;
   description: string;
   image: string;
+  /** The show's artwork at the widths its slots in the shell can need. */
+  imageSrcset?: string;
   link: string;
 }
 
@@ -171,10 +173,13 @@ const Text = pipe(
 
 export const getShowInfo = once(async (config?: StarpodConfig) => {
   const showInfo = (await readFeed(await resolveRssFeed(config))) as Show;
-  showInfo.image = (await optimizeImage(showInfo.image, {
+  const art = await optimizeImageSet(showInfo.image, {
     height: 640,
-    width: 640
-  })) as string;
+    width: 640,
+    widths: [160, 320, 640]
+  });
+  showInfo.image = art?.src as string;
+  showInfo.imageSrcset = art?.srcset;
   return showInfo;
 });
 
