@@ -104,12 +104,16 @@ async function readTranscriptText(episode: Episode): Promise<string> {
 /**
  * Start downloading the feed transcripts the build will read: those of the
  * episodes whose timed lines `getEpisodeCues` can't take from a markdown
- * transcript. Server-only.
+ * transcript. Never rejects, as its callers don't wait for it: a collection
+ * that can't be read fails the lookups that do. Server-only.
  */
 export async function prefetchFeedTranscripts(
   episodes: Array<Episode>
 ): Promise<void> {
-  const entries = await loadTranscripts();
+  const entries = await loadTranscripts().catch(() => undefined);
+  if (!entries) {
+    return;
+  }
   prefetchTranscripts(
     episodes.filter((episode) => !markdownCues(pick(entries, episode)).length)
   );
