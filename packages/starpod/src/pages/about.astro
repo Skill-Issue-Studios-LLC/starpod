@@ -263,7 +263,7 @@ const voiceName: Record<number, string> = {
               )}
 
               {linksFor(host).length > 0 && (
-                <ul class="ab-host-links row-start-6 mx-6 mt-1 flex flex-wrap gap-2 self-start">
+                <ul class="ab-host-links row-start-6 mx-6 mt-1 flex flex-wrap gap-2 self-start pointer-coarse:gap-y-3.5">
                   {linksFor(host).map(({ href, Icon, label }) => (
                     <li>
                       <a
