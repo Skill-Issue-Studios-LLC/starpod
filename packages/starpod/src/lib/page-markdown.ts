@@ -96,7 +96,7 @@ const sourceProcessor = createMarkdownProcessor({
 });
 
 /** A page's markdown for its twin, without what the page itself leaves out. */
-async function markdownSource(markdown: string): Promise<string> {
+export async function markdownSource(markdown: string): Promise<string> {
   const { metadata } = await (await sourceProcessor).render(markdown);
   const source = String(metadata.frontmatter.source);
   // The text on either side of a cut can join into a new tag.

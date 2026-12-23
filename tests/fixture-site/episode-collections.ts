@@ -12,7 +12,7 @@ export const collections = [
   {
     slug: 'start-here',
     title: 'Start here',
-    intro: 'New to the show? **Three episodes** to begin with, and [who we are](/about).',
+    intro: 'New to the show? **Three episodes** to begin with, and [who we are](/about).<!-- Changes in spring. -->',
     description: 'Three episodes to begin with.',
     // By slug and by feed id, oldest first; the third names no episode.
     episodes: [firstTimer.slug, sections.guid, 'no-such-episode', hero.guid]

@@ -72,6 +72,8 @@ test('collections have markdown twins, and llms.txt and the sitemap list them', 
   const twin = await request.get('/collections/start-here.html.md');
   expect(twin.headers()['content-type']).toContain('text/markdown');
   const markdown = await twin.text();
+  expect(markdown).toContain('and [who we are](/about).');
+  expect(markdown).not.toContain('<!--');
   const places = startHere.map(({ path }) => markdown.indexOf(`${path}.html.md`));
   expect(places).not.toContain(-1);
   expect(places).toEqual(places.toSorted((a, b) => a - b));
