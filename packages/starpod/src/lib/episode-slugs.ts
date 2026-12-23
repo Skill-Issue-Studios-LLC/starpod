@@ -75,8 +75,9 @@ export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> 
     if (item.itunes_episodeType === 'trailer' || !playable(item.enclosures).length) {
       continue;
     }
+    // Astro writes a page's file under its NFC name, so its slug is NFC too.
     // A title can be all punctuation.
-    const plain = dasherize(item.title) || 'episode';
+    const plain = dasherize(item.title).normalize() || 'episode';
     let slug = plain;
     if (taken.has(slug)) {
       slug = `${plain}-${episodeNumber(item)?.toLowerCase() ?? 2}`;
