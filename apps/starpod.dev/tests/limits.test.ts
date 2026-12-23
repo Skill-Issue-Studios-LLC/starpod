@@ -299,6 +299,66 @@ describe('previews', () => {
     read.mockRestore();
   });
 
+  test('a preview whose answer was lost holds the next until the host is asked', async () => {
+    const show = { ...(await makeShow('unsure', 'ada')), projectId: 'prj_unsure' };
+    await store.updateShow('unsure', { projectId: 'prj_unsure' });
+    const now = Date.now();
+    const started = await limits.startPreview(ada, show, now - 3 * MINUTE);
+    if (!started.ok) throw new Error(started.message);
+    const { deployPreview } = await import('../src/server/publish');
+    const feed = await import('../src/server/feed');
+    const read = vi.spyOn(feed, 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'f' } as never);
+    const files = vi.spyOn(await import('../src/server/site/files'), 'siteFiles').mockReturnValue([]);
+    const deploy = vi.spyOn(platform.hosting, 'deploy').mockRejectedValue(new Error('socket hang up'));
+    await expect(deployPreview(show, show.draft, started.reserved)).rejects.toThrow('socket hang up');
+    expect(await store.deploymentsOf('unsure')).toMatchObject([{ id: started.reserved, state: 'building' }]);
+    expect(await limits.startPreview(ada, show, now)).toMatchObject({ ok: false });
+    // The host took it after all: found under the reservation, and followed.
+    const find = vi.spyOn(platform.hosting, 'findDeployment').mockResolvedValue({ id: 'dpl_unsure' });
+    const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
+    expect(await limits.canPreview(ada, show, now)).toMatchObject({ ok: false });
+    expect(await store.getDeployment('dpl_unsure')).toMatchObject({ state: 'building' });
+    for (const spy of [deploy, files, read, find, status]) spy.mockRestore();
+  });
+
+  test('a preview the host never took frees the next once it is stale', async () => {
+    const show = { ...(await makeShow('refused', 'ada')), projectId: 'prj_refused' };
+    await store.updateShow('refused', { projectId: 'prj_refused' });
+    const now = Date.now();
+    const started = await limits.startPreview(ada, show, now - 3 * MINUTE);
+    if (!started.ok) throw new Error(started.message);
+    const { deployPreview } = await import('../src/server/publish');
+    const feed = await import('../src/server/feed');
+    const read = vi.spyOn(feed, 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'f' } as never);
+    const files = vi.spyOn(await import('../src/server/site/files'), 'siteFiles').mockReturnValue([]);
+    const deploy = vi.spyOn(platform.hosting, 'deploy').mockRejectedValue(new Error('refused'));
+    await expect(deployPreview(show, show.draft, started.reserved)).rejects.toThrow('refused');
+    const find = vi.spyOn(platform.hosting, 'findDeployment').mockResolvedValue(null);
+    expect(await limits.canPreview(ada, show, now)).toMatchObject({ ok: false });
+    expect(await limits.canPreview(ada, show, now + limits.PREVIEW_STALE_MS)).toEqual({ ok: true });
+    // Still counted: the host may have built it.
+    expect((await store.countPreviews({ countedFor: 'ada', since: new Date(now - 4 * MINUTE) })).count).toBe(1);
+    for (const spy of [deploy, files, read, find]) spy.mockRestore();
+  });
+
+  test('a preview the host turned down frees the next at once', async () => {
+    const show = { ...(await makeShow('turned-down', 'ada')), projectId: 'prj_turned_down' };
+    await store.updateShow('turned-down', { projectId: 'prj_turned_down' });
+    const now = Date.now();
+    const started = await limits.startPreview(ada, show, now - 3 * MINUTE);
+    if (!started.ok) throw new Error(started.message);
+    const { deployPreview } = await import('../src/server/publish');
+    const feed = await import('../src/server/feed');
+    const read = vi.spyOn(feed, 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'f' } as never);
+    const files = vi.spyOn(await import('../src/server/site/files'), 'siteFiles').mockReturnValue([]);
+    const refusal = Object.assign(new Error('bad files'), { statusCode: 400 });
+    const deploy = vi.spyOn(platform.hosting, 'deploy').mockRejectedValue(refusal);
+    await expect(deployPreview(show, show.draft, started.reserved)).rejects.toThrow('bad files');
+    expect(await store.deploymentsOf('turned-down')).toMatchObject([{ id: started.reserved, state: 'error' }]);
+    expect(await limits.canPreview(ada, show, now)).toEqual({ ok: true });
+    for (const spy of [deploy, files, read]) spy.mockRestore();
+  });
+
   test('a finished preview whose answer was lost doesn’t hold up the next', async () => {
     const show = { ...(await makeShow('lost', 'ada')), projectId: 'prj_lost' };
     await store.updateShow('lost', { projectId: 'prj_lost' });
