@@ -1,5 +1,6 @@
 ---
 import type { BreadcrumbList, WithContext } from 'schema-dts';
+import pages from 'virtual:starpod/pages';
 
 import JsonLd from './JsonLd.astro';
 
@@ -20,14 +21,19 @@ function titleize(segment: string): string {
 
 // Every path segment becomes a crumb, so nested routes (e.g. a site's
 // /collections/some-collection page) get intermediate crumbs linking to
-// their cumulative path. The final crumb uses the page's own title.
+// their cumulative path. The final crumb uses the page's own title. A page of
+// the config may sit under a path that has no page, which gets no crumb.
 const segments = pathname.split('/').filter(Boolean);
+const paths = pages.map(({ path }) => `/${path}`);
+const isConfigPage = paths.includes(Astro.routePattern);
 const crumbs = [
   { name: 'Home', href: '/' },
   ...segments.map((segment, index) => ({
     name: index === segments.length - 1 ? title : titleize(segment),
     href: '/' + segments.slice(0, index + 1).join('/')
-  }))
+  })).filter(({ href }, index) =>
+    !isConfigPage || index === segments.length - 1 || paths.includes(href)
+  )
 ];
 
 const breadcrumbSchema: WithContext<BreadcrumbList> = {

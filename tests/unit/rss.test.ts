@@ -52,6 +52,17 @@ describe('the feed', () => {
     vi.unstubAllGlobals();
   });
 
+  it('leaves out an item with nothing to play, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const item = '<item><guid>note</guid><title>A note</title><itunes:episodeType>trailer</itunes:episodeType></item>';
+    fetchMock.mockImplementation(async () => new Response(FEED.replace('<item>', `${item}<item>`)));
+    const { getAllEpisodes, getTrailer } = await loadRss();
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect(await getTrailer(config)).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A note'));
+    warn.mockRestore();
+  });
+
   it('is fetched once for the show, its episodes, and their video and people', async () => {
     fetchMock.mockImplementation(async () => new Response(FEED));
     const { getAllEpisodes, getShowInfo } = await loadRss();
@@ -69,6 +80,44 @@ describe('the feed', () => {
     expect(episodes[0].people?.map((person) => person.name)).toEqual([
       'Ada Lovelace'
     ]);
+  });
+
+  it('keeps trailers out of the episodes, and gives the newest', async () => {
+    const trailer = (title: string, year: number) =>
+      `<item><title>${title}</title><pubDate>Mon, 01 Jan ${year} 00:00:00 GMT</pubDate><itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://show.example/${year}.mp3" type="audio/mpeg"/></item>`;
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          FEED.replace('</channel>', `${trailer('Old', 2018)}${trailer('New', 2024)}</channel>`)
+        )
+    );
+    const { getAllEpisodes, getTrailer } = await loadRss();
+
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect((await getTrailer(config))?.title).toBe('New');
+  });
+
+  it('has no trailer when the feed has none', async () => {
+    fetchMock.mockImplementation(async () => new Response(FEED));
+    const { getTrailer } = await loadRss();
+
+    expect(await getTrailer(config)).toBeUndefined();
+  });
+
+  it.each([
+    ['<itunes:season>2</itunes:season>', 2],
+    ['<itunes:season>Two</itunes:season>', undefined],
+    ['<itunes:season>0</itunes:season>', undefined],
+    ['<itunes:season>1.5</itunes:season>', undefined],
+    ['<itunes:season/>', undefined],
+    ['', undefined]
+  ])('reads the season in "%s"', async (tag, season) => {
+    fetchMock.mockImplementation(
+      async () => new Response(FEED.replace('</item>', `${tag}</item>`))
+    );
+    const { getAllEpisodes } = await loadRss();
+
+    expect((await getAllEpisodes(config))[0]!.season).toBe(season);
   });
 
   it('is fetched again after a failed fetch', async () => {
@@ -167,6 +216,37 @@ describe('the feed', () => {
       expect(episodes[1].video?.src).toBe('https://show.example/plain.mp4');
     });
 
+    it('keeps ids, videos and people with their items when notes or comments hold an <item>', async () => {
+      const own = (id: string) =>
+        item(id, (xml) =>
+          xml
+            .replace(
+              '<description>Notes</description>',
+              '<description><![CDATA[Every <item><guid>fake</guid> needs a guid]]></description>\n<!-- <item><guid>hidden</guid></item> -->'
+            )
+            .replace(
+              /<\/item>$/,
+              `<podcast:alternateEnclosure type="video/mp4"><podcast:source uri="https://show.example/${id}.mp4"/></podcast:alternateEnclosure>
+              <podcast:person>Guest ${id}</podcast:person></item>`
+            )
+        );
+      const episodes = await episodesOf(own('a'), own('b'));
+
+      expect(
+        episodes
+          .slice(1)
+          .map(({ id, title, video, people }) => [
+            id,
+            title,
+            video?.src,
+            people?.[0].name
+          ])
+      ).toEqual([
+        ['a', 'Episode a', 'https://show.example/a.mp4', 'Guest a'],
+        ['b', 'Episode b', 'https://show.example/b.mp4', 'Guest b']
+      ]);
+    });
+
     it('keeps an all-digit title as text', async () => {
       const episodes = await episodesOf(
         item('digits', (xml) =>
@@ -189,6 +269,16 @@ describe('the feed', () => {
         '1',
         '2'
       ]);
+    });
+
+    it('leaves an item with no itunes:episode unnumbered', async () => {
+      const episodes = await episodesOf(
+        item('unnumbered', (xml) =>
+          xml.replace(/<itunes:episode>.*<\/itunes:episode>/, '')
+        )
+      );
+
+      expect(episodes[1].episodeNumber).toBeUndefined();
     });
 
     it('falls back to itunes:summary when an item has no description', async () => {

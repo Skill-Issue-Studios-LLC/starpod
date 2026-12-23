@@ -8,6 +8,14 @@ declare module 'virtual:starpod/config' {
   export const head: Array<import('./head').HeadEntry>;
 }
 
+declare module 'virtual:starpod/pages' {
+  /** The `pages` option's pages. */
+  const pages: Array<import('./utils/pages').CustomPage>;
+  export default pages;
+  /** The `collections` option, without their episodes (see lib/collections.ts). */
+  export const collections: Array<import('./utils/collections').Collection>;
+}
+
 declare module 'virtual:starpod/cast' {
   /** The cast source's name, for messages; null without one. */
   export const name: string | null;
@@ -16,6 +24,12 @@ declare module 'virtual:starpod/cast' {
   /** Runs the cast source's loader; null without a source. Unchecked. */
   const loadCast: () => Promise<unknown>;
   export default loadCast;
+}
+
+declare module 'virtual:starpod/on-demand' {
+  /** Null in dev and in a build's static pages, which read the feed. */
+  const data: import('./on-demand').OnDemandData | null;
+  export default data;
 }
 
 declare module 'virtual:starpod/user-css' {

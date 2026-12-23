@@ -2,7 +2,7 @@
  * Who is on each episode, for every page that shows people. Like
  * transcripts (a markdown file, else the feed's), people come from the first
  * source that names the episode: the site's cast source (src/cast), else the
- * feed's `<podcast:person>` tags (src/lib/feed-media.ts), else the show's
+ * feed's `<podcast:person>` tags (src/lib/feed.ts), else the show's
  * hosts from the config.
  *
  * Server-only.
@@ -12,14 +12,16 @@ import config from 'virtual:starpod/config';
 
 // The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
+import type { Cast } from '../cast';
 import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
-import { couldBeAny, matchEach, type CastPerson } from './cast';
+import { couldBeAny, matchEach, sameName, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
+import { once } from './once';
+import { addressesOf } from './person-link';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
-let people: Promise<Map<string, Array<CastPerson>>> | undefined;
 // A configured host by the name an episode gives them; null for a name more
 // than one person goes by, which links no one's profiles.
 const hostByName = new Map<string, Host | null>();
@@ -32,11 +34,11 @@ function nameHost(name: string, host: Host | null) {
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
  * it lists the episode, else the feed's. A name the feed gives that the cast
- * knows (the same name, or surely the same person) is that record, so one
- * person has one id, and one photo, across both. Gathered once.
+ * knows (the same name, or likely the same person: `joinOf`) is that record,
+ * so one person has one id, and one photo, across both. Gathered once.
  */
-export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
-  people ??= (async () => {
+export const peopleBySlug = once(
+  async (): Promise<Map<string, Array<CastPerson>>> => {
     const [cast, episodes] = await Promise.all([getCast(), getAllEpisodes()]);
     const everyone = cast.people;
     const slugOf = slugFinder(episodes);
@@ -69,10 +71,69 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
         .map((person) => person.name)
         .filter((name, index, names) => names.indexOf(name) !== index)
     );
+    // The cast's one record for a name; none when two of its people share it.
+    const recordFor = (name: string) => {
+      const match = recordOf.get(name);
+      return match !== undefined && !shared.has(match)
+        ? byName.get(match)
+        : undefined;
+    };
+    const linksOf = (isTheirs: (name: string) => boolean) =>
+      episodes.flatMap(
+        (episode) =>
+          episode.people?.filter(({ name }) => isTheirs(name)).map(({ href }) => href) ?? []
+      );
+    const joins = new Map<string, { record?: Cast['people'][number]; respelled: boolean }>();
+    // The record a feed name joins. One spelled differently ("Jen Lee",
+    // "Jennifer Lee") may still be someone else ("Erica Lee", "Eric Lee"):
+    // they are when the two have links and none agree, and otherwise the
+    // build says they were joined.
+    const joinOf = (name: string) => {
+      const known = joins.get(name);
+      if (known) {
+        return known;
+      }
+      const record = recordFor(name);
+      const respelled = record !== undefined && !sameName(name, record.name);
+      let join = { record, respelled };
+      if (respelled) {
+        const theirs = addressesOf(linksOf((other) => other === name));
+        const recorded = addressesOf([
+          record.url,
+          ...linksOf((other) => sameName(other, record.name))
+        ]);
+        const host = config.hosts.find((host) => recordOf.get(host.name) === record.name);
+        const agreed = recorded.union(
+          addressesOf([host?.website, host?.twitter, host?.github])
+        );
+        if (theirs.size > 0 && recorded.size > 0 && theirs.isDisjointFrom(agreed)) {
+          join = { record: undefined, respelled: false };
+        } else {
+          console.warn(
+            `[starpod] The feed's “${name}” is taken to be “${record.name}” in the cast, so they share one page. If they are two people, add “${name}” to the cast; if they are one, use one spelling.`
+          );
+        }
+      }
+      joins.set(name, join);
+      return join;
+    };
     // A feed host no one in the cast could be goes by the configured host
     // their name surely is, as `matchEach` matches names, unless two
     // configured hosts share that name.
     const castNames = everyone.map((person) => person.name);
+    // The id of someone the cast has no one record for. A name that could be
+    // several of its people may not take the id of any one of them.
+    const idFor = (name: string) => {
+      const id = dasherize(name);
+      if (!personOf.has(id) || !couldBeAny(name, castNames)) {
+        return id;
+      }
+      let suffix = 2;
+      while (personOf.has(`${id}-${suffix}`)) {
+        suffix++;
+      }
+      return `${id}-${suffix}`;
+    };
     const hostNames = config.hosts.map((host) => host.name);
     const soleHost = (name: string | undefined) =>
       name && hostNames.indexOf(name) === hostNames.lastIndexOf(name)
@@ -94,36 +155,40 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       bySlug.set(
         episode.episodeSlug,
         episode.people.map((person) => {
-          const record = byName.get(recordOf.get(person.name) ?? '');
-          const host = soleHost(hostOf.get(person.name));
-          if (
-            host &&
-            person.role === 'host' &&
-            !couldBeAny(person.name, castNames)
-          ) {
+          const { record, respelled } = joinOf(person.name);
+          const host =
+            person.role === 'host' && !couldBeAny(person.name, castNames)
+              ? soleHost(hostOf.get(person.name))
+              : undefined;
+          if (host) {
             nameHost(person.name, host);
           }
           return {
-            id: record?.id ?? dasherize(person.name),
+            bio: record?.bio,
+            id: record?.id ?? idFor(host?.name ?? person.name),
             img: record?.img ?? person.img ?? null,
             isHost: person.role === 'host',
-            name: record?.name ?? person.name
+            name: record?.name ?? person.name,
+            url: record?.url ?? (respelled ? undefined : person.href)
           };
         })
       );
     }
     // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map((host) => {
-      const record = byName.get(recordOf.get(host.name) ?? '');
+      const record = recordFor(host.name);
+      const match = recordOf.get(host.name);
       nameHost(
-        record?.name ?? host.name,
-        record && shared.has(record.name) ? null : host
+        match ?? host.name,
+        match !== undefined && shared.has(match) ? null : host
       );
       return {
-        id: record?.id ?? dasherize(host.name),
+        bio: record?.bio,
+        id: record?.id ?? idFor(host.name),
         img: record?.img ?? host.img ?? null,
         isHost: true,
-        name: record?.name ?? host.name
+        name: record?.name ?? host.name,
+        url: record?.url
       };
     });
     for (const episode of episodes) {
@@ -132,9 +197,8 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       }
     }
     return bySlug;
-  })();
-  return people;
-}
+  }
+);
 
 /** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
 export async function guestNames(episodeSlug: string): Promise<Array<string>> {

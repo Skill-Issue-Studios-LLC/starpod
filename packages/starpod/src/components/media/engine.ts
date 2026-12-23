@@ -38,14 +38,19 @@ import {
   playbackRate,
   playerExpanded,
   playNext,
+  rememberRate,
+  savedPlace,
   seekTo,
   type Medium,
   type PlayableEpisode
 } from '../state';
-import { POSITION_PREFIX, readPosition, resumePoint } from './position';
+import { chapters } from './chapters';
+import { clipEnds, inClip, leaveMoment, linked, takeMoment } from './linked';
+import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
+import { sleepsAtEnd, startSleep } from './sleep';
 import { startStageLight } from './stage-light';
 
 let element: HTMLVideoElement | null = null;
@@ -86,8 +91,6 @@ let stoppedAt = 0;
 let playhead: string | null = null;
 /** Where the source being loaded starts; a seek or skip meanwhile moves it. */
 let startAt = 0;
-/** Fired on the element when a source is ready and its playhead placed. */
-const READY = 'starpod:ready';
 /**
  * Episodes whose video host refused a CORS request: their video plays
  * without one (the stage light can't sample it, which costs only its tone).
@@ -109,17 +112,18 @@ function recover(source = generation) {
   if (!video || !episode || source !== generation) {
     return;
   }
+  // One that never got ready goes on from where it was to start.
+  const at = video.currentTime || (loading() ? startAt : readPosition(episode.id));
   const now = Date.now();
   if (recovered?.id === episode.id && now - recovered.at < RETRY_WINDOW_MS) {
     // Stopped, and the failed source forgotten: the next Play loads it
     // again (a failed element refuses play() until a new load).
     swapping = false;
     loaded = null;
-    stoppedAt = video.currentTime > 0 ? video.currentTime : readPosition(episode.id);
+    stoppedAt = at;
     isPlaying.value = false;
     return;
   }
-  const at = video.currentTime > 0 ? video.currentTime : readPosition(episode.id);
   // The failure's own pause or refused play is not the visitor's choice.
   const resume = isPlaying.value;
   loaded = null;
@@ -133,14 +137,12 @@ function recover(source = generation) {
   void loadSource(episode, activeMedium.value, { at, resume });
 }
 
-function savePosition(id: string, seconds: number) {
-  try {
-    localStorage.setItem(POSITION_PREFIX + id, String(Math.floor(seconds)));
-  } catch {
-    // Storage unavailable: resuming is a nicety, never a requirement.
+function keepPlace(id: string, seconds: number) {
+  const place = savePosition(id, seconds);
+  if (place !== undefined) {
+    savedPlace.value = { id, seconds: place };
   }
 }
-
 
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
@@ -164,6 +166,7 @@ function createElement(): HTMLVideoElement {
   video.preload = 'metadata';
   video.setAttribute('playsinline', '');
   video.setAttribute('aria-label', 'Episode video');
+  video.defaultPlaybackRate = video.playbackRate = playbackRate.peek();
   // Playback as --live-* custom properties, for CSS to follow (publish.ts).
   // Between sources the element reads 0: the clock says where the next starts.
   publish(video, () =>
@@ -179,6 +182,9 @@ function createElement(): HTMLVideoElement {
 
   video.addEventListener('timeupdate', () => {
     showTime();
+    if (!loading() && clipEnds(currentEpisode.peek()?.id, video.currentTime)) {
+      isPlaying.value = false;
+    }
     if (Math.abs(video.currentTime - lastSaved) > 5) {
       saveProgress();
     }
@@ -186,12 +192,22 @@ function createElement(): HTMLVideoElement {
   });
   // Playing, the place is saved every few seconds; stopping anywhere, at once.
   video.addEventListener('seeked', saveProgress);
-  window.addEventListener('pagehide', saveProgress);
+  // Only a place moved to here: another tab may have saved a newer one.
+  window.addEventListener('pagehide', () => {
+    if (video.currentTime !== lastSaved) {
+      saveProgress();
+    }
+  });
   // A seek (skip, scrubber, transcript line) can take a moment to land on a
   // far-off HLS segment, and browsers hold timeupdate until it does. Publish
   // the destination at once so the live transcript and the scrubber follow
   // the visitor, not the network.
-  video.addEventListener('seeking', showTime);
+  video.addEventListener('seeking', () => {
+    showTime();
+    if (!loading()) {
+      leaveMoment(currentEpisode.peek()?.id, video.currentTime);
+    }
+  });
   // Ready once it has a frame to show: until then an episode's stage keeps
   // its artwork (stage.css). loadSource() takes the mark away.
   video.addEventListener('loadeddata', () => (video.dataset.ready = ''));
@@ -202,11 +218,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });
@@ -217,18 +240,33 @@ function createElement(): HTMLVideoElement {
     }
   });
   video.addEventListener('waiting', () => (isBuffering.value = true));
-  video.addEventListener('playing', () => (isBuffering.value = false));
+  video.addEventListener('playing', () => {
+    isBuffering.value = false;
+    // At once: the place is next saved seconds from now, and a page left
+    // before then may not save it (seen in Firefox).
+    if (playhead && !inClip(playhead)) {
+      markHeard(playhead);
+    }
+  });
   video.addEventListener('canplay', () => (isBuffering.value = false));
   video.addEventListener('ratechange', () => {
     playbackRate.value = video.playbackRate;
   });
   video.addEventListener('ended', () => {
     const id = currentEpisode.value?.id;
-    if (id) {
-      savePosition(id, 0);
-    }
+    const sleeps = sleepsAtEnd();
     isPlaying.value = false;
-    playNext();
+    // A clip that runs to the end of the episode stops there, like any other.
+    if (inClip(id)) {
+      clipEnds(id, Infinity);
+      return;
+    }
+    if (id) {
+      keepPlace(id, 0);
+    }
+    if (!sleeps) {
+      playNext();
+    }
   });
 
   return video;
@@ -237,13 +275,13 @@ function createElement(): HTMLVideoElement {
 /**
  * Save the playhead as the current episode's resume point. Only the episode
  * whose source is ready owns the playhead: a source being reset reads 0,
- * which is no one's progress.
+ * which is no one's progress. Nor is a clip someone sent.
  */
 function saveProgress() {
   const id = currentEpisode.value?.id;
-  if (element && id && id === playhead) {
+  if (element && id && id === playhead && !inClip(id)) {
     lastSaved = element.currentTime;
-    savePosition(id, element.currentTime);
+    keepPlace(id, element.currentTime);
   }
 }
 
@@ -279,10 +317,13 @@ async function loadSource(
   const source = ++generation;
   const sameEpisode = loaded?.id === episode.id;
   // Switching medium mid-episode keeps the visitor's place (still pending in
-  // startAt if the source isn't ready yet); a new episode resumes where they
-  // left it last time; a retry, where it stopped.
+  // startAt if the source isn't ready yet); a new episode starts at the
+  // moment their link named, or resumes where they left it last time; a
+  // retry, where it stopped.
+  const moment = retry || sameEpisode ? undefined : takeMoment(episode.id);
   startAt =
     retry?.at ??
+    moment ??
     (sameEpisode
       ? playhead === episode.id
         ? video.currentTime
@@ -363,13 +404,16 @@ async function loadSource(
       return;
     }
     swapping = false;
+    // A link can name a time the feed's length has and the file does not.
+    if (startAt === moment && startAt >= video.duration) {
+      linked.value = null;
+      waitAt(resumePoint(episode.id));
+    }
     if (Math.abs(video.currentTime - startAt) > 1) {
       video.currentTime = startAt;
     }
     playhead = episode.id;
     lastSaved = video.currentTime;
-    // For a seek waiting on this source (seekTo's effect).
-    video.dispatchEvent(new Event(READY));
     // What the visitor wants now: a Pause while it loaded holds.
     if (isPlaying.value) {
       safePlay(video);
@@ -393,7 +437,11 @@ function setMediaSession(episode: PlayableEpisode) {
     artist: document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ?? '',
     artwork: episode.image
       ? [{ src: new URL(episode.image, location.href).href, sizes: '512x512' }]
-      : []
+      : [],
+    // Not in TypeScript's DOM types yet; browsers without it ignore it.
+    ...{
+      chapterInfo: chapters.peek().map(({ start, title }) => ({ startTime: start, title }))
+    }
   });
   const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
     ['play', () => (isPlaying.value = true)],
@@ -480,6 +528,7 @@ export function setRate(rate: number) {
     // a retry) resets the rate to it.
     element.defaultPlaybackRate = rate;
     element.playbackRate = rate;
+    rememberRate(rate);
   }
 }
 
@@ -739,6 +788,7 @@ export function startEngine() {
     }
   });
   startStageLight(() => element);
+  startSleep(element);
   const outer = box();
   if (outer) {
     startPip(outer, placeMedia);
@@ -772,6 +822,14 @@ export function startEngine() {
     }
   });
 
+  // An episode's chapters arrive after its metadata was set.
+  effect(() => {
+    const episode = currentEpisode.peek();
+    if (chapters.value.length && episode) {
+      setMediaSession(episode);
+    }
+  });
+
   // Re-home whenever anything that decides the home changes.
   effect(() => {
     void currentEpisode.value;
@@ -800,9 +858,21 @@ export function startEngine() {
       if (!loaded) {
         // Its source ran out of retries: Play loads it again.
         void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
-      } else if (!swapping) {
+      } else {
+        // Loaded already, and paused: a link's moment is still to go to.
+        // So is the listener's own place, when the file ended before its clip.
+        const spent = inClip(episode.id) && element.ended;
+        const at =
+          loaded.id === episode.id
+            ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
+            : undefined;
+        if (at !== undefined) {
+          seek(at);
+        }
         // Mid-swap, begin() plays the new source once it is ready.
-        safePlay(element);
+        if (!swapping) {
+          safePlay(element);
+        }
       }
     } else {
       element.pause();
@@ -828,31 +898,12 @@ export function startEngine() {
     if (target === null || !element) {
       return;
     }
-    const video = element;
-    // The seek is for the episode chosen with it; another episode's source
-    // getting ready first must not take it.
-    const id = currentEpisode.peek()?.id;
-    const ready = () => playhead === id && video.readyState >= 1;
-    const apply = () => {
-      if (currentEpisode.peek()?.id !== id) {
-        seekTo.value = null;
-        return;
-      }
-      if (!ready()) {
-        return;
-      }
-      video.removeEventListener(READY, apply);
-      video.currentTime = target;
-      seekTo.value = null;
-      isPlaying.value = true;
-    };
-    if (ready()) {
-      apply();
-      return;
-    }
-    video.addEventListener(READY, apply);
-    // A newer seek, or a new episode, replaces this one.
-    return () => video.removeEventListener(READY, apply);
+    seekTo.value = null;
+    leaveMoment(currentEpisode.peek()?.id, target);
+    // One that ran out of retries loads again from here.
+    stoppedAt = target;
+    seek(target);
+    isPlaying.value = true;
   });
 
   // Client-side navigation. The box persists, and its view transition group

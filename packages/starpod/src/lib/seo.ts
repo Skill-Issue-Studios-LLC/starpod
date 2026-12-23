@@ -1,8 +1,11 @@
-import type { Person, PodcastSeries, WithContext } from 'schema-dts';
+import type { Clip, Person, PodcastSeries, WithContext } from 'schema-dts';
 
 import type { Host, StarpodConfig } from '../utils/config';
+import { episodeLabel } from '../utils/episode-label';
 import { truncate } from '../utils/truncate';
-import type { Show } from './rss';
+import type { Chapter } from './chapters';
+import { momentUrl } from './moment';
+import type { Episode, Show } from './rss';
 
 /** How long a search result's description may run before it is cut. */
 const META_DESCRIPTION_LENGTH = 155;
@@ -11,11 +14,14 @@ export function metaDescription(text: string): string {
   return truncate(text, META_DESCRIPTION_LENGTH);
 }
 
-/** "Episode 42", or "Bonus episode" for a bonus. */
-export function episodeLabel(episodeNumber: string | undefined): string {
-  return episodeNumber === 'Bonus'
-    ? 'Bonus episode'
-    : `Episode ${episodeNumber}`;
+/** An episode page's title: its own, the show's, then its number if it has one. */
+export function episodeTitle(
+  episode: Pick<Episode, 'episodeNumber' | 'title'>,
+  showTitle: string
+): string {
+  return [episode.title, showTitle, episodeLabel(episode.episodeNumber)]
+    .filter(Boolean)
+    .join(' - ');
 }
 
 /** The page's title with the show's name after it, unless it names the show. */
@@ -32,18 +38,37 @@ export function isoDuration(seconds: number): string | undefined {
   return `PT${Math.floor(whole / 60)}M${whole % 60}S`;
 }
 
+/** An episode's chapters as the key moments of its video or audio. */
+export function chapterClips(
+  chapters: Array<Chapter>,
+  duration: number,
+  page: URL | string
+): Array<Clip> {
+  return chapters.map(({ start, title }, i) => ({
+    '@type': 'Clip',
+    name: title,
+    startOffset: Math.floor(start),
+    endOffset: Math.floor(chapters[i + 1]?.start ?? duration) || undefined,
+    url: momentUrl(page, { start })
+  }));
+}
+
 /** The one `@id` every page gives the show. */
 export function seriesId(site: URL | string | undefined): string {
   return `${new URL('/', site).href}#series`;
 }
 
-/** Someone on the show, with their profiles when the config has them. */
-export function personOf(name: string, host?: Host): Person {
+/**
+ * Someone on the show, with their profiles when the config has them and the
+ * address of their own page when they have one.
+ */
+export function personOf(name: string, host?: Host, page?: string): Person {
   const sameAs = [host?.twitter, host?.github, host?.website].filter(
     (url): url is string => Boolean(url)
   );
   return {
     '@type': 'Person',
+    ...(page ? { '@id': `${page}#person`, url: page } : {}),
     name,
     ...(sameAs.length ? { sameAs } : {})
   };

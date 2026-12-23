@@ -1,0 +1,54 @@
+---
+import { aliasedPage, numberAliases } from '../lib/number-aliases';
+import { getAllEpisodes, getShowInfo } from '../lib/rss';
+import { episodeTitle, metaDescription, pageTitle } from '../lib/seo';
+
+/*
+  An episode's number page: a pass-through to its slug, for links shared by
+  number. Vercel answers with a real redirect instead (vercel-number-redirects.mjs).
+  The meta is for link previews, whose bots don't follow the script.
+*/
+export async function getStaticPaths() {
+  return [...numberAliases(await getAllEpisodes())].map(
+    ([number, episode]) => ({ params: { number }, props: { episode } })
+  );
+}
+
+const { episode } = Astro.props;
+const show = await getShowInfo();
+const title = pageTitle(episodeTitle(episode, show.title), show.title);
+const description = metaDescription(episode.description);
+const image = episode.episodeImage ?? show.image;
+const canonicalURL = aliasedPage(episode, Astro.url);
+const path = canonicalURL.pathname;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>{title}</title>
+    <script is:inline define:vars={{ path }}>
+      // Replaces this page in the history, so Back skips it.
+      location.replace(path + location.search + location.hash);
+    </script>
+    <noscript><meta http-equiv="refresh" content={`0;url=${path}`} /></noscript>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="canonical" href={canonicalURL} />
+    <meta content={canonicalURL} property="og:url" />
+    <meta content="article" property="og:type" />
+    <meta content={title} property="og:title" />
+    <meta content={title} name="twitter:title" />
+    <meta content={description} name="description" />
+    <meta content={description} property="og:description" />
+    <meta content={description} name="twitter:description" />
+    <meta content={image} property="og:image" />
+    <meta content="summary" name="twitter:card" />
+    <meta content={image} name="twitter:image:src" />
+    <meta property="og:site_name" content={show.title} />
+  </head>
+  <body>
+    <a href={path}>{episode.title}</a>
+  </body>
+</html>

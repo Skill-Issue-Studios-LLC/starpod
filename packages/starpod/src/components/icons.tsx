@@ -74,6 +74,12 @@ export const ForwardIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const MoonIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19.8 14.3A8.2 8.2 0 0 1 9.7 4.2a8.2 8.2 0 1 0 10.1 10.1Z" />
+  </Svg>
+);
+
 export const ListIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M9 6.5h11M9 12h11M9 17.5h11" />
@@ -138,6 +144,13 @@ export const MegaphoneIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const StackIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 4 8 4.2-8 4.2-8-4.2Z" />
+    <path d="m4.6 12.3 7.4 3.9 7.4-3.9M4.6 16.2l7.4 3.9 7.4-3.9" />
+  </Svg>
+);
+
 export const HeartIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10Z" />
@@ -155,6 +168,32 @@ export const LinkIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
     <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </Svg>
+);
+
+export const CodeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5" />
+  </Svg>
+);
+
+export const ShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 14.5V4M8 7.5 12 3.6l4 3.9" />
+    <path d="M7.5 11H6.8A1.8 1.8 0 0 0 5 12.8v5.9a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-5.9a1.8 1.8 0 0 0-1.8-1.8h-.7" />
+  </Svg>
+);
+
+export const ClockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.2V12l3.2 2" />
+  </Svg>
+);
+
+export const CheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m5 12.8 4.4 4.4L19 7.6" />
   </Svg>
 );
 

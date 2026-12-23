@@ -1,7 +1,12 @@
 import { type Page } from '@playwright/test';
 
-import { hosts as showHosts } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import {
+  featured,
+  guests,
+  hosts as showHosts,
+  show
+} from '../fixture-site/feed/episodes';
+import { expect, rendered, test } from './fixture';
 
 const [firstHost, secondHost] = [showHosts.ada.name, showHosts.grace.name];
 
@@ -23,12 +28,7 @@ const hydrated = (page: Page) =>
 // rail's own transitions: scroll-driven animations elsewhere always run.)
 // A click or a release settles in the next frame, so wait two first.
 const settled = async (page: Page) => {
-  await page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done))
-      )
-  );
+  await rendered(page);
   await page.waitForFunction(() =>
     document
       .querySelector('.rail')!
@@ -589,6 +589,36 @@ test.describe('desktop rail', () => {
     await expect.poll(() => photos(posters)).toEqual(expected);
   });
 
+  test("links to the feed's funding page beside the follow marks", async ({
+    page
+  }) => {
+    await page.goto('/');
+    await settled(page);
+    const link = page
+      .locator('.rail-follow')
+      .getByRole('link', { name: show.funding.label });
+    await expect(link).toHaveAttribute('href', show.funding.url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    // It's a piece of the rail, never a reason for it to scroll.
+    expect(
+      await rail(page).evaluate((el) => [
+        el.scrollWidth - el.clientWidth,
+        el.scrollHeight - el.clientHeight
+      ])
+    ).toEqual([0, 0]);
+
+    // The icon rail leaves it to the flyout.
+    await toggle(page).click();
+    await settled(page);
+    await expect(link).toBeHidden();
+    await page.getByRole('button', { name: 'Follow the show' }).click();
+    await expect(
+      page
+        .locator('#rail-follow-fly')
+        .getByRole('link', { name: show.funding.label })
+    ).toBeVisible();
+  });
+
   test('keeps its groups whole whatever the components render', async ({
     page
   }) => {
@@ -711,7 +741,7 @@ test.describe('rail popovers', () => {
     await toggle(page).click();
     await settled(page);
     // Collapsed, so is an icon.
-    const icon = page.locator('.rail-nav a').nth(1);
+    const icon = page.locator('.rail-nav').getByRole('link', { name: 'About' });
     await icon.hover();
     await expect(tip).toHaveText('About');
     const iconBox = await icon.boundingBox();
@@ -730,6 +760,10 @@ test.describe('rail popovers', () => {
       await stack.click();
       const box = page.locator(`${fly} .rail-fly-box`);
       await expect(box).toBeVisible();
+      // It grows as it opens; its place is where it comes to rest.
+      await box.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished))
+      );
       const s = (await stack.boundingBox())!;
       const f = (await box.boundingBox())!;
       // Beside its stack, level with it, on screen, and here flipped up:
@@ -912,6 +946,7 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
     main.append(link);
     link.focus();
   });
+  await rendered(page);
   const below = await page.evaluate(
     () =>
       document.querySelector('#player')!.getBoundingClientRect().top -
@@ -923,10 +958,10 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
 test.describe('search palette', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('loads its episodes only once it opens', async ({ page }) => {
+  test('loads its people and episodes only once it opens', async ({ page }) => {
     const asked: Array<string> = [];
     page.on('request', (request) => {
-      if (/\/api\/(palette|episodes\/search)\.json/.test(request.url())) {
+      if (/\/api\/(palette(-people)?|episodes\/search)\.json/.test(request.url())) {
         asked.push(new URL(request.url()).pathname);
       }
     });
@@ -942,7 +977,32 @@ test.describe('search palette', () => {
     const input = page.getByPlaceholder('Search episodes');
     await input.fill('css');
     await expect(page.getByRole('option').first()).toContainText(/css/i);
-    expect(asked).toEqual(['/api/palette.json']);
+    expect(asked.sort()).toEqual([
+      '/api/palette-people.json',
+      '/api/palette.json'
+    ]);
+  });
+
+  test('finds a person and an episode after a fresh load', async ({ page }) => {
+    await page.goto(featured.split.path);
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    // Before anything is typed: the people most on the show, hosts first.
+    await expect(
+      page.getByRole('group', { name: 'People' }).getByRole('option').first()
+    ).toContainText(firstHost);
+
+    const input = page.getByPlaceholder('Search episodes');
+    await input.fill(guests.robin.name);
+    await expect(page.getByRole('option').first()).toHaveAttribute(
+      'href',
+      `/#guest=${guests.robin.id}`
+    );
+
+    await input.fill(featured.sections.title);
+    await expect(
+      page.getByRole('option', { name: featured.sections.title })
+    ).toHaveAttribute('href', featured.sections.path);
   });
 
   test('opens with ⌘K pressed before it has hydrated', async ({ page }) => {
@@ -1255,6 +1315,9 @@ test.describe('phone shell', () => {
     await page.locator('.tabbar').getByRole('button', { name: 'More' }).click();
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: 'About' })
+    ).toBeVisible();
+    await expect(
+      page.locator('#more-sheet').getByRole('link', { name: show.funding.label })
     ).toBeVisible();
   });
 

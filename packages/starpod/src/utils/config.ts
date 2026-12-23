@@ -3,6 +3,7 @@ import {
   check,
   custom,
   instance,
+  literal,
   minLength,
   nonEmpty,
   object,
@@ -19,6 +20,18 @@ import {
 
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
+import { CollectionsSchema, type Collection } from './collections';
+import { isHttpUrl } from './http-url';
+import {
+  isBeehiiv,
+  isHttpsUrl,
+  newsletterForm,
+  notAnEndpoint,
+  type Newsletter
+} from './newsletter';
+import { PagesSchema, type CustomPage } from './pages';
+
+export type { Newsletter };
 
 export type Host = {
   /**
@@ -68,6 +81,17 @@ export type NavLink = {
    * URLs and `link` for local pages.
    */
   icon?: NavLinkIcon;
+};
+
+export type Funding = {
+  /**
+   * An http(s) address: a Patreon or membership page, a tip jar.
+   */
+  url: string;
+  /**
+   * Link text. Defaults to "Support the show".
+   */
+  label?: string;
 };
 
 /** Built-in components a site may replace through `components`. */
@@ -122,6 +146,31 @@ export type StarpodConfig = {
    */
   links?: Array<NavLink>;
   /**
+   * The link beside the follow links to where listeners can support the
+   * show. Left out, it comes from the feed's `<podcast:funding>` tag, if it
+   * has one; `false` hides it.
+   */
+  funding?: Funding | false;
+  /**
+   * An email signup on the About page that posts straight to your
+   * newsletter provider: `{ action }`, the address its embed form posts to.
+   */
+  newsletter?: Newsletter;
+  /**
+   * Extra pages, such as a sponsor page: each a path, a title and a list of
+   * sections (text, packages, stats, shares, photos, quotes, questions,
+   * sponsors, buttons). Give one a place in the navigation with `links`. For
+   * anything these can't express, add an Astro page to your src/pages/.
+   */
+  pages?: Array<CustomPage>;
+  /**
+   * Groups of episodes, each with a page under /collections that plays them
+   * in order: a slug, a title, and `episodes` (feed ids or slugs, in order),
+   * `match` (words to find in titles, so new episodes join by themselves),
+   * or both.
+   */
+  collections?: Array<Collection>;
+  /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
    * `@starpod/turso`. Without one, episodes take their people from the
@@ -153,7 +202,10 @@ export type StarpodConfig = {
  * The show's own details: what `virtual:starpod/config` exports by default.
  * The integration serves the site options as named exports instead.
  */
-export type StarpodShow = Omit<StarpodConfig, 'cast' | 'components' | 'customCss' | 'head'>;
+export type StarpodShow = Omit<
+  StarpodConfig,
+  'cast' | 'collections' | 'components' | 'customCss' | 'head' | 'pages'
+>;
 
 const CAST_MESSAGE =
   "cast must be a cast source: castFile('./cast.json') from 'starpod/cast', or tursoCast() from '@starpod/turso'";
@@ -210,6 +262,44 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
+const FundingSchema: GenericSchema<Funding> = object(
+  {
+    url: pipe(
+      string('funding.url must be a string'),
+      check(isHttpUrl, 'funding.url must be an http(s) URL')
+    ),
+    label: optional(string('funding.label must be a string'))
+  },
+  'funding must be { url, label } or false'
+);
+
+const NewsletterSchema: GenericSchema<Newsletter> = pipe(
+  object(
+    {
+      action: pipe(
+        string('newsletter.action must be a string'),
+        check(isHttpsUrl, "newsletter.action must be the https URL your provider's form posts to"),
+        check(
+          (action) => !isBeehiiv(action),
+          "beehiiv has no address a plain form can post to; link to your beehiiv page with `links` instead"
+        ),
+        check(
+          (action) => !notAnEndpoint(action),
+          ({ input }) => notAnEndpoint(input)!
+        )
+      ),
+      emailField: optional(string('newsletter.emailField must be a string')),
+      blurb: optional(string('newsletter.blurb must be a string'))
+    },
+    'newsletter must be { action }'
+  ),
+  check(
+    (newsletter) =>
+      !isHttpsUrl(newsletter.action) || Boolean(newsletterForm(newsletter).emailField),
+    "newsletter.emailField is needed for this provider: the name its form gives the email field"
+  )
+);
+
 const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
@@ -236,6 +326,12 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   ),
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
+  funding: optional(
+    union([literal(false), FundingSchema], 'funding must be { url, label } or false')
+  ),
+  newsletter: optional(NewsletterSchema),
+  pages: PagesSchema,
+  collections: CollectionsSchema,
   cast: optional(
     object(
       {

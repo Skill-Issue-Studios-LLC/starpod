@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+
+import { leftOff } from 'starpod/src/lib/left-off';
+
+const HARD = 'The components are the easy part, and everybody finds that out sooner or later.';
+const TEAMS = 'Getting four teams to agree on what a button is for takes a good deal longer.';
+
+const said = (cues: Parameters<typeof leftOff>[0], seconds: number) =>
+  leftOff(cues, seconds)?.lines.map((line) => line.t);
+
+describe('leftOff', () => {
+  it('gives the line being said, from its start', () => {
+    const cues = [
+      { s: 90, t: HARD },
+      { s: 100, t: TEAMS },
+      { s: 110, t: 'This was never heard at all.' }
+    ];
+    expect(leftOff(cues, 108)).toEqual({ at: 100, lines: [{ t: TEAMS }] });
+  });
+
+  it('gives the line before when the next had only just begun', () => {
+    const cues = [
+      { s: 90, t: HARD },
+      { s: 100, t: TEAMS }
+    ];
+    expect(leftOff(cues, 101)).toEqual({ at: 90, lines: [{ t: HARD }] });
+  });
+
+  it('skips asides, and joins what they interrupted', () => {
+    const cues = [
+      { s: 90, t: 'So the hard part of a design system is', n: 'Lane', v: 0 },
+      { s: 94, t: 'Uh huh.', n: 'Grace', v: 1 },
+      { s: 95, t: 'getting four teams to agree on a button.', n: 'Lane', v: 0 },
+      { s: 99, t: 'Yeah.', n: 'Grace', v: 1 }
+    ];
+    expect(leftOff(cues, 103)).toEqual({
+      at: 90,
+      lines: [
+        {
+          t: 'So the hard part of a design system is getting four teams to agree on a button.',
+          n: 'Lane',
+          v: 0
+        }
+      ]
+    });
+  });
+
+  it('gives a short answer the question before it', () => {
+    const cues = [
+      { s: 80, t: HARD, n: 'Grace', v: 1 },
+      { s: 90, t: 'What was the hard part, then?', n: 'Grace', v: 1 },
+      { s: 94, t: 'Four teams and one button.', n: 'Lane', v: 0 }
+    ];
+    expect(leftOff(cues, 98)).toMatchObject({
+      at: 80,
+      lines: [{ n: 'Grace' }, { n: 'Lane', t: 'Four teams and one button.' }]
+    });
+  });
+
+  it('keeps to the end of a long line, starting at one of its sentences', () => {
+    const cues = [{ s: 100, t: `${HARD} ${TEAMS} ${HARD} ${TEAMS}` }];
+    const passage = leftOff(cues, 122)!;
+    expect(passage.lines[0]!.t.length).toBeLessThanOrEqual(161);
+    expect(passage.lines[0]!.t).toMatch(/^(The components|Getting four)/);
+    expect(passage.at).toBeGreaterThan(100);
+    expect(passage.at).toBeLessThan(122);
+  });
+
+  it('marks a start in the middle of a sentence nobody punctuated', () => {
+    const cues = [{ s: 100, t: 'and then we tried it again '.repeat(20).trim() }];
+    expect(said(cues, 130)![0]).toMatch(/^… \S/);
+  });
+
+  it('gives nothing where nobody was speaking', () => {
+    expect(leftOff([], 100)).toBeNull();
+    expect(leftOff([{ s: 10, t: HARD }], 100)).toBeNull();
+    expect(leftOff([{ s: 200, t: HARD }], 100)).toBeNull();
+  });
+});

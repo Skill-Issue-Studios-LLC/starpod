@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import type { Episode } from '../lib/rss';
 
 /**
@@ -18,6 +18,8 @@ export type PlayableEpisode = Pick<
 export const currentEpisode = signal<PlayableEpisode | null>(null);
 export const isPlaying = signal(false);
 export const isMuted = signal(false);
+/** The last place the engine saved, and the episode it is in. */
+export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 
 // Set to a time (in seconds) to ask the player to seek there. The player
 // consumes it and resets it back to null. Used by clickable transcript
@@ -107,6 +109,25 @@ export function moveInQueue(id: string, index: number) {
   }
 }
 
+/**
+ * Play these in order, from the first: the rest go to the front of Up next,
+ * ahead of whatever was queued before.
+ */
+export function playInOrder(episodes: Array<PlayableEpisode>) {
+  const [first, ...rest] = episodes;
+  if (!first) {
+    return;
+  }
+  const theirs = new Set(episodes.map((episode) => episode.id));
+  batch(() => {
+    queue.value = [...rest, ...queue.value.filter((queued) => !theirs.has(queued.id))];
+    if (currentEpisode.value?.id !== first.id) {
+      currentEpisode.value = { ...first };
+    }
+    isPlaying.value = true;
+  });
+}
+
 /** Play the first queued episode. False when the queue is empty. */
 export function playNext() {
   // The episode that just ended may still be waiting in Up next (chosen from
@@ -160,7 +181,15 @@ export const activeMedium = computed<Medium>(() =>
 // Live playback readouts, written by the media engine.
 export const currentTime = signal(0);
 export const mediaDuration = signal(0);
-export const playbackRate = signal(1);
+
+const RATE_KEY = 'starpod:rate';
+const storedRate = readStored<unknown>(RATE_KEY, 1);
+/** The speed, remembered across visits (rememberRate). */
+export const playbackRate = signal(
+  typeof storedRate === 'number' && storedRate >= 0.5 && storedRate <= 4 ? storedRate : 1
+);
+export const rememberRate = (rate: number) => store(RATE_KEY, rate);
+
 export const isBuffering = signal(false);
 
 // Where the one media element currently lives: inside an episode stage on the
@@ -273,6 +302,9 @@ export function homeOnScreen(home: IslandHome): IslandHome {
 
 /** Where the island is: its chosen home, unless that home is not on screen. */
 export const islandAt = computed<IslandHome>(() => homeOnScreen(islandHome.value));
+
+/** The island is on its way to a home. */
+export const islandMoving = signal(false);
 
 // The island is the large now-playing card (the picture docks in it).
 export const playerExpanded = computed(() => islandAt.value === 'card');

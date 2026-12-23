@@ -10,9 +10,11 @@ export interface Props {
     url: string;
     count: number;
   }>;
+  /** On an episode's page, a first-time sponsor is presenting this one. */
+  onEpisode?: boolean;
 }
 
-const { sponsors } = Astro.props;
+const { onEpisode = true, sponsors } = Astro.props;
 ---
 
 <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3">
@@ -32,7 +34,9 @@ const { sponsors } = Astro.props;
             <span class="person-fact text-sm leading-4.5 font-medium text-muted tabular-nums">
               {sponsor.count > 1
                 ? `Presented ${sponsor.count} episodes`
-                : 'Presenting this episode'}
+                : onEpisode
+                  ? 'Presenting this episode'
+                  : 'Presented 1 episode'}
             </span>
           </span>
           <span aria-hidden="true" class="ep-pill">

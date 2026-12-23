@@ -1,0 +1,209 @@
+/*
+  The embed player's own small sheet (pages/embed.astro). @reference lends it
+  Tailwind's names without the shell's utilities; the steps it uses are
+  written with their values as fallbacks, so `customCss` can still set them.
+*/
+@reference './tailwind.css';
+@import './tokens.css';
+
+@property --fill-a {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: oklch(0% 0 0 / 0);
+}
+
+@property --fill-b {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: oklch(0% 0 0 / 0);
+}
+
+@layer base {
+  /* The web fonts weigh more than the player: the system's stand in. */
+  :root {
+    --astro-font-familjen: ui-sans-serif;
+    --astro-font-archivo: ui-sans-serif;
+    --astro-font-young-serif: ui-serif;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+.embed {
+  @apply flex h-full flex-col gap-3 bg-raised p-4;
+}
+
+.embed-head {
+  @apply flex shrink-0 items-center gap-3;
+
+  > div {
+    @apply min-w-0;
+  }
+}
+
+.embed-art {
+  @apply relative size-14 shrink-0 overflow-hidden rounded-thumb bg-line;
+
+  img {
+    @apply size-full object-contain;
+  }
+
+  &::after {
+    @apply absolute inset-0 rounded-[inherit] border border-hairline;
+    content: '';
+  }
+}
+
+.embed-show {
+  @apply truncate text-sm leading-normal text-muted;
+}
+
+.embed-title {
+  @apply line-clamp-2 text-base leading-snug font-bold text-ink;
+}
+
+.embed-words {
+  @apply min-h-10 flex-1 overflow-y-auto text-base leading-normal text-ink;
+
+  b {
+    @apply block text-sm font-demibold text-muted empty:hidden;
+  }
+
+  &[data-v='0'] b {
+    @apply text-voice-0;
+  }
+
+  &[data-v='1'] b {
+    @apply text-voice-1;
+  }
+}
+
+.embed-controls {
+  @apply mt-auto grid shrink-0 grid-cols-[44px_1fr_auto] items-center gap-x-3;
+}
+
+.embed-play {
+  @apply row-span-2 grid size-11 cursor-pointer place-items-center rounded-full border-0 p-0 text-on-ink;
+  --fill-a: var(--ink);
+  --fill-b: var(--ink);
+  background: linear-gradient(to right, var(--fill-a), var(--fill-b));
+  transition:
+    --fill-a 300ms var(--ease-out),
+    --fill-b 300ms var(--ease-out),
+    color 300ms var(--ease-out);
+
+  &:is(:hover, :focus-visible):enabled {
+    @apply text-on-glow;
+    --fill-a: var(--glow-a);
+    --fill-b: var(--glow-b);
+  }
+
+  &:disabled {
+    @apply cursor-default opacity-50;
+  }
+
+  svg {
+    @apply col-start-1 row-start-1;
+  }
+
+  &[aria-label='Play'] svg:last-of-type,
+  &[aria-label='Pause'] svg:first-of-type {
+    @apply hidden;
+  }
+
+  &[data-waiting] svg {
+    animation: embed-waiting 900ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes embed-waiting {
+  to {
+    opacity: 0.3;
+  }
+}
+
+.embed-seek {
+  @apply col-span-2 h-6 w-full min-w-0 cursor-pointer appearance-none bg-transparent;
+  /* The unplayed track at 3:1 or more, as in the site's player. */
+  --track: color-mix(in oklch, var(--muted) 85%, var(--line-strong));
+
+  &::-webkit-slider-runnable-track {
+    @apply h-1 rounded-full;
+    background:
+      linear-gradient(90deg, var(--glow-b), var(--glow-a)) 0 0 / var(--fill, 0%) 100% no-repeat,
+      var(--track);
+  }
+
+  &::-moz-range-track {
+    @apply h-1 rounded-full;
+    background:
+      linear-gradient(90deg, var(--glow-b), var(--glow-a)) 0 0 / var(--fill, 0%) 100% no-repeat,
+      var(--track);
+  }
+
+  &::-webkit-slider-thumb {
+    @apply -mt-[5px] size-3.5 appearance-none rounded-full border-0 bg-ink;
+  }
+
+  &::-moz-range-thumb {
+    @apply size-3.5 rounded-full border-0 bg-ink;
+  }
+}
+
+.embed-time {
+  @apply text-sm leading-normal text-muted;
+}
+
+.embed-open {
+  @apply flex min-h-6 items-center gap-1 text-sm font-demibold text-text no-underline;
+  transition: color 150ms;
+
+  &:hover {
+    @apply text-accent-ink;
+  }
+}
+
+/* Always in the page, so a message in it is announced; no gap when empty. */
+.embed-status {
+  @apply shrink-0 text-sm leading-normal text-ink empty:-mt-3;
+}
+
+@media (min-width: 480px) {
+  .embed-art {
+    @apply size-18;
+  }
+
+  .embed-title {
+    @apply text-xl;
+  }
+
+  .embed-words {
+    @apply text-2xl;
+  }
+}
+
+@media (forced-colors: active) {
+  .embed-play {
+    border: 1px solid ButtonText;
+  }
+
+  .embed-seek {
+    forced-color-adjust: none;
+    --glow-a: Highlight;
+    --glow-b: Highlight;
+    --track: CanvasText;
+    --ink: Highlight;
+  }
+}

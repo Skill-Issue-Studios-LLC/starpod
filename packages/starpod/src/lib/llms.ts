@@ -1,10 +1,12 @@
 import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
+import type { EpisodeCollection } from './collections';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
+import { episodeLabel } from '../utils/episode-label';
+import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
-import { episodeLabel } from './seo';
 
 /**
  * Format duration in seconds to HH:MM:SS or MM:SS format
@@ -72,6 +74,28 @@ export function htmlToMarkdown(html: string): string {
 }
 
 /**
+ * The show's page on each platform it has one on, as a markdown list; with
+ * `verbs`, each says what to do there ("Listen on Spotify").
+ */
+function platformList(
+  { platforms }: StarpodConfig,
+  { verbs = false } = {}
+): string {
+  return (
+    [
+      ['Listen on ', 'Apple Podcasts', platforms.apple],
+      ['Listen on ', 'Spotify', platforms.spotify],
+      ['Watch on ', 'YouTube', platforms.youtube],
+      ['Listen on ', 'Overcast', platforms.overcast],
+      ['Listen on ', 'Pocket Casts', platforms.pocketCasts]
+    ] as const
+  )
+    .filter(([, , url]) => url)
+    .map(([verb, name, url]) => `- [${verbs ? verb : ''}${name}](${url})\n`)
+    .join('');
+}
+
+/**
  * Generate the "When To Use This Site" guidance section shared by llms.txt and
  * the for-llms page. Tells agents which jobs this site is the right source for
  * and how to fetch machine-readable content.
@@ -118,6 +142,9 @@ export function generateDeveloperResourcesSection(
   return content;
 }
 
+/** A page llms.txt lists by its markdown twin. */
+type ListedPage = { path: string; title: string; description?: string };
+
 /**
  * Generate llms.txt content following the specification
  */
@@ -125,7 +152,8 @@ export function generateLlmsTxt(
   show: Show,
   recentEpisodes: Episode[],
   config: StarpodConfig,
-  siteUrl?: URL
+  siteUrl?: URL,
+  pages: Array<ListedPage> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
   const hostNames = config.hosts.map((h) => h.name).join(', ');
@@ -143,8 +171,13 @@ export function generateLlmsTxt(
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
+  content += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
-  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
+  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
+  for (const { path, title, description } of pages) {
+    content += `- [${literalLine(title)}](${baseUrl}/${path}.html.md)${description ? `: ${literalLine(description)}` : ''}\n`;
+  }
+  content += `\n`;
 
   // Machine-readable endpoints, listed by name for discoverability
   content += generateDeveloperResourcesSection(show, config, siteUrl);
@@ -164,20 +197,9 @@ export function generateLlmsTxt(
   content += `## Optional\n\n`;
   content += `- [RSS Feed](${config.rssFeed}): Direct access to podcast RSS\n`;
 
-  if (config.platforms.apple) {
-    content += `- [Listen on Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    content += `- [Listen on Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    content += `- [Watch on YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    content += `- [Listen on Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    content += `- [Listen on Pocket Casts](${config.platforms.pocketCasts})\n`;
+  content += platformList(config, { verbs: true });
+  if (show.funding) {
+    content += `- [${literalLine(show.funding.label)}](${show.funding.url})\n`;
   }
 
   return content;
@@ -187,7 +209,7 @@ export function generateLlmsTxt(
  * Text as one line of literal markdown: whitespace collapsed, and anything
  * that would read as markup or start a block escaped.
  */
-function literalLine(text: string) {
+export function literalLine(text: string) {
   return text
     .replace(/\s+/g, ' ')
     .trim()
@@ -195,26 +217,30 @@ function literalLine(text: string) {
     .replace(/^[-+=]/, '\\$&')
     .replace(/^(\d+)([.)])/, '$1\\$2');
 }
-/**
- * Generate markdown for a single episode
- */
-export function generateEpisodeMarkdown(
+
+/** "Episode 42: Its title", or the title alone for an unnumbered episode. */
+const labeledTitle = ({ episodeNumber, title }: Episode) =>
+  [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
+
+/** A single episode's markdown up to its transcript. */
+function episodeIntro(
   episode: Episode,
   show: Show,
   config: StarpodConfig,
-  transcriptContent?: string,
   guests: Array<string> = []
 ): string {
   const hostNames = config.hosts.map((h) => h.name).join(', ');
   const episodeContent = htmlToMarkdown(episode.content);
 
-  let markdown = `# ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
+  let markdown = `# ${labeledTitle(episode)}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-  markdown += `**Episode Number**: ${episode.episodeNumber}\n\n`;
+  if (episode.episodeNumber) {
+    markdown += `**Episode Number**: ${episode.episodeNumber}\n`;
+  }
 
-  markdown += `## Hosts\n\n${hostNames}\n\n`;
+  markdown += `\n## Hosts\n\n${hostNames}\n\n`;
 
   if (guests.length) {
     markdown += `## Guests\n\n${guests.map((name) => `- ${literalLine(name)}`).join('\n')}\n\n`;
@@ -224,13 +250,22 @@ export function generateEpisodeMarkdown(
 
   markdown += `## Audio\n\n[Download or listen to episode](${episode.audio.src})\n\n`;
 
-  if (transcriptContent) {
-    markdown += `## Transcript\n\n${transcriptContent}\n`;
-  } else {
-    markdown += `## Transcript\n\nTranscript not available for this episode.\n`;
-  }
-
   return markdown;
+}
+
+const NO_TRANSCRIPT = 'Transcript not available for this episode.';
+
+/**
+ * Generate markdown for a single episode
+ */
+export function generateEpisodeMarkdown(
+  episode: Episode,
+  show: Show,
+  config: StarpodConfig,
+  transcriptContent?: string,
+  guests?: Array<string>
+): string {
+  return `${episodeIntro(episode, show, config, guests)}## Transcript\n\n${transcriptContent || NO_TRANSCRIPT}\n`;
 }
 
 /**
@@ -248,15 +283,43 @@ export function generateEpisodesIndex(
   markdown += `---\n\n`;
 
   for (const episode of episodes) {
-    markdown += `## ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
-    markdown += `**Published**: ${formatDate(episode.published)}\n`;
-    markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-    markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
-    markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
-    markdown += `---\n\n`;
+    markdown += episodeEntry(episode, baseUrl);
   }
 
   return markdown;
+}
+
+/** An episode in a list of episodes. */
+function episodeEntry(episode: Episode, baseUrl: string): string {
+  let markdown = `## ${labeledTitle(episode)}\n\n`;
+  markdown += `**Published**: ${formatDate(episode.published)}\n`;
+  markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
+  markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
+  markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
+  markdown += `---\n\n`;
+  return markdown;
+}
+
+/** One collection: its intro and its episodes in order. */
+export function generateCollectionMarkdown(
+  { title, intro, episodes }: EpisodeCollection,
+  siteUrl?: URL
+): string {
+  const opening = [`# ${literalLine(title)}`, intro, '---'].filter(Boolean).join('\n\n');
+  return `${opening}\n\n${episodes.map((episode) => episodeEntry(episode, siteUrl?.origin || '')).join('')}`;
+}
+
+/** Every collection, with a link to its own markdown. */
+export function generateCollectionsMarkdown(
+  show: Show,
+  collections: Array<EpisodeCollection>,
+  siteUrl?: URL
+): string {
+  const lines = collections.map(
+    ({ slug, title, description, episodes }) =>
+      `- [${literalLine(title)}](${siteUrl?.origin || ''}/collections/${slug}.html.md) (${countEpisodes(episodes.length)})${description ? `: ${literalLine(description)}` : ''}`
+  );
+  return `# ${show.title} - Collections\n\n${lines.join('\n')}\n`;
 }
 
 /**
@@ -313,7 +376,8 @@ export function generateForLlmsMarkdown(
   markdown += `\n## Recent Episodes\n\n`;
   const recentEpisodes = episodes.slice(0, 10);
   for (const episode of recentEpisodes) {
-    markdown += `- **Episode ${episode.episodeNumber}**: [${episode.title}](${baseUrl}/${episode.episodeSlug}.html.md) - ${formatDate(episode.published)}\n`;
+    const label = episodeLabel(episode.episodeNumber);
+    markdown += `- ${label ? `**${label}**: ` : ''}[${episode.title}](${baseUrl}/${episode.episodeSlug}.html.md) - ${formatDate(episode.published)}\n`;
   }
 
   markdown += `\n## Transcript Availability\n\n`;
@@ -321,21 +385,7 @@ export function generateForLlmsMarkdown(
   markdown += `Access any episode at \`/{episode-slug}.html.md\` to view the full transcript if available.\n\n`;
 
   markdown += `## How to Listen\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   markdown += `\n## RSS Feed\n\n`;
   markdown += `Direct RSS feed access: ${config.rssFeed}\n\n`;
@@ -371,21 +421,7 @@ export function generateAboutMarkdown(
   }
 
   markdown += `## Listen to the Show\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   return markdown;
 }
@@ -420,27 +456,14 @@ export function generateHomeMarkdown(
   markdown += `## Explore\n\n`;
   markdown += `- [About the Show](${baseUrl}/about.html.md)\n`;
   markdown += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Every episode with descriptions\n`;
+  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
   markdown += `- [Contact](${baseUrl}/contact.html.md)\n`;
   markdown += `- [Guide for AI Assistants](${baseUrl}/for-llms.html.md)\n`;
   markdown += `- [llms.txt](${baseUrl}/llms.txt)\n`;
   markdown += `- [OpenAPI Specification](${baseUrl}/openapi.json)\n\n`;
 
   markdown += `## Listen\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
   markdown += `- [RSS Feed](${config.rssFeed})\n`;
 
   return markdown;
@@ -476,21 +499,7 @@ export function generateContactMarkdown(
   }
 
   markdown += `## Follow the Show\n\n`;
-  if (config.platforms.apple) {
-    markdown += `- [Apple Podcasts](${config.platforms.apple})\n`;
-  }
-  if (config.platforms.spotify) {
-    markdown += `- [Spotify](${config.platforms.spotify})\n`;
-  }
-  if (config.platforms.youtube) {
-    markdown += `- [YouTube](${config.platforms.youtube})\n`;
-  }
-  if (config.platforms.overcast) {
-    markdown += `- [Overcast](${config.platforms.overcast})\n`;
-  }
-  if (config.platforms.pocketCasts) {
-    markdown += `- [Pocket Casts](${config.platforms.pocketCasts})\n`;
-  }
+  markdown += platformList(config);
 
   return markdown;
 }
@@ -506,24 +515,19 @@ export function generateLlmsFullTxt(
   config: StarpodConfig,
   transcriptSlugs: Set<string>,
   siteUrl?: URL,
-  guestsBySlug = new Map<string, Array<string>>()
+  guestsBySlug = new Map<string, Array<string>>(),
+  pages: Array<ListedPage> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
-  let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
+  let content = `${generateLlmsTxt(show, [], config, siteUrl, pages)}\n`;
 
   for (const episode of episodes) {
-    const markdown = generateEpisodeMarkdown(
-      episode,
-      show,
-      config,
-      undefined,
-      guestsBySlug.get(episode.episodeSlug)
-    );
-    content += `---\n\n${markdown.slice(0, markdown.lastIndexOf('## Transcript'))}`;
-    content += transcriptSlugs.has(episode.episodeSlug)
-      ? `## Transcript\n\n[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)\n\n`
-      : `## Transcript\n\nTranscript not available for this episode.\n\n`;
+    const transcript = transcriptSlugs.has(episode.episodeSlug)
+      ? `[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)`
+      : NO_TRANSCRIPT;
+    content += `---\n\n${episodeIntro(episode, show, config, guestsBySlug.get(episode.episodeSlug))}`;
+    content += `## Transcript\n\n${transcript}\n\n`;
   }
 
   return content;

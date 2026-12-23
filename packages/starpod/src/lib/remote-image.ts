@@ -11,37 +11,26 @@
  */
 import { getImage, inferRemoteSize } from 'astro:assets';
 import type { UnresolvedImageTransform } from 'astro';
+import onDemand from 'virtual:starpod/on-demand';
 
-const READ_TIMEOUT_MS = 10_000;
+import { imageReader, type RemoteSize } from './read-image';
 
+export type { RemoteSize };
+
+const readSize = imageReader(inferRemoteSize);
 const sizes = new Map<string, Promise<RemoteSize | undefined>>();
 
-export type RemoteSize = { width: number; height: number; format: string };
-
-const positive = (n: number) => Number.isFinite(n) && n > 0;
-
 /**
- * A remote image's size and format (`svg`, `png`, ...), read once per URL;
- * undefined when Astro cannot load it or it has no area (an SVG can say
- * `width="0"`).
+ * A remote image's size and format (`svg`, `png`, ...), read once per URL
+ * with retries; undefined, and named in the log, when Astro cannot load it
+ * or it has no area (an SVG can say `width="0"`).
  */
 export function remoteSize(src: string): Promise<RemoteSize | undefined> {
+  if (onDemand && Object.hasOwn(onDemand.images, src)) {
+    return Promise.resolve(onDemand.images[src] ?? undefined);
+  }
   if (!sizes.has(src)) {
-    sizes.set(
-      src,
-      Promise.race([
-        inferRemoteSize(src).then(
-          ({ width, height, format }) =>
-            positive(width) && positive(height)
-              ? { width, height, format }
-              : undefined,
-          () => undefined
-        ),
-        new Promise<undefined>((resolve) =>
-          setTimeout(() => resolve(undefined), READ_TIMEOUT_MS).unref()
-        )
-      ])
-    );
+    sizes.set(src, readSize(src));
   }
   return sizes.get(src)!;
 }

@@ -27,7 +27,7 @@ function feedId(slug: string) {
 }
 
 export const cast: Cast = {
-  people: people.map(({ id, name, img }) => ({ id, name, img: img ?? null })),
+  people: people.map((person) => ({ ...person, img: person.img ?? null })),
   appearances: Object.entries(peoplePerEpisode).flatMap(([slug, cast]) =>
     cast.map(({ id, isHost }) => ({
       episode: feedId(slug),

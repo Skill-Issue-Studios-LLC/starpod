@@ -1,5 +1,7 @@
 ---
 import starpodConfig from 'virtual:starpod/config';
+import { collections } from 'virtual:starpod/pages';
+import { getCollections } from '../lib/collections';
 import type { NavLinkIcon } from '../utils/config';
 import {
   ArrowOutIcon,
@@ -8,7 +10,8 @@ import {
   InfoIcon,
   LinkIcon,
   MailIcon,
-  MegaphoneIcon
+  MegaphoneIcon,
+  StackIcon
 } from './icons';
 
 export interface Props {
@@ -53,6 +56,14 @@ const items: Array<{
     external: isExternal(link.href)
   }))
 ];
+// An on-demand page (the 404) goes by the config alone, rather than fetch the
+// feed on every request to see which collections have episodes.
+const hasCollections = Astro.isPrerendered
+  ? (await getCollections()).length > 0
+  : collections.length > 0;
+if (hasCollections && !links.some((link) => opens(link.href) === '/collections')) {
+  items.unshift({ href: '/collections', Icon: StackIcon, label: 'Collections' });
+}
 const slot = Astro.props.anchored ? '--slot' : undefined;
 const on = Astro.props.anchored ? '' : undefined;
 ---

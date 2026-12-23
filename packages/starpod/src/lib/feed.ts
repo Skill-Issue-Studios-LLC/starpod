@@ -1,9 +1,12 @@
 /**
  * A podcast feed's XML as plain objects: the show, and each item with the
  * fields Starpod reads, named as `rss-to-json` named them (`itunes:episode`
- * is `itunes_episode`). Nothing is validated here; src/lib/rss.ts does that.
+ * is `itunes_episode`), and its guid, video, people and chapters. The other
+ * fields are not validated here; src/lib/rss.ts does that.
  */
 import { XMLParser, type ProcessEntitiesOptions } from 'fast-xml-parser';
+
+import type { Chapter } from './chapters';
 
 // Expansion limits count only the entities a feed declares in its own
 // DOCTYPE, which is where an entity bomb comes from. fast-xml-parser counts
@@ -13,12 +16,18 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
+// Text even when it reads as a number: a guid must stay as the feed writes
+// it ("007", 22 digits), since listeners' saved positions are kept under it.
+const TEXT_ONLY = new Set(['guid', 'podcast:person']);
+
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
   processEntities,
+  // null leaves the text as it is; the value itself lets it become a number.
+  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
@@ -39,6 +48,91 @@ const textIn = (value: Node): string | undefined => {
     : undefined;
 };
 
+export interface FeedVideo {
+  src: string;
+  type: string;
+}
+
+export interface FeedPerson {
+  name: string;
+  /** The tag's role, lower case; the namespace's default is host. */
+  role: string;
+  img?: string;
+  href?: string;
+}
+
+export interface FeedChapters {
+  /** The `<podcast:chapters>` JSON file. */
+  url?: string;
+  /** Podlove Simple Chapters (`<psc:chapter>`). */
+  inline?: Array<Chapter>;
+}
+
+/** A link worth showing: one to the web. */
+export const webUrl = (url: unknown) =>
+  typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined;
+
+const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
+
+function isVideoType(type: string): boolean {
+  const lower = type.toLowerCase();
+  return lower.startsWith('video/') || HLS_TYPES.includes(lower);
+}
+
+/** The stream of the first alternate enclosure that is video or HLS. */
+function videoOf(item: Node): FeedVideo | undefined {
+  return list(item['podcast:alternateEnclosure'])
+    .map((enclosure) => ({
+      src: list(enclosure['podcast:source'])[0]?.uri,
+      type: enclosure.type ?? ''
+    }))
+    .find(({ src, type }) => src && isVideoType(type));
+}
+
+/** An item's `<podcast:person>` tags that give a name. */
+function peopleOf(item: Node): Array<FeedPerson> | undefined {
+  const people = list(item['podcast:person']).flatMap((person) => {
+    const name = textIn(person)?.trim();
+    return name
+      ? [
+          {
+            name,
+            role: (person.role ?? 'host').toLowerCase(),
+            img: person.img || undefined,
+            href: person.href || undefined
+          }
+        ]
+      : [];
+  });
+  return people.length ? people : undefined;
+}
+
+/**
+ * Where an item gives its chapters, if it does. A Podlove start is Normal
+ * Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not.
+ */
+function chaptersOf(item: Node): FeedChapters | undefined {
+  const url = list(item['podcast:chapters'])[0]?.url?.trim() || undefined;
+  const inline = list(item['psc:chapters'])
+    .flatMap((chapters) => list(chapters['psc:chapter']))
+    .flatMap(({ href, start = '', title = '' }): Array<Chapter> =>
+      title.trim() && /^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(start.trim())
+        ? [
+            {
+              start: start
+                .split(':')
+                .reduce((total: number, part: string) => total * 60 + Number(part), 0),
+              title: title.trim(),
+              url: webUrl(href)
+            }
+          ]
+        : []
+    );
+  return url || inline.length
+    ? { url, inline: inline.length ? inline : undefined }
+    : undefined;
+}
+
 export function parseFeed(xml: string) {
   const parsed = parser.parse(xml);
   const root = parsed.rss?.channel ?? parsed.feed;
@@ -53,6 +147,10 @@ export function parseFeed(xml: string) {
     description: channel.description ?? '',
     link: channel.link?.href ?? channel.link,
     image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    funding: list(channel['podcast:funding']).map((tag) => ({
+      label: textIn(tag),
+      url: tag?.url
+    })),
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = item.pubDate ?? item.created;
       const group = item['media:group'];
@@ -60,6 +158,10 @@ export function parseFeed(xml: string) {
       const field = (name: string): Node => item[name] || undefined;
       const notes = field('content:encoded');
       return {
+        guid: textIn(list(item.guid)[0])?.trim() || undefined,
+        video: videoOf(item),
+        people: peopleOf(item),
+        chapters: chaptersOf(item),
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.
@@ -82,6 +184,7 @@ export function parseFeed(xml: string) {
         itunes_duration: field('itunes:duration'),
         itunes_episode: field('itunes:episode'),
         itunes_episodeType: field('itunes:episodeType'),
+        itunes_season: textIn(item['itunes:season']),
         itunes_image: field('itunes:image')
       };
     })

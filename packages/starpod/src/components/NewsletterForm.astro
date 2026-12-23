@@ -1,0 +1,63 @@
+---
+import type { Newsletter } from '../utils/config';
+import { newsletterForm } from '../utils/newsletter';
+
+export interface Props {
+  newsletter: Newsletter;
+  showTitle: string;
+}
+
+const { newsletter, showTitle } = Astro.props;
+const { action, emailField, provider } = newsletterForm(newsletter);
+---
+
+<p class="mt-0 mb-5 max-w-lead text-text">
+  {newsletter.blurb ?? `News from ${showTitle}, by email.`}
+</p>
+{/* A plain post to the provider, whose own page answers it: in a new tab, so
+    the player plays on here. */}
+<form
+  action={action}
+  class="max-w-xl"
+  data-newsletter
+  method="post"
+  target="_blank"
+>
+  <label
+    class="mb-2 block text-md leading-5 font-semibold text-ink"
+    for="newsletter-email">Email</label
+  >
+  <div class="flex flex-col gap-3 sm:flex-row">
+    <input
+      aria-describedby="newsletter-hint"
+      autocomplete="email"
+      class="block w-full min-w-0 rounded-thumb border border-line bg-surface px-4 py-3 text-ink outline-none! transition-[border-color,box-shadow] duration-200 focus:border-accent focus:ring-4 focus:ring-accent-soft"
+      id="newsletter-email"
+      name={emailField}
+      required
+      type="email"
+    />
+    <button class="button-secondary flex-none justify-center" type="submit"
+      >Subscribe</button
+    >
+  </div>
+  <p class="mt-2 mb-0 text-sm text-muted" id="newsletter-hint">
+    You finish signing up on {provider}, in a new tab.
+  </p>
+  <p
+    class="mt-2 mb-0 text-md font-semibold text-ink"
+    data-sent={`${provider} opened in a new tab. It says whether you're signed up, or what to fix.`}
+    role="status"
+  >
+  </p>
+</form>
+
+{/* Inline, so a form sent before the page's modules arrive still gets it. */}
+<script is:inline>
+  document.addEventListener('submit', (event) => {
+    const status = event.target.querySelector('[data-newsletter] [data-sent]');
+    if (status) {
+      status.textContent = status.dataset.sent;
+    }
+  });
+</script>

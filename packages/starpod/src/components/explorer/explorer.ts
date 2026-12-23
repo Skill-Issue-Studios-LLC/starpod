@@ -43,12 +43,17 @@ import {
   isPlaying,
   playEpisode,
   queue,
-  type PlayableEpisode
+  savedPlace
 } from '../state';
-import FullPlayButton from '../FullPlayButton';
+import { pageTransition } from '../transition-clicks';
+import { keepLiveDisc, playableOf } from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
+import {
+  episodeLabel,
+  shortEpisodeLabel,
+  spokenEpisodeLabel
+} from '../../utils/episode-label';
 import { effect, untracked } from '@preact/signals';
-import { h, render as mount } from 'preact';
 import { propsFor, register } from 'prop-for-that';
 import { imgColor } from 'prop-for-that/plugins';
 import {
@@ -76,24 +81,6 @@ interface Card {
   title: HTMLElement;
   play: HTMLElement;
   detail: HTMLElement;
-}
-
-/** The episode's playable slice, from its card (Card.astro writes it once). */
-function playableOf(li: HTMLElement): PlayableEpisode {
-  const data = li.dataset;
-  const title = li.querySelector('.xp-title a')!;
-  return {
-    audio: { src: data.audio!, type: data.audioType ?? 'audio/mpeg' },
-    duration: Number(data.duration),
-    episodeNumber: li.querySelector<HTMLElement>('.xp-number')!.dataset.number!,
-    id: data.id!,
-    image: data.thumb,
-    slug: title.getAttribute('href')!.slice(1),
-    title: title.textContent!.trim(),
-    video: data.video
-      ? { src: data.video, type: data.videoType ?? 'application/x-mpegURL' }
-      : undefined
-  } as PlayableEpisode;
 }
 
 register(imgColor);
@@ -301,7 +288,8 @@ export function startExplorer() {
             .replace(/\s+/g, ' '));
         },
         video: li.dataset.video !== undefined,
-        year: li.dataset.year ?? ''
+        year: li.dataset.year ?? '',
+        season: li.dataset.season ?? ''
       },
       li,
       art: part<HTMLButtonElement>('.xp-art'),
@@ -315,10 +303,10 @@ export function startExplorer() {
   });
   const cardOf = new Map<Element, Card>(cards.map((card) => [card.li, card]));
 
-  /** A year or person the menus don't offer is no filter at all (a stale
-   * link, or people when no episode names anyone). */
+  /** A year, season or person the menus don't offer is no filter at all (a
+   * stale link, or people when no episode names anyone). */
   function known(next: ExplorerState): ExplorerState {
-    const offered = (name: 'year' | 'guest') => {
+    const offered = (name: 'year' | 'season' | 'guest') => {
       const field = form.elements.namedItem(name) as RadioNodeList | null;
       return new Set(
         field
@@ -329,6 +317,7 @@ export function startExplorer() {
     return {
       ...next,
       year: offered('year').has(next.year) ? next.year : '',
+      season: offered('season').has(next.season) ? next.season : '',
       guest: offered('guest').has(next.guest) ? next.guest : ''
     };
   }
@@ -460,13 +449,6 @@ export function startExplorer() {
   let across = false;
 
   const inGrid = (card: Card) => card.li.parentElement === list;
-  const activeTransition = () => {
-    try {
-      return document.documentElement.matches(':active-view-transition');
-    } catch {
-      return false;
-    }
-  };
 
   // Right after a change, reading them lays the page out (the grid answers to
   // a container's width) with the cards of the window it had, only for the
@@ -783,9 +765,12 @@ export function startExplorer() {
       follow(true);
     };
     const wait = () => {
-      if (activeTransition()) {
-        const timer = window.setTimeout(wait, 100);
-        starting = () => clearTimeout(timer);
+      const transition = pageTransition();
+      if (transition) {
+        let stopped = false;
+        starting = () => (stopped = true);
+        const ended = () => stopped || wait();
+        transition.finished.then(ended, ended);
       } else if (typeof requestIdleCallback === 'function') {
         const idle = requestIdleCallback(begin, { timeout: 1000 });
         starting = () => cancelIdleCallback(idle);
@@ -1596,7 +1581,7 @@ export function startExplorer() {
     if (search.value.trim() !== next.q) {
       search.value = next.q;
     }
-    for (const name of ['view', 'kind', 'sort', 'year', 'guest'] as const) {
+    for (const name of ['view', 'kind', 'sort', 'year', 'season', 'guest'] as const) {
       // (Set through the list, '' checks nothing in Chromium and WebKit.)
       for (const input of form.querySelectorAll<HTMLInputElement>(
         `input[name="${name}"]`
@@ -1605,7 +1590,7 @@ export function startExplorer() {
       }
     }
     progressButton.setAttribute('aria-pressed', String(next.progress));
-    for (const name of ['sort', 'year', 'guest'] as const) {
+    for (const name of ['sort', 'year', 'season', 'guest'] as const) {
       const label = form.querySelector(`[data-xp-label="${name}"]`);
       const field = form.elements.namedItem(name) as RadioNodeList | null;
       const option = [...(field ?? [])].find(
@@ -1615,9 +1600,9 @@ export function startExplorer() {
         label.textContent = next[name]
           ? (option?.parentElement?.querySelector('span:not([class])')
               ?.textContent ?? next[name])
-          : name === 'year'
-            ? 'Any'
-            : 'Anyone';
+          : name === 'guest'
+            ? 'Anyone'
+            : 'Any';
         if (name !== 'sort') {
           label
             .closest('.xp-pick')!
@@ -1846,13 +1831,13 @@ export function startExplorer() {
           tally.set(id, (tally.get(id) ?? 0) + 1)
         )
       );
-      const seen = new Map<string, { count: number; first: string }>();
+      const seen = new Map<string, { count: number; first?: string }>();
       for (const other of [...cards].sort(
         (a, b) => b.entry.index - a.entry.index
       )) {
-        const number =
-          other.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!;
-        const label = number === 'Bonus' ? 'a bonus episode' : `Ep ${number}`;
+        const { number } = other.li.dataset;
+        const label =
+          number === 'Bonus' ? 'a bonus episode' : shortEpisodeLabel(number);
         const hosts = new Set(idsOf(other.li, 'hosts'));
         const lines = new Map<string, string>();
         for (const id of other.entry.people) {
@@ -1950,6 +1935,7 @@ export function startExplorer() {
     };
     const face = layer('xp-face xp-back');
     face.setAttribute('aria-hidden', 'true');
+    const { number } = card.li.dataset;
     const length = card.facts.querySelector('.xp-facts-length')?.textContent;
     const light = card.turn
       .querySelector('.xp-progress')!
@@ -1959,10 +1945,7 @@ export function startExplorer() {
       img,
       light,
       layer('xp-plate-shade'),
-      layer(
-        'xp-plate-no',
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!
-      ),
+      ...(number ? [layer('xp-plate-no', number)] : []),
       layer(
         'xp-plate-tag',
         `${card.entry.video ? 'Video' : 'Audio'} · ${length ?? ''}`
@@ -2033,9 +2016,7 @@ export function startExplorer() {
       [read, ...read.children].forEach((el) => words.observe(el));
       card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
-      closeLabel.textContent = `Close episode ${
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number
-      }`;
+      closeLabel.textContent = `Close ${spokenEpisodeLabel(card.li.dataset.number)}`;
       fillResume(card);
       syncQueue(card);
       // The text slots hold invisible copies, so they are exactly as big
@@ -2238,10 +2219,7 @@ export function startExplorer() {
       fadeIn(prev.detail, SWAP_ARRIVED_MS * scale, scale);
     }
     if (next) {
-      status.textContent = `Episode ${
-        next.facts.querySelector<HTMLElement>('.xp-number')?.dataset.number ??
-        ''
-      }: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
+      status.textContent = `${episodeLabel(next.li.dataset.number) ?? 'Episode'}: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
     }
   }
 
@@ -2325,70 +2303,43 @@ export function startExplorer() {
     clocked.forEach((el) => (el.dataset.propsFor = 'media-clock'));
   });
 
-  // The card whose episode is loaded gets the live play control (pause, the
-  // on-air levels, buffering; it marks its card current and playing). Every
-  // other card's disc is plain markup until it is pressed.
   let live: Card | null = null;
-  const resting = new Map<Card, Element>();
-  const stopLive = effect(() => {
-    const id = currentEpisode.value?.id;
-    const card = (id && byId.get(id)) || null;
-    if (card === live) {
-      return;
-    }
-    untracked(() => {
-      if (live) {
-        mount(null, live.play);
-        live.play.append(resting.get(live)!);
-        live.li.removeAttribute('data-current');
-        live.li.removeAttribute('data-playing');
-      }
-      live = card;
+  const stopLive = keepLiveDisc(
+    cards.map((card) => card.li),
+    (li) => {
+      live = li && cardOf.get(li)!;
       if (open) {
         fillResume(open);
       }
-      if (card) {
-        const disc = card.play.querySelector('[data-static]');
-        const focused = Boolean(disc) && disc === document.activeElement;
-        if (disc) {
-          resting.set(card, disc);
-          disc.remove();
-        }
-        mount(
-          h(FullPlayButton, { episode: playableOf(card.li), look: 'row' }),
-          card.play
-        );
-        if (focused) {
-          card.play.querySelector('button')?.focus({ preventScroll: true });
-        }
-      }
-    });
-  });
+    }
+  );
 
   // A pause saves the place (the engine: where it stopped, or 0 at the
   // end), and the loaded card's progress follows: its bar, the In progress
-  // count, and the cut when that filter is on. Only on a pause, never on a
-  // tick; read just after, once the engine's own save has landed.
-  let wasPlaying = isPlaying.peek();
-  let saved = 0;
+  // count, and the cut when that filter is on. Never on a tick: a place
+  // saved while it plays waits for the pause.
+  let shown = savedPlace.peek();
   const stopProgress = effect(() => {
-    const playing = isPlaying.value;
-    if (wasPlaying && !playing && live) {
-      const card = live;
-      clearTimeout(saved);
-      saved = window.setTimeout(() => {
-        const was = inProgress(card.entry);
-        showProgress(card, readPosition(card.li.dataset.id!));
-        if (inProgress(card.entry) !== was) {
-          countProgress();
-          if (state.progress) {
-            render(state);
-            amend();
-          }
-        }
-      }, 250);
+    const place = savedPlace.value;
+    if (isPlaying.value || !place || place === shown) {
+      return;
     }
-    wasPlaying = playing;
+    shown = place;
+    untracked(() => {
+      const card = byId.get(place.id);
+      if (!card) {
+        return;
+      }
+      const was = inProgress(card.entry);
+      showProgress(card, place.seconds);
+      if (inProgress(card.entry) !== was) {
+        countProgress();
+        if (state.progress) {
+          render(state);
+          amend();
+        }
+      }
+    });
   });
 
   const stopQueue = effect(() => {
@@ -2541,7 +2492,7 @@ export function startExplorer() {
       }
       const unset = target.closest<HTMLElement>('[data-xp-unset]');
       if (unset) {
-        const name = unset.dataset.xpUnset as 'year' | 'guest';
+        const name = unset.dataset.xpUnset as 'year' | 'season' | 'guest';
         commit({ ...state, [name]: '' }, name);
         unset
           .closest('.xp-filter')
@@ -3050,13 +3001,9 @@ export function startExplorer() {
       stopClock();
       stopLive();
       stopProgress();
-      clearTimeout(saved);
       clearTimeout(stepping);
       words.disconnect();
       dim();
-      if (live) {
-        mount(null, live.play);
-      }
       clocked.forEach((el) => delete el.dataset.propsFor);
       unregister();
       swapping.forEach((timer) => clearTimeout(timer));

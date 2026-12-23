@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 
 import { episodes } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 /*
   The home page's explorer: everything happens in the page (no reload), and
@@ -33,23 +33,31 @@ const shown = (page: Page) =>
   );
 
 /** Where the page is scrolled to, once it has come to rest and the router has
-    noted it in history (for the way back). */
-async function rested(page: Page) {
-  let last = -1;
-  await expect
-    .poll(async () => {
-      const [now, noted] = await page.evaluate(() => [
-        Math.round(scrollY),
-        Math.round(history.state?.scrollY ?? scrollY)
-      ]);
-      // (Give or take a pixel's rounding.)
-      const still = now === last && Math.abs(now! - noted!) <= 1;
-      last = now;
-      return still;
-    })
-    .toBe(true);
-  return last;
-}
+    noted it in history (for the way back). Read in the page's own frames: a
+    smooth scroll only sets off with the next one, and CI's WebKit draws only
+    a few a second. */
+const rested = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let last = NaN;
+        let since = 0;
+        const look = (now: number) => {
+          const at = Math.round(scrollY);
+          const noted = Math.round(history.state?.scrollY ?? scrollY);
+          if (at !== last) {
+            last = at;
+            since = now;
+            // (Give or take a pixel's rounding.)
+          } else if (now - since >= 100 && Math.abs(at - noted) <= 1) {
+            resolve(at);
+            return;
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      })
+  );
 
 /** The back catalog's oldest year, a year menu choice. */
 const oldestYear = episodes
@@ -170,6 +178,23 @@ test('filters by year', async ({ page }) => {
   const results = await shown(page);
   expect(results.length).toBeGreaterThan(0);
   expect(results.every((card) => card.year === oldestYear)).toBe(true);
+});
+
+test('filters by season when the show has several', async ({ page }) => {
+  const season = 2;
+  await pick(page, 'xp-season', String(season));
+  await expect(page).toHaveURL(new RegExp(`#season=${season}$`));
+  await expect(page.locator('[popovertarget="xp-season"]')).toHaveText(
+    /Season\s+2/
+  );
+  expect((await shown(page)).map((card) => card.title)).toEqual(
+    episodes
+      .filter((episode) => episode.season === season)
+      .map((episode) => episode.title)
+  );
+  await page.getByRole('button', { name: 'Clear season filter' }).click();
+  await expect(page.locator('[data-xp-label="season"]')).toHaveText('Any');
+  await expect(page).toHaveURL(/#all$/);
 });
 
 test('a set filter turns solid, and its × clears it', async ({ page }) => {
@@ -450,6 +475,8 @@ test('cards leaving a cut fade where they stood, however far the page goes', asy
       )
     )
     .toBe(true);
+  // The explorer has seen which cards are on screen.
+  await rendered(page);
   // How far each leaving card's picture is from where it was, as it fades.
   const drift = await page.evaluate(
     () =>
@@ -896,10 +923,14 @@ for (const [width, height] of [
         )
         .toBe(true);
     }
-    // The words scroll, to the last of the people.
+    // The words scroll, to the last of the people. WebKit's first frame after
+    // the card opens puts back a scroll made before it, and on a slow machine
+    // that frame can come late.
     await landed(page);
-    await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    await expect(card.locator('.xp-people > li').last()).toBeInViewport();
+    await expect(async () => {
+      await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(card.locator('.xp-people > li').last()).toBeInViewport({ timeout: 1000 });
+    }).toPass();
     expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   });
 }
@@ -934,11 +965,24 @@ const landed = (page: Page) =>
 const near = (at: number, from: number) =>
   expect(Math.abs(at - from)).toBeLessThanOrEqual(1);
 
+/** Scroll a share of the way down the page, with a row of cards in the middle
+    of the window: a card its edge cuts off is brought in when it takes focus. */
+const scrollPartway = (page: Page, share: number) =>
+  page.evaluate((share) => {
+    const target = document.documentElement.scrollHeight * share;
+    const off = (li: Element) => {
+      const box = li.getBoundingClientRect();
+      return scrollY + (box.top + box.bottom - innerHeight) / 2;
+    };
+    const [top] = [...document.querySelectorAll('.xp-list > .xp-card')]
+      .map(off)
+      .sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    scrollTo(0, top!);
+  }, share);
+
 /** Open a card partway down the archive. */
 async function openPartway(page: Page) {
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.35)
-  );
+  await scrollPartway(page, 0.35);
   await expect.poll(() => parksInView(page)).toBe(false);
   const from = await rested(page);
   const index = await page.evaluate(() => {
@@ -1721,9 +1765,7 @@ test('comes back to the card it left, closing or returning', async ({
       },
       [index, part] as const
     );
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.4)
-  );
+  await scrollPartway(page, 0.4);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   // The whole card nearest the middle of the view, once the window has
   // followed there. Cards run tall, so pick by distance rather than a band.
@@ -1843,4 +1885,54 @@ test('plays an episode from its card', async ({ page }) => {
   await expect(
     card.getByRole('button', { name: /^Pause episode/ })
   ).toBeVisible();
+});
+
+test('a pause shows how far the episode got, and one near its start leaves the In progress cut', async ({
+  page
+}) => {
+  const id = (await cards(page).nth(1).getAttribute('data-id'))!;
+  const saved = () =>
+    page.evaluate(
+      (id) => Number(localStorage.getItem(`starpod:pos:${id}`)),
+      id
+    );
+  await page.evaluate(
+    (id) => localStorage.setItem(`starpod:pos:${id}`, '40'),
+    id
+  );
+  await page.reload();
+  const chip = page.locator('[data-xp-progress]');
+  await chip.click();
+  await expect(cards(page)).toHaveCount(1);
+  const card = page.locator(`.xp-card[data-id="${id}"]`);
+  const progress = () =>
+    card.evaluate((li: HTMLElement) =>
+      Number(li.style.getPropertyValue('--xp-progress'))
+    );
+  const before = await progress();
+  await card.getByRole('button', { name: /^Play episode/ }).click();
+  await expect
+    .poll(() =>
+      page
+        .locator('.starpod-media')
+        .evaluate((video: HTMLVideoElement) => video.currentTime)
+    )
+    .toBeGreaterThan(40);
+
+  await page.keyboard.press('l');
+  await expect.poll(saved).toBeGreaterThan(65);
+  await page.keyboard.press('k');
+  await expect(
+    card.getByRole('button', { name: /^Play episode/ })
+  ).toBeVisible();
+  await expect.poll(progress).toBeGreaterThan(before * 1.5);
+
+  // One at a time: each skip starts from where the last one landed.
+  while ((await saved()) >= 30) {
+    const from = await saved();
+    await page.keyboard.press('j');
+    await expect.poll(saved).toBeLessThan(from);
+  }
+  await expect(cards(page)).toHaveCount(0);
+  await expect(chip).toContainText('0');
 });

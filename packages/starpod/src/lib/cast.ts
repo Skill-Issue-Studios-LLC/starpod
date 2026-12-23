@@ -6,6 +6,9 @@ export interface CastPerson {
   img: string | null;
   isHost: boolean;
   name: string;
+  bio?: string | null;
+  /** Their site or profile, unchecked. */
+  url?: string | null;
 }
 
 /**
@@ -48,6 +51,10 @@ const tokens = (name: string) =>
     // Letters and digits in any script, so non-Latin names survive.
     .map((token) => token.replace(/[^\p{L}\p{N}]/gu, ''))
     .filter(Boolean);
+
+/** Whether two names are one name, case and punctuation aside. */
+export const sameName = (a: string, b: string) =>
+  tokens(a).join(' ') === tokens(b).join(' ');
 
 const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv']);
 
@@ -95,7 +102,7 @@ function likeness(a: string, b: string, surnames: boolean) {
   if (!aFirst || !bFirst) {
     return 0;
   }
-  if ([aFirst, ...aRest].join(' ') === [bFirst, ...bRest].join(' ')) {
+  if (sameName(a, b)) {
     return 4;
   }
   const firsts =

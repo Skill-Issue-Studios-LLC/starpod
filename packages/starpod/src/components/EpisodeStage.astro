@@ -2,13 +2,16 @@
 import { matchNames, sortCast, voiceFor, type CastPerson } from '../lib/cast';
 import { getEpisodeCues } from '../lib/episode-cues';
 import { faceOf } from '../lib/people';
+import { personHrefs } from '../lib/person-pages';
 import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
+import { episodeLabel } from '../utils/episode-label';
 import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
-import LiveScript from './media/LiveScript';
+import LiveScript, { OPENING } from './media/LiveScript';
+import { HEARD_PREFIX, LEFT_OFF, POSITION_PREFIX } from './media/position';
 import PersonFace from './PersonFace.astro';
 import StageControls from './media/StageControls';
 
@@ -45,6 +48,7 @@ const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
 // The blurred light and backdrop need no detail.
 const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
+const number = episodeLabel(episode.episodeNumber);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const presets = [
@@ -55,11 +59,13 @@ const presets = [
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
-const cues = people.length ? await getEpisodeCues(episode) : null;
+const cues = await getEpisodeCues(episode);
+const opening = [...(cues ?? [])].sort((a, b) => a.s - b.s).slice(0, OPENING);
 const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
 });
+const hrefOf = await personHrefs();
 const cast = await Promise.all(
   sortCast(people, starpodConfig.hosts.map((host) => host.name)).map(async (person) => {
     return {
@@ -74,8 +80,8 @@ const cast = await Promise.all(
 );
 ---
 
-<!-- Islands that are direct stage children take part in its grid
-     ([&>astro-island]:contents). -->
+{/* Islands that are direct stage children take part in its grid
+     ([&>astro-island]:contents). */}
 <section
   aria-labelledby={titleId}
   class="stage mb-[clamp(40px,6vw,80px)] grid grid-cols-[minmax(0,1fr)] gap-5 [grid-template-areas:'frame'_'meta'_'script'] [&>astro-island]:contents"
@@ -84,6 +90,47 @@ const cast = await Promise.all(
   data-stage
   data-variant={variant}
 >
+  {
+    split && cues?.length && (
+      <script
+        is:inline
+        data-duration={episode.duration}
+        data-left-off-id={episode.id}
+        define:vars={{
+          away: LEFT_OFF.away,
+          edge: LEFT_OFF.edge,
+          duration: episode.duration || Number.MAX_SAFE_INTEGER,
+          heardKey: HEARD_PREFIX + episode.id,
+          placeKey: POSITION_PREFIX + episode.id
+        }}
+      >
+        // Before first paint: a script that opens on other lines than its
+        // first ones (LiveScript.tsx) doesn't show those first. Arriving by
+        // a link, this runs too late: Layout.astro asks instead.
+        const { dataset } = document.currentScript.parentElement;
+        if (new URLSearchParams(location.search).has('t')) {
+          dataset.opensLater = '';
+        } else {
+          // leftOffAt() (media/position.ts). A phone puts the script above
+          // the title for it, which must not move afterwards.
+          try {
+            const place = Number(localStorage.getItem(placeKey));
+            const heard = Number(localStorage.getItem(heardKey));
+            if (
+              heard > 0 &&
+              Date.now() - heard >= away &&
+              place > edge &&
+              place < duration - edge
+            ) {
+              dataset.leftOff = dataset.opensLater = '';
+            }
+          } catch {
+            // No storage: nothing was saved.
+          }
+        }
+      </script>
+    )
+  }
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
   <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>
@@ -96,8 +143,8 @@ const cast = await Promise.all(
     ></canvas>
   </div>
   <div class="stage-frame PropFLIP relative isolate aspect-video overflow-hidden bg-media-ground shadow-soft" data-stage-frame>
-    <!-- The artwork, at home on its own color field: the fallback stage for
-         audio-only episodes and for anyone choosing to listen. -->
+    {/* The artwork, at home on its own color field: the fallback stage for
+         audio-only episodes and for anyone choosing to listen. */}
     <div
       aria-hidden="true"
       class="absolute inset-[-12%] bg-(image:--art) bg-cover bg-center [filter:blur(48px)_saturate(1.35)_brightness(0.55)] [transform:scale(1.1)]"
@@ -130,7 +177,7 @@ const cast = await Promise.all(
     <p
       class="stage-facts mb-4 flex flex-wrap items-center gap-x-4 gap-y-[0.3rem] overflow-hidden text-md text-muted"
     >
-      <span>{episode.episodeNumber === 'Bonus' ? 'Bonus' : `Episode ${episode.episodeNumber}`}</span>
+      {number && <span>{number}</span>}
       <time datetime={date.toISOString()}>
         {date.toLocaleDateString('en-us', { month: 'short', day: 'numeric', year: 'numeric' })}
       </time>
@@ -151,7 +198,7 @@ const cast = await Promise.all(
             >
               <a
                 class="group flex items-center gap-2.5 no-underline"
-                href={`/#guest=${encodeURIComponent(person.id)}`}
+                href={hrefOf(person.id)}
               >
                 <PersonFace src={person.src} />
                 <span class="flex flex-col leading-snug">
@@ -218,7 +265,7 @@ const cast = await Promise.all(
         </div>
       )
     }
-    <LiveScript client:only="preact" episode={playable} />
+    <LiveScript client:load episode={playable} opening={opening} />
   </div>
 
 </section>

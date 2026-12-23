@@ -2,13 +2,14 @@
  * Everything the home page's explorer renders, gathered once at build time:
  * each episode's artwork at card sizes, its hosts and guests (the cast
  * source's or the feed's: src/lib/people.ts), and the menus' choices
- * (years, people).
+ * (years, seasons, people).
  *
  * Server-only.
  */
 import starpodConfig from 'virtual:starpod/config';
 
 import { sortCast, type CastPerson } from '../../lib/cast';
+import { once } from '../../lib/once';
 import { faceOf, peopleBySlug } from '../../lib/people';
 import { getLoadableImage } from '../../lib/remote-image';
 import type { Episode, Show } from '../../lib/rss';
@@ -60,15 +61,14 @@ async function cardArt(src: string | undefined, fallback: string) {
   }
 }
 
-let everyone: Promise<Array<ArchiveChoice>> | undefined;
-
 /**
  * Everyone in the archive and how many episodes they are on, most first: the
  * With filter's choices without the card art, for the search palette (every
- * page). Gathered once; empty when no episode names anyone.
+ * page). Gathered once; empty when no episode names anyone. A cast source or
+ * feed that fails to load rejects, as it does for every page with people.
  */
-export function loadPeople(): Promise<Array<ArchiveChoice>> {
-  everyone ??= (async () => {
+export const loadPeople = once(
+  async (): Promise<Array<ArchiveChoice>> => {
     const counted = new Map<
       string,
       CastPerson & { count: number; hosted: number }
@@ -97,9 +97,8 @@ export function loadPeople(): Promise<Array<ArchiveChoice>> {
     return choices.sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label)
     );
-  })().catch(() => []);
-  return everyone;
-}
+  }
+);
 
 export async function loadArchive(episodes: Array<Episode>, show: Show) {
   const people = await peopleBySlug();
@@ -128,17 +127,12 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
   );
 
   const years = new Map<string, number>();
-  const everyone = new Map<string, ArchiveChoice>();
+  const seasons = new Map<number, number>();
   for (const card of cards) {
     years.set(card.year, (years.get(card.year) ?? 0) + 1);
-    for (const person of card.people) {
-      const choice = everyone.get(person.id);
-      everyone.set(person.id, {
-        value: person.id,
-        label: person.name,
-        count: (choice?.count ?? 0) + 1,
-        avatar: person.avatar
-      });
+    const { season } = card.episode;
+    if (season) {
+      seasons.set(season, (seasons.get(season) ?? 0) + 1);
     }
   }
 
@@ -149,8 +143,19 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
       .map(
         ([year, count]): ArchiveChoice => ({ value: year, label: year, count })
       ),
-    people: [...everyone.values()].sort(
-      (a, b) => b.count - a.count || a.label.localeCompare(b.label)
-    )
+    // One season is no choice.
+    seasons:
+      seasons.size > 1
+        ? [...seasons]
+            .sort(([a], [b]) => b - a)
+            .map(
+              ([season, count]): ArchiveChoice => ({
+                value: `${season}`,
+                label: `${season}`,
+                count
+              })
+            )
+        : [],
+    people: await loadPeople()
   };
 }

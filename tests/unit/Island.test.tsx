@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Island from 'starpod/src/components/media/Island';
+import { chapters } from 'starpod/src/components/media/chapters';
 import MediumSwitch from 'starpod/src/components/media/MediumSwitch';
+import { setSleep, sleepAt } from 'starpod/src/components/media/sleep';
 import {
   activeMedium,
   anchorPositioning,
@@ -66,6 +68,41 @@ describe('Island', () => {
     expect(screen.getByText(/Listening/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(isPlaying.value).toBe(true);
+  });
+
+  it('names the chapter being heard, and offers to sleep at its end', () => {
+    currentEpisode.value = audioOnly;
+    currentTime.value = 70;
+    const { container } = render(<Island />);
+    const menu = () => container.querySelector('#island-sleep')!;
+    expect(menu()).not.toHaveTextContent('End of chapter');
+
+    act(() => {
+      chapters.value = [
+        { start: 0, title: 'Opening' },
+        { start: 60, title: 'Middle' }
+      ];
+    });
+    expect(container.querySelector('.island-name')).toHaveTextContent('Middle');
+    expect(container.querySelector('.island-name')).not.toHaveTextContent('Listening');
+
+    const choice = (name: string) =>
+      [...menu().querySelectorAll('button')].find((button) => button.textContent === name)!;
+    fireEvent.click(choice('End of chapter'));
+    expect(sleepAt.value).toBe('chapter');
+    fireEvent.click(choice('45 minutes'));
+    expect(choice('45 minutes')).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('.island-tools .island-sleep')).toHaveAccessibleName(
+      'Sleep timer, 45m left'
+    );
+    fireEvent.click(choice('Turn off'));
+    expect(sleepAt.value).toBeNull();
+
+    act(() => {
+      setSleep(null);
+      chapters.value = [];
+      currentTime.value = 0;
+    });
   });
 
   it('offers Watch/Listen only for episodes with video', () => {
@@ -259,11 +296,7 @@ describe('Island', () => {
       'fetch',
       vi.fn(async () => ({
         ok: true,
-        json: async () => ({
-          episodes: {
-            data: [{ ...withVideo, id: 'ep-9', title: 'Shelf Episode', episodeSlug: 'shelf-episode' }]
-          }
-        })
+        json: async () => [{ ...withVideo, id: 'ep-9', title: 'Shelf Episode', slug: 'shelf-episode' }]
       }))
     );
     currentEpisode.value = audioOnly;

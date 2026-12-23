@@ -29,11 +29,19 @@ export interface FeedPerson {
   href?: string;
 }
 
+/** A chapter as podcast:chapters' JSON has it. */
+export interface JsonChapter {
+  startTime: number;
+  title: string;
+  toc?: false;
+  url?: string;
+}
+
 export interface FixtureEpisode {
   /** The item's guid. */
   guid: string;
   title: string;
-  /** Absent for a bonus or trailer. */
+  /** Absent for a bonus or trailer, or an episode the feed leaves unnumbered. */
   number?: number;
   type: 'full' | 'bonus' | 'trailer';
   /** ISO date. */
@@ -74,6 +82,14 @@ export interface FixtureEpisode {
   markdown?: { style: 'timed' | 'speaker-first'; lines: Array<Line> };
   /** podcast:person tags. */
   people?: Array<FeedPerson>;
+  /**
+   * Chapters in the feed: a podcast:chapters JSON file (`missing` when its
+   * host has no such file), Podlove's psc:chapters in the item, or both.
+   */
+  feedChapters?: {
+    json?: Array<JsonChapter> | 'missing';
+    podlove?: Array<{ start: string; title: string; href?: string }>;
+  };
   /**
    * How the item departs from a tidy one in the feed, for the same episode:
    * its duration as a clock time, its guid with no attributes or left out,
@@ -429,6 +445,33 @@ const IMAGE_NOTES = `<p>Show notes with an image, a list and a link:</p>
 <ul><li>One</li><li><a href="https://example.com/two">Two</a></li></ul>
 ${'<p>A long paragraph of notes. '.repeat(40)}</p>`;
 
+/** Lines of show notes that open with a timestamp but quote the show. */
+const QUOTES = `<p><strong>Quotes</strong></p>
+<p>[00:20] - “A quiet picture is worth a thousand color bars.” ~ Grace Byte<br>[01:40] - “I have never heard silence compressed this well.” ~ AdaTheHost<br>[04:10] - “Five minutes is a long time to say nothing.” ~ Grace Byte</p>`;
+
+/** The chapters the notes of episode 26 list, as `[seconds, title]`. */
+export const NOTES_CHAPTERS: Array<[number, string]> = [
+  [0, 'Intro'],
+  [45, 'What a chapter is for'],
+  [90, 'Reading & writing timestamps'],
+  [150, 'Hot take: is silence a codec?'],
+  [240, 'Plugs']
+];
+
+const chapterClock = (seconds: number) =>
+  `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
+/** The chapters of episode 28's podcast:chapters file, a hidden one included. */
+export const JSON_CHAPTERS: Array<JsonChapter> = [
+  { startTime: 0, title: 'Welcome back' },
+  { startTime: 30, title: 'The news, briefly', url: 'https://example.com/news' },
+  { startTime: 60, title: 'An advertisement', toc: false },
+  { startTime: 75.5, title: 'How the color bars are made, one generated frame at a time' },
+  { startTime: 140, title: 'Letters from listeners' },
+  { startTime: 200, title: 'What we got wrong last time' },
+  { startTime: 255, title: 'Goodbye' }
+];
+
 /**
  * What real feeds send that the site must survive, each on an episode of
  * the back catalog (by number). The build must not fail on any of them.
@@ -459,9 +502,9 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
   },
   47: { title: 'Café Ünïcödé 🎙️ — Ça Va?' },
   46: { title: LONG_TITLE, notes: IMAGE_NOTES },
-  // Metadata: a season, a time zone, and an episode dated in the future.
+  // Metadata: two seasons, a time zone, and an episode dated in the future.
   45: { season: 3 },
-  44: { published: '2025-08-14T23:30:00-07:00' },
+  44: { published: '2025-08-14T23:30:00-07:00', season: 2 },
   43: { published: '2030-01-01T00:00:00Z' },
   // Feed transcripts that fail: no type, the wrong Content-Type, missing,
   // malformed and empty. Each page still builds, without its transcript.
@@ -487,7 +530,40 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
     summary: 'A description only itunes:summary carries, as plain text.',
     written: { description: 'summary-only' }
   },
-  29: { title: 'It’s the Café’s 😀 Hour', written: { title: 'numeric-entities' } }
+  // Chapters: a JSON file (beside a list of them in the notes, and a video),
+  // Podlove's, a list in the notes above some quotes, a JSON file that has
+  // gone, and notes with only quotes, which are not chapters.
+  28: {
+    duration: 300,
+    video: true,
+    notes: `<p>Six chapters from a file.</p><p>${JSON_CHAPTERS.map(({ startTime, title }) => `${chapterClock(Math.floor(startTime))} ${title}`).join('<br>')}</p><p>And a line after them.</p>`,
+    feedChapters: { json: JSON_CHAPTERS }
+  },
+  27: {
+    duration: 301,
+    feedChapters: {
+      podlove: [
+        { start: '0', title: 'Podlove opens' },
+        { start: '01:30.500', title: 'Simple & plain', href: 'https://example.com/podlove' },
+        { start: '00:03:20', title: 'Podlove closes' }
+      ]
+    }
+  },
+  26: {
+    duration: 302,
+    notes: `<p>An episode whose notes list its chapters.</p>
+<p>In this episode:</p>
+<h3>Chapters</h3>
+<ul>
+${NOTES_CHAPTERS.map(([start, title]) => `<li><strong>(${chapterClock(start)})</strong> - ${title.replace('&', '&amp;')}</li>`).join('\n')}
+</ul>
+${QUOTES}`
+  },
+  25: { duration: 303, feedChapters: { json: 'missing' } },
+  24: { duration: 304, notes: `<p>Nothing here is a chapter.</p>${QUOTES}` },
+  29: { title: 'It’s the Café’s 😀 Hour', written: { title: 'numeric-entities' } },
+  // No itunes:episode, on the first of Robin Row's episodes.
+  3: { number: undefined }
 };
 
 /**
@@ -516,13 +592,13 @@ const archive: Array<FixtureEpisode> = Array.from(
   }
 );
 
-const trailer: FixtureEpisode = {
+const trailerItem: FixtureEpisode = {
   guid: 'fixture-trailer',
   title: 'The Show Trailer',
   type: 'trailer',
   published: day('2024-01-01'),
   duration: 60,
-  summary: '<p>A trailer, which the site leaves out.</p>'
+  summary: '<p>A trailer, which the archive leaves out.</p>'
 };
 
 const withPath = <T extends FixtureEpisode>(episode: T): T & Episode => {
@@ -541,13 +617,16 @@ export const featured = Object.fromEntries(
 export const feedItems: Array<Episode> = [
   ...Object.values(featured),
   ...archive.map(withPath),
-  withPath(trailer)
+  withPath(trailerItem)
 ];
+
+/** The feed's trailer: on the home page, but no episode. */
+export const trailer = withPath(trailerItem);
 
 /** The episodes the site shows, in feed order, as `getAllEpisodes` returns them. */
 export const episodes = feedItems.filter(({ type }) => type !== 'trailer');
 
-/** The back catalog's episode by number. */
+/** The back catalog's episode by its place in it, which is its number. */
 export const archived = (number: number) =>
   episodes.find((episode) => episode.guid === `fixture-archive-${number}`)!;
 
@@ -559,5 +638,6 @@ export const show = {
   description:
     'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
   link: 'https://fixture.starpod.dev',
-  art: art('show.jpg')
+  art: art('show.jpg'),
+  funding: { label: 'Support The Fixture Show', url: 'https://example.com/support?from=feed&tier=1' }
 };

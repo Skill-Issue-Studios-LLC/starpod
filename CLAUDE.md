@@ -27,7 +27,11 @@ spoken.
   Pagefind index of episodes' show notes to `<build dir>/pagefind/`, from the
   build-only `/_starpod/search-records.json` route, which it then deletes.
   The search palette's "In show notes" results read it
-  (`src/components/notes-search.ts`); `astro dev` has none.
+  (`src/components/notes-search.ts`). It also writes
+  `<build dir>/transcript-index/`, from the built `/api/palette.json` and
+  `/api/cues/*.json`, for the palette's "Said in episodes" results
+  (`src/lib/transcript-index.ts` is the format, and
+  `src/components/transcript-search.ts` reads it). `astro dev` has neither.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
@@ -51,8 +55,8 @@ spoken.
 
 Starpod ships as the `starpod` Astro integration in `packages/starpod/`.
 `packages/turso/` is `@starpod/turso`, the Turso cast source. The repo root is the whiskey.fm reference site that consumes it: its config files,
-`db/seed.ts` and `db/data/`, and a `src/` holding only the sponsor page,
-images and transcripts. Below, `src/...` means `packages/starpod/src/...`
+`db/seed.ts` and `db/data/`, and a `src/` holding only images and
+transcripts. Below, `src/...` means `packages/starpod/src/...`
 unless it says the site's `src/`.
 
 ### Framework Stack
@@ -70,7 +74,11 @@ unless it says the site's `src/`.
 
 - `starpod.config.ts` — the one object `starpod()` takes: podcast metadata
   (hosts, platforms, RSS feed URL, description, links) and the site's options
-  (`cast`, `components`, `customCss`, `head`). Uses
+  (`pages`, `collections`, `cast`, `components`, `customCss`, `head`). `pages` are extra
+  pages as lists of typed sections (`src/utils/pages.ts`), drawn by
+  `src/pages/_page.astro`. `collections` are groups of episodes
+  (`src/utils/collections.ts`), filled from the feed by
+  `src/lib/collections.ts`. Uses
   `defineStarpodConfig()` from `src/utils/config.ts` for type safety and
   validation. `starpod()` refuses a second argument.
 - `astro.config.mjs` — Astro config. It picks the Vercel adapter when
@@ -105,17 +113,31 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
 ### Source Structure
 
 - `src/pages/` — Astro pages and API routes. Dynamic episode pages use
-  `[episode].astro`. LLM-friendly `.html.md.ts` endpoints generate markdown
+  `[episode].astro`. `[number].astro` sends an episode's number (`/42`, or
+  `/Bonus` for the feed's oldest bonus; `src/lib/number-aliases.ts`) on to its slug:
+  a script redirect, or on Vercel a real one the build hook adds to the
+  output's routes (`src/vercel-number-redirects.mjs`). LLM-friendly `.html.md.ts` endpoints generate markdown
   versions. `openapi.json.ts` publishes an OpenAPI spec for the JSON API.
   `[...notFound].astro` is an on-demand (prerender=false) catch-all that
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
-  `Accept: text/markdown` clients, and the styled 404 page otherwise. API
+  `Accept: text/markdown` clients, and the styled 404 page otherwise. It
+  never reads the feed: `src/on-demand.ts` reads what the layout needs during
+  the build, and `virtual:starpod/on-demand` bundles it into the on-demand
+  pages (the e2e server runs with the feed's host down to hold that). API
   routes return structured JSON errors via `src/lib/api-errors.ts`.
+- `src/pages/people/[person].astro` and `src/pages/people.astro` — a page for
+  everyone the show says something about, and the list of them.
+  `src/lib/person-pages.ts` decides who has one and their address. Link a
+  person through its `personHrefs()`, which falls back to the archive's
+  `/#guest=` filter.
+- `src/pages/embed.astro` — the player other sites frame. It stays off `Layout`, the
+  engine and the islands to keep its weight near 8 KB: its script is
+  `src/components/embed.ts` and its styles are `src/styles/embed.css`.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.
 - `src/components/state.ts` — Preact signals for shared player state
-  (current episode, Watch/Listen preference, playback readouts).
+  (current episode, Watch/Listen preference, speed, playback readouts).
 - `src/components/media/engine.ts` — one persistent `<video>` element for the
   whole visit. It plays the episode's HLS video (hls.js outside Safari) or MP3,
   and physically moves between an episode stage's `[data-media-slot]` and the
@@ -123,6 +145,10 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `<html data-*>` attributes so CSS can react without islands; progress is
   the media clock's `--live-progress`, written on elements that opt in with
   `data-props-for="media-clock"` (`src/components/media/publish.ts`).
+- `src/lib/moment.ts` — reads and writes the times in episode links (`?t=`,
+  `?end=`). `src/components/media/linked.ts` follows a link's moment from
+  waiting to playing to over, and the engine starts and stops by it. Quotes
+  from the transcript are `src/components/episode/quote.ts`.
 - `src/motion/propflip.ts` and `propflip.css` — the FLIP motion layer, a port
   of PropFLIP: the invert goes to typed custom properties and plays as a CSS
   transition. An interrupted or thrown flight keeps its speed: `spring.ts`
@@ -145,9 +171,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `tailwind.css`; use those named steps rather than arbitrary values, and
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
-  video type), and people from its `<podcast:person>` tags, which
-  `src/lib/feed-media.ts` scans from the raw XML; `src/lib/feed.ts` parses
-  the rest of the feed with `fast-xml-parser`.
+  video type), and people from its `<podcast:person>` tags;
+  `src/lib/feed.ts` parses the feed with `fast-xml-parser`.
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content

@@ -1,21 +1,23 @@
 ---
 import type { Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
+import { shortEpisodeLabel, spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration, toPlayable } from '../../utils/playable';
 import type { ArchiveCard } from './archive';
 
 export interface Props {
   card: ArchiveCard;
+  /** Whether its artwork opens the close-up, as in the explorer, or the episode's page. */
+  opens?: boolean;
   show: Show;
 }
 
-const { card, show } = Astro.props;
+const { card, opens = true, show } = Astro.props;
 const { episode } = card;
 const date = new Date(episode.published);
-const number =
-  episode.episodeNumber === 'Bonus' ? 'Bonus' : episode.episodeNumber;
 // Sentence case under the title: "Ep 254 · Sep 24, 2026 · 1 hr 21 min".
-const short = episode.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${number}`;
+const number = shortEpisodeLabel(episode.episodeNumber);
+const spoken = spokenEpisodeLabel(episode.episodeNumber);
 const detailId = `xp-detail-${card.index}`;
 const length = formatDuration(episode.duration);
 const playable = toPlayable(episode, show);
@@ -33,6 +35,11 @@ const media = {
       : undefined,
   'data-thumb': playable.image
 };
+const Art = opens ? 'button' : 'a';
+const artDoes: Record<string, string> = opens
+  ? { 'aria-controls': detailId, 'aria-expanded': 'false', type: 'button' }
+  : // The title links there too: once is enough for the keyboard.
+    { 'aria-hidden': 'true', href: `/${episode.episodeSlug}`, tabindex: '-1' };
 const ids = (people: typeof card.people) =>
   people.map((person) => encodeURIComponent(person.id)).join(' ');
 ---
@@ -52,19 +59,15 @@ const ids = (people: typeof card.people) =>
   data-id={episode.id}
   data-index={card.index}
   data-hosts={ids(card.people.filter((person) => person.isHost)) || undefined}
+  data-number={episode.episodeNumber}
   data-people={ids(card.people)}
   {...media}
   data-vt={dasherize(episode.title)}
   data-year={card.year}
+  data-season={episode.season}
 >
   <div class="xp-art-box aspect-square min-w-0 [grid-area:art]">
-    <button
-      aria-controls={detailId}
-      aria-expanded="false"
-      class="xp-art PropFLIP"
-      data-props-for="img"
-      type="button"
-    >
+    <Art class="xp-art PropFLIP" data-props-for="img" {...artDoes}>
       {
         /* Depth lives one level below the box that travels, so its rect
           stays honest: the tilt leans to the pointer, the turn turns over. */
@@ -84,8 +87,8 @@ const ids = (people: typeof card.people) =>
               srcset={card.art.srcset}
               width="320"
             />
-            <!-- Tinted glass, not blurred: a backdrop filter made every chip a
-                 composited layer of its own (about sixty on the archive). -->
+            {/* Tinted glass, not blurred: a backdrop filter made every chip a
+                 composited layer of its own (about sixty on the archive). */}
             <span aria-hidden="true" class="xp-chip xp-chip-kind absolute top-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
               >{episode.video ? 'Video' : 'Audio'}</span
             >
@@ -96,12 +99,12 @@ const ids = (people: typeof card.people) =>
           </span>
         </span>
       </span>
-      <span class="sr-only">Details for episode {number}: {episode.title}</span>
-    </button>
+      {opens && <span class="sr-only">Details for {spoken}: {episode.title}</span>}
+    </Art>
   </div>
   <div class="xp-text PropFLIP">
     <p class="xp-facts PropFLIP">
-      <span class="xp-number text-ink font-demibold" data-number={number}>{short}</span>
+      {number && <span class="text-ink font-demibold">{number}</span>}
       <time datetime={date.toISOString()}
         >{
           date.toLocaleDateString('en-us', {
@@ -112,6 +115,7 @@ const ids = (people: typeof card.people) =>
       >
       <span class="xp-facts-length">{length}</span>
       {episode.video && <span class="xp-facts-kind text-accent-ink font-demibold">Video</span>}
+      <slot name="fact" />
     </p>
     <h3 class="xp-title PropFLIP">
       <a data-vt-title href={`/${episode.episodeSlug}`}>{episode.title}</a>
@@ -141,7 +145,7 @@ const ids = (people: typeof card.people) =>
         live control (explorer.ts). */
     }
     <button
-      aria-label={`Play episode ${episode.episodeNumber}: ${episode.title}`}
+      aria-label={`Play ${spoken}: ${episode.title}`}
       class="play-toggle row-play halo"
       data-static
       type="button"

@@ -1,4 +1,4 @@
-import { episodes, FEED_ONLY_WORDS } from '../fixture-site/feed/episodes';
+import { episodes, FEED_ONLY_WORDS, show } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 test.describe('llms.txt', () => {
@@ -12,6 +12,7 @@ test.describe('llms.txt', () => {
     expect(body).toContain('## When To Use This Site');
     expect(body).toContain('## Developer Resources');
     expect(body).toContain('/openapi.json');
+    expect(body).toContain(`- [${show.funding.label}](${show.funding.url})`);
   });
 });
 
@@ -27,11 +28,13 @@ test.describe('llms-full.txt', () => {
 
     const body = await response.text();
     expect(body).toContain('## When To Use This Site');
-    const titles = body
-      .split('\n')
-      .filter((line) => /^# (Episode \d+|Bonus episode): /.test(line))
-      .map((line) => line.slice(line.indexOf(': ') + 2));
-    expect(titles).toEqual(episodes.map((episode) => episode.title));
+    const headings = episodes.map(
+      ({ number, title, type }) =>
+        `# ${number ? `Episode ${number}: ` : type === 'bonus' ? 'Bonus episode: ' : ''}${title}`
+    );
+    expect(
+      body.split('\n').filter((line) => headings.includes(line))
+    ).toEqual(headings);
     expect(body).not.toContain(FEED_ONLY_WORDS);
   });
 });

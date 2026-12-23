@@ -20,6 +20,7 @@ import { effect, signal, untracked } from '@preact/signals';
 
 import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip';
 import { trail, type Trail } from '../../motion/trail';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration } from '../../utils/playable';
 import {
   currentEpisode,
@@ -27,6 +28,7 @@ import {
   dequeue,
   enqueue,
   islandAt,
+  islandMoving,
   moveInQueue,
   playEpisode,
   queue,
@@ -70,36 +72,21 @@ function text(el: Element, value: string) {
   }
 }
 
-function showImage() {
-  return document.querySelector<HTMLImageElement>('.rail-art img, .topbar-show img')?.src;
-}
-
 /**
- * The shelf comes from the JSON API (see mountBoard() for when). Resolves
+ * The shelf comes from /api/shelf.json (see mountBoard() for when). Resolves
  * whether it loaded: only a shelf that did is kept for later boards, so a
  * failed request can be made again.
  */
 function loadShelf(): Promise<boolean> {
-  loading ??= fetch('/api/episodes/1.json')
+  loading ??= fetch('/api/shelf.json')
     .then((response) => {
       if (!response.ok) {
         throw new Error(`Shelf: ${response.status}`);
       }
-      return response.json();
+      return response.json() as Promise<Array<PlayableEpisode>>;
     })
-    .then((body) => {
-      const fallback = showImage();
-      for (const episode of body?.episodes?.data ?? []) {
-        const playable: PlayableEpisode = {
-          audio: episode.audio,
-          duration: episode.duration,
-          episodeNumber: episode.episodeNumber,
-          id: episode.id,
-          image: episode.episodeThumbnail ?? fallback,
-          slug: episode.episodeSlug,
-          title: episode.title,
-          video: episode.video
-        };
+    .then((episodes) => {
+      for (const playable of episodes) {
         known.set(playable.id, { ...playable, ...known.get(playable.id) });
         if (!shelf.includes(playable.id)) {
           shelf.push(playable.id);
@@ -115,12 +102,14 @@ function loadShelf(): Promise<boolean> {
   return loading;
 }
 
-const number = (episode: PlayableEpisode) =>
-  episode.episodeNumber && episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus';
-
 /** One unit of proof under a title: "Ep 240 · 1 hr 5 min". */
 function caption(episode: PlayableEpisode) {
-  return episode.duration ? `${number(episode)} · ${formatDuration(episode.duration)}` : number(episode);
+  return [
+    shortEpisodeLabel(episode.episodeNumber),
+    episode.duration && formatDuration(episode.duration)
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export interface Board {
@@ -229,7 +218,9 @@ export function mountBoard(host: HTMLElement): Board {
     if (episode.image) {
       img.src = episode.image;
     }
-    tile.querySelector('.tile-chip')!.textContent = number(episode);
+    const chip = tile.querySelector<HTMLElement>('.tile-chip')!;
+    chip.textContent = shortEpisodeLabel(episode.episodeNumber) ?? '';
+    chip.hidden = !chip.textContent;
     tile.querySelector('.tile-remove')!.setAttribute('aria-label', `Remove ${episode.title} from Up next`);
     wire(tile);
     // One that appears with the card open (the shelf arriving late) fades in,
@@ -771,17 +762,13 @@ export function mountBoard(host: HTMLElement): Board {
   // the card open, it waits for the island to land, then its covers fade in
   // one after another.
   let stopped = false;
-  function arrive() {
-    if (stopped) {
-      return;
+  const arrived = signal(false);
+  const stopArriving = effect(() => {
+    if (arrived.value && !(open() && islandMoving.value)) {
+      arrived.value = false;
+      untracked(() => commit(() => {}));
     }
-    const island = document.getElementById('player');
-    if (open() && island?.hasAttribute('data-moving')) {
-      window.setTimeout(arrive, 100);
-      return;
-    }
-    commit(() => {});
-  }
+  });
   const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 200));
   const lean = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   // A shelf that failed to load is asked for again each time the card
@@ -812,7 +799,7 @@ export function mountBoard(host: HTMLElement): Board {
           return;
         }
         if (ok) {
-          arrive();
+          arrived.value = true;
           stopAsking();
         } else {
           failed.value = true;
@@ -829,6 +816,7 @@ export function mountBoard(host: HTMLElement): Board {
       stopClosing();
       stopState();
       stopAsking();
+      stopArriving();
     }
   };
 }

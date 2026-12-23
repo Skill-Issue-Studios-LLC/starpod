@@ -1,0 +1,174 @@
+---
+/** /collections, and each collection's page under it. */
+import type { CollectionPage, WithContext } from 'schema-dts';
+
+import '../../styles/episode.css';
+import '../../styles/explorer.css';
+import Tiles from '../../components/episode/Tiles.astro';
+import { loadArchive } from '../../components/explorer/archive';
+import Card from '../../components/explorer/Card.astro';
+import { ArrowOutIcon } from '../../components/icons';
+import JsonLd from '../../components/JsonLd.astro';
+import PlayGlyph from '../../components/media/PlayGlyph';
+import PageHeader from '../../components/PageHeader.astro';
+import Layout from '../../layouts/Layout.astro';
+import { getCollections, type EpisodeCollection } from '../../lib/collections';
+import { optimizeImage } from '../../lib/optimize-episode-image';
+import { markdownText, renderMarkdown } from '../../lib/page-markdown';
+import { getShowInfo, type Episode } from '../../lib/rss';
+import { seriesId } from '../../lib/seo';
+import { shortEpisodeLabel } from '../../utils/episode-label';
+import { countEpisodes, formatDuration } from '../../utils/playable';
+
+export async function getStaticPaths() {
+  const collections = await getCollections();
+  return collections.length
+    ? [
+        { params: { slug: undefined }, props: {} },
+        ...collections.map((collection) => ({
+          params: { slug: collection.slug },
+          props: { collection }
+        }))
+      ]
+    : [];
+}
+
+interface Props {
+  /** Absent on the list of them all. */
+  collection?: EpisodeCollection;
+}
+
+const { collection } = Astro.props;
+const show = await getShowInfo();
+const collections = await getCollections();
+
+const title = collection?.title ?? 'Collections';
+const intro = collection?.intro && (await renderMarkdown(collection.intro));
+/** What it says of itself, as plain text. */
+const about = async ({ description, intro }: EpisodeCollection) =>
+  description?.trim() || (intro && (await markdownText(intro))) || undefined;
+const names = new Intl.ListFormat('en').format(collections.map((item) => item.title));
+const description = collection
+  ? ((await about(collection)) ??
+    `${countEpisodes(collection.episodes.length)} of ${show.title}, starting with ${collection.episodes[0]!.title}.`)
+  : `Episodes of ${show.title} by collection: ${names}.`;
+
+const cards = collection ? (await loadArchive(collection.episodes, show)).cards : [];
+const tile = async (episode: Episode) => ({
+  href: `/${episode.episodeSlug}`,
+  number: shortEpisodeLabel(episode.episodeNumber),
+  title: episode.title,
+  art:
+    (await optimizeImage(episode.episodeImage ?? show.image, { width: 320, height: 320 })) ??
+    show.image
+});
+const shelves = collection
+  ? []
+  : await Promise.all(
+      collections.map(async (item) => ({
+        slug: item.slug,
+        title: item.title,
+        summary: await about(item),
+        count: item.episodes.length,
+        tiles: await Promise.all(item.episodes.slice(0, 4).map(tile))
+      }))
+    );
+
+const listed = collection
+  ? collection.episodes.map((episode) => ({ name: episode.title, path: `/${episode.episodeSlug}` }))
+  : collections.map((item) => ({ name: item.title, path: `/collections/${item.slug}` }));
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const page: WithContext<CollectionPage> = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  '@id': url,
+  url,
+  name: title,
+  description,
+  about: { '@id': seriesId(Astro.site) },
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: listed.length,
+    itemListElement: listed.map(({ name, path }, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name,
+      url: new URL(path, Astro.site).href
+    }))
+  }
+};
+---
+
+<Layout description={description} title={title}>
+  <JsonLd item={page} slot="head" />
+  <div class="relative z-10">
+    {
+      intro ? (
+        <PageHeader title={title}>
+          <div
+            class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
+            set:html={intro}
+          />
+        </PageHeader>
+      ) : (
+        <PageHeader title={title} />
+      )
+    }
+
+    {
+      collection && (
+        <section aria-labelledby="episodes-heading" class="xp" data-episode-rows>
+          <h2 class="section-title" id="episodes-heading">Episodes</h2>
+          <div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <button class="button-primary" data-play-all type="button">
+              <PlayGlyph playing={false} size={18} />
+              <span>{cards.length === 1 ? 'Play episode' : 'Play all'}</span>
+            </button>
+            <p class="text-muted text-md m-0 font-medium tabular-nums">
+              {countEpisodes(cards.length)} ·{' '}
+              {formatDuration(collection.episodes.reduce((sum, { duration }) => sum + duration, 0))}
+            </p>
+          </div>
+          <div class="xp-stage">
+            <ol aria-label="Episodes" class="xp-list" data-view="list">
+              {cards.map((card) => (
+                <Card card={card} opens={false} show={show} />
+              ))}
+            </ol>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      shelves.map(({ count, slug, summary, tiles, title }) => (
+        <section aria-labelledby={`collection-${slug}`} class="ep-reveal mt-16 first-of-type:mt-0">
+          <h2 class="section-title mb-2!" id={`collection-${slug}`}>
+            <a class="hover:text-accent-ink no-underline transition-colors" href={`/collections/${slug}`}>
+              {title}
+            </a>
+            <span class="text-md text-muted font-medium">{count}</span>
+          </h2>
+          {summary && <p class="max-w-lead text-text m-0">{summary}</p>}
+          <div class="mt-5 grid justify-items-start gap-4">
+            <Tiles items={tiles} label={title} />
+            <a
+              aria-label={`${title}: ${countEpisodes(count)}`}
+              class="ep-pill"
+              href={`/collections/${slug}`}
+            >
+              {count > tiles.length ? `All ${count}` : 'Open'}
+              <ArrowOutIcon size={14} />
+            </a>
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</Layout>
+
+<script>
+  import { startEpisodeRows } from '../../components/episode-rows';
+
+  document.addEventListener('astro:page-load', startEpisodeRows);
+</script>

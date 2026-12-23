@@ -3,6 +3,7 @@
  * source (src/cast). Server-only.
  */
 import { getCast, slugFinder } from './cast-source';
+import { once } from './once';
 import { getAllEpisodes } from './rss';
 
 export interface EpisodeSponsor {
@@ -19,14 +20,26 @@ interface Sponsors {
   presented: Map<string, number>;
 }
 
-let sponsors: Promise<Sponsors> | undefined;
+/** Everyone who has sponsored an episode, most episodes first. */
+export async function allSponsors(): Promise<
+  Array<EpisodeSponsor & { count: number }>
+> {
+  const [{ sponsors: listed }, { presented }] = await Promise.all([
+    getCast(),
+    episodeSponsors()
+  ]);
+  return listed
+    .map((sponsor) => ({ ...sponsor, count: presented.get(sponsor.id) ?? 0 }))
+    .filter((sponsor) => sponsor.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
 
 /**
  * Every episode's sponsors keyed by episode slug, and each sponsor's episode
  * count, from the cast; empty without a cast source. Gathered once.
  */
-export function episodeSponsors(): Promise<Sponsors> {
-  sponsors ??= (async () => {
+export const episodeSponsors = once(
+  async (): Promise<Sponsors> => {
     const [cast, episodes] = await Promise.all([getCast(), getAllEpisodes()]);
     const slugOf = slugFinder(episodes);
     const sponsorOf = new Map(
@@ -59,6 +72,5 @@ export function episodeSponsors(): Promise<Sponsors> {
       presented.set(sponsorId, (presented.get(sponsorId) ?? 0) + 1);
     }
     return { bySlug, presented };
-  })();
-  return sponsors;
-}
+  }
+);

@@ -7,7 +7,9 @@ and it generates your whole site:
 - episode pages that play the video in your feed, with a switch to audio
 - a transcript that highlights the line being spoken, with timestamps that
   seek the player
-- a player that keeps playing as people move between pages
+- a player that keeps playing as people move between pages, with a sleep
+  timer
+- chapters, listed on the episode's page and marked on the player's timeline
 - search across episodes, people and show notes
 - markdown copies of every page, `llms.txt` and an OpenAPI-documented JSON
   API for AI assistants
@@ -104,10 +106,19 @@ The show:
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+- `funding` (optional) — the "Support the show" link that sits with the
+  follow links and in `llms.txt`. It comes from your feed's
+  `<podcast:funding>` tag, its text and its URL, with nothing to set up. Set
+  `{ url: 'https://example.com/support', label: 'Become a member' }` to use
+  another (without a `label` it reads "Support the show"), or `false` to
+  hide it. Only `http(s)` URLs are linked.
+- `newsletter` (optional) — an email signup on the About page. See
+  [Newsletter](#newsletter).
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `components`, `customCss` and
-`head`.
+`head`. [`pages`](#custom-pages) adds pages of your own, and
+[`collections`](#collections) groups episodes.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -121,6 +132,71 @@ the video and offers a Watch / Listen switch; the visitor's choice is
 remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
+
+## Links to a moment
+
+Any episode page opens at a time named in its link:
+
+- `/<episode>?t=754` is ready to play from 12:34. `754`, `754s`, `12m34s`,
+  `1h2m3s` and `12:34` all work.
+- `/<episode>?t=754&end=790` is a clip. It plays to 13:10 and pauses, with a
+  button to keep playing.
+- `/<episode>?t=754&end=790#transcript` also opens the transcript with the
+  lines said in that time highlighted.
+
+Nothing plays until the visitor presses play, and the place they left the
+episode at last time stays saved until then. The page's canonical link never
+carries the time.
+
+Visitors make these links from the Share button beside the play button, by
+selecting words in the transcript, or from the link button on each
+transcript line. A quote's times come from the transcript, so an episode
+whose transcript has no timestamps offers no quotes.
+
+## Trailers and seasons
+
+Both come from the feed, with nothing to set:
+
+- An item with `<itunes:episodeType>trailer</itunes:episodeType>` stays out of
+  the episode list and gets no page. Until a visitor has played something, the
+  home page offers the newest one as "Start with the trailer".
+- When episodes carry more than one `<itunes:season>` number, the home page's
+  episodes can be filtered by season, and `/#season=2` links to one.
+
+## Newsletter
+
+Give Starpod the address your provider's embed form posts to, and the About
+page gets a signup form:
+
+```ts
+newsletter: {
+  action: 'https://buttondown.com/api/emails/embed-subscribe/your-name',
+  // Optional: what a subscriber gets, in a sentence.
+  blurb: 'One email per episode, with the links we mentioned.'
+}
+```
+
+The form posts straight to the provider in a new tab, so it works without
+JavaScript, adds no script of theirs, and nothing is stored on your site. The
+provider's own page says whether the signup worked, and asks for a captcha
+or a confirmation if it needs one.
+
+| Provider | Where to find `action` | Looks like |
+|----------|------------------------|------------|
+| Buttondown | Settings → Embedding, the HTML form | `https://buttondown.com/api/emails/embed-subscribe/<name>` |
+| Kit | your form → Embed → HTML, the `<form>` tag's `action` | `https://app.kit.com/forms/<id>/subscriptions` |
+| Mailchimp | the embedded form's code, the `<form>` tag's `action` | `https://<account>.list-manage.com/subscribe/post?u=…&id=…` |
+
+The address of your public signup page, such as `https://buttondown.com/show`,
+can't take a form. The config refuses it and says which address to paste.
+
+For another provider whose form is a plain HTML post, add `emailField`, the
+`name` its form gives the email input. A list that requires more than an email
+address refuses the signup on the provider's page, so make its other fields
+optional.
+
+beehiiv isn't supported: its forms are a script or an iframe, and its API needs
+a secret key on a server. Link to your beehiiv page with `links` instead.
 
 ## Site options
 
@@ -289,8 +365,59 @@ meant for theming.
 
 ## Custom pages
 
-Starpod injects the core routes; anything else is a normal Astro page in
-your own `src/pages/`, composed from the package's building blocks:
+Write extra pages, such as a sponsor page, in the config with `pages`. Each
+has a `path`, a `title`, an optional `intro` and `description`, and a list
+of `sections`:
+
+```ts
+export default defineStarpodConfig({
+  // …
+  links: [{ label: 'Sponsor', href: '/sponsor', icon: 'sponsor' }],
+  pages: [
+    {
+      path: 'sponsor',
+      title: 'Sponsor the show',
+      intro: 'Put your brand in front of people who **listen**.',
+      sections: [
+        {
+          type: 'packages',
+          heading: 'Packages',
+          items: [
+            {
+              name: '30-second read',
+              price: '$500',
+              period: 'per episode',
+              includes: ['Read by a host', 'Linked in the show notes'],
+              link: { label: 'Buy now', href: 'https://buy.example.com/30' }
+            }
+          ]
+        },
+        { type: 'sponsors', heading: 'Who has sponsored us' }
+      ]
+    }
+  ]
+});
+```
+
+| Section     | Shows                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| `text`      | `body`, in markdown                                                                                 |
+| `packages`  | `items` for sale: `name`, `price`, `includes`, and optionally `period` and a `link`, such as a Stripe or Polar payment link |
+| `stats`     | `items` with a `value`, a `label` and an optional `detail`                                          |
+| `shares`    | `items` with a `label` and a `percent`, as bars                                                     |
+| `photos`    | `items` with a `src`, `alt` and optional `caption`; `src` is a URL or a filename in `src/img/pages/` |
+| `quotes`    | `items` with `text`, a `name`, and an optional `detail` and `href`                                  |
+| `questions` | `items` with a `question` and an `answer` in markdown                                               |
+| `sponsors`  | everyone in your cast source who has sponsored an episode                                           |
+| `buttons`   | `items` with a `label` and an `href`; the first is solid                                            |
+
+Every section can open with a `heading` and an `intro`. Markdown here is
+markdown only: raw HTML is dropped. Each page also gets a markdown twin at
+`/<path>.html.md` and a line in `llms.txt`. A page isn't in the navigation
+until you add it to `links`.
+
+For anything these can't express, add a normal Astro page to your own
+`src/pages/`, composed from the package's building blocks:
 
 ```astro
 ---
@@ -307,9 +434,46 @@ Supported imports for custom pages: `starpod/layout`,
 `starpod/components/AdPackageCard`, `starpod/components/PageHeader` (a
 standalone page's display heading, with an optional lede in its slot), and
 `starpod/rss` (feed data). Link custom pages from the nav via `links` in your
-config. See
-[whiskey.fm's sponsor page](https://github.com/Skill-Issue-Studios-LLC/starpod/blob/main/src/pages/sponsor.astro)
-for a full reference.
+config.
+
+## Collections
+
+Group episodes, such as "Start here" or everything on one topic, with
+`collections`. Each has a `slug`, a `title`, an optional `intro` (markdown)
+and `description` (for search results), and its episodes:
+
+```ts
+export default defineStarpodConfig({
+  // …
+  collections: [
+    {
+      slug: 'start-here',
+      title: 'Start here',
+      intro: 'New to the show? Begin with these.',
+      episodes: ['how-we-met', 'https://example.com/?p=1042']
+    },
+    { slug: 'react', title: 'React', match: ['react', 'next.js'] }
+  ]
+});
+```
+
+- `episodes` lists them by feed id (the feed's `guid`, or the audio URL when
+  it has none) or by slug, in the order they play. An entry that names no
+  episode is skipped, with a warning in the build.
+- `match` picks every episode whose title contains one of its entries, newest
+  first, so new episodes join by themselves. It finds the starts of words, in
+  any case: `react` finds "React" and "Reactive" but not "overreact". An entry
+  of several words needs all of them, in any order. It doesn't read show
+  notes, which mention far more than an episode is about: add an episode whose
+  title doesn't say it to `episodes`.
+
+Use either, or both: the listed episodes come first. Each collection gets a
+page at `/collections/<slug>` whose Play all button plays the first episode
+and puts the rest at the front of Up next. `/collections` lists them all and
+joins the navigation, and an episode's page names the collections it is in.
+The pages have markdown twins and are in `llms.txt` and the sitemap. A
+collection with no episodes isn't published, and a site with no collections
+gets none of this.
 
 ## Transcripts
 
@@ -325,9 +489,9 @@ export const collections = {
 };
 ```
 
-A bonus episode's transcript is named by the episode's slug, the last part
-of its URL (`<episode-slug>.md`). Any episode can use its slug instead of its
-number.
+The transcript of a bonus episode, or of one without a number, is named by the
+episode's slug, the last part of its URL (`<episode-slug>.md`). Any episode can
+use its slug instead of its number.
 
 `[HH:MM:SS]` timestamps become clickable and seek the player. Without a
 file, Starpod falls back to the transcript referenced by the feed's
@@ -335,9 +499,39 @@ file, Starpod falls back to the transcript referenced by the feed's
 the two most frequent speakers each get their own typeface in the live
 transcript beside the player.
 
+A listener who comes back to an episode three hours or more after stopping
+partway sees "Where you left off" there: the last sentence or two they heard,
+with "Pick up here" and "Start over". This stays on their device.
+
+## Chapters
+
+Each episode's chapters come from the first of these that has two or more:
+
+1. the JSON file of the feed's `<podcast:chapters>` tag (chapters with
+   `"toc": false` are left out)
+2. Podlove Simple Chapters (`<psc:chapters>`) in the feed
+3. a list of timestamps in the show notes
+
+A list in the notes counts only when it is plainly a list of chapters: three
+or more lines in a row that open with a timestamp, in order, starting in the
+first five minutes and reaching the second half of the episode, each with a
+title of up to 100 characters. Quotes with timestamps stay notes, and so does
+a list when the feed gives no `<itunes:duration>`, or when two lists could be
+the one. An episode with no chapters shows none, and a chapters file that
+can't be fetched never fails a build.
+
+The episode's page shows the chapters in their own section, and leaves the
+same list out of the show notes there. They are also marked on the player's
+timeline, given to the system's media controls where the browser supports it,
+listed as key moments in the page's structured data, and served as
+`/api/chapters/<episode>.json` in the Podcasting 2.0 format.
+
+The player's sleep timer pauses after 15 to 60 minutes of listening (it waits
+while the episode is paused), or at the end of the chapter or episode.
+
 ## Search
 
-The search palette (⌘K) answers from two places:
+The search palette (⌘K) answers from three places:
 
 - **Instantly**, as you type: episode titles, numbers, descriptions and
   people, matched in the browser.
@@ -346,18 +540,64 @@ The search palette (⌘K) answers from two places:
   come from a [Pagefind](https://pagefind.app) index that `astro build`
   writes to `pagefind/` in the build output. It holds each episode's title,
   people and show notes, and never its transcript.
+- **Said in episodes**: up to five moments from the transcripts, each with
+  the line, who says it if the transcript names speakers, and the time.
+  Choosing one opens the episode at `/<slug>?t=<seconds>`. All the words must
+  be said in one line.
 
-Both match a word you type where it starts a word: "ember" finds "Ember"
+All three match a word you type where it starts a word: "ember" finds "Ember"
 and "EmberConf", not "remember", and "12" finds episode 12 and 120 to 129.
 Words split the way Pagefind splits them, so "next", "js" and "next.js" all
 find "Next.js". Pagefind also stems words ("episodes" finds "episode"), so
-the show-notes results can find a little more than the instant ones.
+the show-notes results can find a little more than the others.
+
+For the transcripts, `astro build` writes `transcript-index/`: the words
+said, and which eighths of which episodes say them, but no text. For 265
+hour-long episodes it is 46 files, 0.7 MB (0.5 MB gzipped). A search loads
+the manifest and the files that cover its words, then reads the lines from at
+most eight episodes' `/api/cues/<slug>.json`, about 170 KB gzipped in all for
+a typical search of that archive. It starts once typing pauses, and stops if
+the query changes. When most episodes say a word, the palette lists none
+of them and asks for another word. Only the eight likeliest episodes are
+read, so it finds distinctive phrases well and often misses ordinary ones,
+whose words many episodes say, but rarely in one line.
 
 `astro dev` builds no index, so there the palette searches titles, numbers,
 descriptions and people only. Run `astro build` and `astro preview` to try
-show-notes search (the Vercel adapter has no preview: serve
+show-notes and transcript search (the Vercel adapter has no preview: serve
 `.vercel/output/static` with any static server instead). The home page's
 episode filter searches instantly only.
+
+## Embedding an episode
+
+Anyone can put an episode, or one moment of it, on their own site. The Share
+button beside the play button copies the code for the whole episode, and for
+the time it is at:
+
+```html
+<iframe
+  src="https://example.com/embed?episode=<episode-slug>&t=754&end=790"
+  title="Episode title - Your show"
+  width="100%"
+  height="280"
+  style="border: 0; border-radius: 12px; max-width: 800px"
+  loading="lazy"
+></iframe>
+```
+
+`t` and `end` are written as in [a link to a moment](#links-to-a-moment), and
+both are optional. With `t` the player opens there and shows the words being
+said, when the episode has a timed transcript. With `end` as well it is a
+clip, which stops there. Without either, `height="160"` is enough. It fits any
+width from 300px.
+
+`/embed` is one static page for the whole site, and reads a small
+`/api/embed/<episode-slug>.json`. It plays the audio only, loads it when Play
+is pressed, and never reads or changes a listener's saved place on your site.
+It wears your `customCss` variables, and leaves out your `head` tags. Search
+engines are told not to index it. A page that sets `sandbox` on the frame
+needs `allow-scripts allow-same-origin allow-popups`. If your host sends
+`X-Frame-Options` or a `frame-ancestors` policy, exempt `/embed` from it.
 
 ## Guests and sponsors
 
@@ -393,6 +633,34 @@ A sponsor links to its `url` on every episode it sponsored. A sponsorship
 may carry its own `url`, such as a per-episode tracking link, used on that
 episode instead.
 
+### People pages
+
+Everyone the show says something about has a page at `/people/<id>`: their
+photo, bio, links and episodes, and on each episode when a guest first
+speaks, if its transcript has times and names them. `/people` lists them all,
+and both have markdown twins. An episode's names link there.
+
+- **Who has one.** Anyone on two or more episodes, or with a photo, link or
+  bio. A guest known only by name on a single episode has none; their name
+  links to the archive filtered to them.
+- **Where it comes from.** The cast's `bio` and `url`, the feed tag's `img`
+  and `href`, and for a host the config. `tursoCast()` has no column for a bio
+  or link.
+- **Who is who.** A person is their cast `id`, or for the feed's people their
+  name as a slug, so an address changes only when the id does. Characters that
+  don't belong in a URL are replaced, with a short hash added to keep two such
+  ids apart. The feed can't tell two people of one name apart: give them ids
+  in the cast. A name with two links in the feed gets a build warning, and its
+  page shows neither.
+- **Moving a guest from the feed to the cast.** Give them their name's slug as
+  their cast `id` ("Jane Guest" is `jane-guest`), or the address of their page
+  changes.
+- **Two spellings.** A feed name that is close to a cast name ("Jen Lee" and
+  "Jennifer Lee") counts as that person, with a build warning that names both.
+  Their page takes no link from the feed's spelling, and when the two spellings
+  have different links they are two people. To part them yourself, add the
+  other person to the cast.
+
 ### Cast file
 
 To keep guests and sponsors in a file, for example when another tool
@@ -411,7 +679,15 @@ The path is resolved from the project root when the site builds:
 
 ```json
 {
-  "people": [{ "id": "ada", "name": "Ada Host", "img": "https://example.com/ada.jpg" }],
+  "people": [
+    {
+      "id": "ada",
+      "name": "Ada Host",
+      "img": "https://example.com/ada.jpg",
+      "bio": "Ada hosts the show.",
+      "url": "https://example.com/ada"
+    }
+  ],
   "appearances": [{ "episode": "episode-guid-42", "personId": "ada", "isHost": true }],
   "sponsors": [{ "id": "acme", "name": "Acme", "url": "https://acme.com", "img": null }],
   "sponsorships": [
@@ -421,8 +697,8 @@ The path is resolved from the project root when the site builds:
 ```
 
 The schema is `CastSchema` in [`src/cast/index.ts`](./src/cast/index.ts);
-a sponsorship's `url` is optional. A file that's missing or doesn't match
-the schema fails the build.
+a person's `bio` and `url` and a sponsorship's `url` are optional. A file
+that's missing or doesn't match the schema fails the build.
 
 ### Turso database
 
@@ -438,8 +714,10 @@ export default defineStarpodConfig({
 Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
 `ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
 [README](../turso/README.md) has the schema, the seed and the upgrade notes.
-When the database is out of reach, the build warns and episodes fall back
-to the feed's people and the hosts.
+When the URL isn't set, the build warns and episodes fall back to the feed's
+people and the hosts. When it is set and the database can't be read in
+three tries, the build fails, so an outage can't publish your site without its guests and
+sponsors.
 
 ### Your own source
 
@@ -471,6 +749,32 @@ Each `episode` in the cast is tried as a feed id (the item's `<guid>`, else
 its audio URL), then as a slug. A source whose keys are always slugs, like
 `tursoCast()`, sets `keys: 'slug'`, so a feed id that happens to equal
 another episode's slug can't claim that episode's guests and sponsors.
+
+## Keeping old links
+
+An episode's address is its title: "Edge Rendering, Part 2" is at
+`/edge-rendering-part-2`. After a move from another host, or a new title, send
+the old address on with Astro's own
+[`redirects`](https://docs.astro.build/en/reference/configuration-reference/#redirects),
+beside `integrations` in `astro.config.mjs`:
+
+```js
+redirects: {
+  // Every episode, when the last part of its old address is the same.
+  '/episodes/[episode]': '/[episode]',
+  // One episode: a new title, or an old address with an id in it.
+  '/old-title': '/new-title',
+  '/1234567-edge-rendering-part-2': '/edge-rendering-part-2',
+  // The feed, still at your podcast host.
+  '/feed': 'https://feeds.example.com/your-show.xml'
+}
+```
+
+The Node and Vercel adapters answer these with a permanent redirect (301). A
+pattern has to use the same `[names]` on both sides, so an address with an
+extra id needs a line of its own. This covers old addresses on your own domain;
+a page on your host's domain (`your-show.example-host.com`) can only be sent on
+from there.
 
 ## Environment variables
 
@@ -678,7 +982,7 @@ are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
 read the changes it proposes before you accept them. For a database that
 predates `SponsorForEpisode.url`, it should only add that column; decline
 anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
-so it logs a warning and the site builds without its guests and sponsors.
+so the build fails.
 If your seed doesn't write `SponsorForEpisode.url` either, see
 [Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
 
@@ -728,10 +1032,10 @@ places it can be, then run `pnpm install`:
 
 ### What else changed
 
-- **Turso failures warn.** When the database is out of reach or
-  `ASTRO_DB_REMOTE_URL` isn't set, the build warns and the site builds
-  without its guests and sponsors. In 2.x a sponsors query that failed
-  failed the build.
+- **Turso failures.** When `ASTRO_DB_REMOTE_URL` isn't set, the build warns
+  and the site builds without its guests and sponsors. When it is set and
+  the database can't be read, the build fails; `@starpod/turso` 1.0.0 warned
+  then too.
 - **Sponsor counts.** The number of episodes shown for each sponsor counts
   only episodes in the feed. With Turso it used to count every
   `SponsorForEpisode` row.
