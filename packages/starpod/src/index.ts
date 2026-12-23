@@ -146,6 +146,7 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/about', entrypoint: 'about.astro' },
   { pattern: '/about.html.md', entrypoint: 'about.html.md.ts' },
   { pattern: '/contact', entrypoint: 'contact.astro' },
+  { pattern: '/embed', entrypoint: 'embed.astro' },
   {
     pattern: '/episodes-index.html.md',
     entrypoint: 'episodes-index.html.md.ts'
@@ -164,6 +165,10 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   {
     pattern: '/api/cues/[episode].json',
     entrypoint: 'api/cues/[episode].json.ts'
+  },
+  {
+    pattern: '/api/embed/[episode].json',
+    entrypoint: 'api/embed/[episode].json.ts'
   },
   {
     pattern: '/api/episodes/search.json',
@@ -343,8 +348,8 @@ export default function starpod(
   let base = '/';
   const sitemapHooks = sitemap({
     // Episodes by slug only: their number aliases (/42, /Bonus) are not
-    // canonical.
-    filter: (page) => !/^\/(?:\d+|Bonus)$/.test(sitemapPage(page, base)),
+    // canonical. Nor is the embed player a page to land on.
+    filter: (page) => !/^\/(?:\d+|Bonus|embed)$/.test(sitemapPage(page, base)),
     serialize: (item) => {
       const lastmod = published.get(sitemapPage(item.url, base));
       return lastmod ? { ...item, lastmod } : item;

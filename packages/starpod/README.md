@@ -355,6 +355,34 @@ show-notes search (the Vercel adapter has no preview: serve
 `.vercel/output/static` with any static server instead). The home page's
 episode filter searches instantly only.
 
+## Embedding an episode
+
+Anyone can put an episode, or one moment of it, on their own site:
+
+```html
+<iframe
+  src="https://example.com/embed?episode=<episode-slug>&t=754&end=790"
+  title="Episode title - Your show"
+  width="100%"
+  height="280"
+  style="border: 0; border-radius: 12px; max-width: 800px"
+  loading="lazy"
+></iframe>
+```
+
+`t` and `end` are seconds, and both are optional. With `t` the player opens
+there and shows the words being said, when the episode has a timed
+transcript. With `end` too it is a clip, which stops there. Without either,
+`height="160"` is enough. It fits any width from 300px.
+
+`/embed` is one static page for the whole site, and reads a small
+`/api/embed/<episode-slug>.json`. It plays the audio only, loads it when Play
+is pressed, and never reads or changes a listener's saved place on your site.
+It wears your `customCss` variables, and leaves out your `head` tags. Search
+engines are told not to index it. A page that sets `sandbox` on the frame
+needs `allow-scripts allow-same-origin allow-popups`. If your host sends
+`X-Frame-Options` or a `frame-ancestors` policy, exempt `/embed` from it.
+
 ## Guests and sponsors
 
 Each episode's hosts, guests and sponsors come from a cast source, set with

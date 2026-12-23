@@ -111,6 +111,9 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
   `Accept: text/markdown` clients, and the styled 404 page otherwise. API
   routes return structured JSON errors via `src/lib/api-errors.ts`.
+  `embed.astro` is the player other sites frame. It stays off `Layout`, the
+  engine and the islands to keep its weight near 8 KB: its script is
+  `src/components/embed.ts` and its styles are `src/styles/embed.css`.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.
