@@ -13,6 +13,7 @@ interface Enclosure {
 
 /** The parts of a feed item that decide this, as parseFeed() gives them. */
 export interface FeedItem {
+  /** Decoded, as the page shows it. */
   title: string;
   /** NaN when the date doesn't parse. */
   published?: number;
@@ -21,7 +22,7 @@ export interface FeedItem {
   enclosures: Array<Enclosure>;
 }
 
-const IMAGE = /\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]|$)/i;
+const IMAGE = /\.(?:avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp)(?:[?#]|$)/i;
 
 /** An item's files to play. An enclosure can be a cover too, often with no type. */
 export const playable = (enclosures: Array<Enclosure>): Array<Enclosure> =>
@@ -36,6 +37,23 @@ export const episodeNumber = (
   item.itunes_episodeType === 'bonus' ? 'Bonus' : item.itunes_episode?.toString();
 
 /**
+ * The items by date, each with its index. One without a date has its
+ * neighbor's: feeds list the newest first, or a few the oldest.
+ */
+function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedItem]> {
+  const dates = items.flatMap(({ published }) => published || []);
+  const ordered = [...items.entries()];
+  if (!(dates[0]! < dates.at(-1)!)) {
+    ordered.reverse();
+  }
+  let date = 0;
+  return ordered
+    .map(([index, item]) => ({ index, item, date: (date = item.published || date) }))
+    .sort((a, b) => a.date - b.date)
+    .map(({ index, item }) => [index, item]);
+}
+
+/**
  * Each item's slug, in the items' order; undefined for a trailer, or an item
  * with nothing to play, which get no page.
  *
@@ -47,16 +65,10 @@ export const episodeNumber = (
 export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> {
   const slugs = new Array<string | undefined>(items.length).fill(undefined);
   const taken = new Set(RESERVED);
-  // Without dates to go by, the last in the feed is the oldest.
-  const oldestFirst = [...items.entries()]
-    .filter(
-      ([, item]) =>
-        item.itunes_episodeType !== 'trailer' && playable(item.enclosures).length > 0
-    )
-    .reverse()
-    .sort(([, a], [, b]) => (a.published || 0) - (b.published || 0));
-
-  for (const [index, item] of oldestFirst) {
+  for (const [index, item] of oldestFirst(items)) {
+    if (item.itunes_episodeType === 'trailer' || !playable(item.enclosures).length) {
+      continue;
+    }
     const plain = dasherize(item.title);
     let slug = plain;
     if (taken.has(slug)) {

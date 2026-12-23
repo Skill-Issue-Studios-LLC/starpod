@@ -26,7 +26,9 @@ import {
   object,
   optional,
   parse,
+  pipe,
   string,
+  transform,
   union
 } from 'valibot';
 
@@ -36,6 +38,7 @@ import {
 } from '@bryanguffey/astro-standard-site';
 
 import starpodConfig from '../starpod.config';
+import { decodeEntities } from 'starpod/src/lib/entities';
 import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { parseFeed } from 'starpod/src/lib/feed';
 
@@ -79,7 +82,11 @@ async function waitForPage(url: string) {
 export const FeedSchema = object({
   items: array(
     object({
-      title: string(),
+      // As the site reads it (src/lib/rss.ts): its page is named after it.
+      title: pipe(
+        union([string(), number()]),
+        transform((title) => decodeEntities(`${title}`))
+      ),
       // An episode without a pubDate is dated when it's published; one
       // whose pubDate doesn't parse (NaN) fails alone, below.
       published: optional(union([number(), nan()]), () => Date.now()),
@@ -93,7 +100,9 @@ export const FeedSchema = object({
 export function readEpisodes(xml: string) {
   const feed = parseFeed(xml);
   const { items } = parse(FeedSchema, feed);
-  const slugs = episodeSlugs(feed.items);
+  const slugs = episodeSlugs(
+    items.map(({ title }, index) => ({ ...feed.items[index]!, title }))
+  );
   return items.flatMap((item, index) => {
     const slug = slugs[index];
     return slug === undefined ? [] : { ...item, path: `/${slug}` };
