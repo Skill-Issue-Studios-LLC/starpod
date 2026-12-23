@@ -20,7 +20,12 @@ const player = (page: Page | FrameLocator) => ({
 const audioTime = (page: Page | FrameLocator) =>
   page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
 
-test("a clip plays inside another site's page", async ({ page, baseURL }) => {
+// CI's Firefox has no audio output, so an MP3 errors there (player.spec.ts).
+// Called where a test starts to listen: what comes before still counts.
+const needsAudio = (browserName: string) =>
+  test.skip(browserName === 'firefox' && !!process.env.CI, "CI's Firefox has no audio output");
+
+test("a clip plays inside another site's page", async ({ page, baseURL, browserName }) => {
   const media: Array<string> = [];
   page.on('request', (request) => {
     if (request.url().endsWith('.mp3')) {
@@ -53,6 +58,7 @@ test("a clip plays inside another site's page", async ({ page, baseURL }) => {
   await expect(link).toHaveAttribute('href', `/${longTranscript.slug}?t=60`);
   expect(media, 'media loaded before Play').toEqual([]);
 
+  needsAudio(browserName);
   await play.click();
   await expect(pause).toBeVisible();
   // It stops at the clip's end by itself, and Play starts it again.
@@ -65,7 +71,7 @@ test("a clip plays inside another site's page", async ({ page, baseURL }) => {
   expect(await audioTime(frame)).toBeGreaterThanOrEqual(60);
 });
 
-test('the scrubber works by keyboard before and after Play', async ({ page }) => {
+test('the scrubber works by keyboard before and after Play', async ({ page, browserName }) => {
   await page.goto(embed(ethics.slug));
   const { play, pause, seek, link, words } = player(page);
   await expect(link).toHaveText('Open episode');
@@ -78,6 +84,7 @@ test('the scrubber works by keyboard before and after Play', async ({ page }) =>
   await expect(seek).toHaveAttribute('aria-valuetext', /^0:05 of /);
   await expect(page.locator('audio')).not.toHaveAttribute('src');
 
+  needsAudio(browserName);
   await play.focus();
   await page.keyboard.press('Space');
   await expect(pause).toBeVisible();
@@ -88,7 +95,7 @@ test('the scrubber works by keyboard before and after Play', async ({ page }) =>
   await expect(seek).toHaveAttribute('aria-valuetext', '5:00 of 5:00');
 });
 
-test("it leaves the listener's saved places alone", async ({ page }) => {
+test("it leaves the listener's saved places alone", async ({ page, browserName }) => {
   await page.goto('/about');
   const key = `starpod:pos:${ethics.guid}`;
   await page.evaluate((name) => localStorage.setItem(name, '120'), key);
@@ -97,6 +104,7 @@ test("it leaves the listener's saved places alone", async ({ page }) => {
   await page.goto(embed(ethics.slug, '&t=30'));
   const { play, pause, seek } = player(page);
   await expect(seek).toHaveAttribute('aria-valuetext', /^0:30 of /);
+  needsAudio(browserName);
   await play.click();
   await expect.poll(() => audioTime(page)).toBeGreaterThan(30.5);
   await pause.click();
@@ -120,7 +128,7 @@ test('an address that names nothing playable says so', async ({ page }) => {
   }
 });
 
-test('audio that fails to load can be tried again', async ({ page }) => {
+test('audio that fails to load can be tried again', async ({ page, browserName }) => {
   let down = true;
   await page.route(AUDIO, (route) => (down ? route.abort() : route.fallback()));
   await page.goto(embed(ethics.slug, '&t=30'));
@@ -129,6 +137,7 @@ test('audio that fails to load can be tried again', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('The audio didn’t load.');
   await expect(play).toBeVisible();
 
+  needsAudio(browserName);
   down = false;
   await play.click();
   await expect(pause).toBeVisible();
