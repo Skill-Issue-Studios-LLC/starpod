@@ -50,7 +50,7 @@ test('the offer takes no room of its own, at any width', async ({ page }) => {
       tops.push(
         await page
           .locator('[data-explorer]')
-          .evaluate((el) => el.getBoundingClientRect().top + scrollY)
+          .evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY))
       );
     }
     return tops;

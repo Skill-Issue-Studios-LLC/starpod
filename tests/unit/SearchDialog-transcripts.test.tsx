@@ -133,6 +133,7 @@ describe('SearchDialog with transcripts', () => {
   it('keeps the last moments while the query goes on, and drops them for another', async () => {
     const { answer } = await type('zz');
     await act(async () => answer({ hits: [hit(0, 75)] }));
+    await screen.findByRole('group', { name: 'Said in episodes' });
     const input = screen.getByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'zzz' } });
     expect(screen.getAllByRole('option')).toHaveLength(1);

@@ -16,11 +16,13 @@ const noAudioOutput = (browserName: string) => browserName === 'firefox' && !!pr
 const copied = (page: Page) =>
   page.evaluate(() => (window as unknown as { copied: Array<string> }).copied);
 
-/** Select words of the first element `selector` finds, as a pointer or the keyboard would leave them. */
+/** Select words of the first element `selector` finds, in view, as a pointer or the keyboard would leave them. */
 const selectWords = (page: Page, selector: string, words: string) =>
   page.evaluate(
     ([where, text]) => {
-      const node = document.querySelector(where!)!.firstChild!;
+      const element = document.querySelector(where!)!;
+      element.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+      const node = element.firstChild!;
       const at = node.textContent!.indexOf(text!);
       getSelection()!.setBaseAndExtent(node, at, node, at + text!.length);
     },
@@ -272,6 +274,7 @@ for (const { path } of [split, bonus]) {
 
 test('sharing lines leaves the page as long as its folded transcript', async ({ page }) => {
   await page.goto(longTranscript.path);
+  await page.locator('.transcript').scrollIntoViewIfNeeded();
   await expect(page.locator('.transcript [role="status"]')).toBeAttached();
   const past = await page.evaluate(
     () =>
@@ -377,6 +380,29 @@ test('a line is shared from the keyboard, after its timestamp', async ({ browser
   await expect(page.getByRole('status').getByText('Quote and link copied')).toBeAttached();
   expect((await copied(page))[0]).toContain(`${markdownAndFeed.path}?t=15&end=26#transcript`);
   expect((await copied(page))[0]).toMatch(/^“Line 2\. /);
+});
+
+test('a line focused before sharing has loaded can be shared once it has', async ({
+  browserName,
+  page
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/QuoteShare/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const asked = page.waitForRequest(/QuoteShare/);
+  await page.goto(markdownAndFeed.path);
+  const line = page.locator('.ep-turn').nth(1);
+  await line.locator('.seek-chip').focus();
+  await asked;
+  release();
+  const share = line.getByRole('button', { name: 'Share this line' });
+  await expect(share).toBeVisible();
+  await expect(line.locator('.seek-chip')).toBeFocused();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(share).toBeFocused();
 });
 
 test('the line button moves nothing, in either kind of transcript', async ({ page }) => {
