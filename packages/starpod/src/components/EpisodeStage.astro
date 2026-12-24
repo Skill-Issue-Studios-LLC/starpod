@@ -119,9 +119,11 @@ const cast = await Promise.all(
         // the script above the title for it, which must not move afterwards.
         // Arriving by a link, this runs too late: Layout.astro asks instead.
         try {
-          const place = Number(localStorage.getItem(placeKey));
-          const heard = Number(localStorage.getItem(heardKey));
+          const saved = localStorage.getItem(placeKey);
+          const place = Number(saved);
+          const [then, heard] = (localStorage.getItem(heardKey) ?? '').split('@');
           if (
+            then === saved &&
             heard > 0 &&
             Date.now() - heard >= away &&
             place > edge &&

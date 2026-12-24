@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  HEARD_PREFIX,
   LEFT_OFF,
   leftOffAt,
   POSITION_PREFIX,
@@ -55,6 +56,33 @@ describe('an episode left off', () => {
 
   it('is never one whose time was not saved', () => {
     localStorage.setItem(`${POSITION_PREFIX}ep`, '754');
+    expect(leftOffAt('ep', 3600)).toBe(0);
+    expect(readPosition('ep')).toBe(754);
+  });
+
+  it('is never one an older version, in another tab, has since moved', () => {
+    leave(754, LEFT_OFF.away);
+    localStorage.setItem(`${POSITION_PREFIX}ep`, '900');
+    expect(leftOffAt('ep', 3600)).toBe(0);
+    expect(readPosition('ep')).toBe(900);
+  });
+
+  it('is never one whose place was saved and its time was not', () => {
+    leave(754, LEFT_OFF.away);
+    const save = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key,
+      value
+    ) {
+      if (key.startsWith(HEARD_PREFIX)) {
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      save.call(this, key, value);
+    });
+    savePosition('ep', 900);
+    full.mockRestore();
+    expect(readPosition('ep')).toBe(900);
     expect(leftOffAt('ep', 3600)).toBe(0);
   });
 });

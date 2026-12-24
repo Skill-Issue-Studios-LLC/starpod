@@ -24,7 +24,7 @@ async function leave(page: Page, episode: Episode, seconds: number, ago: number)
   await page.evaluate(
     ([key, place, since]) => {
       localStorage.setItem(`starpod:pos:${key}`, String(place));
-      localStorage.setItem(`starpod:heard:${key}`, String(Date.now() - since));
+      localStorage.setItem(`starpod:heard:${key}`, `${place}@${Date.now() - since}`);
     },
     [id, seconds, ago] as const
   );
@@ -115,6 +115,35 @@ test('a reload or a page change while listening is no break', async ({ page, bro
   await expect(passage(page)).toBeHidden();
 });
 
+test('back by a link after a break, an episode still paused in the player opens on its last words', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await leave(page, markdownAndFeed, 212, 20 * HOUR);
+  await page.goto(markdownAndFeed.path);
+  await actions(page).getByRole('button', { name: 'Resume at 3:32' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(212);
+  await actions(page).getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(() => playing(page)).toBe(false);
+  await expect(passage(page)).toBeHidden();
+
+  await page.getByRole('link', { name: 'About' }).first().click();
+  await expect(page).toHaveURL(/\/about$/);
+  await page.evaluate((ago) => {
+    for (const [key, value] of Object.entries(localStorage)) {
+      if (key.startsWith('starpod:heard:')) {
+        localStorage.setItem(key, `${value.split('@')[0]}@${Date.now() - ago}`);
+      }
+    }
+  }, 20 * HOUR);
+  await page.goBack();
+  await expect(passage(page)).toContainText('Where you left off · 3:25 · Ada Lovelace');
+  await actions(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect(passage(page)).toBeHidden();
+  await expect.poll(() => playing(page)).toBe(true);
+});
+
 test('an hour away is no break', async ({ page }) => {
   await leave(page, markdownAndFeed, 212, HOUR);
   await page.goto(markdownAndFeed.path);
@@ -142,6 +171,30 @@ test("a clip left halfway is no break from the listener's own place", async ({ p
   await page.goto(markdownAndFeed.path);
   await expect(passage(page)).toContainText('Where you left off · 3:25 · Ada Lovelace');
   await expect(actions(page).getByRole('button', { name: 'Resume at 3:32' })).toBeVisible();
+});
+
+test('a clip still in the player keeps the script, on a page its link did not open', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await leave(page, markdownAndFeed, 212, 20 * HOUR);
+  await page.goto(`${markdownAndFeed.path}?t=95&end=130`);
+  await actions(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95.5);
+  await actions(page).getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(() => playing(page)).toBe(false);
+
+  await page.evaluate((path) => {
+    const link = Object.assign(document.createElement('a'), { href: path, id: 'go' });
+    link.textContent = 'Go';
+    document.querySelector('main')!.prepend(link);
+  }, markdownAndFeed.path);
+  await page.locator('#go').click();
+  await expect(page).toHaveURL(new RegExp(`${markdownAndFeed.path}$`));
+  await expect(page.locator('.script-line[data-d="0"]')).toContainText('Line 10.');
+  await expect(passage(page)).toBeHidden();
+  await expect(page.locator('[data-stage]')).not.toHaveAttribute('data-left-off');
 });
 
 test('without a transcript, the episode resumes as ever', async ({ page }) => {

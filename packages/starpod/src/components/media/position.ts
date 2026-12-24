@@ -4,13 +4,21 @@
  * use it without loading the engine.
  */
 export const POSITION_PREFIX = 'starpod:pos:';
-/** When the visitor last listened to each episode, in epoch milliseconds. */
+/**
+ * When the visitor last listened to each episode, with the place that was
+ * saved then: `754@1766600000000`. An older version still open in a tab moves
+ * the place alone, and either write can fail, so a time counts only beside
+ * the place it names.
+ */
 export const HEARD_PREFIX = 'starpod:heard:';
 
 /** The visitor is listening to this episode now. */
 export function markHeard(id: string) {
   try {
-    localStorage.setItem(HEARD_PREFIX + id, String(Date.now()));
+    const place = localStorage.getItem(POSITION_PREFIX + id);
+    if (place !== null) {
+      localStorage.setItem(HEARD_PREFIX + id, `${place}@${Date.now()}`);
+    }
   } catch {
     // Storage unavailable: resuming is a nicety, never a requirement.
   }
@@ -68,15 +76,16 @@ export function resumePoint(id: string): number {
 export const LEFT_OFF = { edge: 60, away: 3 * 60 * 60 * 1000 };
 
 /**
- * Where the visitor left this episode off, or 0. A place saved with no time
- * (by an older version) is never one: it may be from a minute ago.
+ * Where the visitor left this episode off, or 0. A place whose time is not
+ * known (an older version saved it) is never one: it may be from a minute ago.
  * EpisodeStage.astro asks the same before first paint, on a full load.
  */
 export function leftOffAt(id: string, duration = Infinity): number {
   const seconds = readPosition(id);
   let heard = 0;
   try {
-    heard = Number(localStorage.getItem(HEARD_PREFIX + id));
+    const [place, time] = (localStorage.getItem(HEARD_PREFIX + id) ?? '').split('@');
+    heard = place === localStorage.getItem(POSITION_PREFIX + id) ? Number(time) : 0;
   } catch {
     // No storage: nothing was saved either.
   }
