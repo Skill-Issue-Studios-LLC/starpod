@@ -76,17 +76,18 @@ export function offerMoment(id: string, moment: Moment) {
   };
 }
 
-/** The start last taken from a link, which the file may turn out not to have. */
-export let taken: number | undefined;
+/** The start last taken from a link, which its file may turn out not to have. */
+export let taken: { id: string; start: number } | undefined;
 
 /** `id` is starting to play: where its link says to, if one is waiting. */
 export function takeMoment(id: string): number | undefined {
   const offer = offered.peek();
   if (offer?.id !== id) {
-    const under = clip.peek();
-    // Playing on past the clip's end, or another episode instead.
-    if (under && (under.phase === 'over' || under.id !== id)) {
+    const under = inClip(id);
+    if (!under) {
       clip.value = null;
+    } else if (under.phase === 'over') {
+      clip.value = { ...under, phase: 'through' };
     }
     return undefined;
   }
@@ -94,7 +95,7 @@ export function takeMoment(id: string): number | undefined {
   const { end, start } = offer;
   offered.value = null;
   clip.value = end === undefined ? null : { id, start, end, phase: 'playing' };
-  taken = start;
+  taken = { id, start };
   return start;
 }
 

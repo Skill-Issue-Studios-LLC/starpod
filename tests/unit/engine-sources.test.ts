@@ -589,6 +589,23 @@ describe('the engine', () => {
       expect(localStorage.getItem(HEARD_PREFIX + 'clip-e')).not.toBe(null);
     });
 
+    it('leaves the saved place alone until Play at its end gets past it', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-o', '754');
+      link('clip-o', { start: 95, end: 130 });
+      playEpisode(episode('clip-o'));
+      arrive();
+      tick(130);
+      expect(clip.value?.phase).toBe('over');
+      isPlaying.value = true;
+      isPlaying.value = false;
+      video.dispatchEvent(new Event('pause'));
+      expect(saved('clip-o')).toBe('754');
+
+      isPlaying.value = true;
+      tick(131);
+      expect(saved('clip-o')).toBe('131');
+    });
+
     it('leaves a place another tab saved alone, once paused', () => {
       playEpisode(episode('two-tabs'));
       arrive();
@@ -752,6 +769,46 @@ describe('the engine', () => {
       expect(saved('link-failed')).toBe('64');
     });
 
+    describe('once its source ran out of retries', () => {
+      const giveUp = () => {
+        fail();
+        fail();
+        expect(isPlaying.value).toBe(false);
+        time = 0;
+      };
+
+      it('still waits after Watch or Listen is chosen, which goes on where it stopped', () => {
+        currentEpisode.value = episode('failed-medium', 'mp4');
+        isPlaying.value = true;
+        arrive();
+        tick(200);
+        giveUp();
+        link('failed-medium', { start: 95, end: 130 });
+        setMedium('watch');
+        expect(offered.value?.id).toBe('failed-medium');
+        expect(clip.value).toBe(null);
+        arrive();
+        expect(time).toBe(200);
+        isPlaying.value = true;
+        expect(time).toBe(95);
+      });
+
+      it('is where Watch or Listen goes on, once it was taken up', () => {
+        localStorage.setItem(POSITION_PREFIX + 'failed-clip', '754');
+        link('failed-clip', { start: 95, end: 130 });
+        playEpisode(episode('failed-clip', 'mp4'));
+        time = 0;
+        giveUp();
+        setMedium('watch');
+        arrive();
+        expect(time).toBe(95);
+        isPlaying.value = true;
+        tick(110);
+        expect(isPlaying.value).toBe(true);
+        expect(saved('failed-clip')).toBe('754');
+      });
+    });
+
     it("gives way to a seek with the browser's own controls", () => {
       currentEpisode.value = episode('link-native');
       arrive();
@@ -820,6 +877,20 @@ describe('the engine', () => {
         expect(clip.value).toBe(null);
       });
     }
+
+    it('is not taken for a seek to the same time in the next episode, whose file is short', () => {
+      localStorage.setItem(POSITION_PREFIX + 'short-next', '40');
+      link('link-before', { start: 95 });
+      playEpisode(episode('link-before'));
+      arrive();
+      playEpisode(episode('short-next'));
+      time = 0;
+      seek(95);
+      length = 60;
+      arrive();
+      // (The browser takes it to the end of the file.)
+      expect(time).toBe(95);
+    });
 
     it('gives way to the saved place when a file still loading at Play has no such time', () => {
       localStorage.setItem(POSITION_PREFIX + 'link-short', '40');

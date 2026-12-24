@@ -19,7 +19,8 @@ export interface Quote {
 
 /**
  * Every line, in the order shown: one opened by a timestamp starts then, and
- * an untimed one after it goes on from it, so it has the same start.
+ * an untimed one after it goes on from it, so it has the same start. Before
+ * any timestamp, that is the episode's.
  */
 export function linesOf(root: HTMLElement): Array<Line> {
   const lines: Array<Line> = [];
@@ -28,8 +29,8 @@ export function linesOf(root: HTMLElement): Array<Line> {
     const last = lines.at(-1);
     if (found.dataset.seek === undefined) {
       // A list item around paragraphs has no words of its own.
-      if (last && found.firstElementChild?.tagName !== 'P') {
-        lines.push({ el: found, start: last.start });
+      if (found.firstElementChild?.tagName !== 'P') {
+        lines.push({ el: found, start: last?.start ?? 0 });
       }
       continue;
     }
