@@ -528,6 +528,7 @@
 
 .xp-bar-in:has(#xp-sort:popover-open) [popovertarget='xp-sort'] .xp-chevron,
 .xp-bar-in:has(#xp-year:popover-open) [popovertarget='xp-year'] .xp-chevron,
+.xp-bar-in:has(#xp-season:popover-open) [popovertarget='xp-season'] .xp-chevron,
 .xp-bar-in:has(#xp-people:popover-open)
   [popovertarget='xp-people']
   .xp-chevron {

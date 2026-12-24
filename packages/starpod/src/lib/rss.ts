@@ -288,8 +288,11 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
             episodeImage: itunes_image?.href,
             episodeNumber: episodeNumber({ itunes_episode, itunes_episodeType }),
             episodeSlug,
-            episodeThumbnail: await optimizeImage(itunes_image?.href),
-            ...(Number.isInteger(itunes_season) && itunes_season! > 0
+            // Only the trailer on offer needs one: getTrailer makes it.
+            episodeThumbnail:
+              itunes_episodeType === 'trailer' ? undefined : await optimizeImage(itunes_image?.href),
+            // Past the safe integers, it wouldn't survive the archive's address.
+            ...(Number.isSafeInteger(itunes_season) && itunes_season! > 0
               ? { season: itunes_season }
               : {}),
             ...(itunes_episodeType === 'trailer' ? { trailer: true as const } : {}),
@@ -319,7 +322,15 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) =>
 
 /** The newest trailer in the feed, if it has one. */
 export async function getTrailer(config?: StarpodConfig): Promise<Episode | undefined> {
-  return (await getFeedItems(config))
-    .filter((episode) => episode.trailer)
-    .sort((a, b) => b.published - a.published)[0];
+  const items = await getFeedItems(config);
+  const [trailer] = items.filter((item) => item.trailer).sort((a, b) => b.published - a.published);
+  if (!trailer) return undefined;
+  // The player tells episodes apart by id, so one that a feed gives to an
+  // episode as well would share its place and its turn in Up next.
+  const shared = items.some(({ id, trailer: isTrailer }) => !isTrailer && id === trailer.id);
+  return {
+    ...trailer,
+    id: shared ? `trailer:${trailer.id}` : trailer.id,
+    episodeThumbnail: await optimizeImage(trailer.episodeImage)
+  };
 }
