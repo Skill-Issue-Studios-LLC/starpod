@@ -132,8 +132,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar. A former owner's checkout that completes after a claim grants
   nothing; `handleBillingEvent` logs it and revokes that subscription at
   Polar at once, so it never renews (the first payment has been taken by
-  then, and is refunded by hand in Polar: the log names it), and
-  their events may only end what the plan already has: on a trial, it
+  then, and is refunded by hand in Polar: the log names it). Polar can't undo
+  a revocation, so it looks at the owner once more under the show's domain
+  lock, which a claim needs too: a show handed back to its buyer meanwhile
+  keeps the subscription. A former
+  owner's events may only end what the plan already has: on a trial, it
   only records which ended, so a late event can't make one the plan. One
   that Polar read with the current owner's own subscription as the show's
   (`boughtBy`) still applies, under that owner, so their plan survives.
@@ -159,7 +162,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   deliveries handled at once, either may be saved last. Polar is told all is
   well even then, so no event uses up its tries for being early or late. A
   pause counts even if Studio never heard the subscription start, so the show
-  can't be bought again meanwhile. The webhook
+  can't be bought again meanwhile. Nor can it when another subscription, which
+  still paid, ends: with none left that pays, the newest paused one is the
+  plan's. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
@@ -170,7 +175,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings, earlier
   builds and domains stay, and once the plan may go live again, a site
-  whose production serves anything but its published build is rebuilt.
+  whose production serves anything but its published build is rebuilt. A
+  build is made from the show's feed, so a site whose feed is down comes back
+  on the first hourly pass that can read it.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
   tell. Polar is
@@ -213,25 +220,35 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   page is a build too.
 - **Rolling the app back.** Vercel's rollback restores old code, not old data.
   A version from before paused plans can't read one, and one paused show with a
-  site stops its whole hourly pass. So fix forward if you can. To roll back
-  past them:
+  site stops its whole hourly pass. (Later versions skip a show they can't
+  read, and log it.) So fix forward if you can. To roll back past them:
   1. In Polar, keep subscription pausing off in the customer portal, and
      pause none by hand.
-  2. Give paused plans a state the old version knows, which also keeps their
-     sites offline. Then roll back at once.
+  2. List the paused plans in a table of their own, which the old version
+     can't change, and give them a state it knows, which also keeps their
+     sites offline.
      ```sql
-     update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
-     where plan_state = 'paused';
+     create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
+     insert or replace into paused_before_rollback
+     select id, json_extract(plan, '$.subscriptionId') from show where plan_state = 'paused';
+     update show set plan_state = 'canceled'
+     where plan_state = 'paused' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
      ```
-  3. While rolled back, a subscription that resumes doesn't bring its site
+  3. Roll back at once. Then run step 2 again, and once more five minutes
+     later: the newer version may still be handling an event, for five minutes
+     at most, and save another pause.
+  4. While rolled back, a subscription that resumes doesn't bring its site
      back, and its owner is offered a second one. Watch Polar for both.
-  4. After going forward again, restore the paused plans. The old version drops
-     the mark from a plan if it handles an event for it, so compare with the
-     paused subscriptions in Polar. Then have Polar send again the last event
-     of each that has resumed or ended since.
+  5. After going forward again, restore the paused plans. Then have Polar send
+     again the last event of each listed subscription that has resumed or ended
+     since, and drop the table. A show that has bought another subscription
+     isn't restored, but its paused one can still resume and bill: settle with
+     its owner which one to end in Polar.
      ```sql
-     update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
-     where plan_state = 'canceled' and json_extract(plan, '$.paused');
+     update show set plan_state = 'paused'
+     where plan_state = 'canceled' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
      ```
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
