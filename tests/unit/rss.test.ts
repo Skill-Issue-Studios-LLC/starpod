@@ -52,6 +52,25 @@ describe('the feed', () => {
     vi.unstubAllGlobals();
   });
 
+  it('leaves out an item with nothing to play, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const item = '<item><title>A note</title></item>';
+    fetchMock.mockImplementation(async () => new Response(FEED.replace('<item>', `${item}<item>`)));
+    const { getAllEpisodes } = await loadRss();
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A note'));
+    warn.mockRestore();
+  });
+
+  it('plays the file, not a cover listed before it', async () => {
+    fetchMock.mockImplementation(async () =>
+      new Response(FEED.replace(/<enclosure[^>]*>/, '<enclosure url="https://show.example/cover.jpg?w=1"/><enclosure url="https://show.example/one"/>'))
+    );
+    const { getAllEpisodes } = await loadRss();
+    const [episode] = await getAllEpisodes(config);
+    expect(episode!.audio.src).toBe('https://show.example/one');
+  });
+
   it('is fetched once for the show, its episodes, and their video and people', async () => {
     fetchMock.mockImplementation(async () => new Response(FEED));
     const { getAllEpisodes, getShowInfo } = await loadRss();
@@ -167,6 +186,37 @@ describe('the feed', () => {
       expect(episodes[1].video?.src).toBe('https://show.example/plain.mp4');
     });
 
+    it('keeps ids, videos and people with their items when notes or comments hold an <item>', async () => {
+      const own = (id: string) =>
+        item(id, (xml) =>
+          xml
+            .replace(
+              '<description>Notes</description>',
+              '<description><![CDATA[Every <item><guid>fake</guid> needs a guid]]></description>\n<!-- <item><guid>hidden</guid></item> -->'
+            )
+            .replace(
+              /<\/item>$/,
+              `<podcast:alternateEnclosure type="video/mp4"><podcast:source uri="https://show.example/${id}.mp4"/></podcast:alternateEnclosure>
+              <podcast:person>Guest ${id}</podcast:person></item>`
+            )
+        );
+      const episodes = await episodesOf(own('a'), own('b'));
+
+      expect(
+        episodes
+          .slice(1)
+          .map(({ id, title, video, people }) => [
+            id,
+            title,
+            video?.src,
+            people?.[0].name
+          ])
+      ).toEqual([
+        ['a', 'Episode a', 'https://show.example/a.mp4', 'Guest a'],
+        ['b', 'Episode b', 'https://show.example/b.mp4', 'Guest b']
+      ]);
+    });
+
     it('keeps an all-digit title as text', async () => {
       const episodes = await episodesOf(
         item('digits', (xml) =>
@@ -189,6 +239,16 @@ describe('the feed', () => {
         '1',
         '2'
       ]);
+    });
+
+    it('leaves an item with no itunes:episode unnumbered', async () => {
+      const episodes = await episodesOf(
+        item('unnumbered', (xml) =>
+          xml.replace(/<itunes:episode>.*<\/itunes:episode>/, '')
+        )
+      );
+
+      expect(episodes[1].episodeNumber).toBeUndefined();
     });
 
     it('falls back to itunes:summary when an item has no description', async () => {

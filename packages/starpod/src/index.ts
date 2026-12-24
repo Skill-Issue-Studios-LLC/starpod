@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +16,12 @@ import * as pagefind from 'pagefind';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { castModule } from './cast/module';
+import type { PaletteEpisode } from './components/palette-episodes';
+import type { TranscriptCue } from './lib/cues';
 import { sitemapPage } from './lib/seo';
+import { writeShards, type TranscriptManifest } from './lib/transcript-index';
 import { withTranscriptTimestamps } from './markdown-processor';
+import { readOnDemandData } from './on-demand';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
 import {
   OVERRIDABLE_COMPONENTS,
@@ -28,6 +33,7 @@ import {
   main as applyVercelMarkdownNegotiation,
   pagesToMarkdownPaths
 } from './vercel-md-negotiation.mjs';
+import { numberRedirectRoutes } from './vercel-number-redirects.mjs';
 
 /**
  * Built-in components a site may replace via the `components` option. Each
@@ -52,19 +58,22 @@ const VIRTUAL_PAGES_ID = 'virtual:starpod/pages';
 const RESOLVED_VIRTUAL_PAGES_ID = '\0' + VIRTUAL_PAGES_ID;
 const VIRTUAL_CAST_ID = 'virtual:starpod/cast';
 const RESOLVED_VIRTUAL_CAST_ID = '\0' + VIRTUAL_CAST_ID;
+const VIRTUAL_ON_DEMAND_ID = 'virtual:starpod/on-demand';
+const RESOLVED_VIRTUAL_ON_DEMAND_ID = '\0' + VIRTUAL_ON_DEMAND_ID;
 const VIRTUAL_USER_CSS_ID = 'virtual:starpod/user-css';
 const RESOLVED_VIRTUAL_USER_CSS_ID = '\0' + VIRTUAL_USER_CSS_ID;
 const VIRTUAL_COMPONENT_PREFIX = 'virtual:starpod/components/';
 
 /**
  * Serves the virtual modules that connect the consuming site to the package:
- * the validated config (plus feature flags), user CSS, and component
- * overrides.
+ * the validated config (plus feature flags), the cast source, the data for
+ * pages rendered on demand, user CSS, and component overrides.
  */
 function starpodVitePlugin(
   config: StarpodConfig,
   root: URL,
-  onVercel: () => boolean
+  onVercel: () => boolean,
+  sitePaths: () => Array<string>
 ): VitePlugin {
   const rootDir = fileURLToPath(root);
 
@@ -79,6 +88,9 @@ function starpodVitePlugin(
       }
       if (id === VIRTUAL_CAST_ID) {
         return RESOLVED_VIRTUAL_CAST_ID;
+      }
+      if (id === VIRTUAL_ON_DEMAND_ID) {
+        return RESOLVED_VIRTUAL_ON_DEMAND_ID;
       }
       if (id === VIRTUAL_USER_CSS_ID) {
         return RESOLVED_VIRTUAL_USER_CSS_ID;
@@ -99,7 +111,7 @@ function starpodVitePlugin(
           : fileURLToPath(new URL(defaultPath, import.meta.url));
       }
     },
-    load(id) {
+    async load(id) {
       if (id === RESOLVED_VIRTUAL_CONFIG_ID) {
         // The show's details; the options below are served on their own.
         const {
@@ -113,6 +125,7 @@ function starpodVitePlugin(
         return [
           `export default ${JSON.stringify(show)};`,
           `export const vercel = ${onVercel()};`,
+          `export const sitePaths = ${JSON.stringify(sitePaths())};`,
           `export const head = ${JSON.stringify(head ?? [])};`
         ].join('\n');
       }
@@ -126,6 +139,16 @@ function starpodVitePlugin(
           this.error(`${VIRTUAL_CAST_ID} is server-only`);
         }
         return castModule(config.cast, root);
+      }
+      if (id === RESOLVED_VIRTUAL_ON_DEMAND_ID) {
+        // A build bundles the pages rendered on demand in the `ssr`
+        // environment, and the static ones in `prerender`.
+        const { mode, name } = this.environment;
+        const data =
+          mode === 'build' && name === 'ssr'
+            ? await readOnDemandData(config)
+            : null;
+        return `export default ${JSON.stringify(data)};`;
       }
       if (id === RESOLVED_VIRTUAL_USER_CSS_ID) {
         const imports = (config.customCss ?? []).map(
@@ -152,6 +175,8 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/[...notFound]', entrypoint: '[...notFound].astro' },
   { pattern: '/[episode]', entrypoint: '[episode].astro' },
   { pattern: '/[episode].html.md', entrypoint: '[episode].html.md.ts' },
+  { pattern: '/[number]', entrypoint: '[number].astro' },
+  { pattern: '/[number].html.md', entrypoint: '[number].html.md.ts' },
   { pattern: '/about', entrypoint: 'about.astro' },
   { pattern: '/about.html.md', entrypoint: 'about.html.md.ts' },
   { pattern: '/contact', entrypoint: 'contact.astro' },
@@ -279,6 +304,42 @@ async function removeUnusedPagefindFiles(pagefindDir: URL) {
   }
 }
 
+/**
+ * Write the index the palette's "Said in episodes" results come from, out of
+ * the cue files this build wrote, to `<dir>/transcript-index`. Shards are
+ * named by their content, so a manifest never reads another build's.
+ */
+async function writeTranscriptIndex(dir: URL, logger: AstroIntegrationLogger) {
+  const read = async (path: string) =>
+    JSON.parse(await readFile(new URL(path, dir), 'utf8'));
+  const episodes: Array<PaletteEpisode> = await read('api/palette.json');
+  const transcripts = await Promise.all(
+    episodes.map(async ({ episodeSlug }) => {
+      // Astro writes a route's file under its NFC name.
+      const path = `api/cues/${episodeSlug.normalize()}.json`;
+      return ((await read(path)) as Array<TranscriptCue>).map((cue) => cue.t);
+    })
+  );
+  const out = new URL('transcript-index/', dir);
+  await mkdir(out, { recursive: true });
+  const manifest: TranscriptManifest = {
+    episodes: episodes.map(({ episodeSlug }) => episodeSlug),
+    transcribed: transcripts.filter((lines) => lines.length).length,
+    shards: await Promise.all(
+      writeShards(transcripts).map(
+        async ({ first, text }): Promise<[string, string]> => {
+          const hash = createHash('sha256').update(text).digest('hex');
+          const file = `${hash.slice(0, 10)}.txt`;
+          await writeFile(new URL(file, out), text);
+          return [first, file];
+        }
+      )
+    )
+  };
+  await writeFile(new URL('index.json', out), JSON.stringify(manifest));
+  logger.info(`Indexed ${manifest.transcribed} transcripts for search`);
+}
+
 const MISSING_CONFIG_MESSAGE = `[starpod] Missing podcast config.
 
 Create starpod.config.ts at your project root:
@@ -340,6 +401,8 @@ export default function starpod(
   // The site picks its adapter in astro.config.mjs; Starpod only reads it.
   // Known once astro:config:done runs, before any module loads.
   let onVercel = false;
+  // Known once astro:routes:resolved runs, also before any module loads.
+  let sitePaths: Array<string> = [];
 
   // Starpod calls the sitemap integration's hooks itself instead of adding it
   // through updateConfig(). Integrations added that way run after the Vercel
@@ -348,12 +411,14 @@ export default function starpod(
   // Each episode page's publish date, by path, from the build's search
   // records: read in astro:build:done before the sitemap is written.
   const published = new Map<string, string>();
+  // Each episode's short path (/42, /Bonus) and the page it redirects to,
+  // from the same records.
+  const aliases = new Map<string, string>();
   // Known once astro:config:done runs.
   let base = '/';
   const sitemapHooks = sitemap({
-    // Episodes by slug only: their number aliases (/42, /Bonus) are not
-    // canonical.
-    filter: (page) => !/^\/(?:\d+|Bonus)$/.test(sitemapPage(page, base)),
+    // Episodes by slug only: their short paths redirect.
+    filter: (page) => !aliases.has(sitemapPage(page, base).slice(1)),
     serialize: (item) => {
       const lastmod = published.get(sitemapPage(item.url, base));
       return lastmod ? { ...item, lastmod } : item;
@@ -473,13 +538,25 @@ export default function starpod(
             },
             plugins: [
               tailwindcss(),
-              starpodVitePlugin(starpodConfig, config.root, () => onVercel)
+              starpodVitePlugin(
+                starpodConfig,
+                config.root,
+                () => onVercel,
+                () => sitePaths
+              )
             ]
           }
         });
       },
-      'astro:routes:resolved': (options) =>
-        sitemapHooks['astro:routes:resolved']?.(options),
+      'astro:routes:resolved': (options) => {
+        sitePaths = [
+          ...(starpodConfig.pages ?? []).map(({ path }) => path),
+          ...options.routes.flatMap(({ origin, pathname }) =>
+            origin === 'project' && pathname ? pathname.slice(1) : []
+          )
+        ];
+        return sitemapHooks['astro:routes:resolved']?.(options);
+      },
       'astro:config:done': async (options) => {
         const { config, logger } = options;
         await sitemapHooks['astro:config:done']?.(options);
@@ -494,15 +571,20 @@ export default function starpod(
           if (record.published !== undefined) {
             published.set(record.url, new Date(record.published).toISOString());
           }
+          if (record.alias !== undefined) {
+            aliases.set(record.alias, record.url);
+          }
         }
         await sitemapHooks['astro:build:done']?.(options);
         // Before the Vercel adapter copies `dir` to .vercel/output/static.
         await writeSearchIndex(dir, records, logger);
+        await writeTranscriptIndex(dir, logger);
         if (!onVercel) {
           return;
         }
-        // Injects `Accept: text/markdown` content-negotiation routes into the
-        // Vercel build output. The adapter runs
+        // Injects redirects from episode numbers, and `Accept: text/markdown`
+        // content-negotiation routes, into the Vercel build output. The
+        // adapter runs
         // first in astro:build:done (Astro unshifts it), so config.json exists
         // here — but the static dir is only copied afterwards, so the markdown
         // twin paths are derived from the build's generated assets, not the
@@ -513,7 +595,8 @@ export default function starpod(
           .map((url) => fileURLToPath(url).slice(outputBase.length));
         applyVercelMarkdownNegotiation(
           fileURLToPath(new URL('./.vercel/output', projectRoot)),
-          pagesToMarkdownPaths(generated)
+          pagesToMarkdownPaths(generated),
+          numberRedirectRoutes(aliases, base)
         );
       }
     }
