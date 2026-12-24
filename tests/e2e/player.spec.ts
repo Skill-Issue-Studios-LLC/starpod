@@ -661,10 +661,21 @@ test('arrow keys move the seek bar five seconds at a time', async ({ page }) => 
   const island = await openCard(page);
   const scrubber = island.locator('.scrubber');
   await scrubber.focus();
+  // Where the media is once its seek has landed: until then currentTime only
+  // says where it was asked to go. Each key waits for the last one's, since
+  // WebKit on Linux loses a seek asked for before the one ahead of it began,
+  // and stays where it was paused.
+  const landed = () =>
+    media(page).evaluate((video) => {
+      const { currentTime, seeking } = video as HTMLVideoElement;
+      return seeking ? NaN : currentTime;
+    });
   // (Home alone does nothing to a slider already showing 0.)
+  const paused = await playhead(page);
   await page.keyboard.press('PageUp');
+  await expect.poll(landed).toBeGreaterThan(paused + 5);
   await page.keyboard.press('Home');
-  await expect.poll(() => playhead(page)).toBe(0);
+  await expect.poll(landed).toBe(0);
   for (const [key, at] of [
     ['ArrowRight', 5],
     ['ArrowUp', 10],
@@ -673,7 +684,7 @@ test('arrow keys move the seek bar five seconds at a time', async ({ page }) => 
     ['ArrowLeft', 0]
   ] as const) {
     await page.keyboard.press(key);
-    await expect.poll(() => playhead(page)).toBeCloseTo(at, 1);
+    await expect.poll(landed).toBeCloseTo(at, 1);
     await expect(scrubber).toHaveValue(String(at));
   }
 });

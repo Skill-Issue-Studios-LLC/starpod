@@ -212,11 +212,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });

@@ -11,7 +11,7 @@ import {
   urlLogoSponsor,
   type Episode
 } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const {
   bonus,
@@ -1136,6 +1136,37 @@ test.describe('the stage, split', () => {
 });
 
 test.describe('the stage on phones', () => {
+  for (const viewport of [
+    { width: 412, height: 839 },
+    { width: 839, height: 412 }
+  ]) {
+    test(`the page is laid out before its scripts run at ${viewport.width}x${viewport.height}`, async ({
+      page
+    }) => {
+      await page.setViewportSize(viewport);
+      const layout = async () => {
+        await page.evaluate(() => document.fonts.ready);
+        await rendered(page);
+        return page.evaluate(() =>
+          ['.stage-meta', '.stage-script', '.ep-bar', '#notes'].map((part) => {
+            const box = document.querySelector(part)!.getBoundingClientRect();
+            return `${part} at ${Math.round(box.top)}, ${Math.round(box.height)} tall`;
+          })
+        );
+      };
+      await page.route('**/_astro/*.js', (route) => route.abort());
+      await page.goto(split.path);
+      const before = await layout();
+
+      await page.unroute('**/_astro/*.js');
+      const lines = page.waitForResponse('**/api/cues/*.json');
+      await page.goto(split.path);
+      await (await lines).finished();
+      await expect(page.locator('astro-island[ssr]:has(.script)')).toHaveCount(0);
+      expect(await layout()).toEqual(before);
+    });
+  }
+
   const top = (page: Page, selector: string) =>
     page
       .locator(selector)
