@@ -224,6 +224,20 @@ describe('SearchDialog with show notes', () => {
     expect(titles()).toEqual(['Ember Octane', 'React Compiler']);
   });
 
+  it('drops the last answer when the new query does not go on from it', async () => {
+    const input = await openAndType('ember');
+    await answer('ember', [
+      { slug: 'svelte-runes', excerpt: snippet('', 'Ember') }
+    ]);
+    await waitFor(() => expect(titles()).toContain('Svelte Runes'));
+
+    fireEvent.input(input, { target: { value: 'zebra' } });
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('searches the show notes once the query has been still for 150ms', async () => {
     const input = await openAndType('e');
     vi.useFakeTimers();
