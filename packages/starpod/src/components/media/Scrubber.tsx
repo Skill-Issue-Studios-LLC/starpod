@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
-import type { PlayableEpisode } from '../state';
+import { mediaDuration, type PlayableEpisode } from '../state';
+import { chapterIndexAt, chapters, currentChapter } from './chapters';
 import { cueIndexAt, loadCues } from './cue-cache';
 import { seek, skip } from './engine';
 
@@ -19,6 +20,28 @@ const EDGE = 12;
 const SLOP = 8;
 /** What an arrow key moves by, in seconds: the slider's own step is one. */
 const ARROWS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
+
+/**
+ * Where each chapter begins, as a gap in the track (its thumb's center stops
+ * half a thumb short of either end). Apart from the scrubber, which renders
+ * on every tick.
+ */
+export function ChapterTicks({ episode }: { episode: PlayableEpisode }) {
+  const duration = mediaDuration.value || episode.duration || 0;
+  return (
+    <span aria-hidden="true" class="chapter-ticks pointer-events-none absolute inset-x-[calc(var(--ship)/2)] top-1/2 h-1 -translate-y-1/2">
+      {chapters.value
+        .filter(({ start }) => start > 0 && start < duration)
+        .map(({ start }) => (
+          <i
+            class="chapter-tick absolute inset-y-0 w-0.5 -translate-x-1/2 bg-surface"
+            key={start}
+            style={{ left: `${((start / duration) * 100).toFixed(3)}%` }}
+          />
+        ))}
+    </span>
+  );
+}
 
 /**
  * The dock's timeline. Hovering it (or dragging it on touch) previews the
@@ -79,12 +102,14 @@ export default function Scrubber({ duration, episode, time }: Props) {
 
   const cue =
     preview && cues?.length ? cues[cueIndexAt(cues, preview.at)] : undefined;
+  const chapter =
+    preview ? chapters.value[chapterIndexAt(chapters.value, preview.at)] : undefined;
 
   return (
     <>
       <input
         aria-label="Seek"
-        aria-valuetext={`${formatClock(time)} of ${formatClock(duration)}`}
+        aria-valuetext={`${formatClock(time)} of ${formatClock(duration)}${currentChapter.value ? `, ${currentChapter.value.title}` : ''}`}
         class="scrubber"
         max={duration || 1}
         min={0}
@@ -185,6 +210,7 @@ export default function Scrubber({ duration, episode, time }: Props) {
             {formatClock(preview?.at ?? 0)}
             {cue?.n && <span class="font-semibold text-muted"> · {cue.n}</span>}
           </span>
+          {chapter && <span class="text-sm leading-snug font-demibold text-balance text-ink">{chapter.title}</span>}
           {cue && (
             <span class="scrub-preview-line line-clamp-3 text-md leading-snug text-pretty text-ink" data-v={cue.v ?? 'none'}>
               {cue.t}

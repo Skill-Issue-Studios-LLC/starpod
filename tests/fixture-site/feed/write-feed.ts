@@ -47,6 +47,21 @@ function transcriptTag(episode: FixtureEpisode) {
   return `<podcast:transcript url="${url}"${type === null ? '' : ` type="${TRANSCRIPT_TYPES[format]}"`}/>`;
 }
 
+function chapterTags({ feedChapters, guid }: FixtureEpisode) {
+  const { json, podlove } = feedChapters ?? {};
+  return [
+    json &&
+      `<podcast:chapters url="${ORIGINS.feed}/chapters/${guid}.json" type="application/json+chapters"/>`,
+    podlove &&
+      `<psc:chapters version="1.2">${podlove
+        .map(
+          ({ href, start, title }) =>
+            `<psc:chapter start="${start}" title="${escape(title)}"${href ? ` href="${href}"` : ''}/>`
+        )
+        .join('')}</psc:chapters>`
+  ];
+}
+
 /** Every non-ASCII character as a numeric reference: decimal, or hex past the BMP. */
 const numericEntities = (text: string) =>
   [...text]
@@ -106,6 +121,7 @@ function item(episode: FixtureEpisode): string {
     episode.video &&
       `<podcast:alternateEnclosure type="application/x-mpegURL" title="Video"><podcast:source uri="${STREAM}"/></podcast:alternateEnclosure>`,
     episode.feedTranscript && transcriptTag(episode),
+    ...chapterTags(episode),
     ...(episode.people ?? []).map(person)
   ];
   return `<item>\n${lines
@@ -116,7 +132,7 @@ function item(episode: FixtureEpisode): string {
 
 export function feedXml(): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:psc="http://podlove.org/simple-chapters">
 <channel>
 <title>${escape(show.title)}</title>
 <link>${show.link}</link>
@@ -197,6 +213,22 @@ function transcriptFiles(): Record<string, string> {
   );
 }
 
+/** Each podcast:chapters file, keyed by its path in the fixture site. */
+function chapterFiles(): Record<string, string> {
+  return Object.fromEntries(
+    feedItems.flatMap(({ feedChapters, guid }) =>
+      Array.isArray(feedChapters?.json)
+        ? [
+            [
+              `feed/files/chapters/${guid}.json`,
+              `${JSON.stringify({ version: '1.2.0', chapters: feedChapters.json }, null, 2)}\n`
+            ]
+          ]
+        : []
+    )
+  );
+}
+
 const SITE = new URL('../', import.meta.url);
 
 /** Every generated file, keyed by its path in the fixture site. */
@@ -204,7 +236,8 @@ export function fixtureFiles(): Record<string, string> {
   return {
     'feed/files/feed.xml': feedXml(),
     'cast.json': `${JSON.stringify(cast, null, 2)}\n`,
-    ...transcriptFiles()
+    ...transcriptFiles(),
+    ...chapterFiles()
   };
 }
 

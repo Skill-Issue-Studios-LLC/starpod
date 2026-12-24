@@ -15,9 +15,11 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
   return { default: FakeHls };
 });
 
+import { chapters } from 'starpod/src/components/media/chapters';
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
 import { clip, offered, offerMoment } from 'starpod/src/components/media/linked';
 import { HEARD_PREFIX, POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { setSleep, sleepAt, sleepClock } from 'starpod/src/components/media/sleep';
 import {
   anchorPositioning,
   currentEpisode,
@@ -27,6 +29,7 @@ import {
   isPlaying,
   miniClosed,
   playEpisode,
+  queue,
   savedPlace,
   seekTo,
   seekToEpisode,
@@ -138,6 +141,25 @@ describe('the engine', () => {
     currentEpisode.value = episode('cors-video', true);
     await vi.waitFor(() => expect(video.getAttribute('src')).toBe('blob:stream'));
     expect(video.crossOrigin).toBe('anonymous');
+  });
+
+  it("gives the system's player the chapters once they are known", async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ chapters: [{ startTime: 0, title: 'One' }, { startTime: 60, title: 'Two' }] })
+    );
+    currentEpisode.value = { ...episode('chaptered'), slug: 'chaptered' };
+    await vi.waitFor(() =>
+      expect(navigator.mediaSession.metadata).toMatchObject({
+        title: 'chaptered',
+        chapterInfo: [
+          { startTime: 0, title: 'One' },
+          { startTime: 60, title: 'Two' }
+        ]
+      })
+    );
+    // The next episode does not inherit them.
+    currentEpisode.value = episode('unchaptered');
+    expect(navigator.mediaSession.metadata).toMatchObject({ title: 'unchaptered', chapterInfo: [] });
   });
 
   it('loads a source that ran out of retries again on the next Play, where it stopped', () => {
@@ -440,6 +462,22 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(false);
   });
 
+  it.each([
+    ['moves on', null, 'queued-b', []],
+    ['stops for the sleep timer', 'episode', 'queued-a', ['queued-b']]
+  ] as const)('takes an episode heard to its end out of Up next, and %s', (_, sleep, current, left) => {
+    enqueue(episode('queued-a'));
+    enqueue(episode('queued-b'));
+    // Chosen from a transcript line, it stays in Up next.
+    seekToEpisode(episode('queued-a'), 95);
+    arrive();
+    setSleep(sleep);
+    video.dispatchEvent(new Event('ended'));
+    expect(currentEpisode.value?.id).toBe(current);
+    expect(queue.value.map(({ id }) => id)).toEqual(left);
+    dequeue('queued-b');
+  });
+
   describe("a link's moment", () => {
     const saved = (id: string) => localStorage.getItem(POSITION_PREFIX + id);
     const tick = (seconds: number) => {
@@ -609,6 +647,7 @@ describe('the engine', () => {
     it('stops a clip that runs to the end of the episode, and keeps the saved place', () => {
       localStorage.setItem(POSITION_PREFIX + 'clip-f', '754');
       enqueue(episode('after-clip-f'));
+      setSleep('episode');
       link('clip-f', { start: 95, end: 130 });
       playEpisode(episode('clip-f'));
       arrive();
@@ -618,7 +657,85 @@ describe('the engine', () => {
       expect(isPlaying.value).toBe(false);
       expect(currentEpisode.value?.id).toBe('clip-f');
       expect(saved('clip-f')).toBe('754');
+      expect(sleepAt.value, 'the sleep timer has had its episode').toBe(null);
       dequeue('after-clip-f');
+    });
+
+    describe('under a sleep timer', () => {
+      const CHAPTERS = [
+        { start: 0, title: 'One' },
+        { start: 110, title: 'Two' },
+        { start: 130, title: 'Three' }
+      ];
+      const start = (id: string, moment: { start: number; end?: number }) => {
+        localStorage.setItem(POSITION_PREFIX + id, '754');
+        link(id, moment);
+        playEpisode(episode(id));
+        arrive();
+        chapters.value = CHAPTERS;
+      };
+
+      it('stops with a chapter inside its clip, and goes on to its end on Play', () => {
+        start('clip-sleep', { start: 95, end: 130 });
+        setSleep('chapter');
+        tick(109.5);
+        expect(isPlaying.value).toBe(true);
+        tick(110.1);
+        expect(isPlaying.value).toBe(false);
+        expect(sleepAt.value).toBe(null);
+        expect(clip.value?.phase).toBe('playing');
+        expect(saved('clip-sleep')).toBe('754');
+
+        isPlaying.value = true;
+        tick(129);
+        expect(isPlaying.value).toBe(true);
+        tick(130.1);
+        expect(isPlaying.value).toBe(false);
+        expect(clip.value?.phase).toBe('over');
+        expect(saved('clip-sleep')).toBe('754');
+      });
+
+      it('stops once where its clip and the chapter both end', () => {
+        start('clip-chapter', { start: 95, end: 130 });
+        tick(129.5);
+        setSleep('chapter');
+        tick(130.1);
+        expect(isPlaying.value).toBe(false);
+        expect(sleepAt.value).toBe(null);
+        expect(clip.value?.phase).toBe('over');
+
+        isPlaying.value = true;
+        tick(131);
+        expect(isPlaying.value).toBe(true);
+        expect(clip.value).toBe(null);
+      });
+
+      it('waits for the end of the chapter Play goes to, not of the one it is paused in', () => {
+        playEpisode(episode('paused-sleep'));
+        arrive();
+        tick(500);
+        video.dispatchEvent(new Event('pause'));
+        isPlaying.value = false;
+        chapters.value = CHAPTERS;
+        setSleep('chapter');
+        start('paused-sleep', { start: 95 });
+        expect(time).toBe(95);
+        expect(sleepClock.value).toBe('0:15');
+        setSleep(null);
+      });
+
+      it('ends with the episode its clip was let run on in, with nothing next', () => {
+        enqueue(episode('after-sleep'));
+        start('through-sleep', { start: 95, end: 130 });
+        clip.value = { ...clip.value!, phase: 'through' };
+        setSleep('episode');
+        tick(129);
+        video.dispatchEvent(new Event('ended'));
+        expect(isPlaying.value).toBe(false);
+        expect(currentEpisode.value?.id).toBe('through-sleep');
+        expect(saved('through-sleep')).toBe('754');
+        dequeue('after-sleep');
+      });
     });
 
     it('keeps its clip, and the saved place, while the page of another link waits', () => {

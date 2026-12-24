@@ -2,6 +2,7 @@
 import { render } from 'astro:content';
 
 import BarPlay from '../components/episode/BarPlay';
+import Chapters from '../components/episode/Chapters';
 import InteractiveTranscript from '../components/episode/InteractiveTranscript';
 import Onward from '../components/episode/Onward.astro';
 import People from '../components/episode/People.astro';
@@ -19,6 +20,7 @@ import starpodConfig from 'virtual:starpod/config';
 import Layout from '../layouts/Layout.astro';
 import '../styles/episode.css';
 import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
+import { getEpisodeChapters, prefetchChapters } from '../lib/chapters';
 import {
   getEpisodeCues,
   getTranscriptEntry,
@@ -29,6 +31,7 @@ import { optimizeImage } from '../lib/optimize-episode-image';
 import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
+  chapterClips,
   episodeTitle,
   isoDuration,
   personOf,
@@ -48,6 +51,7 @@ const show = await getShowInfo();
 export async function getStaticPaths() {
   const allEpisodes = await getAllEpisodes();
   void prefetchFeedTranscripts(allEpisodes);
+  prefetchChapters(allEpisodes);
 
   return allEpisodes.map((episode) => ({
     params: { episode: episode.episodeSlug },
@@ -113,6 +117,9 @@ const voiceCss = [...speakerVoices]
 const playerEpisode = toPlayable(episode, show);
 
 const canonicalURL = new URL(`/${episode.episodeSlug}`, Astro.url);
+const { chapters, notes } = await getEpisodeChapters(episode);
+const clips = chapterClips(chapters, episode.duration, canonicalURL);
+const keyMoments = clips.length > 0 && { hasPart: clips };
 const artwork = episode.episodeImage || show.image;
 const duration = isoDuration(episode.duration);
 const episodeId = `${canonicalURL.href}#episode`;
@@ -275,6 +282,7 @@ const olderCard = older && (await card(older));
 const hasOnward = Boolean(newerCard || olderCard || related.length);
 
 const sections = [
+  chapters.length && { id: 'chapters', label: 'Chapters' },
   { id: 'notes', label: 'Notes' },
   people.length && { id: 'people', label: 'People' },
   sponsors.length && { id: 'sponsors', label: 'Sponsors' },
@@ -316,7 +324,8 @@ const documentLinkTag =
       associatedMedia: {
         '@type': 'MediaObject',
         contentUrl: episode.audio?.src,
-        encodingFormat: episode.audio?.type || 'audio/mpeg'
+        encodingFormat: episode.audio?.type || 'audio/mpeg',
+        ...(!episode.video && keyMoments)
       },
       ...(hostPeople.length > 0 && { author: hostPeople }),
       ...(guestPeople.length > 0 && { contributor: guestPeople }),
@@ -342,7 +351,8 @@ const documentLinkTag =
           duration,
           contentUrl: episode.video.src,
           encodingFormat: episode.video.type,
-          url: canonicalURL.toString()
+          url: canonicalURL.toString(),
+          ...keyMoments
         }}
       />
     )
@@ -407,6 +417,19 @@ const documentLinkTag =
       </a>
     </SectionBar>
 
+    {
+      chapters.length > 0 && (
+        <section
+          aria-labelledby="chapters-heading"
+          class="mb-[clamp(56px,7vw,96px)]"
+          id="chapters"
+        >
+          <h2 class="section-title ep-reveal" id="chapters-heading">Chapters</h2>
+          <Chapters client:load chapters={chapters} episode={playerEpisode} />
+        </section>
+      )
+    }
+
     <section
       aria-labelledby="notes-heading"
       class="notes mb-[clamp(56px,7vw,96px)]"
@@ -421,7 +444,7 @@ const documentLinkTag =
           data-props-to=".notes"
         >
           <ShowNotes client:visible episode={playerEpisode}>
-            <Fragment set:html={episode.content} />
+            <Fragment set:html={notes} />
           </ShowNotes>
         </div>
         <button

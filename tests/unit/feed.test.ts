@@ -225,3 +225,37 @@ describe("an item's people", () => {
     expect(items[1].people).toBeUndefined();
   });
 });
+
+describe("an item's chapters", () => {
+  const chaptersOf = (body: string) => parseFeed(feed(`<item>${body}</item>`)).items[0].chapters;
+
+  it('are the file it links to and its Podlove chapters', () => {
+    expect(
+      chaptersOf(
+        `<podcast:chapters url="https://example.com/c.json?a=1&amp;b=2" type="application/json+chapters"/>
+        <psc:chapters><psc:chapter start="0" title="Zero"/><psc:chapter start="01:30.500" title="A &amp; B" href="https://example.com"/><psc:chapter start="1:00:00" title="Hour"/><psc:chapter start="soon" title="Bad"/><psc:chapter start="5"/></psc:chapters>`
+      )
+    ).toEqual({
+      url: 'https://example.com/c.json?a=1&b=2',
+      inline: [
+        { start: 0, title: 'Zero' },
+        { start: 90.5, title: 'A & B', url: 'https://example.com' },
+        { start: 3600, title: 'Hour' }
+      ]
+    });
+  });
+
+  it('are none without either, or from empty tags', () => {
+    expect(chaptersOf('<title>One</title>')).toBeUndefined();
+    expect(chaptersOf('<podcast:chapters/><psc:chapters></psc:chapters>')).toBeUndefined();
+  });
+
+  it('are read past those written in a way nothing can use', () => {
+    expect(
+      chaptersOf(
+        `<podcast:chapters><url>5</url></podcast:chapters><podcast:chapters url=" https://example.com/c.json "/>
+        <psc:chapters><psc:chapter start="0"><title>7</title></psc:chapter><psc:chapter title="Two starts"><start>1</start><start>2</start></psc:chapter><psc:chapter start="60" title="Kept"/></psc:chapters>`
+      )
+    ).toEqual({ url: 'https://example.com/c.json', inline: [{ start: 60, title: 'Kept' }] });
+  });
+});

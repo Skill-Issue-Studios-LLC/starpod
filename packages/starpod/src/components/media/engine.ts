@@ -26,6 +26,7 @@ import {
   anchorPositioning,
   currentEpisode,
   currentTime,
+  dequeue,
   isBuffering,
   isMuted,
   isPlaying,
@@ -44,11 +45,13 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
+import { chapters } from './chapters';
 import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment, taken } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
+import { sleepsAtEnd, startSleep } from './sleep';
 import { startStageLight } from './stage-light';
 
 let element: HTMLVideoElement | null = null;
@@ -263,6 +266,7 @@ function createElement(): HTMLVideoElement {
   });
   video.addEventListener('ended', () => {
     const id = currentEpisode.value?.id;
+    const sleeps = sleepsAtEnd();
     isPlaying.value = false;
     const under = inClip(id);
     if (under) {
@@ -276,9 +280,14 @@ function createElement(): HTMLVideoElement {
       keepPlace(id, 0);
     }
     batch(() => {
+      // It may still be waiting in Up next (chosen from a transcript line,
+      // say): it is done, so it leaves rather than replays.
+      if (id) {
+        dequeue(id);
+      }
       // Nobody pressed Play on the link of the page that is open: Up next
       // starts its episode where the listener left it.
-      if (playNext() && offered.peek()?.id === currentEpisode.peek()?.id) {
+      if (!sleeps && playNext() && offered.peek()?.id === currentEpisode.peek()?.id) {
         offered.value = null;
       }
     });
@@ -453,7 +462,11 @@ function setMediaSession(episode: PlayableEpisode) {
     artist: document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ?? '',
     artwork: episode.image
       ? [{ src: new URL(episode.image, location.href).href, sizes: '512x512' }]
-      : []
+      : [],
+    // Not in TypeScript's DOM types yet; browsers without it ignore it.
+    ...{
+      chapterInfo: chapters.peek().map(({ start, title }) => ({ startTime: start, title }))
+    }
   });
   const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
     ['play', () => (isPlaying.value = true)],
@@ -799,6 +812,7 @@ export function startEngine() {
     }
   });
   startStageLight(() => element);
+  startSleep(element);
   const outer = box();
   if (outer) {
     startPip(outer, placeMedia);
@@ -835,6 +849,14 @@ export function startEngine() {
         medium,
         failed ? { at: startAt, resume: isPlaying.peek() } : undefined
       );
+    }
+  });
+
+  // An episode's chapters arrive after its metadata was set.
+  effect(() => {
+    const episode = currentEpisode.peek();
+    if (chapters.value.length && episode) {
+      setMediaSession(episode);
     }
   });
 
