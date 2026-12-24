@@ -41,7 +41,7 @@ export type Subscriptions = {
   list(query: {
     metadata: { showId: string };
     product_id: string;
-    status: Live[];
+    status: (Live | 'paused')[];
     limit: number;
   }): Promise<{ items: PolarSubscription[] }>;
 };
@@ -63,18 +63,22 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
  * Webhooks arrive late and out of order, and a show can hold more than one
  * subscription, so an event only says which show to look at: the change is
  * read from Polar's subscriptions as they stand now. The newest one that
- * still gives access is the plan's; with none, the event's has ended.
+ * still gives access is the plan's. With none, it is the newest paused one,
+ * which can start to bill again, so that no other is sold meanwhile. With
+ * none of those either, the event's has ended.
  *
  * Polar answers from a replica, which can lag behind the event, and it can
  * send an old event again. So the event's own subscription is read from
  * whichever copy Polar changed last, the event's or the lookup's. Each
  * change carries when that was, so that one saved late can't undo a newer.
  *
- * An event's own subscription that no longer gives access is recorded as
- * ended first, whatever else holds: ended ones never come back, so of two
- * deliveries read at different moments, the one committed last can't make
- * a revoked subscription current again. A paused one can come back, so it
- * is recorded as paused.
+ * What the event's own subscription has become always comes first. If it no
+ * longer gives access it is recorded as ended, whatever else holds: ended ones
+ * never come back, so of two deliveries read at different moments, the one
+ * committed last can't make a revoked subscription current again. A paused one
+ * can come back, so it is recorded as paused. If it does give access, it
+ * counts even when the lookup has a newer one that the plan knows is paused
+ * or ended by now.
  *
  * Only subscriptions bought by the event's owner count (and ones from
  * before owners were recorded), so a former owner's subscription never
@@ -92,23 +96,21 @@ async function currentChange(
   };
   const [found, { items }] = await Promise.all([
     subscriptions.get(subscriptionId),
-    subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE], limit: 100 })
+    subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE, 'paused'], limit: 100 })
   ]);
   const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
   const own = changed(found) > changed(event) ? found : { ...found, status: event.status, modified_at: event.modified_at };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
-  const newest = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))]
-    .filter((s) => isLive(s.status))
-    .sort((a, b) => since(b) - since(a))[0];
-  const changes: PlanEvent[] = isLive(own.status)
-    ? []
-    : [own.status === 'paused' ? { type: 'paused', subscriptionId, at: changed(own) } : { type: 'ended', subscriptionId }];
-  if (newest) {
-    const seen = { subscriptionId: newest.id, at: changed(newest) };
-    changes.push({ type: 'subscribed', ...seen });
-    if (newest.status === 'past_due') changes.push({ type: 'payment_failed', ...seen });
-  }
-  const boughtBy = newest?.metadata?.ownerId;
+  const newestFirst = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))].sort((a, b) => since(b) - since(a));
+  const current = newestFirst.find((s) => isLive(s.status)) ?? newestFirst.find((s) => s.status === 'paused');
+  const changesOf = (s: PolarSubscription): PlanEvent[] => {
+    const seen = { subscriptionId: s.id, at: changed(s) };
+    if (s.status === 'paused') return [{ type: 'paused', ...seen }];
+    if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
+    return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
+  };
+  const changes = [...changesOf(own), ...(current && current !== own ? changesOf(current) : [])];
+  const boughtBy = current?.metadata?.ownerId;
   return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
 
