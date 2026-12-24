@@ -36,6 +36,7 @@ export default defineStarpodConfig({
   rssFeed: `${ORIGINS.feed}/show.xml`,
   links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }],
   cast: castFile('./cast.json'),
+  customCss: ['./src/custom.css'],
   head: [
     { tag: 'meta', attrs: { name: 'fixture-head', content: 'from the head option' } },
     { tag: 'script', content: "document.documentElement.dataset.fixtureHead = 'ran';" }

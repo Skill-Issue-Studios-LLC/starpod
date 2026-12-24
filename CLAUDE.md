@@ -122,6 +122,9 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   on-demand pages (the built e2e server runs with the feed's host down to hold
   that). `astro dev` reads the feed for it. API routes return structured JSON
   errors via `src/lib/api-errors.ts`.
+- `src/pages/embed.astro` — the player other sites frame. It stays off
+  `Layout`, the engine and the islands to keep its weight near 8 KB: its script
+  is `src/components/embed.ts` and its styles are `src/styles/embed.css`.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.

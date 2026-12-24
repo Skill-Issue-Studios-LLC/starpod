@@ -6,6 +6,7 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'about',
   'api',
   'contact',
+  'embed',
   'episodes-index',
   'for-llms',
   'index',

@@ -78,9 +78,10 @@ describe('episodeSlugs', () => {
     expect(
       episodeSlugs([
         item('Contact', { itunes_episode: 17 }),
-        item('About', { itunes_episodeType: 'bonus' })
+        item('About', { itunes_episodeType: 'bonus' }),
+        item('Embed', { itunes_episode: 18 })
       ])
-    ).toEqual(['contact-17', 'about-bonus']);
+    ).toEqual(['contact-17', 'about-bonus', 'embed-18']);
   });
 
   it('counts where there is no number', () => {

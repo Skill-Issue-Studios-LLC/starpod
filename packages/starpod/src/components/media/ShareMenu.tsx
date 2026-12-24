@@ -2,8 +2,9 @@ import { useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 
+import { embedCode } from '../../lib/embed';
 import { formatClock, momentUrl } from '../../lib/moment';
-import { CheckIcon, ClockIcon, LinkIcon, ShareIcon } from '../icons';
+import { CheckIcon, ClockIcon, CodeIcon, LinkIcon, ShareIcon } from '../icons';
 import { canShare, copyText, openShareSheet } from '../share';
 import { currentEpisode, currentTime, type PlayableEpisode } from '../state';
 import { offered } from './linked';
@@ -25,7 +26,13 @@ function placeIn(episode: PlayableEpisode) {
   );
 }
 
-/** Share the episode: its link, its link at the time it is at, or the system's share sheet. */
+const showTitle = () =>
+  document.querySelector('meta[property="og:site_name"]')?.getAttribute('content');
+
+/**
+ * Share the episode: its link, a player for another site, either of them at
+ * the time it is at, or the system's share sheet.
+ */
 export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
   const open = useSignal(false);
   const sheet = useSignal(false);
@@ -49,10 +56,19 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
       new URL(`/${episode.slug ?? episode.episodeNumber}`, location.origin),
       start === undefined ? undefined : { start }
     );
-  const copy = async (row: string, start?: number) => {
-    const text = (await copyText(url(start))) ? 'Copied' : 'Could not copy';
+  const copy = async (row: string, copied: string) => {
+    const text = (await copyText(copied)) ? 'Copied' : 'Could not copy';
     said.value = { row, text };
   };
+  const embed = (row: string, start?: number) =>
+    void copy(
+      row,
+      embedCode(
+        location.origin,
+        { slug: episode.slug!, start },
+        [episode.title, showTitle()].filter(Boolean).join(' - ')
+      )
+    );
   const share = async () => {
     if (!(await openShareSheet({ title: episode.title, url: url() }))) {
       said.value = { row: 'sheet', text: 'Could not share' };
@@ -94,16 +110,30 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
         popover="auto"
       >
         <div class="min-w-60 rounded-card border border-line bg-surface p-3 shadow-float">
-          {row('link', 'Copy link', <LinkIcon size={18} />, () => void copy('link'))}
+          {row('link', 'Copy link', <LinkIcon size={18} />, () =>
+            void copy('link', url())
+          )}
           {at > 0 &&
             row('time', `Copy link at ${formatClock(at)}`, <ClockIcon size={18} />, () =>
-              void copy('time', at)
+              void copy('time', url(at))
+            )}
+          {episode.slug &&
+            row('embed', 'Copy embed code', <CodeIcon size={18} />, () => embed('embed'))}
+          {episode.slug &&
+            at > 0 &&
+            row(
+              'embed-time',
+              `Copy embed code at ${formatClock(at)}`,
+              <CodeIcon size={18} />,
+              () => embed('embed-time', at)
             )}
           {sheet.value &&
             row('sheet', 'Share with an app', <ShareIcon size={18} />, () => void share())}
         </div>
         <span class="sr-only" role="status">
-          {said.value?.text === 'Copied' ? 'Link copied' : said.value?.text}
+          {said.value?.text === 'Copied'
+            ? `${said.value.row.startsWith('embed') ? 'Embed code' : 'Link'} copied`
+            : said.value?.text}
         </span>
       </div>
     </>
