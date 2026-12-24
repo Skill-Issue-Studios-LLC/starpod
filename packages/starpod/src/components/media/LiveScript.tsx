@@ -6,7 +6,14 @@ import { formatClock } from '../../utils/playable';
 import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
 
-type Props = { episode: PlayableEpisode };
+type Props = {
+  episode: PlayableEpisode;
+  /** The first `OPENING` lines, which the page arrives with; empty without a transcript. */
+  opening: Array<TranscriptCue>;
+};
+
+/** How many lines the script shows before it plays. */
+export const OPENING = 4;
 
 const BEFORE = 5;
 const AFTER = 2;
@@ -28,7 +35,7 @@ type Box = { top: number; left: number; right: number; size: number };
 function useFlip(
   list: { current: HTMLOListElement | null },
   anchor: number,
-  cues: Array<TranscriptCue> | null
+  cues: Array<TranscriptCue>
 ) {
   const boxes = useRef(new Map<number, Box>());
   const lastAnchor = useRef<number | null>(null);
@@ -103,7 +110,7 @@ function useFlip(
  * player. Each voice speaks in its own face, the line being heard swells, and
  * lines already spoken shrink back into the page. Any line seeks.
  */
-export default function LiveScript({ episode }: Props) {
+export default function LiveScript({ episode, opening }: Props) {
   const loaded = useSignal<Array<TranscriptCue> | null>(null);
 
   // Fetched as hydration completes, not after the next frame; again for a
@@ -136,9 +143,11 @@ export default function LiveScript({ episode }: Props) {
     }
     return cueIndexAt(lines, currentTime.value + 0.25);
   }).value;
-  const cues = loaded.value;
+  // The opening lines hold the stage's height from the server's HTML until
+  // the rest arrive, or for good if they can't be fetched.
+  const cues = loaded.value?.length ? loaded.value : opening;
   const speakers = useMemo(
-    () => new Set(cues?.map((cue) => cue.n).filter(Boolean)).size,
+    () => new Set(cues.map((cue) => cue.n).filter(Boolean)).size,
     [cues]
   );
 
@@ -148,16 +157,12 @@ export default function LiveScript({ episode }: Props) {
   const anchor = idle ? 0 : live;
   useFlip(list, idle ? -1 : anchor, cues);
 
-  if (!cues) {
-    return <div aria-hidden="true" class="script" data-state="loading" />;
-  }
-
   if (cues.length === 0) {
     return <div class="script" data-state="empty" />;
   }
 
   const start = idle ? 0 : Math.max(0, anchor - BEFORE);
-  const end = Math.min(cues.length, anchor + (idle ? 4 : AFTER + 1));
+  const end = Math.min(cues.length, anchor + (idle ? OPENING : AFTER + 1));
   const visible = cues.slice(start, end);
 
   return (

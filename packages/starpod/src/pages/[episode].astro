@@ -30,7 +30,7 @@ import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { personHrefs, personPages } from '../lib/person-pages';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
-  episodeLabel,
+  episodeTitle,
   isoDuration,
   personOf,
   seriesId
@@ -42,6 +42,7 @@ import {
   type TranscriptParagraph
 } from '../lib/transcript';
 import { getDocumentRkeys } from '../lib/standardSite';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import { toPlayable } from '../utils/playable';
 
 const show = await getShowInfo();
@@ -50,18 +51,10 @@ export async function getStaticPaths() {
   const allEpisodes = await getAllEpisodes();
   void prefetchFeedTranscripts(allEpisodes);
 
-  return allEpisodes.flatMap((episode) => {
-    return [
-      {
-        params: { episode: episode.episodeNumber },
-        props: { episode }
-      },
-      {
-        params: { episode: episode.episodeSlug },
-        props: { episode }
-      }
-    ];
-  });
+  return allEpisodes.map((episode) => ({
+    params: { episode: episode.episodeSlug },
+    props: { episode }
+  }));
 }
 
 const { episode } = Astro.props;
@@ -126,7 +119,7 @@ const hostsAndGuests = castBySlug.get(episode.episodeSlug) ?? [];
 const { bySlug: sponsorsBySlug, presented } = await episodeSponsors();
 const sponsors = sponsorsBySlug.get(episode.episodeSlug) ?? [];
 
-const title = `${episode.title} - ${show.title} - ${episodeLabel(episode.episodeNumber)}`;
+const title = episodeTitle(episode, show.title);
 
 // Onward: the episodes either side of this one in the feed, every episode
 // this episode's people are on, and how many episodes each sponsor presented.
@@ -143,11 +136,9 @@ const episodesOf = (personId: string) =>
     .filter((item): item is Episode => Boolean(item))
     .sort((a, b) => b.published - a.published);
 
-const numberOf = (item: Episode) =>
-  item.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${item.episodeNumber}`;
 const card = async (item: Episode, reason?: string, face?: string) => ({
   href: `/${item.episodeSlug}`,
-  number: numberOf(item),
+  number: shortEpisodeLabel(item.episodeNumber),
   title: item.title,
   art:
     (await optimizeImage(item.episodeImage ?? show.image, {
@@ -203,7 +194,7 @@ const people = await Promise.all(
       fact: personFact({
         appearance,
         count: theirs.length,
-        first: earliest && numberOf(earliest),
+        first: shortEpisodeLabel(earliest?.episodeNumber),
         host: person.isHost
       }),
       counted: factGivesCount({
@@ -413,7 +404,7 @@ const documentLinkTag =
     <SectionBar label="Episode sections" sections={sections}>
       <BarPlay client:load episode={playerEpisode} />
       <a class="ep-bar-title flex text-ink min-w-0 flex-col leading-tight no-underline max-sm:hidden" href="#main">
-        <span class="text-xs font-semibold tabular-nums text-muted">{numberOf(episode)}</span>
+        {episode.episodeNumber && <span class="text-xs font-semibold tabular-nums text-muted">{shortEpisodeLabel(episode.episodeNumber)}</span>}
         <span class="ep-bar-name truncate text-md font-bold">{episode.title}</span>
       </a>
     </SectionBar>

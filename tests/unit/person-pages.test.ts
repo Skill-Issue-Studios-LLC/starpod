@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cast } from 'starpod/cast';
-import type { FeedPerson } from 'starpod/src/lib/feed-media';
+import type { FeedPerson } from 'starpod/src/lib/feed';
 import { personLink } from 'starpod/src/lib/person-link';
 import { personMarkdown } from 'starpod/src/lib/person-markdown';
 import { personSlug } from 'starpod/src/lib/person-pages';
@@ -203,6 +203,31 @@ describe('telling people apart', () => {
     expect([...pages.values()].map(({ name, episodes }) => [name, episodes.length])).toEqual([
       ['Jennifer Lee', 2]
     ]);
+  });
+});
+
+describe('a name with accents, however each tag writes them', () => {
+  // The same letters to a reader: "é" as one character, or "e" and an accent.
+  const composed = 'Jos\u00e9 Garc\u00eda';
+  const decomposed = 'Jose\u0301 Garci\u0301a';
+
+  it('is one person, at the address their page’s file has', async () => {
+    episodes = feed([guest(decomposed)], [guest(composed)]);
+    const pages = [...(await (await build()).personPages()).values()];
+
+    expect(pages.map(({ slug, episodes }) => [slug, episodes.length])).toEqual([
+      ['jos\u00e9-garc\u00eda', 2]
+    ]);
+  });
+
+  it('is the cast’s record of it, with nothing to warn about', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cast.people = [person('jose', composed)];
+    episodes = feed([guest(decomposed)], [guest(composed)]);
+
+    expect([...(await (await build()).personPages()).keys()]).toEqual(['jose']);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

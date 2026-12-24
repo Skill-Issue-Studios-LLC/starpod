@@ -53,6 +53,29 @@ test('a click made while a page arrives is followed, once', async ({ page }) => 
   expect(await swaps(page)).toEqual(['/contact', '/about']);
 });
 
+test('a press let go just after a page has arrived is followed', async ({ page }) => {
+  const { about } = await midway(page);
+  await page.mouse.move(...about);
+  await page.mouse.down();
+  await played(page);
+  await page.mouse.up();
+  await page.waitForURL('**/about');
+  expect(await swaps(page)).toEqual(['/contact', '/about']);
+});
+
+test('a press held until another page has arrived follows nothing', async ({ page }) => {
+  const { about } = await midway(page);
+  await page.mouse.move(...about);
+  await page.mouse.down();
+  await page.evaluate(() => history.back());
+  await expect.poll(async () => (await swaps(page)).length).toBe(2);
+  await played(page);
+  const back = new URL(page.url()).pathname;
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await swaps(page)).toEqual(['/contact', back]);
+});
+
 test('a ⌘-click made while a page arrives still opens its own tab', async ({
   page,
   context
@@ -111,6 +134,41 @@ test('a card clicked as the home page first arrives opens', async ({ page }) => 
   await page.mouse.click(x, y);
   await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
 });
+
+for (const how of ['clicked', 'double-clicked', 'opened from the keyboard']) {
+  test(`a card ${how} before the home page's own scripts have run opens once they have`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/about');
+    await page.evaluate(() => document.fonts.ready);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/_astro/*.js', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.evaluate(() =>
+      document.addEventListener('astro:before-swap', ({ viewTransition }) => {
+        const arrived = () => (document.body.dataset.arrived = '');
+        viewTransition.finished.then(arrived, arrived);
+      })
+    );
+    await page.locator('.rail-nav').getByRole('link', { name: 'Episodes' }).click();
+    await page.waitForSelector('body[data-arrived]', { state: 'attached' });
+    const art = page.locator('.xp-list .xp-card:not([hidden]) .xp-art').nth(1);
+    if (how === 'clicked') {
+      await art.click();
+    } else if (how === 'double-clicked') {
+      await art.dblclick();
+    } else {
+      await art.press('Enter');
+    }
+    await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+    release();
+    await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+  });
+}
 
 test('the second half of a double click opens nothing on the page it lands on', async ({
   page

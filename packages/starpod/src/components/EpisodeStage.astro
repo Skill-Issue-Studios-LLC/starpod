@@ -6,10 +6,11 @@ import { personHrefs } from '../lib/person-pages';
 import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
+import { episodeLabel } from '../utils/episode-label';
 import { formatDuration, toPlayable } from '../utils/playable';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from './icons';
 import Sponsors from './episode/Sponsors.astro';
-import LiveScript from './media/LiveScript';
+import LiveScript, { OPENING } from './media/LiveScript';
 import PersonFace from './PersonFace.astro';
 import StageControls from './media/StageControls';
 
@@ -46,6 +47,7 @@ const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
 // The blurred light and backdrop need no detail.
 const backdrop = (await optimizeImage(episode.episodeImage ?? show.image)) ?? show.image;
 const date = new Date(episode.published);
+const number = episodeLabel(episode.episodeNumber);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const presets = [
@@ -56,7 +58,8 @@ const presets = [
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
-const cues = people.length ? await getEpisodeCues(episode) : null;
+const cues = await getEpisodeCues(episode);
+const opening = [...(cues ?? [])].sort((a, b) => a.s - b.s).slice(0, OPENING);
 const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
@@ -132,7 +135,7 @@ const cast = await Promise.all(
     <p
       class="stage-facts mb-4 flex flex-wrap items-center gap-x-4 gap-y-[0.3rem] overflow-hidden text-md text-muted"
     >
-      <span>{episode.episodeNumber === 'Bonus' ? 'Bonus' : `Episode ${episode.episodeNumber}`}</span>
+      {number && <span>{number}</span>}
       <time datetime={date.toISOString()}>
         {date.toLocaleDateString('en-us', { month: 'short', day: 'numeric', year: 'numeric' })}
       </time>
@@ -220,7 +223,7 @@ const cast = await Promise.all(
         </div>
       )
     }
-    <LiveScript client:only="preact" episode={playable} />
+    <LiveScript client:load episode={playable} opening={opening} />
   </div>
 
 </section>

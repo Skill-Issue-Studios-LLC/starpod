@@ -2,7 +2,7 @@
  * Who is on each episode, for every page that shows people. Like
  * transcripts (a markdown file, else the feed's), people come from the first
  * source that names the episode: the site's cast source (src/cast), else the
- * feed's `<podcast:person>` tags (src/lib/feed-media.ts), else the show's
+ * feed's `<podcast:person>` tags (src/lib/feed.ts), else the show's
  * hosts from the config.
  *
  * Server-only.
@@ -124,7 +124,7 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
     // The id of someone the cast has no one record for. A name that could be
     // several of its people may not take the id of any one of them.
     const idFor = (name: string) => {
-      const id = dasherize(name);
+      const id = dasherize(name).normalize();
       if (!personOf.has(id) || !couldBeAny(name, castNames)) {
         return id;
       }

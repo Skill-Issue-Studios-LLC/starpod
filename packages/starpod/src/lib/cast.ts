@@ -46,6 +46,7 @@ export function sortCast(
 
 const tokens = (name: string) =>
   name
+    .normalize()
     .toLowerCase()
     .split(/[\s.]+/)
     // Letters and digits in any script, so non-Latin names survive.

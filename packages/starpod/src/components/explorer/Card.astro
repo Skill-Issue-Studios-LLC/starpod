@@ -1,6 +1,7 @@
 ---
 import type { Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
+import { shortEpisodeLabel, spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration, toPlayable } from '../../utils/playable';
 import type { ArchiveCard } from './archive';
 
@@ -14,10 +15,9 @@ export interface Props {
 const { card, opens = true, show } = Astro.props;
 const { episode } = card;
 const date = new Date(episode.published);
-const number =
-  episode.episodeNumber === 'Bonus' ? 'Bonus' : episode.episodeNumber;
 // Sentence case under the title: "Ep 254 · Sep 24, 2026 · 1 hr 21 min".
-const short = episode.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${number}`;
+const number = shortEpisodeLabel(episode.episodeNumber);
+const spoken = spokenEpisodeLabel(episode.episodeNumber);
 const detailId = `xp-detail-${card.index}`;
 const length = formatDuration(episode.duration);
 const playable = toPlayable(episode, show);
@@ -59,6 +59,7 @@ const ids = (people: typeof card.people) =>
   data-id={episode.id}
   data-index={card.index}
   data-hosts={ids(card.people.filter((person) => person.isHost)) || undefined}
+  data-number={episode.episodeNumber}
   data-people={ids(card.people)}
   {...media}
   data-vt={dasherize(episode.title)}
@@ -97,12 +98,12 @@ const ids = (people: typeof card.people) =>
           </span>
         </span>
       </span>
-      {opens && <span class="sr-only">Details for episode {number}: {episode.title}</span>}
+      {opens && <span class="sr-only">Details for {spoken}: {episode.title}</span>}
     </Art>
   </div>
   <div class="xp-text PropFLIP">
     <p class="xp-facts PropFLIP">
-      <span class="xp-number text-ink font-demibold" data-number={number}>{short}</span>
+      {number && <span class="text-ink font-demibold">{number}</span>}
       <time datetime={date.toISOString()}
         >{
           date.toLocaleDateString('en-us', {
@@ -143,7 +144,7 @@ const ids = (people: typeof card.people) =>
         live control (explorer.ts). */
     }
     <button
-      aria-label={`Play episode ${episode.episodeNumber}: ${episode.title}`}
+      aria-label={`Play ${spoken}: ${episode.title}`}
       class="play-toggle row-play halo"
       data-static
       type="button"
