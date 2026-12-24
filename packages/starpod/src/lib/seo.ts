@@ -38,19 +38,23 @@ export function isoDuration(seconds: number): string | undefined {
   return `PT${Math.floor(whole / 60)}M${whole % 60}S`;
 }
 
-/** An episode's chapters as the key moments of its video or audio. */
+/**
+ * An episode's chapters as the key moments of its video or audio, in whole
+ * seconds, without one that starts and ends within the same second.
+ */
 export function chapterClips(
   chapters: Array<Chapter>,
   duration: number,
   page: URL | string
 ): Array<Clip> {
-  return chapters.map(({ start, title }, i) => ({
-    '@type': 'Clip',
-    name: title,
-    startOffset: Math.floor(start),
-    endOffset: Math.floor(chapters[i + 1]?.start ?? duration) || undefined,
-    url: momentUrl(page, { start })
-  }));
+  return chapters.flatMap(({ start, title }, i) => {
+    const end = chapters[i + 1]?.start ?? (duration || undefined);
+    const startOffset = Math.floor(start);
+    const endOffset = end === undefined ? undefined : Math.floor(end);
+    return endOffset === startOffset
+      ? []
+      : [{ '@type': 'Clip', name: title, startOffset, endOffset, url: momentUrl(page, { start }) }];
+  });
 }
 
 /** The one `@id` every page gives the show. */

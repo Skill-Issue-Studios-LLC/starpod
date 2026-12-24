@@ -33,16 +33,6 @@ describe('Up next queue', () => {
     isPlaying.value = false;
   });
 
-  it('moves on past an episode that ends while it is still in Up next', () => {
-    enqueue(episode(2));
-    enqueue(episode(3));
-    // Chosen another way (a transcript line), it stayed queued.
-    currentEpisode.value = episode(2);
-    playNext();
-    expect(currentEpisode.value?.id).toBe('ep-3');
-    expect(ids()).toEqual([]);
-  });
-
   it('queues each episode once, in order, and remembers it', () => {
     enqueue(episode(1));
     enqueue(episode(2));

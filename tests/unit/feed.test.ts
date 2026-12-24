@@ -249,4 +249,13 @@ describe("an item's chapters", () => {
     expect(chaptersOf('<title>One</title>')).toBeUndefined();
     expect(chaptersOf('<podcast:chapters/><psc:chapters></psc:chapters>')).toBeUndefined();
   });
+
+  it('are read past those written in a way nothing can use', () => {
+    expect(
+      chaptersOf(
+        `<podcast:chapters><url>5</url></podcast:chapters><podcast:chapters url=" https://example.com/c.json "/>
+        <psc:chapters><psc:chapter start="0"><title>7</title></psc:chapter><psc:chapter title="Two starts"><start>1</start><start>2</start></psc:chapter><psc:chapter start="60" title="Kept"/></psc:chapters>`
+      )
+    ).toEqual({ url: 'https://example.com/c.json', inline: [{ start: 60, title: 'Kept' }] });
+  });
 });

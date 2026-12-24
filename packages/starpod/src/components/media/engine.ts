@@ -26,6 +26,7 @@ import {
   anchorPositioning,
   currentEpisode,
   currentTime,
+  dequeue,
   isBuffering,
   isMuted,
   isPlaying,
@@ -278,15 +279,18 @@ function createElement(): HTMLVideoElement {
     } else if (id) {
       keepPlace(id, 0);
     }
-    if (!sleeps) {
-      batch(() => {
-        // Nobody pressed Play on the link of the page that is open: Up next
-        // starts its episode where the listener left it.
-        if (playNext() && offered.peek()?.id === currentEpisode.peek()?.id) {
-          offered.value = null;
-        }
-      });
-    }
+    batch(() => {
+      // It may still be waiting in Up next (chosen from a transcript line,
+      // say): it is done, so it leaves rather than replays.
+      if (id) {
+        dequeue(id);
+      }
+      // Nobody pressed Play on the link of the page that is open: Up next
+      // starts its episode where the listener left it.
+      if (!sleeps && playNext() && offered.peek()?.id === currentEpisode.peek()?.id) {
+        offered.value = null;
+      }
+    });
   });
 
   return video;

@@ -496,7 +496,7 @@
   <guid isPermaLink="false">fixture-archive-28</guid>
   <pubDate>Fri, 11 Jul 2025 00:00:00 GMT</pubDate>
   <description><![CDATA[<p>Episode 28 of the back catalog, about Edge Rendering.</p>]]></description>
-  <content:encoded><![CDATA[<p>Six chapters from a file.</p><p>00:00 Welcome back<br>00:30 The news, briefly<br>01:00 An advertisement<br>01:15 How the color bars are made, one generated frame at a time<br>02:20 Letters from listeners<br>03:20 What we got wrong last time<br>04:15 Goodbye</p><p>And a line after them.</p>]]></content:encoded>
+  <content:encoded><![CDATA[<p>Six chapters from a file.</p><p>00:00 Welcome back<br>00:30 The news, briefly<br>01:15 How the color bars are made, one generated frame at a time<br>02:20 Letters from listeners<br>03:20 What we got wrong last time<br>04:15 Goodbye</p><p>And a line after them.</p>]]></content:encoded>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
   <itunes:duration>300</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>

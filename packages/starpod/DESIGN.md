@@ -379,7 +379,7 @@ Labeled pills (About, the follow sheet): 1px Line border, an 18px platform glyph
 Timestamps in show notes and transcripts are 6px-radius chips in Accent Wash with accent-ink 600 tabular `HH:MM:SS`. Hover and focus fill them with the gradient. Brackets around a chapter time are absorbed into the chip. Clicking seeks the player.
 
 ### Chapters
-The episode page's first section, in two columns from 1024px (reading down, then across): 44px rows of a Muted tabular time and an ink 600 title, Raised on hover. The chapter being heard takes the Accent Wash with accent ink, set by `aria-current`. The show notes on the page leave out the list the chapters came from.
+The episode page's first section, in two columns from 1024px (reading down, then across): 44px rows of a Muted tabular time and an ink 600 title, Raised on hover. The chapter being heard takes the Accent Wash with accent ink, set by `aria-current`. The show notes on the page leave out a list that says the same, unless it holds a link.
 
 ### Cast and sponsors
 The stage lists the episode's hosts (configured order, then guest hosts) and guests (alphabetical) as 52px ringed portraits (36px on phones), names in their voice's face when they speak as voice 0 or 1, and a sentence-case "Host"/"Guest". "Presented by" lists the episode's sponsors, each logo on a 40px white circle, and hides when empty.

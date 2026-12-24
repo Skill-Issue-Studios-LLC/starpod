@@ -45,13 +45,16 @@ export function readJsonSegment(segment: JsonSegment): {
 }
 
 const FETCH_TIMEOUT_MS = 10_000;
+/** Far past any transcript. A feed that names its audio instead would fill the build's memory. */
+const LARGEST_BYTES = 20_000_000;
 const downloads = new Map<string, Promise<{ raw: string; type: string } | null>>();
 
 /**
- * Download a transcript once per build, shared by the transcript on the page,
- * its `.html.md` twin, and the live transcript's timed lines. The deadline
- * covers the whole request, body included, so a stalled server can't hold up
- * the build. Failures are not remembered, so a later request can retry.
+ * Download a transcript, or a chapters file, once per build. A transcript is
+ * shared by the one on the page, its `.html.md` twin, and the live
+ * transcript's timed lines. The deadline covers the whole request, body
+ * included, so a stalled server can't hold up the build. Failures are not
+ * remembered, so a later request can retry.
  */
 export function fetchTranscriptText(
   url: string
@@ -63,7 +66,7 @@ export function fetchTranscriptText(
         const response = await fetch(url, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
         });
-        if (!response.ok) {
+        if (!response.ok || Number(response.headers.get('content-length')) > LARGEST_BYTES) {
           return null;
         }
         return {

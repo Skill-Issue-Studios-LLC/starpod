@@ -117,20 +117,27 @@ describe('findNotesChapters', () => {
     expect(notes).toBe('<p>Hello there.<br><br>Follow us.</p>');
   });
 
-  test("keeps a line's link, but not one that only links its time", () => {
-    const { chapters } = findNotesChapters(
-      list(
-        '<a href="https://video.example/?t=0">00:00</a> One',
-        '10:00 <a href="https://example.com/?a=1&amp;b=2">Two</a>',
-        '40:00 <a href="javascript:alert(1)">Three</a>'
-      ),
-      HOUR
-    );
-    expect(chapters.map(({ url }) => url)).toEqual([
-      undefined,
-      'https://example.com/?a=1&b=2',
-      undefined
-    ]);
+  test.each([
+    ['between styled words', '<p><strong>Hello there.</strong><br>', '<br><em>Follow us.</em></p>'],
+    ['after styled words', '<p><strong>Hello there.</strong><br>', '<br>Follow us.</p>'],
+    ['in plain text', 'Hello there.\n', '\nFollow us.']
+  ])('keeps the words around a list apart %s', (_, before, after) => {
+    const timed = ['00:00 One', '10:00 Two', '40:00 Three'];
+    const { notes } = findNotesChapters(before + timed.join(before.includes('<') ? '<br>' : '\n') + after, HOUR);
+    expect(notes).not.toContain('Two');
+    expect(notes.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '')).toBe('Hello there.\n\nFollow us.');
+  });
+
+  test.each([
+    ['a link', '10:00 <a href="https://example.com/two">Two</a>'],
+    ['an unquoted link', '10:00 <a href=https://example.com/two>Two</a>'],
+    ['a link on its time', '<a href="https://video.example/?t=600">10:00</a> Two'],
+    ['a bare address', '10:00 Two, www.example.com']
+  ])('leaves a list with %s in the notes, which would lose it', (_, linked) => {
+    const notes = `<h3>Chapters</h3>${list('00:00 One', linked, '40:00 Three')}`;
+    const found = findNotesChapters(notes, HOUR);
+    expect(found.chapters).toHaveLength(3);
+    expect(found.notes).toBe(notes);
   });
 });
 
@@ -151,6 +158,11 @@ test('parseJsonChapters leaves out hidden and unusable chapters', () => {
     { start: 0, title: 'Zero' },
     { start: 60, title: 'Minute', url: 'https://example.com' }
   ]);
+  expect(
+    parseJsonChapters(
+      '{"chapters":[{"startTime":{"toString":0},"title":"Bad"},{"startTime":[1],"title":"Bad"},{"startTime":"","title":"Bad"},{"startTime":1.5,"title":"Kept"}]}'
+    )
+  ).toEqual([{ start: 1.5, title: 'Kept' }]);
   expect(parseJsonChapters('<html>')).toEqual([]);
   expect(parseJsonChapters('null')).toEqual([]);
 });
@@ -160,7 +172,13 @@ describe('getEpisodeChapters', () => {
 
   let count = 0;
   const episode = (chapters: Episode['chapters'], content = '') =>
-    ({ id: `chapters-${count++}`, chapters, content, duration: HOUR }) as Episode;
+    ({
+      id: 'the-same-guid',
+      episodeSlug: `chapters-${count++}`,
+      chapters,
+      content,
+      duration: HOUR
+    }) as Episode;
   const inNotes = list('00:00 One', '10:00 Two', '40:00 Three');
   const inline = [
     { start: 0, title: 'Podlove one' },
@@ -174,7 +192,7 @@ describe('getEpisodeChapters', () => {
   const read = async (item: Episode) =>
     (await getEpisodeChapters(item)).chapters.map(({ title }) => title);
 
-  test("prefers the feed's file, and still lifts the list out of the notes", async () => {
+  test("prefers the feed's file, and leaves notes that say something else alone", async () => {
     answer(async () =>
       Response.json({
         chapters: [
@@ -188,7 +206,14 @@ describe('getEpisodeChapters', () => {
       episode({ url: 'https://example.com/a.json', inline }, inNotes)
     );
     expect(found.chapters.map(({ title }) => title)).toEqual(['First', 'Second']);
-    expect(found.notes).toBe('');
+    expect(found.notes).toBe(inNotes);
+  });
+
+  test('takes a list out of the notes when the feed gives the same chapters', async () => {
+    const same = ['Welcome', 'One', 'Two', 'Three'].map((title, i) => ({ start: i * 700, title }));
+    const { chapters, notes } = await getEpisodeChapters(episode({ inline: same }, inNotes));
+    expect(chapters).toEqual(same);
+    expect(notes).toBe('');
   });
 
   test('falls back to Podlove, then the notes, when the file is dead', async () => {
@@ -206,9 +231,51 @@ describe('getEpisodeChapters', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  test('falls back past a file that is no chapters file', async () => {
+    for (const [i, body] of [
+      '{"chapters":[{"startTime":{"toString":0},"title":"Bad"}]}',
+      '{"chapters":[null,{"startTime":0}]}'
+    ].entries()) {
+      answer(async () => new Response(body));
+      expect(
+        await read(episode({ url: `https://example.com/bad-${i}.json`, inline }, inNotes))
+      ).toEqual(['Podlove one', 'Podlove two']);
+    }
+  });
+
+  test('does not read a file far too large to be one, such as the audio', async () => {
+    const text = vi.fn(async () => '');
+    const headers = new Headers({ 'content-length': '90000000' });
+    answer(async () => ({ ok: true, headers, text }) as unknown as Response);
+    expect(await read(episode({ url: 'https://example.com/e.mp3' }, inNotes))).toEqual([
+      'One',
+      'Two',
+      'Three'
+    ]);
+    expect(text).not.toHaveBeenCalled();
+  });
+
   test('a single chapter is no list', async () => {
     expect(await read(episode({ inline: inline.slice(0, 1) }))).toEqual([]);
   });
+});
+
+test('chapterClips leaves out a chapter that is over within its second', () => {
+  const clips = (starts: Array<number>, duration: number) =>
+    chapterClips(
+      starts.map((start) => ({ start, title: `At ${start}` })),
+      duration,
+      'https://example.com/episode'
+    ).map(({ endOffset, name, startOffset }) => [name, startOffset, endOffset]);
+  expect(clips([0, 75.1, 75.5], 300)).toEqual([
+    ['At 0', 0, 75],
+    ['At 75.5', 75, 300]
+  ]);
+  expect(clips([0, 0.5, 299.2], 299.9)).toEqual([['At 0.5', 0, 299]]);
+  expect(clips([0, 60], 0)).toEqual([
+    ['At 0', 0, 60],
+    ['At 60', 60, undefined]
+  ]);
 });
 
 test('chapterClips runs each chapter up to the next, linking to its moment', () => {

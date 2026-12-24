@@ -2,7 +2,8 @@
  * The sleep timer: after some minutes of listening, or at the end of the
  * chapter or the episode, the sound fades out and the player pauses. It
  * lives as long as the player does, so it carries on across pages. It runs
- * off the player's clock and has no timer of its own: paused, it waits.
+ * off the player's clock and has no timer of its own: paused or loading, it
+ * waits.
  */
 import { computed, effect, signal, untracked } from '@preact/signals';
 
@@ -93,26 +94,27 @@ function advance(at: SleepAt, time: number, playing: boolean) {
     end = span.end;
   }
   if (typeof at === 'number') {
-    left.value -= passed;
+    // What was heard: a stall passes without moving, a seek moves without passing.
+    left.value -= Math.min(passed, Math.max(0, moved / rate));
   } else {
     const duration = mediaDuration.peek() || currentEpisode.peek()?.duration || 0;
     left.value = Math.max(0, ((end ?? duration) - time) / rate);
-    if (end === null) {
-      fade(1);
-      return;
-    }
   }
   if (!playing) {
     return;
   }
-  if (left.value > 0) {
+  const endsItself = typeof at !== 'number' && end === null;
+  if (endsItself && !mediaDuration.peek()) {
+    // Only the feed's length is known, and the file may outlast it.
+    fade(1);
+  } else if (left.value > 0 || endsItself) {
     fade(Math.min(1, left.value / FADE) ** 2);
-    return;
+  } else {
+    // Silent before the sound comes back up for the next play.
+    media?.pause();
+    isPlaying.value = false;
+    setSleep(null);
   }
-  // Silent before the sound comes back up for the next play.
-  media?.pause();
-  isPlaying.value = false;
-  setSleep(null);
 }
 
 /** Follow the media element's clock. */

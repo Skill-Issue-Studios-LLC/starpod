@@ -20,6 +20,8 @@ export function hangFromButton(event: ToggleEvent) {
   pop.toggleAttribute('data-below', below);
   pop.style.inset = below ? `${bottom + GAP}px auto auto auto` : `auto auto ${innerHeight - top + GAP}px auto`;
   pop.style.right = `${document.documentElement.clientWidth - right}px`;
+  // Moved right by as much as it (100%) would pass the screen's left edge.
+  pop.style.translate = `max(0px, calc(100% - ${right - EDGE}px))`;
   pop.style.setProperty('--room', `${Math.max(top, under) - GAP - EDGE}px`);
   // The button may move with the window; the menu does not follow it.
   const open = new AbortController();

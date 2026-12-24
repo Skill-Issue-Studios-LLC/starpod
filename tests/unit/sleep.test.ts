@@ -79,6 +79,25 @@ describe('a timer in minutes', () => {
     expect(sleepClock.value).toBe('13:59');
   });
 
+  it('does not count a stall, a slow start, or a seek', () => {
+    setSleep(15);
+    vi.advanceTimersByTime(5 * 60_000);
+    listen(60);
+    vi.advanceTimersByTime(10 * 60_000);
+    listen(1);
+    currentTime.value = 3000;
+    currentTime.value = 100;
+    expect(sleepClock.value).toBe('13:59');
+    expect(media.pause).not.toHaveBeenCalled();
+  });
+
+  it('counts minutes as heard at any speed', () => {
+    playbackRate.value = 2;
+    setSleep(15);
+    listen(60, 2);
+    expect(sleepClock.value).toBe('14:00');
+  });
+
   it('canceled in the fade, plays on at full volume', () => {
     setSleep(15);
     listen(15 * 60 - 5);
@@ -129,15 +148,41 @@ describe('the end of the chapter', () => {
     currentTime.value = 3590;
     setSleep('chapter');
     listen(9);
-    expect(media.volume).toBe(0.8);
+    expect(media.volume).toBeLessThan(0.1);
     expect(sleepsAtEnd()).toBe(true);
     expect(sleepAt.value).toBeNull();
+    expect(media.volume).toBe(0.8);
   });
 });
 
-it('at the end of the episode nothing plays next, once', () => {
-  setSleep('episode');
-  expect(sleepShort.value).toBe('60m');
-  expect(sleepsAtEnd()).toBe(true);
-  expect(sleepsAtEnd()).toBe(false);
+describe('the end of the episode', () => {
+  it('has nothing play next, once', () => {
+    setSleep('episode');
+    expect(sleepShort.value).toBe('60m');
+    expect(sleepsAtEnd()).toBe(true);
+    expect(sleepsAtEnd()).toBe(false);
+  });
+
+  it('fades the sound, and gives the volume back', () => {
+    currentTime.value = 3570;
+    setSleep('episode');
+    listen(5);
+    expect(media.volume).toBe(0.8);
+    listen(15);
+    expect(media.volume).toBeLessThan(0.4);
+    // It plays out: the media ends by itself.
+    listen(10);
+    expect(media.pause).not.toHaveBeenCalled();
+    expect(sleepsAtEnd()).toBe(true);
+    expect(media.volume).toBe(0.8);
+  });
+
+  it("does not fade by the feed's length, which the file may outlast", () => {
+    mediaDuration.value = 0;
+    currentEpisode.value = { ...currentEpisode.value!, duration: 60 };
+    setSleep('episode');
+    listen(70);
+    expect(sleepClock.value).toBe('0:00');
+    expect(media.volume).toBe(0.8);
+  });
 });

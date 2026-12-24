@@ -381,14 +381,18 @@ a list when the feed gives no `<itunes:duration>`, or when two lists could be
 the one. An episode with no chapters shows none, and a chapters file that
 can't be fetched never fails a build.
 
-The episode's page shows the chapters in their own section, and leaves the
-same list out of the show notes there. They are also marked on the player's
-timeline, given to the system's media controls where the browser supports it,
-listed as key moments in the page's structured data, and served as
-`/api/chapters/<episode>.json` in the Podcasting 2.0 format.
+The episode's page shows the chapters in their own section, and leaves a list
+that says the same out of the show notes there. A list with a link in it, or
+with a title the feed's chapters don't have, stays in the notes.
+
+The chapters are also marked on the player's timeline, given to the system's
+media controls where the browser supports it, listed as key moments in the
+page's structured data, and served as `/api/chapters/<episode>.json` in the
+Podcasting 2.0 format.
 
 The player's sleep timer pauses after 15 to 60 minutes of listening (it waits
-while the episode is paused), or at the end of the chapter or episode.
+while the episode is paused or loading), or at the end of the chapter or
+episode.
 
 ## Search
 

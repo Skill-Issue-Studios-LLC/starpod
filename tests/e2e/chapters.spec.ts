@@ -304,12 +304,17 @@ test.describe('the sleep timer', () => {
     await expect(player(page)).toHaveAttribute('data-state', 'dock');
   });
 
-  test("fits beside the card's other tools on a narrow phone", async ({ page }) => {
+  test("fits beside the card's other tools on a narrow phone, as does its menu", async ({ page }) => {
     test.slow();
-    for (const width of [320, 390]) {
+    // An episode with only audio has fewer tools, further to the left.
+    for (const [width, episode] of [
+      [320, fromFile],
+      [320, fromNotes],
+      [390, fromFile]
+    ] as const) {
       await page.setViewportSize({ width, height: 760 });
-      await open(page, fromFile);
-      await playFrom(page, listed[1]!);
+      await open(page, episode);
+      await section(page).getByRole('link').first().click();
       await page.locator('.island-name').click();
       await expect(page.locator('.island-tools .island-sleep')).toBeVisible();
       // The card flies open; where its tools land is what counts.
@@ -319,6 +324,10 @@ test.describe('the sleep timer', () => {
           return box.x >= 16 && box.x + box.width <= width - 16;
         })
         .toBe(true);
+      await page.locator('.island-tools .island-sleep').click();
+      const menu = (await page.locator('#island-sleep').boundingBox())!;
+      expect(Math.round(menu.x)).toBeGreaterThanOrEqual(8);
+      expect(Math.round(menu.x + menu.width)).toBeLessThanOrEqual(width - 8);
     }
   });
 });

@@ -5,8 +5,7 @@
  */
 import { htmlToText } from 'html-to-text';
 
-import { decodeEntities } from './entities';
-import { webUrl } from './feed';
+import { chapterFrom } from './feed';
 import type { Episode } from './rss';
 import { fetchTranscriptText } from './transcript';
 
@@ -20,7 +19,7 @@ export interface Chapter {
 export interface EpisodeChapters {
   /** In order, two or more; or none. */
   chapters: Array<Chapter>;
-  /** The show notes, without the chapter list when they held one. */
+  /** The show notes, without their chapter list when `chapters` says all it does. */
   notes: string;
 }
 
@@ -47,14 +46,9 @@ export function parseJsonChapters(raw: string): Array<Chapter> {
   if (!Array.isArray(file?.chapters)) {
     return [];
   }
-  return file.chapters.flatMap((chapter) => {
-    const start = Number(chapter?.startTime ?? NaN);
-    return Number.isFinite(start) &&
-      typeof chapter.title === 'string' &&
-      chapter.toc !== false
-      ? [{ start, title: chapter.title.trim(), url: webUrl(chapter.url) }]
-      : [];
-  });
+  return file.chapters.flatMap((chapter) =>
+    chapter?.toc === false ? [] : chapterFrom(chapter?.startTime, chapter?.title, chapter?.url)
+  );
 }
 
 // A tag that ends one line of the notes and starts another.
@@ -134,36 +128,25 @@ function chapterList(run: Array<Line>, duration: number): Array<Chapter> {
       selectors: [{ selector: 'a', options: { ignoreHref: true } }],
       wordwrap: false
     }).replace(/\s+/g, ' ');
-    // A link on the timestamp only points at that moment somewhere else.
-    const links = [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)]
-      .filter(([, , , label]) => !/^\W*(?:\d+:)?\d+:\d\d\W*$/.test(plain(label)));
     return {
       start: Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds),
-      title: (text.trim().match(TIMED_LINE)?.[4] ?? '').replace(/(?<!\.)\.$/, ''),
-      links: links.map(([, , href]) => decodeEntities(href))
+      title: (text.trim().match(TIMED_LINE)?.[4] ?? '').replace(/(?<!\.)\.$/, '')
     };
   });
   const sure =
     chapters.length >= 3 &&
     chapters.every(
-      ({ links, start, title }, i) =>
+      ({ start, title }, i) =>
         start > (chapters[i - 1]?.start ?? -1) &&
         title.length > 0 &&
-        title.length <= LONGEST_TITLE &&
-        links.length < 2
+        title.length <= LONGEST_TITLE
     ) &&
     chapters.filter(({ title }) => /^["“”„«]/.test(title)).length <
       chapters.length / 2 &&
     chapters[0].start <= LATEST_FIRST &&
     chapters.at(-1)!.start >= duration / 2 &&
     chapters.at(-1)!.start < duration;
-  return sure
-    ? chapters.map(({ links, start, title }) => ({
-        start,
-        title,
-        url: webUrl(links[0])
-      }))
-    : [];
+  return sure ? chapters : [];
 }
 
 /** Join what is left on either side of a cut, without the elements it emptied. */
@@ -183,7 +166,7 @@ function close(before: string, after: string): [string, string] {
 }
 
 const LONGEST_LABEL = 40;
-const LINK = /<\/?a\b|https?:|\bwww\./i;
+const LINK = /<\/?a\b|<img\b|https?:|\bwww\./i;
 const KNOWN_LABEL = /^\W*(?:chapters|time\s?stamps|key takeaways|in this episode)\W*$/i;
 
 /**
@@ -215,9 +198,14 @@ function without(notes: string, from: number, to: number): string {
     }
     [head, tail] = close(head.slice(0, label.from), head.slice(label.to) + tail);
   }
-  const inline = !/>$/.test(head) && !/^</.test(tail);
+  const rest = head + tail;
+  // Words that stood on lines of their own may now share one.
+  const joined = linesOf(rest).some(
+    (line) =>
+      plain(rest.slice(line.from, head.length)) && plain(rest.slice(head.length, line.to))
+  );
   const gap = /<\w/.test(notes) ? '<br><br>' : '\n\n';
-  return head + (head && tail && inline ? gap : '') + tail;
+  return head + (joined ? gap : '') + tail;
 }
 
 /**
@@ -226,6 +214,7 @@ function without(notes: string, from: number, to: number): string {
  * second half, each with a short title, most of them not quotations. When two runs
  * of lines qualify, neither is surely it. Lines like that are also how notes
  * give quotes and highlights, so anything short of this is left as notes.
+ * The notes keep a list with a link in it, which the chapters would lose.
  */
 export function findNotesChapters(
   notes: string,
@@ -246,36 +235,41 @@ export function findNotesChapters(
       ? [{ chapters, from, to: to! }]
       : [];
   });
-  return found.length === 1
-    ? {
-        chapters: found[0].chapters,
-        notes: without(notes, found[0].from, found[0].to)
-      }
-    : { chapters: [], notes };
+  if (found.length !== 1) {
+    return { chapters: [], notes };
+  }
+  const [{ chapters, from, to }] = found;
+  return {
+    chapters,
+    notes: LINK.test(notes.slice(from, to)) ? notes : without(notes, from, to)
+  };
 }
 
 async function readChapters(episode: Episode): Promise<EpisodeChapters> {
   const { chapters: feed, content, duration } = episode;
-  const inNotes = findNotesChapters(content, duration);
+  const list = findNotesChapters(content, duration);
   const file = feed?.url ? await fetchTranscriptText(feed.url) : null;
   for (const found of [file ? parseJsonChapters(file.raw) : [], feed?.inline ?? []]) {
     const chapters = tidy(found, duration);
     if (chapters.length) {
-      return { chapters, notes: inNotes.notes };
+      const titles = new Set(chapters.map(({ title }) => title));
+      const repeats = list.chapters.every(({ title }) => titles.has(title));
+      return { chapters, notes: repeats ? list.notes : content };
     }
   }
-  return inNotes;
+  return list;
 }
 
 // Read once per build, a failed download included: the page and its data ask
 // for the same episode, and a dead host answers each only after the timeout.
+// By slug: a feed can give two episodes one guid.
 const read = new Map<string, Promise<EpisodeChapters>>();
 
 export function getEpisodeChapters(episode: Episode): Promise<EpisodeChapters> {
-  let pending = read.get(episode.id);
+  let pending = read.get(episode.episodeSlug);
   if (!pending) {
     pending = readChapters(episode);
-    read.set(episode.id, pending);
+    read.set(episode.episodeSlug, pending);
   }
   return pending;
 }
@@ -288,7 +282,7 @@ export function prefetchChapters(episodes: Array<Episode>) {
     return;
   }
   const waiting = episodes
-    .filter(({ chapters, id }) => chapters?.url && !read.has(id))
+    .filter(({ chapters, episodeSlug }) => chapters?.url && !read.has(episodeSlug))
     .values();
   const work = async () => {
     for (const episode of waiting) {

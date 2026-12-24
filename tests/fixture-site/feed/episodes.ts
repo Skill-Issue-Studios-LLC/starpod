@@ -536,7 +536,7 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
   28: {
     duration: 300,
     video: true,
-    notes: `<p>Six chapters from a file.</p><p>${JSON_CHAPTERS.map(({ startTime, title }) => `${chapterClock(Math.floor(startTime))} ${title}`).join('<br>')}</p><p>And a line after them.</p>`,
+    notes: `<p>Six chapters from a file.</p><p>${JSON_CHAPTERS.filter(({ toc }) => toc !== false).map(({ startTime, title }) => `${chapterClock(Math.floor(startTime))} ${title}`).join('<br>')}</p><p>And a line after them.</p>`,
     feedChapters: { json: JSON_CHAPTERS }
   },
   27: {

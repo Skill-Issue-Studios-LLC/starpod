@@ -74,7 +74,25 @@ export interface FeedChapters {
 
 /** A link worth showing: one to the web. */
 export const webUrl = (url: unknown) =>
-  typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined;
+  typeof url === 'string' && /^\s*https?:\/\//i.test(url) ? url.trim() : undefined;
+
+/** Normal Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not. */
+const PLAY_TIME = /^\s*(?:\d+:){0,2}\d+(?:\.\d+)?\s*$/;
+
+/**
+ * A chapter from what a feed or a chapters file gives for it, whatever that
+ * is: none unless it has a time and a title.
+ */
+export function chapterFrom(start: unknown, title: unknown, url: unknown): Array<Chapter> {
+  const seconds =
+    typeof start === 'string' && PLAY_TIME.test(start)
+      ? start.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+      : start;
+  const name = typeof title === 'string' ? title.trim() : '';
+  return name && typeof seconds === 'number'
+    ? [{ start: seconds, title: name, url: webUrl(url) }]
+    : [];
+}
 
 const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
 
@@ -111,27 +129,12 @@ function peopleOf(item: Node): Array<FeedPerson> | undefined {
   return people.length ? people : undefined;
 }
 
-/**
- * Where an item gives its chapters, if it does. A Podlove start is Normal
- * Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not.
- */
+/** Where an item gives its chapters, if it does. */
 function chaptersOf(item: Node): FeedChapters | undefined {
-  const url = list(item['podcast:chapters'])[0]?.url?.trim() || undefined;
+  const url = list(item['podcast:chapters']).map((file) => webUrl(file.url)).find(Boolean);
   const inline = list(item['psc:chapters'])
     .flatMap((chapters) => list(chapters['psc:chapter']))
-    .flatMap(({ href, start = '', title = '' }): Array<Chapter> =>
-      title.trim() && /^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(start.trim())
-        ? [
-            {
-              start: start
-                .split(':')
-                .reduce((total: number, part: string) => total * 60 + Number(part), 0),
-              title: title.trim(),
-              url: webUrl(href)
-            }
-          ]
-        : []
-    );
+    .flatMap(({ href, start, title }) => chapterFrom(start, title, href));
   return url || inline.length
     ? { url, inline: inline.length ? inline : undefined }
     : undefined;

@@ -29,6 +29,7 @@ import {
   isPlaying,
   miniClosed,
   playEpisode,
+  queue,
   savedPlace,
   seekTo,
   seekToEpisode,
@@ -459,6 +460,22 @@ describe('the engine', () => {
     arrive();
     expect(time).toBe(600);
     expect(isPlaying.value).toBe(false);
+  });
+
+  it.each([
+    ['moves on', null, 'queued-b', []],
+    ['stops for the sleep timer', 'episode', 'queued-a', ['queued-b']]
+  ] as const)('takes an episode heard to its end out of Up next, and %s', (_, sleep, current, left) => {
+    enqueue(episode('queued-a'));
+    enqueue(episode('queued-b'));
+    // Chosen from a transcript line, it stays in Up next.
+    seekToEpisode(episode('queued-a'), 95);
+    arrive();
+    setSleep(sleep);
+    video.dispatchEvent(new Event('ended'));
+    expect(currentEpisode.value?.id).toBe(current);
+    expect(queue.value.map(({ id }) => id)).toEqual(left);
+    dequeue('queued-b');
   });
 
   describe("a link's moment", () => {
