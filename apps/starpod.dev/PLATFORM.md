@@ -66,7 +66,7 @@ type Show = {
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
+  publication: { seq; build; siteUrl; told? } | null // the build `published` came from; told: that builds fail since
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
@@ -132,8 +132,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar. A former owner's checkout that completes after a claim grants
   nothing; `handleBillingEvent` logs it and revokes that subscription at
   Polar at once, so it never renews (the first payment has been taken by
-  then, and is refunded by hand in Polar: the log names it), and
-  their events may only end what the plan already has: on a trial, it
+  then, and is refunded by hand in Polar: the log names it). Polar can't undo
+  a revocation, so it looks at the owner once more under the show's domain
+  lock, which a claim needs too: a show handed back to its buyer meanwhile
+  keeps the subscription. A former
+  owner's events may only end what the plan already has: on a trial, it
   only records which ended, so a late event can't make one the plan. One
   that Polar read with the current owner's own subscription as the show's
   (`boughtBy`) still applies, under that owner, so their plan survives.
@@ -159,7 +162,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   deliveries handled at once, either may be saved last. Polar is told all is
   well even then, so no event uses up its tries for being early or late. A
   pause counts even if Studio never heard the subscription start, so the show
-  can't be bought again or deleted meanwhile. The webhook
+  can't be bought again or deleted meanwhile. Nor can it when another subscription, which
+  still paid, ends: with none left that pays, the newest paused one is the
+  plan's. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
@@ -170,10 +175,14 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings and domains
   stay, and once the plan may go live again, a site whose production serves
-  anything but its published build is rebuilt.
+  anything but its published build is rebuilt. A
+  build is made from the show's feed, so a site whose feed is down comes back
+  on the first hourly pass that can read it.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
-  tell. Polar is
+  tell. The offline page is recorded as pending before it is sent, and tagged
+  like a build, so if Vercel's answer is lost, the hourly pass still finds
+  the page and knows the site is offline. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
@@ -201,9 +210,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   is offline though its plan is active is tried on every pass. Each rebuild's
   record carries on how many failed in a row before it, and after the second
   the owner is emailed, once until a build works, they publish or the site
-  goes offline. That they were is saved on the build they heard about, and
-  looked for in every failure of the row, so a rebuild that began meanwhile
-  doesn't have them told again.
+  goes offline. That they were is noted on the show's publication (`told`),
+  which no build's record touches and the next publication replaces. The
+  notice carries the publication's number as Resend's idempotency key, so one
+  that went out but wasn't noted doesn't arrive twice. It is sent beside the
+  pass (`waitUntil`), which doesn't wait for Resend.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on
@@ -236,25 +247,35 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      select id, slug, project_id from show
      where deleting_at is not null and json_extract(draft, '$.rssFeed') <> '';
      ```
-  3. Give paused plans a state the old version knows, which also keeps their
-     sites offline, and remove the deleted shows. Then roll back at once.
+  3. List the paused plans in a table of their own, which the old version
+     can't change, and give them a state it knows, which also keeps their
+     sites offline. Remove the deleted shows.
      ```sql
-     update show set plan_state = 'canceled', plan = json_set(plan, '$.paused', json('true'))
-     where plan_state = 'paused';
+     create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
+     insert or replace into paused_before_rollback
+     select id, json_extract(plan, '$.subscriptionId') from show where plan_state = 'paused';
+     update show set plan_state = 'canceled'
+     where plan_state = 'paused' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
      delete from deployment where show_id in (select id from show where deleting_at is not null);
      delete from domain where show_id in (select id from show where deleting_at is not null);
      delete from show where deleting_at is not null;
      ```
-  4. While rolled back, a subscription that resumes doesn't bring its site
+  4. Roll back at once. Then run step 3 again, and once more five minutes
+     later: the newer version may still be handling an event, for five minutes
+     at most, and save another pause.
+  5. While rolled back, a subscription that resumes doesn't bring its site
      back, its owner is offered a second one, and a checkout for a deleted show
      isn't revoked. Watch Polar for all three.
-  5. After going forward again, restore the paused plans. The old version drops
-     the mark from a plan if it handles an event for it, so compare with the
-     paused subscriptions in Polar. Then have Polar send again the last event
-     of each that has resumed or ended since.
+  6. After going forward again, restore the paused plans. Then have Polar send
+     again the last event of each listed subscription that has resumed or ended
+     since, and drop the table. A show that has bought another subscription
+     isn't restored, but its paused one can still resume and bill: settle with
+     its owner which one to end in Polar.
      ```sql
-     update show set plan_state = 'paused', plan = json_remove(plan, '$.paused')
-     where plan_state = 'canceled' and json_extract(plan, '$.paused');
+     update show set plan_state = 'paused'
+     where plan_state = 'canceled' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
      ```
 - **Deleting a show.** The owner types the show's address in settings.
   `markDeleted`, one conditional write, refuses while the plan is `active`,

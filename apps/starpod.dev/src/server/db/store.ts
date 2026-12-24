@@ -78,10 +78,25 @@ export async function showsOf(ownerId: string): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+/**
+ * The shows in the rows the hourly pass walks, without any it can't read, such
+ * as one that a later version of Studio saved: that one is logged, and the
+ * others still get their turn.
+ */
+const readable = (rows: (typeof t.show.$inferSelect)[]): Show[] =>
+  rows.flatMap((row) => {
+    try {
+      return toShow(row);
+    } catch (error) {
+      console.error(`[store] skipped ${row.slug}, which this version can't read`, error);
+      return [];
+    }
+  });
+
 /** Every show with a published site: what the feed cron walks. */
 export async function publishedShows(): Promise<Show[]> {
   const rows = await db.query.show.findMany({ where: and(isNotNull(t.show.published), present) });
-  return rows.map(toShow);
+  return readable(rows);
 }
 
 /** Every show with a hosting project: the hourly pass checks their domains. */
@@ -96,7 +111,7 @@ export async function showsToReconcile(): Promise<Show[]> {
       )
     )
   });
-  return rows.map(toShow);
+  return readable(rows);
 }
 
 const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });
@@ -112,7 +127,7 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// Publication changes only through publishIfNewer.
+// Publication changes only through publishIfNewer and saveTold.
 export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
 
 /**
@@ -437,6 +452,17 @@ export async function publishIfNewer(
     )
     .returning({ id: t.show.id });
   return rows.length > 0;
+}
+
+/**
+ * Notes on the publication `build` made what its owner was told. One published
+ * meanwhile stays without the note: it ended the failures the owner heard of.
+ */
+export async function saveTold(showId: string, build: number, told: NonNullable<Publication['told']>): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ publication: sql`json_set(${t.show.publication}, '$.told', ${told})` })
+    .where(and(eq(t.show.id, showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
 }
 
 export async function deleteDeployment(id: string): Promise<void> {

@@ -1,6 +1,6 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
-import { emailOf, saveDeployment } from './db/store';
+import { emailOf, saveTold } from './db/store';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -18,22 +18,14 @@ export type FailedRebuild = FailedBuild & { failed: NonNullable<FailedBuild['fai
 /**
  * The newest build of the settings version `seq`, if it failed. A Publish
  * has a version of its own, so one that failed says nothing about these. An
- * offline page ends the streak: its owner heard at most that the site wasn't
- * updating, not that it can't come back.
- *
- * It counts as told if any failure in its row was: that is saved once the
- * email is out, and by then the next build may have begun.
+ * offline page starts the count over: bringing the site back is a new attempt.
  */
 export function failedRebuild(newestFirst: Deployment[], seq: number): FailedRebuild | undefined {
-  let newest: FailedRebuild | undefined;
   for (const d of newestFirst) {
-    if (d.state === 'error' && d.failed?.seq === seq) {
-      newest ??= { ...d, failed: d.failed };
-      if (d.failed.told) return { ...newest, failed: { ...newest.failed, told: true } };
-    }
-    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) break;
+    if (d.state === 'error' && d.failed?.seq === seq) return { ...d, failed: d.failed };
+    if (d.state === 'ready' && (d.offline || d.publishes?.seq === seq)) return undefined;
   }
-  return newest;
+  return undefined;
 }
 
 type Inputs = { fingerprint: string; siteUrl: string };
@@ -53,23 +45,28 @@ export function retryDue(
 }
 
 /**
- * Emails the owner that the site isn't updating, once for the failures in a
- * row. Never throws: one that isn't sent is tried on the next pass.
+ * Emails the owner that the site isn't updating, once per publication, and
+ * once more if it then goes offline and can't come back. The notice is named
+ * after the publication, not the build, so one that went out but could not be
+ * noted is dropped when it is sent again for a later build. Never throws: one
+ * that isn't sent is tried on the next pass.
  */
 export async function tellOwner(show: Show, last: FailedRebuild, offline: boolean): Promise<void> {
-  const { failed } = last;
-  if (failed.told || failed.count < TELL_AFTER) return;
+  const { publication } = show;
+  const news = offline ? 'offline' : 'stale';
+  if (!publication || last.failed.count < TELL_AFTER) return;
+  if (publication.told === 'offline' || publication.told === news) return;
   try {
     const email = await emailOf(show.ownerId);
     if (!email) return;
     await platform.mailer.sendRebuildFailing(email, {
-      build: last.id,
+      id: `${show.id}/${publication.build}/${news}`,
       show: show.feed.title,
       offline,
       message: last.message,
       settingsUrl: `${DASHBOARD_ORIGIN}/app/${show.slug}`
     });
-    await saveDeployment(show.id, { ...last, failed: { ...failed, told: true } });
+    await saveTold(show.id, publication.build, news);
   } catch (error) {
     console.error(`[rebuilds] could not tell the owner of ${show.slug} that its builds fail`, error);
   }

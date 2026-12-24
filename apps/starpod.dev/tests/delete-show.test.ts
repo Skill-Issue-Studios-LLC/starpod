@@ -315,9 +315,9 @@ describe('deleting a show', () => {
     let arrive = () => {};
     const sent = new Promise<void>((resolve) => (arrive = resolve));
     const { takeOffline } = platform.hosting;
-    const sending = vi.spyOn(platform.hosting, 'takeOffline').mockImplementation(async (projectId) => {
+    const sending = vi.spyOn(platform.hosting, 'takeOffline').mockImplementation(async (...args) => {
       await sent;
-      return takeOffline(projectId);
+      return takeOffline(...args);
     });
     const synced = billing.syncAfterBilling('leaving');
     await vi.waitFor(() => expect(sending).toHaveBeenCalled());
@@ -329,6 +329,47 @@ describe('deleting a show', () => {
     expect(await deleted).toBe(true);
     expect(await leftOf(show)).toEqual(nothing);
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  test('an offline page whose answer was lost goes with the show, and nothing looks for it again', async () => {
+    await makeShow('lostpage', { plan: active });
+    await publishes('lostpage', settings());
+    await store.updateShow('lostpage', { plan: canceled });
+    const show = await now('lostpage');
+    const { takeOffline } = platform.hosting;
+    vi.spyOn(platform.hosting, 'takeOffline').mockImplementationOnce(async (...args) => {
+      await takeOffline(...args);
+      throw new Error('socket hang up');
+    });
+    await billing.syncAfterBilling('lostpage');
+    expect((await store.deploymentsOf('lostpage'))[0]).toMatchObject({ state: 'building', offline: true });
+    expect(await deletion.deleteForOwner(show)).toBe(true);
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(await store.deploymentsOf('lostpage')).toEqual([]);
+    pass(HOUR);
+    const looked = vi.spyOn(platform.hosting, 'findDeployment');
+    await publish.refreshBuildingDeployments();
+    expect(looked).not.toHaveBeenCalled();
+  });
+
+  test('an email about failing builds that Resend answers after the show was deleted leaves nothing behind', async () => {
+    const { tellOwner } = await import('../src/server/rebuilds');
+    await makeShow('told', { plan: active });
+    await publishes('told', settings());
+    const show = await now('told');
+    let answer = () => {};
+    const mail = vi.spyOn(platform.mailer, 'sendRebuildFailing').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const failed = { seq: show.publication!.seq, siteUrl: '', fingerprint: '', startedAt: '', count: 2 };
+    const telling = tellOwner(show, { state: 'error', id: 'dpl_failed', target: 'production', message: 'exit code 1', failed }, false);
+    await vi.waitFor(() => expect(mail).toHaveBeenCalled());
+    await store.updateShow('told', { plan: canceled });
+    expect(await deletion.deleteForOwner(await now('told'))).toBe(true);
+    answer();
+    await telling;
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(await store.deploymentsOf('told')).toEqual([]);
+    const [row] = await db.select({ publication: t.show.publication }).from(t.show).where(eq(t.show.id, 'told'));
+    expect(row).toEqual({ publication: null });
   });
 
   test('a rebuild for a resumed plan is not sent to a show deleted meanwhile', async () => {

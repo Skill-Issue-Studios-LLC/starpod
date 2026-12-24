@@ -1,5 +1,7 @@
 // The one way a show's site gets built: Publish, a domain going live and
 // the feed cron call deploy(), and a preview deployPreview().
+import { waitUntil } from '@vercel/functions';
+
 import {
   buildingDeploymentIds,
   createdAtOf,
@@ -300,8 +302,7 @@ export const mayServe = (show: Show, deployments: Deployment[]): boolean =>
 
 /**
  * What production serves, as the host reports it: the published build, an
- * offline page, or anything else (an older build, or one whose record was
- * lost, such as an offline page whose response never came back). Asked of
+ * offline page, or anything else (such as an older build). Asked of
  * the host because a stalled request can land after a later one, so
  * Studio's own records can't say. Null while a production build settles.
  * A target that failed is 'failed', whatever it was meant to be, so a stuck
@@ -346,14 +347,9 @@ export async function takeOffline(showId: string): Promise<Deployment | null> {
       await deleteDeployment(pending.id);
       return null;
     }
-    let id: string;
-    try {
-      ({ id } = await platform.hosting.takeOffline(current.projectId));
-    } catch (error) {
-      // Accepted or not, the next pass asks Vercel what production serves.
-      await deleteDeployment(pending.id);
-      throw error;
-    }
+    // If this throws, the pending row stays, as in deploy(): Vercel may have
+    // taken the page, and only this row says that what it serves is one.
+    const { id } = await platform.hosting.takeOffline(current.projectId, pending.id);
     const deployment: Deployment = { ...startDeployment(id, 'production', new Date()), offline: true };
     await recordSubmitted(showId, pending.id, deployment);
     return deployment;
@@ -411,7 +407,8 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
-    await tellOwner(show, last, offline);
+    // Resend may take a minute to answer, and the other shows and the domains need the pass's time.
+    waitUntil(tellOwner(show, last, offline));
     if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
   }
   return rebuildPublished(show);

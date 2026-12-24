@@ -142,7 +142,7 @@ describe('deployment', () => {
         { ...startDeployment('d9', 'production', new Date('2026-12-08T00:00:00Z')), publishes: { ...publishes, failedBefore } },
         { state: 'error', message: 'm' }
       );
-    expect(failing()).toMatchObject({ failed: { seq: 3, count: 1, told: false, startedAt: '2026-12-08T00:00:00.000Z' } });
+    expect(failing()).toMatchObject({ failed: { seq: 3, count: 1, startedAt: '2026-12-08T00:00:00.000Z' } });
     expect(failing({ count: 4 })).toMatchObject({ failed: { count: 5 } });
   });
 });
