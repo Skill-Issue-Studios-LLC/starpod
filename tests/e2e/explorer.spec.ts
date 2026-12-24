@@ -1844,3 +1844,109 @@ test('plays an episode from its card', async ({ page }) => {
     card.getByRole('button', { name: /^Pause episode/ })
   ).toBeVisible();
 });
+
+test('a pause shows how far the episode got, and one near its start leaves the In progress cut', async ({
+  page
+}) => {
+  const id = (await cards(page).nth(1).getAttribute('data-id'))!;
+  const saved = () =>
+    page.evaluate(
+      (id) => Number(localStorage.getItem(`starpod:pos:${id}`)),
+      id
+    );
+  await page.evaluate(
+    (id) => localStorage.setItem(`starpod:pos:${id}`, '40'),
+    id
+  );
+  await page.reload();
+  const chip = page.locator('[data-xp-progress]');
+  await chip.click();
+  await expect(cards(page)).toHaveCount(1);
+  const card = page.locator(`.xp-card[data-id="${id}"]`);
+  const progress = () =>
+    card.evaluate((li: HTMLElement) =>
+      Number(li.style.getPropertyValue('--xp-progress'))
+    );
+  const before = await progress();
+  await card.getByRole('button', { name: /^Play episode/ }).click();
+  await expect
+    .poll(() =>
+      page
+        .locator('.starpod-media')
+        .evaluate((video: HTMLVideoElement) => video.currentTime)
+    )
+    .toBeGreaterThan(40);
+
+  await page.keyboard.press('l');
+  await expect.poll(saved).toBeGreaterThan(65);
+  await page.keyboard.press('k');
+  await expect(
+    card.getByRole('button', { name: /^Play episode/ })
+  ).toBeVisible();
+  await expect.poll(progress).toBeGreaterThan(before * 1.5);
+
+  // One at a time: each skip starts from where the last one landed.
+  while ((await saved()) >= 30) {
+    const from = await saved();
+    await page.keyboard.press('j');
+    await expect.poll(saved).toBeLessThan(from);
+  }
+  await expect(cards(page)).toHaveCount(0);
+  await expect(chip).toContainText('0');
+});
+
+test('a pause just past the start of an episode keeps its close-up open in the In progress cut', async ({
+  page
+}) => {
+  const id = (await cards(page).nth(1).getAttribute('data-id'))!;
+  await page.evaluate(
+    (id) => localStorage.setItem(`starpod:pos:${id}`, '40'),
+    id
+  );
+  await page.reload();
+  await page.locator('[data-xp-progress]').click();
+  await expect(cards(page)).toHaveCount(1);
+  const card = page.locator(`.xp-card[data-id="${id}"]`);
+  await card.getByRole('button', { name: /^Play episode/ }).click();
+  const media = page.locator('.starpod-media');
+  await expect
+    .poll(() => media.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(40);
+  await card.locator('.xp-art').click();
+  await expect(card).toHaveAttribute('data-on', '');
+  await expect(page).toHaveURL(/&open=/);
+
+  // Back to 28 seconds, which is saved as the seek lands and is not in
+  // progress, then K at 31, before the place is saved again.
+  const saves = await media.evaluate(
+    (video: HTMLVideoElement, key) =>
+      new Promise<Array<string | null>>((resolve) => {
+        const saves: Array<string | null> = [];
+        const save = () => saves.push(localStorage.getItem(key));
+        const tick = () => {
+          if (video.currentTime < 31 || video.currentTime > 40) {
+            return;
+          }
+          video.removeEventListener('timeupdate', tick);
+          save();
+          video.addEventListener('pause', () => {
+            save();
+            // (Whatever follows the pause has been drawn.)
+            requestAnimationFrame(() => setTimeout(() => resolve(saves)));
+          });
+          document.body.dispatchEvent(
+            new KeyboardEvent('keydown', { bubbles: true, key: 'k' })
+          );
+        };
+        video.addEventListener('timeupdate', tick);
+        video.currentTime = 28;
+      }),
+    `starpod:pos:${id}`
+  );
+  expect(saves[0]).toBe('28');
+  expect(Number(saves[1])).toBeGreaterThan(30);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(card).toHaveAttribute('data-on', '');
+  await expect(page.locator('[data-explorer]')).toHaveAttribute('data-open', '');
+  await expect(page).toHaveURL(/&open=/);
+});

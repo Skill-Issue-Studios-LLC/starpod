@@ -23,6 +23,7 @@ import {
   currentTime,
   isPlaying,
   miniClosed,
+  savedPlace,
   seekTo,
   setMedium
 } from 'starpod/src/components/state';
@@ -158,6 +159,22 @@ describe('the engine', () => {
     arrive();
     expect(play.mock.calls.length).toBe(plays);
     expect(isPlaying.value).toBe(false);
+  });
+
+  it('shows the last place saved once stopped, though no pause event will come', () => {
+    currentEpisode.value = episode('place', 'mp4');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    video.dispatchEvent(new Event('seeked'));
+    expect(localStorage.getItem(POSITION_PREFIX + 'place')).toBe('64');
+    expect(savedPlace.value?.id).not.toBe('place');
+
+    // The next source is loading: the element is paused already.
+    ready = 0;
+    setMedium('watch');
+    isPlaying.value = false;
+    expect(savedPlace.value).toEqual({ id: 'place', seconds: 64 });
   });
 
   it("doesn't save a source being reset as the next episode's progress", () => {

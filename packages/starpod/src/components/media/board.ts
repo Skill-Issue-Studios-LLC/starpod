@@ -28,6 +28,7 @@ import {
   dequeue,
   enqueue,
   islandAt,
+  islandMoving,
   moveInQueue,
   playEpisode,
   queue,
@@ -772,21 +773,17 @@ export function mountBoard(host: HTMLElement): Board {
   // opening the card only flips. The shelf is fetched and drawn ahead of
   // time, on idle once something has actually played (its clock has moved),
   // while the card is parked, and at the latest when the card first opens
-  // (only then, when the visitor asks to save data). Should it arrive with
-  // the card open, it waits for the island to land, then its covers fade in
-  // one after another.
+  // (only then, when the visitor asks to save data). Should it arrive as
+  // the island moves, it waits for the landing; with the card open, its
+  // covers then fade in one after another.
   let stopped = false;
-  function arrive() {
-    if (stopped) {
-      return;
+  const arrived = signal(false);
+  const stopArriving = effect(() => {
+    if (arrived.value && !islandMoving.value) {
+      arrived.value = false;
+      untracked(() => commit(() => {}));
     }
-    const island = document.getElementById('player');
-    if (open() && island?.hasAttribute('data-moving')) {
-      window.setTimeout(arrive, 100);
-      return;
-    }
-    commit(() => {});
-  }
+  });
   const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 200));
   const lean = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   // A shelf that failed to load is asked for again each time the card
@@ -817,7 +814,7 @@ export function mountBoard(host: HTMLElement): Board {
           return;
         }
         if (ok) {
-          arrive();
+          arrived.value = true;
           stopAsking();
         } else {
           failed.value = true;
@@ -834,6 +831,7 @@ export function mountBoard(host: HTMLElement): Board {
       stopClosing();
       stopState();
       stopAsking();
+      stopArriving();
     }
   };
 }
