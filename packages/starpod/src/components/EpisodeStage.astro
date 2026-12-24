@@ -88,13 +88,14 @@ const cast = await Promise.all(
   data-variant={variant}
 >
   {
-    split && cues?.length && (
+    variant === 'page' && (
       <script is:inline>
         // Before first paint: a script that opens on other lines than its
-        // first ones (LiveScript.tsx) doesn't show those first. Arriving by
-        // a link, this runs too late: Layout.astro asks instead.
-        if (new URLSearchParams(location.search).has('t')) {
-          document.currentScript.parentElement.dataset.opensLater = '';
+        // first ones (LiveScript.tsx) doesn't show those first, and the way
+        // out of a link's moment (StageControls.tsx) has its place. Arriving
+        // by a link, this runs too late: Layout.astro asks instead.
+        if (document.readyState === 'loading' && new URLSearchParams(location.search).has('t')) {
+          document.currentScript.parentElement.dataset.opensLater = 'load';
         }
       </script>
     )
