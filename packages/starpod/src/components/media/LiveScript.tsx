@@ -161,8 +161,9 @@ export default function LiveScript({ episode, opening }: Props) {
   // what follows waiting below it.
   const first = useComputed(() => {
     const moment = offered.value;
+    // A link's time is its line's, rounded down to the second.
     return moment?.id === episode.id && loaded.value?.length
-      ? cueIndexAt(loaded.value, moment.start + 0.25)
+      ? cueIndexAt(loaded.value, moment.start + 0.9)
       : 0;
   }).value;
   const idle = live === -1;

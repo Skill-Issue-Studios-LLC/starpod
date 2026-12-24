@@ -121,6 +121,21 @@ describe('LiveScript', () => {
     expect(liveLine(container)).toBe('Line two');
   });
 
+  it('waits on the line a link names though the line starts within that second', async () => {
+    vi.mocked(loadCues).mockResolvedValueOnce([
+      { s: 0, t: 'Before' },
+      { s: 10.9, t: 'Linked' },
+      { s: 12, t: 'After' }
+    ]);
+    const { container } = await mount('fraction');
+    let withdraw: ReturnType<typeof offerMoment>;
+    act(() => {
+      withdraw = offerMoment('fraction', { start: 10 });
+    });
+    expect(liveLine(container)).toBe('Linked');
+    act(() => withdraw!());
+  });
+
   it('renders only when the live line changes, and never for another episode’s clock', async () => {
     currentEpisode.value = episode('a');
     await mount('a');
