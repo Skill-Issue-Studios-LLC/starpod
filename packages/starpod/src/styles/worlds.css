@@ -173,15 +173,6 @@
   display: none;
 }
 
-.script[data-state='loading'] {
-  background: repeating-linear-gradient(
-    transparent 0 22px,
-    var(--line) 22px 34px,
-    transparent 34px 52px
-  );
-  opacity: 0.6;
-}
-
 /* Size, width, and case change instantly in the layout; LiveScript animates
    the move with transforms (FLIP) so text never re-wraps mid-motion. Only
    the color-ish properties transition here. */

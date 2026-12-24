@@ -255,4 +255,9 @@ describe('slugFinder', () => {
   it("reads every key as a slug for a source that says so, so a feed id can't claim another episode's rows", () => {
     expect(slugFinder(episodes, true)('two')).toBe('two');
   });
+
+  it.each([true, false])('finds a slug kept in decomposed letters (only slugs: %s)', (onlySlugs) => {
+    const cafe = [{ id: 'guid-3', episodeSlug: 'caf\u00e9' }] as Array<Episode>;
+    expect(slugFinder(cafe, onlySlugs)('cafe\u0301')).toBe('caf\u00e9');
+  });
 });

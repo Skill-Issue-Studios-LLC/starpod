@@ -160,7 +160,8 @@ async function main() {
     for (const record of response.data.records) {
       const doc = record.value as { path?: string };
       if (doc.path) {
-        existingPaths.add(doc.path);
+        // Slugs are NFC; a record from before they were may not be.
+        existingPaths.add(doc.path.normalize());
       }
     }
 

@@ -14,14 +14,7 @@ import {
 
 import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
 import { decodeEntities } from './entities';
-import { parseFeed } from './feed';
-import {
-  extractGuids,
-  extractPeopleByGuid,
-  extractVideosByGuid,
-  type FeedPerson,
-  type FeedVideo
-} from './feed-media';
+import { parseFeed, type FeedPerson, type FeedVideo } from './feed';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
@@ -47,7 +40,7 @@ function once<Args extends Array<unknown>, T>(
 // it gets longer than the optional transcripts' 10s.
 const FEED_TIMEOUT_MS = 30_000;
 
-const fetchFeedXml = once(async (url: string) => {
+async function fetchFeedXml(url: string) {
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS)
@@ -68,9 +61,8 @@ const fetchFeedXml = once(async (url: string) => {
     }
     throw error;
   }
-});
+}
 
-// The feed parsed once, from the shared feed text.
 const readFeed = once(async (url: string) => parseFeed(await fetchFeedXml(url)));
 
 // Inside Astro (dev, build, vitest) the config comes from the integration's
@@ -176,8 +168,19 @@ const Text = pipe(
   transform((text) => `${text}`)
 );
 
+/** The show as the feed has it, its artwork not optimized. */
+export async function readShow(config?: StarpodConfig): Promise<Show> {
+  const { title, description, image, link } = (await readFeed(
+    await resolveRssFeed(config)
+  )) as Show;
+  return { title, description, image, link };
+}
+
 export const getShowInfo = once(async (config?: StarpodConfig) => {
-  const showInfo = (await readFeed(await resolveRssFeed(config))) as Show;
+  const onDemand = config
+    ? null
+    : (await import('virtual:starpod/on-demand')).default;
+  const showInfo = onDemand ? { ...onDemand.show } : await readShow(config);
   const art = await optimizeImageSet(showInfo.image, {
     height: 640,
     width: 640,
@@ -192,6 +195,18 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
   let FeedSchema = object({
     items: array(
       object({
+        guid: optional(string()),
+        video: optional(object({ src: string(), type: string() })),
+        people: optional(
+          array(
+            object({
+              name: string(),
+              role: string(),
+              img: optional(string()),
+              href: optional(string())
+            })
+          )
+        ),
         title: pipe(Text, transform(decodeEntities)),
         // Absent without a pubDate, NaN when it doesn't parse.
         published: optional(union([number(), nan()])),
@@ -222,14 +237,7 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
   });
 
   const feedUrl = await resolveRssFeed(config);
-  const [feed, xml] = await Promise.all([readFeed(feedUrl), fetchFeedXml(feedUrl)]);
-  const videos = extractVideosByGuid(xml);
-  const people = extractPeopleByGuid(xml);
-  const guids = extractGuids(xml);
-  let items = parse(FeedSchema, feed).items.map((item, index) => ({
-    ...item,
-    guid: guids[index]
-  }));
+  const { items } = parse(FeedSchema, await readFeed(feedUrl));
 
   const slugs = episodeSlugs(items);
   const episodes: Array<Episode> = await Promise.all(
@@ -249,6 +257,8 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
           itunes_summary,
           content_encoded,
           guid,
+          video,
+          people,
           title,
           enclosures,
           episodeSlug,
@@ -268,10 +278,9 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
             enclosures.find((enclosure) =>
               enclosure.type?.toLowerCase().startsWith('audio/')
             ) ?? enclosures[0];
-          const id = guid ?? audioEnclosure.url;
 
           return {
-            id,
+            id: guid ?? audioEnclosure.url,
             title,
             content: episodeContent,
             description: truncate(htmlToText(description), 260),
@@ -294,8 +303,8 @@ const getFeedItems = once(async (config?: StarpodConfig) => {
               src: audioEnclosure.url,
               type: audioEnclosure.type ?? 'audio/mpeg'
             },
-            video: videos.get(id),
-            people: people.get(id)
+            video,
+            people
           };
         }
       )

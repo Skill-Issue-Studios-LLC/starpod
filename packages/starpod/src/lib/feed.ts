@@ -1,7 +1,8 @@
 /**
  * A podcast feed's XML as plain objects: the show, and each item with the
  * fields Starpod reads, named as `rss-to-json` named them (`itunes:episode`
- * is `itunes_episode`). Nothing is validated here; src/lib/rss.ts does that.
+ * is `itunes_episode`), and its guid, video and people. The other fields are
+ * not validated here; src/lib/rss.ts does that.
  */
 import { XMLParser, type ProcessEntitiesOptions } from 'fast-xml-parser';
 
@@ -13,12 +14,18 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
+// Text even when it reads as a number: a guid must stay as the feed writes
+// it ("007", 22 digits), since listeners' saved positions are kept under it.
+const TEXT_ONLY = new Set(['guid', 'podcast:person']);
+
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
   processEntities,
+  // null leaves the text as it is; the value itself lets it become a number.
+  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
@@ -28,16 +35,68 @@ type Node = any;
 const list = (value: Node): Array<Node> =>
   value === undefined ? [] : Array.isArray(value) ? value : [value];
 
-/** An element's text, whether or not it has attributes. */
-const text = (value: Node) => value?.$text ?? value;
-
-/** An element's text if it has some: an empty or attribute-only one has none. */
-const textIn = (value: Node): string | undefined => {
-  const found = text(value);
-  return (typeof found === 'string' || typeof found === 'number') && `${found}` !== ''
-    ? `${found}`
-    : undefined;
+/**
+ * An element's text, whether or not it has attributes: '' when it is empty,
+ * undefined when it isn't there. The first one's when it is repeated.
+ */
+const text = (value: Node) => {
+  const [node] = list(value);
+  return typeof node === 'object' ? (node.$text ?? '') : node;
 };
+
+/** An element's text if it has some. */
+const textIn = (value: Node): string | undefined => {
+  const found = `${text(value) ?? ''}`;
+  return found === '' ? undefined : found;
+};
+
+export interface FeedVideo {
+  src: string;
+  type: string;
+}
+
+export interface FeedPerson {
+  name: string;
+  /** The tag's role, lower case; the namespace's default is host. */
+  role: string;
+  img?: string;
+  href?: string;
+}
+
+const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
+
+function isVideoType(type: string): boolean {
+  const lower = type.toLowerCase();
+  return lower.startsWith('video/') || HLS_TYPES.includes(lower);
+}
+
+/** The stream of the first alternate enclosure that is video or HLS. */
+function videoOf(item: Node): FeedVideo | undefined {
+  return list(item['podcast:alternateEnclosure'])
+    .map((enclosure) => ({
+      src: list(enclosure['podcast:source'])[0]?.uri,
+      type: enclosure.type ?? ''
+    }))
+    .find(({ src, type }) => src && isVideoType(type));
+}
+
+/** An item's `<podcast:person>` tags that give a name. */
+function peopleOf(item: Node): Array<FeedPerson> | undefined {
+  const people = list(item['podcast:person']).flatMap((person) => {
+    const name = textIn(person)?.trim();
+    return name
+      ? [
+          {
+            name,
+            role: (person.role ?? 'host').toLowerCase(),
+            img: person.img || undefined,
+            href: person.href || undefined
+          }
+        ]
+      : [];
+  });
+  return people.length ? people : undefined;
+}
 
 export function parseFeed(xml: string) {
   const parsed = parser.parse(xml);
@@ -54,12 +113,19 @@ export function parseFeed(xml: string) {
     link: channel.link?.href ?? channel.link,
     image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
     items: list(channel.item ?? channel.entry).map((item: Node) => {
-      const date = item.pubDate ?? item.created;
+      const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
       // A field rss-to-json kept only when it was there and not empty.
       const field = (name: string): Node => item[name] || undefined;
-      const notes = field('content:encoded');
+      // The same for one read for its text, which may be the number 0.
+      const textField = (name: string): Node => {
+        const found = text(item[name]);
+        return found === '' ? undefined : found;
+      };
       return {
+        guid: textIn(item.guid)?.trim() || undefined,
+        video: videoOf(item),
+        people: peopleOf(item),
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.
@@ -67,21 +133,21 @@ export function parseFeed(xml: string) {
         description:
           textIn(group?.['media:description']) ??
           textIn(item.summary?.$text) ??
-          item.description ??
+          text(item.description) ??
           textIn(item.summary),
         published: date ? Date.parse(date) : undefined,
         enclosures: [
           ...list(item.enclosure),
           ...list(item['media:thumbnail']),
           ...list(item['media:content'])
-        ],
+        ].filter((enclosure) => enclosure.url),
         // Show notes are text even when they read as a number.
-        content_encoded: notes === undefined ? undefined : `${text(notes)}`,
+        content_encoded: textIn(item['content:encoded']),
         podcast_transcript: field('podcast:transcript'),
-        itunes_summary: field('itunes:summary'),
-        itunes_duration: field('itunes:duration'),
-        itunes_episode: field('itunes:episode'),
-        itunes_episodeType: field('itunes:episodeType'),
+        itunes_summary: textField('itunes:summary'),
+        itunes_duration: textField('itunes:duration'),
+        itunes_episode: textField('itunes:episode'),
+        itunes_episodeType: textField('itunes:episodeType'),
         itunes_season: textIn(item['itunes:season']),
         itunes_image: field('itunes:image')
       };

@@ -16,7 +16,7 @@ pnpm install
 pnpm dev
 ```
 
-The installer asks for your show's name, feed and host, then writes a project you can open at `http://localhost:4321`.
+The installer asks for your show's name, its feed, and whether you'll deploy to any Node host or to Vercel, then writes a project you can open at `http://localhost:4321`.
 
 ## What you get
 
