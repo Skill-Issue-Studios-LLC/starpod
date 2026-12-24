@@ -5,7 +5,6 @@ import type { EpisodeCollection } from './collections';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
-import type { CustomPage } from '../utils/pages';
 import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
 
