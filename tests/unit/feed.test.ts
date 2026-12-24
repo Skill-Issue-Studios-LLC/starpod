@@ -126,6 +126,50 @@ describe('parseFeed', () => {
   });
 });
 
+describe("an item's text", () => {
+  const itemOf = (fields: string) => parseFeed(feed(`<item>${fields}</item>`)).items[0];
+
+  it('is the same with attributes on its element as without', () => {
+    const fields = (attribute: string) =>
+      [
+        ['title', 'Tea'],
+        ['description', 'Notes'],
+        ['pubDate', 'Mon, 01 Jan 2024 00:00:00 GMT'],
+        ['content:encoded', 'Longer notes'],
+        ['itunes:summary', 'Summary'],
+        ['itunes:duration', '61'],
+        ['itunes:episode', '7'],
+        ['itunes:episodeType', 'bonus']
+      ]
+        .map(([tag, text]) => `<${tag}${attribute}>${text}</${tag}>`)
+        .join('');
+    const plain = itemOf(fields(''));
+
+    expect([plain.published, plain.itunes_episode]).toEqual([1704067200000, 7]);
+    expect(itemOf(fields(' xml:lang="en"'))).toEqual(plain);
+  });
+
+  it('is empty or absent in an element with only attributes', () => {
+    const item = itemOf('<title xml:lang="en"/><itunes:episode xml:lang="en"/><pubDate xml:lang="en"/>');
+
+    expect([item.title, item.itunes_episode, item.published]).toEqual(['', undefined, undefined]);
+  });
+
+  it('keeps episode 0', () => {
+    expect(itemOf('<itunes:episode>0</itunes:episode>').itunes_episode).toBe(0);
+  });
+});
+
+it('leaves out enclosures without an address', () => {
+  const [item] = parseFeed(
+    feed(
+      '<item><enclosure/><media:thumbnail>https://x.test/a.jpg</media:thumbnail><media:content url="https://x.test/a.mp3"/></item>'
+    )
+  ).items;
+
+  expect(item.enclosures).toEqual([{ url: 'https://x.test/a.mp3' }]);
+});
+
 describe("an item's video", () => {
   const videoOf = (enclosures: string) =>
     parseFeed(feed(`<item>${enclosures}</item>`)).items[0].video;

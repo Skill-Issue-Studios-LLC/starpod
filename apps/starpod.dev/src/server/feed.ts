@@ -135,7 +135,7 @@ const Episodes = v.array(
       []
     ),
     itunes_episode: v.optional(PlainText),
-    itunes_episodeType: v.optional(v.string())
+    itunes_episodeType: v.optional(PlainText)
   })
 );
 
