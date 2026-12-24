@@ -26,7 +26,9 @@ import {
   object,
   optional,
   parse,
+  pipe,
   string,
+  transform,
   union
 } from 'valibot';
 
@@ -36,8 +38,9 @@ import {
 } from '@bryanguffey/astro-standard-site';
 
 import starpodConfig from '../starpod.config';
+import { decodeEntities } from 'starpod/src/lib/entities';
+import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { parseFeed } from 'starpod/src/lib/feed';
-import { dasherize } from 'starpod/src/utils/dasherize';
 
 const BACKFILL = process.argv.includes('--backfill');
 // Set by the GitHub workflow when it has just triggered a site rebuild:
@@ -79,16 +82,32 @@ async function waitForPage(url: string) {
 export const FeedSchema = object({
   items: array(
     object({
-      title: string(),
+      // As the site reads it (src/lib/rss.ts): its page is named after it.
+      title: pipe(
+        union([string(), number()]),
+        transform((title) => decodeEntities(`${title}`))
+      ),
       // An episode without a pubDate is dated when it's published; one
       // whose pubDate doesn't parse (NaN) fails alone, below.
       published: optional(union([number(), nan()]), () => Date.now()),
       description: string(),
-      content_encoded: optional(string()),
-      itunes_episodeType: optional(string())
+      content_encoded: optional(string())
     })
   )
 });
+
+/** The feed's episodes, each with the path of the page the site has for it. */
+export function readEpisodes(xml: string) {
+  const feed = parseFeed(xml);
+  const { items } = parse(FeedSchema, feed);
+  const slugs = episodeSlugs(
+    items.map(({ title }, index) => ({ ...feed.items[index]!, title }))
+  );
+  return items.flatMap((item, index) => {
+    const slug = slugs[index];
+    return slug === undefined ? [] : { ...item, path: `/${slug}` };
+  });
+}
 
 async function main() {
   const identifier = process.env.ATPROTO_HANDLE;
@@ -113,12 +132,7 @@ async function main() {
   if (!response.ok) {
     throw new Error(`Fetching ${starpodConfig.rssFeed} failed: ${response.status}`);
   }
-  const feed = parseFeed(await response.text());
-  const { items } = parse(FeedSchema, feed);
-
-  const episodes = items.filter(
-    (item) => item.itunes_episodeType !== 'trailer'
-  );
+  const episodes = readEpisodes(await response.text());
 
   // Initialize publisher
   const publisher = new StandardSitePublisher({
@@ -146,7 +160,8 @@ async function main() {
     for (const record of response.data.records) {
       const doc = record.value as { path?: string };
       if (doc.path) {
-        existingPaths.add(doc.path);
+        // Slugs are NFC; a record from before they were may not be.
+        existingPaths.add(doc.path.normalize());
       }
     }
 
@@ -158,10 +173,8 @@ async function main() {
   // of feed ordering or previously failed publishes.
   if (WAIT_FOR_SITE && !BACKFILL) {
     const pendingUrls = episodes
-      .filter((episode) => !existingPaths.has(`/${dasherize(episode.title)}`))
-      .map(
-        (episode) => `${siteUrl.replace(/\/$/, '')}/${dasherize(episode.title)}`
-      );
+      .filter(({ path }) => !existingPaths.has(path))
+      .map(({ path }) => siteUrl.replace(/\/$/, '') + path);
     if (pendingUrls.length > 0) {
       console.log(
         `⏳ Waiting for rebuilt site to serve ${pendingUrls.length} new episode page(s)...`
@@ -176,8 +189,7 @@ async function main() {
   let failed = 0;
 
   for (const episode of episodes) {
-    const slug = dasherize(episode.title);
-    const path = `/${slug}`;
+    const { path } = episode;
 
     if (!BACKFILL && existingPaths.has(path)) {
       skipped++;

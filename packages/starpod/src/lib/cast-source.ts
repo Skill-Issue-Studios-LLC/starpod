@@ -52,6 +52,9 @@ export function slugFinder(episodes: Array<Episode>, onlySlugs = keys === 'slug'
     onlySlugs ? [] : episodes.map((episode) => [episode.id, episode.episodeSlug])
   );
   const slugs = new Set(episodes.map((episode) => episode.episodeSlug));
-  return (episode: string) =>
-    byId.get(episode) ?? (slugs.has(episode) ? episode : undefined);
+  return (episode: string) => {
+    // Slugs are NFC; one kept from before they were may not be.
+    const slug = episode.normalize();
+    return byId.get(episode) ?? (slugs.has(slug) ? slug : undefined);
+  };
 }
