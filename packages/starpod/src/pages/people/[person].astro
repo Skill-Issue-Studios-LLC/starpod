@@ -34,8 +34,8 @@ interface Props {
   person: PersonPage;
 }
 
-// A host's page would otherwise list the whole archive, which the explorer
-// already does better.
+// A host or a regular guest would otherwise have much of the archive listed
+// here, at 3 KB a row. The explorer already does that better.
 const MOST_ROWS = 12;
 
 const { person } = Astro.props;

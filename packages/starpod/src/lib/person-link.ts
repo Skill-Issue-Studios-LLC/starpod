@@ -27,7 +27,10 @@ export function personLink(href: string | null | undefined): PersonLink | undefi
   return { href: url.href, label: known[site] ?? site };
 }
 
-/** The same address, however it is written: no scheme, www or last slash. */
+/**
+ * The same address, however it is written: no scheme, www, last slash or
+ * case, since a profile's handle is the same one in any case.
+ */
 export const sameAddress = (href: string) =>
   href.toLowerCase().replace(/^https?:\/\/(?:www\.)?|\/+$/g, '');
 

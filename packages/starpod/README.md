@@ -415,8 +415,9 @@ episode instead.
 
 Everyone the show says something about has a page at `/people/<id>`: their
 photo, bio, links and episodes, and on each episode when a guest first
-speaks, if its transcript has times and names them. `/people` lists them all,
-and both have markdown twins. An episode's names link there.
+speaks, if its transcript has times and names them. It stops at their latest
+12 and links to the archive for the rest. `/people` lists them all, and both
+have markdown twins. An episode's names link there.
 
 - **Who has one.** Anyone on two or more episodes, or with a photo, link or
   bio. A guest known only by name on a single episode has none; their name
@@ -425,19 +426,27 @@ and both have markdown twins. An episode's names link there.
   and `href`, and for a host the config. `tursoCast()` has no column for a bio
   or link.
 - **Who is who.** A person is their cast `id`, or for the feed's people their
-  name as a slug, so an address changes only when the id does. Characters that
-  don't belong in a URL are replaced, with a short hash added to keep two such
-  ids apart. The feed can't tell two people of one name apart: give them ids
-  in the cast. A name with two links in the feed gets a build warning, and its
-  page shows neither.
+  name as a slug, so an address changes only when the id does. A slug that is
+  someone else's cast `id` gets a `~`. Characters that don't belong in a URL
+  are replaced, with a short hash added (`j-doe~d50cd4b1`) to keep two such ids
+  apart. The feed can't tell two people of one name apart: give them ids in the
+  cast. A name with two links in the feed gets a build warning, and its page
+  shows neither.
 - **Moving a guest from the feed to the cast.** Give them their name's slug as
   their cast `id` ("Jane Guest" is `jane-guest`), or the address of their page
   changes.
-- **Two spellings.** A feed name that is close to a cast name ("Jen Lee" and
-  "Jennifer Lee") counts as that person, with a build warning that names both.
-  Their page takes no link from the feed's spelling, and when the two spellings
-  have different links they are two people. To part them yourself, add the
-  other person to the cast.
+- **Two spellings.** A name in the feed or the config that is close to a cast
+  name ("Jen Lee" and "Jennifer Lee"), and to no other, counts as that person,
+  with a build warning that names both. So does a feed host's that is close to
+  a configured host's. Their page takes no link from the feed's spelling. When
+  both spellings have links and none agree they are two people, unless both are
+  hosts, whom feeds often link to the network's site. To part two people
+  yourself, add both to the cast.
+
+`/people` is one of Starpod's own pages, so an episode titled exactly "People"
+has its number in its address (`/people-18`), as one titled "About" or
+"Contact" does. A transcript file or cast entry named after its old slug needs
+the new one.
 
 ### Cast file
 

@@ -28,7 +28,8 @@ export interface PersonPage {
  * The last part of a person's address. It depends on their id alone, so no
  * one else joining the show can move it. An id that is safe in a URL is used
  * as it is; any other keeps what is safe and adds a hash of the whole id,
- * which keeps "j.doe" and "j/doe" apart.
+ * which keeps "j.doe" and "j/doe" apart. The "~" between them, which no id
+ * used as it is can have, keeps both apart from every other id.
  */
 export function personSlug(id: string): string {
   if (/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(id) && id === id.normalize('NFC')) {
@@ -39,8 +40,7 @@ export function personSlug(id: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-')
     .replace(/^[-\p{M}]+|-+$/gu, '');
-  const hash = createHash('sha256').update(id).digest('hex').slice(0, 8);
-  return safe ? `${safe}-${hash}` : hash;
+  return `${safe}~${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
 }
 
 async function gather(): Promise<Map<string, PersonPage>> {
@@ -83,7 +83,7 @@ async function gather(): Promise<Map<string, PersonPage>> {
 
   const pages = await Promise.all(
     [...everyone].map(async ([id, person]) => {
-      const host = await configuredHost(person.name);
+      const host = await configuredHost(id);
       // One name with two addresses may be two people, and the feed can't
       // say: neither address is used.
       const own = [...person.urls.values()];
@@ -184,10 +184,13 @@ export async function firstHeard(
   return speaker === undefined ? undefined : talk.get(speaker)!.first;
 }
 
-/** "Guest · 3 episodes · since 2025". */
+/**
+ * "Guest · 3 episodes · since 2025", without the year when any of the
+ * episodes has no date, since that one could be the first.
+ */
 export function factLine({ episodes, host }: PersonPage): string {
   const fact = personFact({ count: episodes.length, host });
-  return episodes.length > 1
+  return episodes.length > 1 && !episodes.some(({ undated }) => undated)
     ? `${fact} · since ${new Date(episodes.at(-1)!.published).getFullYear()}`
     : fact;
 }

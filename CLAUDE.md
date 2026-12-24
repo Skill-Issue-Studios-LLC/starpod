@@ -126,7 +126,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   everyone the show says something about, and the list of them.
   `src/lib/person-pages.ts` decides who has one and their address. Link a
   person through its `personHrefs()`, which falls back to the archive's
-  `/#guest=` filter.
+  `/#guest=` filter. Which person a name in the feed or the config is, and
+  their id, is decided in `src/lib/identity.ts` alone.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.

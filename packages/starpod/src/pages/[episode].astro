@@ -162,7 +162,7 @@ const hostPeople = await Promise.all(
   cast
     .filter((person) => person.isHost)
     .map(async (host) =>
-      personOf(host.name, await configuredHost(host.name), pageOf(host.id))
+      personOf(host.name, await configuredHost(host.id), pageOf(host.id))
     )
 );
 const guestPeople = cast
