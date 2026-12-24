@@ -17,7 +17,7 @@
  *
  * Client-only. Import it from islands, never from server code.
  */
-import { effect, signal } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
 import type Hls from 'hls.js';
 
 import { flipFrom, registerFlipTargets } from '../../motion/propflip';
@@ -39,11 +39,12 @@ import {
   playerExpanded,
   playNext,
   rememberRate,
+  savedPlace,
   seekTo,
   type Medium,
   type PlayableEpisode
 } from '../state';
-import { clip, clipEnds, inClip, leaveClip, leaveMoment, takeMoment } from './linked';
+import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment, taken } from './linked';
 import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -82,11 +83,12 @@ const RETRY_WINDOW_MS = 10_000;
 let recovered: { id: string; at: number } | null = null;
 /** Counts sources loaded, so a failure is handled once for the source it hit. */
 let generation = 0;
-/** Where a source that ran out of retries stopped, for the next Play. */
-let stoppedAt = 0;
 /** The episode whose playhead the element holds, once its source is ready. */
 let playhead: string | null = null;
-/** Where the source being loaded starts; a seek or skip meanwhile moves it. */
+/**
+ * Where the player last sent the playhead: a source still loading starts
+ * there, and one that ran out of retries loads again from there.
+ */
 let startAt = 0;
 /**
  * Episodes whose video host refused a CORS request: their video plays
@@ -117,7 +119,7 @@ function recover(source = generation) {
     // again (a failed element refuses play() until a new load).
     swapping = false;
     loaded = null;
-    stoppedAt = at;
+    startAt = at;
     isPlaying.value = false;
     return;
   }
@@ -132,6 +134,20 @@ function recover(source = generation) {
     recovered = { id: episode.id, at: now };
   }
   void loadSource(episode, activeMedium.value, { at, resume });
+}
+
+/** The last place saved, playing or not. */
+let lastPlace: { id: string; seconds: number } | null = null;
+
+function keepPlace(id: string, seconds: number) {
+  const place = savePosition(id, seconds);
+  if (place === undefined) {
+    return;
+  }
+  lastPlace = { id, seconds: place };
+  if (!isPlaying.peek()) {
+    savedPlace.value = lastPlace;
+  }
 }
 
 /** play() returns a promise in modern browsers and nothing in older ones. */
@@ -195,16 +211,10 @@ function createElement(): HTMLVideoElement {
   // the visitor, not the network.
   video.addEventListener('seeking', () => {
     showTime();
-    if (!loading()) {
-      const id = currentEpisode.peek()?.id;
-      const at = video.currentTime;
-      // The browser's own controls seek for the visitor; a source going to
-      // where it starts does not.
-      if (Math.abs(at - startAt) > 1) {
-        leaveMoment(id, at);
-      } else {
-        leaveClip(id, at);
-      }
+    // Anywhere the player did not send it, the visitor did, with the
+    // browser's own controls.
+    if (!loading() && Math.abs(video.currentTime - startAt) > 1) {
+      leaveMoment(currentEpisode.peek()?.id, video.currentTime);
     }
   });
   // Ready once it has a frame to show: until then an episode's stage keeps
@@ -217,11 +227,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });
@@ -247,14 +264,24 @@ function createElement(): HTMLVideoElement {
   video.addEventListener('ended', () => {
     const id = currentEpisode.value?.id;
     isPlaying.value = false;
-    // A clip that runs to the end of the episode stops there, like any other.
-    if (clipEnds(id, Infinity) || inClip(id)) {
-      return;
+    const under = inClip(id);
+    if (under) {
+      // The file goes no further than its clip: the listener's own place is
+      // still somewhere else.
+      clip.value = { ...under, phase: 'over' };
+      if (under.phase !== 'through') {
+        return;
+      }
+    } else if (id) {
+      keepPlace(id, 0);
     }
-    if (id) {
-      savePosition(id, 0);
-    }
-    playNext();
+    batch(() => {
+      // Nobody pressed Play on the link of the page that is open: Up next
+      // starts its episode where the listener left it.
+      if (playNext() && offered.peek()?.id === currentEpisode.peek()?.id) {
+        offered.value = null;
+      }
+    });
   });
 
   return video;
@@ -269,7 +296,7 @@ function saveProgress() {
   const id = currentEpisode.value?.id;
   if (element && id && id === playhead && !inClip(id)) {
     lastSaved = element.currentTime;
-    savePosition(id, element.currentTime);
+    keepPlace(id, element.currentTime);
   }
 }
 
@@ -394,7 +421,7 @@ async function loadSource(
     }
     swapping = false;
     // A link can name a time the feed's length has and the file does not.
-    if (startAt === moment && startAt >= video.duration) {
+    if (startAt === taken && startAt >= video.duration) {
       clip.value = null;
       waitAt(resumePoint(episode.id));
     }
@@ -472,14 +499,10 @@ export function seek(seconds: number) {
     return;
   }
   leaveMoment(currentEpisode.peek()?.id, seconds);
-  // A source that ran out of retries loads again from here.
-  stoppedAt = seconds;
-  if (loading()) {
-    waitAt(seconds);
-    return;
+  if (!loading()) {
+    element.currentTime = seconds;
   }
-  element.currentTime = seconds;
-  currentTime.value = seconds;
+  waitAt(seconds);
 }
 
 /** Is the media element (or its container) showing fullscreen right now? */
@@ -836,7 +859,7 @@ export function startEngine() {
       const episode = currentEpisode.value;
       if (!loaded) {
         // Its source ran out of retries: Play loads it again.
-        void loadSource(episode, activeMedium.peek(), { at: stoppedAt, resume: true });
+        void loadSource(episode, activeMedium.peek(), { at: startAt, resume: true });
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
         // So is the listener's own place, when the file ended before its clip.
@@ -853,7 +876,10 @@ export function startEngine() {
           safePlay(element);
         }
       }
+    } else if (element.paused) {
+      savedPlace.value = lastPlace;
     } else {
+      // (Its `pause` event saves the place, and shows it.)
       element.pause();
     }
     if ('mediaSession' in navigator) {

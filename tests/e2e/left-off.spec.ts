@@ -130,6 +130,20 @@ test('a link to a moment comes first', async ({ page }) => {
   await expect(passage(page)).toBeHidden();
 });
 
+test("a clip left halfway is no break from the listener's own place", async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await leave(page, markdownAndFeed, 212, 20 * HOUR);
+  await page.goto(`${markdownAndFeed.path}?t=95&end=130`);
+  await actions(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95.5);
+  await actions(page).getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(() => playing(page)).toBe(false);
+
+  await page.goto(markdownAndFeed.path);
+  await expect(passage(page)).toContainText('Where you left off · 3:25 · Ada Lovelace');
+  await expect(actions(page).getByRole('button', { name: 'Resume at 3:32' })).toBeVisible();
+});
+
 test('without a transcript, the episode resumes as ever', async ({ page }) => {
   await leave(page, ethics, 212, 20 * HOUR);
   await page.goto(ethics.path);
@@ -161,6 +175,9 @@ test('on a phone the words sit under the picture, and nothing moves to fit them'
   const title = page.locator('.stage-title');
   await expect(title).toBeVisible();
   const before = (await title.boundingBox())!;
+  // The lines the page came with are not the ones it opens on.
+  await expect(page.locator('.script-line').first()).toBeAttached();
+  await expect(page.locator('.script-line').first()).toBeHidden();
 
   answer();
   await expect(passage(page)).toBeInViewport({ ratio: 1 });
@@ -178,11 +195,17 @@ test('on a phone, a link from another page arrives with the title in its place',
     link.textContent = 'Go';
     document.querySelector('main')!.prepend(link);
     const seen: Array<number> = [];
-    Object.assign(window, { seen });
+    const lines: Array<string> = [];
+    Object.assign(window, { seen, lines });
     // Where the title is as the swap ends, when Chromium first lays it out,
-    // and at each frame from then on.
+    // and at each frame from then on; and the lines on screen meanwhile.
     const look = () => {
       seen.push(Math.round(document.querySelector('.stage-title')!.getBoundingClientRect().y));
+      for (const line of document.querySelectorAll('.script-line')) {
+        if (getComputedStyle(line).visibility === 'visible') {
+          lines.push(line.textContent!);
+        }
+      }
       requestAnimationFrame(look);
     };
     document.addEventListener('astro:after-swap', () => queueMicrotask(look));
@@ -191,4 +214,6 @@ test('on a phone, a link from another page arrives with the title in its place',
   await expect(passage(page)).toBeInViewport({ ratio: 1 });
   const seen = await page.evaluate(() => (window as unknown as { seen: Array<number> }).seen);
   expect([...new Set(seen)]).toHaveLength(1);
+  // The lines the page came with are not the ones it opens on.
+  expect(await page.evaluate(() => (window as unknown as { lines: Array<string> }).lines)).toEqual([]);
 });

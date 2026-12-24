@@ -7,7 +7,7 @@ import process from 'node:process';
 import { http, HttpResponse, passthrough } from 'msw';
 import { setupServer } from 'msw/node';
 
-import { respond } from './routes.mjs';
+import { ORIGINS, respond } from './routes.mjs';
 
 /**
  * The body as a stream that has already ended. MSW never settles a reader's
@@ -27,6 +27,11 @@ const server = setupServer(
   http.all(
     /^https?:\/\/[^/]+\.fixture\.example\//,
     ({ request }) => {
+      // The built site's server runs with the feed's host down: its on-demand
+      // pages must not need it.
+      if (process.env.FEED_DOWN && request.url.startsWith(ORIGINS.feed)) {
+        return HttpResponse.error();
+      }
       const { status, headers, body } = respond(
         request.url,
         request.headers.get('range')

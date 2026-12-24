@@ -19,17 +19,20 @@ export function markHeard(id: string) {
 /**
  * Save where the visitor is in an episode, and that they are there now. A
  * place saved again unchanged (a paused page reloading or closing) is not
- * listening, so it keeps its time.
+ * listening, so it keeps its time. Returns the place, or undefined when it
+ * could not be saved.
  */
-export function savePosition(id: string, seconds: number) {
-  const place = String(Math.floor(seconds));
+export function savePosition(id: string, seconds: number): number | undefined {
+  const place = Math.floor(seconds);
   try {
-    if (localStorage.getItem(POSITION_PREFIX + id) !== place) {
-      localStorage.setItem(POSITION_PREFIX + id, place);
+    if (localStorage.getItem(POSITION_PREFIX + id) !== String(place)) {
+      localStorage.setItem(POSITION_PREFIX + id, String(place));
       markHeard(id);
     }
+    return place;
   } catch {
     // As above.
+    return undefined;
   }
 }
 
