@@ -28,9 +28,19 @@ export const headingId = (heading: string) =>
     .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-')}`;
 
-/** Each section's id, if it has a heading. One heading used again counts on, as markdown's do: "rates-1". */
-export function sectionIds(sections: Array<Pick<PageSection, 'heading'>>): Array<string | undefined> {
-  const taken = new Set<string>();
+/**
+ * Each section's id, if it has a heading. One heading used again counts on, as
+ * markdown's do: "rates-1". A heading within the page's texts keeps its id, so
+ * the links to it still work.
+ */
+export async function sectionIds({ intro, sections }: Pick<CustomPage, 'intro' | 'sections'>): Promise<Array<string | undefined>> {
+  const texts = sections.flatMap((section) => [
+    section.intro,
+    ...(section.type === 'text' ? [section.body] : []),
+    ...(section.type === 'questions' ? section.items.map(({ answer }) => answer) : [])
+  ]);
+  const html = await Promise.all([intro, ...texts].map((text) => text && renderMarkdown(text)));
+  const taken = new Set(Array.from(html.join('').matchAll(/ id="([^"]+)"/g), ([, id]) => id));
   return sections.map(({ heading }) => {
     if (!heading) return undefined;
     const plain = headingId(heading);
@@ -147,7 +157,7 @@ type Sponsor = { name: string; url: string };
 
 /** A link in markdown, with whatever would end its address early encoded. */
 const linkLine = (label: string, href: string) =>
-  `[${literalLine(label)}](${href.trim().replace(/[\s()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)})`;
+  `[${literalLine(label)}](${href.trim().replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29')).replace(/[\s<>]/g, encodeURIComponent)})`;
 
 const buttonLines = (buttons: Array<{ label: string; href: string }>) =>
   buttons.map(({ label, href }) => `- ${linkLine(label, href)}`).join('\n');

@@ -26,7 +26,7 @@ if (taken) {
   );
 }
 
-const ids = sectionIds(page.sections);
+const ids = await sectionIds(page);
 const intro = page.intro && (await renderMarkdown(page.intro));
 const photo = page.photo && (await pagePhoto(page.photo.src));
 const description =

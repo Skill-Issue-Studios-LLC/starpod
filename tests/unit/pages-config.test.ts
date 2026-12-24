@@ -80,18 +80,29 @@ describe('page markdown', () => {
     expect(`#${headingId('हमारे प्रायोजक')}`).toBe(pageHref('#हमारे-प्रायोजक'));
   });
 
-  it('gives sections with one heading an id each', () => {
-    expect(
-      sectionIds([{ heading: 'Rates' }, {}, { heading: 'Rates!' }, { heading: 'Rates' }]).map((id) =>
-        id?.replace('user-content-', '')
-      )
-    ).toEqual(['rates', undefined, 'rates-1', 'rates-2']);
+  const text = (heading?: string, body = 'Words.') => ({ type: 'text' as const, heading, body });
+
+  it('gives sections with one heading an id each', async () => {
+    const ids = await sectionIds({ sections: [text('Rates'), text(), text('Rates!'), text('Rates')] });
+    expect(ids.map((id) => id?.replace('user-content-', ''))).toEqual(['rates', undefined, 'rates-1', 'rates-2']);
+  });
+
+  it('leaves a heading within the texts the id its links go to', async () => {
+    const ids = await sectionIds({
+      intro: '## Hello',
+      sections: [
+        text('Player', '## Player\n\n[down](#player)'),
+        text('Hello'),
+        { type: 'questions', heading: 'Why', items: [{ question: 'Why?', answer: '### Why' }] }
+      ]
+    });
+    expect(ids).toEqual(['user-content-player-1', 'user-content-hello-1', 'user-content-why-1']);
   });
 
   it('writes plain text as it reads, not as markup', async () => {
     const [sponsor] = withPages([
       page({
-        buttons: [{ label: 'Buy\n# now [here]', href: 'https://a.example/x_(y) z' }],
+        buttons: [{ label: 'Buy\n# now [here]', href: 'https://a.example/x_(y) z\u00a0é' }],
         sections: [
           { type: 'photos', items: [{ src: 'a.jpg', alt: '', caption: '*Not* bold' }] },
           { type: 'quotes', items: [{ text: '# One\n\nTwo', name: 'Ada' }] }
@@ -101,7 +112,7 @@ describe('page markdown', () => {
     expect(await pageMarkdown(sponsor!, [])).toBe(
       [
         '# Sponsor',
-        '- [Buy \\# now \\[here\\]](https://a.example/x_%28y%29%20z)',
+        '- [Buy \\# now \\[here\\]](https://a.example/x_%28y%29%20z%C2%A0é)',
         '- Photo: \\*Not\\* bold',
         '> \\# One\n>\n> Two\n>\n> Ada\n'
       ].join('\n\n')
