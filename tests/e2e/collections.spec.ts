@@ -78,6 +78,12 @@ test('the collections page, the nav, home and an episode link to collections', a
   await expect(page.getByText(/^In (the )?collection/)).toHaveCount(0);
 });
 
+test('a page rendered on demand links to collections too', async ({ page }) => {
+  await page.goto('/no-such-page');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Collections' }).click();
+  await expect(page).toHaveURL('/collections');
+});
+
 test('a collection without episodes is not published', async ({ request }) => {
   expect((await request.get('/collections/zebras')).status()).toBe(404);
   expect(await (await request.get('/collections.html.md')).text()).not.toContain('Zebras');

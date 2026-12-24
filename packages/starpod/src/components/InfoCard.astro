@@ -1,6 +1,6 @@
 ---
 import starpodConfig from 'virtual:starpod/config';
-import { collections } from 'virtual:starpod/pages';
+import onDemand from 'virtual:starpod/on-demand';
 import { getCollections } from '../lib/collections';
 import type { NavLinkIcon } from '../utils/config';
 import {
@@ -56,11 +56,7 @@ const items: Array<{
     external: isExternal(link.href)
   }))
 ];
-// An on-demand page (the 404) goes by the config alone, rather than fetch the
-// feed on every request to see which collections have episodes.
-const hasCollections = Astro.isPrerendered
-  ? (await getCollections()).length > 0
-  : collections.length > 0;
+const hasCollections = onDemand?.hasCollections ?? (await getCollections()).length > 0;
 if (hasCollections && !links.some((link) => opens(link.href) === '/collections')) {
   items.unshift({ href: '/collections', Icon: StackIcon, label: 'Collections' });
 }

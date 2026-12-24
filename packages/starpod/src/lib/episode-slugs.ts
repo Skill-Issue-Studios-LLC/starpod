@@ -41,7 +41,9 @@ export const episodeNumber = (
  * neighbor's: feeds list the newest first, or a few the oldest. Where dates
  * tie, the lower number is older, whatever is added to the feed later.
  */
-function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedItem]> {
+export function oldestFirst<T extends Pick<FeedItem, 'published' | 'itunes_episode'>>(
+  items: Array<T>
+): Array<[index: number, item: T]> {
   const dates = items.flatMap(({ published }) => published || []);
   const ordered = [...items.entries()];
   if (!(dates[0]! < dates.at(-1)!)) {
@@ -65,12 +67,15 @@ function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedIt
  *
  * Where a title repeats, the oldest episode has the plain slug and the others
  * add their number. So does a title that is a page of Starpod's own, such as
- * "Contact". A slug depends on older episodes alone, so a new one never moves
- * a link already shared.
+ * "Contact" (`reserved`, from reservedPaths()). A slug depends on older
+ * episodes alone, so a new one never moves a link already shared.
  */
-export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> {
+export function episodeSlugs(
+  items: Array<FeedItem>,
+  reserved: ReadonlySet<string> = RESERVED
+): Array<string | undefined> {
   const slugs = new Array<string | undefined>(items.length).fill(undefined);
-  const taken = new Set(RESERVED);
+  const taken = new Set(reserved);
   for (const [index, item] of oldestFirst(items)) {
     if (item.itunes_episodeType === 'trailer' || !playable(item.enclosures).length) {
       continue;

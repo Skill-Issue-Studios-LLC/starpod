@@ -5,7 +5,6 @@ export const RESERVED: ReadonlySet<string> = new Set([
   '_starpod',
   'about',
   'api',
-  'collections',
   'contact',
   'episodes-index',
   'for-llms',
@@ -13,3 +12,10 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'pagefind',
   'transcript-index'
 ]);
+
+/**
+ * RESERVED, and `collections` on a site that has some. Any other site keeps
+ * its own page there, or an episode of that name.
+ */
+export const reservedPaths = (collections?: ReadonlyArray<unknown>): ReadonlySet<string> =>
+  collections?.length ? new Set([...RESERVED, 'collections']) : RESERVED;

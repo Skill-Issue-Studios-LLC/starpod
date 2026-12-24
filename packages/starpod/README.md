@@ -404,6 +404,12 @@ The pages have markdown twins and are in `llms.txt` and the sitemap. A
 collection with no episodes isn't published, and a site with no collections
 gets none of this.
 
+With `collections` set, `/collections` is one of Starpod's own pages. A page
+in `pages` can't have that path, and an episode titled exactly "Collections"
+gets its number in its address (`/collections-18`), as one titled "About" or
+"Contact" does. A transcript file or cast entry named after its old slug needs
+the new one. Without collections, the path stays free for either.
+
 ## Transcripts
 
 Drop `<episode-number>.md` files into `src/content/transcripts/` and add a

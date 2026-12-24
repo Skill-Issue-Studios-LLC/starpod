@@ -9,7 +9,7 @@ export interface Props {
 
 const { episode } = Astro.props;
 const collections = (await getCollections()).filter(({ episodes }) =>
-  episodes.some(({ id }) => id === episode.id)
+  episodes.some(({ episodeSlug }) => episodeSlug === episode.episodeSlug)
 );
 ---
 

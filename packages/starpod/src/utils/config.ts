@@ -2,6 +2,7 @@ import {
   array,
   check,
   custom,
+  forward,
   instance,
   minLength,
   nonEmpty,
@@ -229,7 +230,7 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
-const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
+const OptionsSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
     nonEmpty('blurb is required — a one-line tagline for your show')
@@ -289,6 +290,18 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   ),
   head: HeadSchema
 });
+
+const StarpodConfigSchema = pipe(
+  OptionsSchema,
+  forward(
+    check(
+      ({ collections, pages }) =>
+        !collections?.length || !pages?.some(({ path }) => path.split('/')[0] === 'collections'),
+      'a page can’t be at "collections" on a site that has collections; give it another path'
+    ),
+    ['pages']
+  )
+);
 
 /** Whether a value survives JSON.stringify unchanged. */
 function isJson(value: unknown): boolean {
