@@ -88,6 +88,10 @@ const SPOKEN_DELAY = 300;
 /** The transcripts' search, on no page until the palette opens. */
 const loadTranscriptSearch = () => import('./transcript-search');
 
+/** How long, in ms, the list before typing waits for the people before the
+ * episodes stand in for them. */
+const PEOPLE_WAIT = 1000;
+
 /** A row's element id, stable across re-filters, for the input's
  * aria-activedescendant. */
 const optionId = (item: Item) => `sp-option-${item.key}`;
@@ -155,9 +159,13 @@ function findTrigger() {
 export default function SearchDialog() {
   const [query, setQuery] = useState('');
   const [episodes, setEpisodes] = useState<PaletteEpisode[]>();
-  // Undefined until they land; empty if the show names no one, or they
-  // failed to load, and the episodes stand in.
-  const [people, setPeople] = useState<PalettePerson[]>();
+  // Empty if the show names no one, or they failed to load.
+  const [people, setPeople] = useState<PalettePerson[]>([]);
+  // Whether the people have answered. Before typing the list waits for them,
+  // but once they are late the episodes stand in until they land.
+  const [peopleState, setPeopleState] = useState<'waiting' | 'late' | 'done'>(
+    'waiting'
+  );
   // The show-notes search: undefined while it loads, false if this visit
   // has none (`astro dev`, or the index failed to load).
   const [notesReady, setNotesReady] = useState<boolean>();
@@ -182,11 +190,15 @@ export default function SearchDialog() {
   // against them then.
   useLayoutEffect(() => {
     if (open) {
+      // A palette opened again keeps the list it had while it asks again.
+      setPeopleState((state) => (state === 'done' ? 'late' : state));
+      const timer = setTimeout(() => setPeopleState('late'), PEOPLE_WAIT);
       loadPalettePeople()
         .then(setPeople)
-        .catch((error: unknown) => {
-          console.error(error);
-          setPeople([]);
+        .catch(console.error)
+        .finally(() => {
+          clearTimeout(timer);
+          setPeopleState('done');
         });
       loadPaletteEpisodes().then(setEpisodes).catch(console.error);
       void loadNotesSearch().then((notesSearch) =>
@@ -195,6 +207,7 @@ export default function SearchDialog() {
       // Here before the first query has been still for SPOKEN_DELAY. If it
       // fails, the search that wants it answers with nothing.
       loadTranscriptSearch().catch(() => {});
+      return () => clearTimeout(timer);
     }
   }, [open]);
 
@@ -313,15 +326,15 @@ export default function SearchDialog() {
       episode
     });
     if (!typed) {
-      if (!people) {
-        return [];
+      if (people.length) {
+        return people.slice(0, 6).map(asPerson);
       }
-      return people.length
-        ? people.slice(0, 6).map(asPerson)
+      return peopleState === 'waiting'
+        ? []
         : (episodes ?? []).slice(0, 8).map(asEpisode);
     }
     return [
-      ...(people ?? [])
+      ...people
         .filter((person) => matchesWords(person.label, typed))
         .slice(0, 3)
         .map(asPerson),
@@ -347,7 +360,16 @@ export default function SearchDialog() {
         })
       )
     ];
-  }, [typed, episodes, found, people, notesHits, bySlug, spokenHits]);
+  }, [
+    typed,
+    episodes,
+    found,
+    people,
+    peopleState,
+    notesHits,
+    bySlug,
+    spokenHits
+  ]);
   const shown = new Set(items.map((item) => item.kind));
   // Why a search too broad for the transcripts lists none of them.
   const tooMany =
@@ -360,7 +382,7 @@ export default function SearchDialog() {
   // here and the show notes have answered this query too, or there are none
   // to ask, and so have the transcripts.
   const searching =
-    !people ||
+    peopleState !== 'done' ||
     !episodes ||
     (notesReady !== false && notes?.query !== typed) ||
     spoken?.query !== typed;
@@ -626,7 +648,7 @@ export default function SearchDialog() {
                   ? searching
                     ? 'Searching...'
                     : 'Nothing found'
-                  : people
+                  : peopleState === 'done'
                     ? 'Start typing to search episodes...'
                     : 'Loading...'}
               </div>

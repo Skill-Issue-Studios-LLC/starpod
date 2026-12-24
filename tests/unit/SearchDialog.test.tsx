@@ -317,7 +317,7 @@ describe('SearchDialog', () => {
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
   });
 
-  it('says it is loading while the people are slow, then shows them', async () => {
+  it('says it is loading, then shows episodes while the people are slow, then them', async () => {
     vi.resetModules();
     const { default: FreshDialog } =
       await import('starpod/src/components/SearchDialog');
@@ -344,8 +344,13 @@ describe('SearchDialog', () => {
     fireEvent.input(input, { target: { value: 'argyle' } });
     expect(await screen.findByText('Searching...')).toBeInTheDocument();
     fireEvent.input(input, { target: { value: '' } });
-    expect(await screen.findByText('Loading...')).toBeInTheDocument();
-    expect(screen.queryAllByRole('option')).toEqual([]);
+    await waitFor(
+      () =>
+        expect(screen.getAllByRole('option')[0]).toHaveTextContent(
+          'Episode One'
+        ),
+      { timeout: 3000 }
+    );
 
     landPeople(people);
     await waitFor(() =>
@@ -376,6 +381,62 @@ describe('SearchDialog', () => {
       expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')
     );
     expect(errors).toHaveBeenCalledOnce();
+    freshOpen.value = false;
+  });
+
+  it('waits for people asked for again before it says nothing was found', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let landPeople = (_people: typeof people) => {};
+    let asked = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url !== '/api/palette-people.json') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockEpisodes)
+        });
+      }
+      return Promise.resolve(
+        ++asked === 1
+          ? { ok: false, status: 500 }
+          : {
+              ok: true,
+              json: () => new Promise((resolve) => (landPeople = resolve))
+            }
+      );
+    });
+    freshOpen.value = true;
+    render(<FreshDialog />);
+    const type = (value: string) =>
+      fireEvent.input(screen.getByPlaceholderText('Search episodes'), {
+        target: { value }
+      });
+    await screen.findAllByRole('option');
+    type('argyle');
+    expect(await screen.findByText('Nothing found')).toBeInTheDocument();
+
+    act(() => {
+      freshOpen.value = false;
+    });
+    act(() => {
+      freshOpen.value = true;
+    });
+    expect(asked).toBe(2);
+    // The episodes stay, with nothing to wait for before typing.
+    expect((await screen.findAllByRole('option'))[0]).toHaveTextContent(
+      'Episode One'
+    );
+    type('argyle');
+    // Long enough for every other source to have answered.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+
+    landPeople(people);
+    expect(await screen.findByRole('option')).toHaveTextContent('Adam Argyle');
     freshOpen.value = false;
   });
 
