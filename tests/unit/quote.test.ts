@@ -187,6 +187,16 @@ describe("a link's lines", () => {
     expect(words({ start: 15 })).toEqual(['Hi.', 'Still going.']);
   });
 
+  it('are the untimed opening ones, for a quote of them', () => {
+    show(`<p>Before any time.</p><ul><li>An item.</li></ul>${turn(5, 'Hello there.')}`);
+    const { moment } = quoteFrom(root, select('any time'))!;
+    expect(moment).toEqual({ start: 0, end: 6 });
+    expect(quotedLines(linesOf(root), moment).map(({ el }) => el.textContent)).toEqual([
+      'Before any time.',
+      'An item.'
+    ]);
+  });
+
   it('are the line under way when the time falls inside one', () => {
     expect(starts({ start: 12 })).toEqual([10]);
     expect(starts({ start: 3 })).toEqual([]);
