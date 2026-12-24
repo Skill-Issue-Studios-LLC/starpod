@@ -11,6 +11,7 @@
  */
 import { getImage, inferRemoteSize } from 'astro:assets';
 import type { UnresolvedImageTransform } from 'astro';
+import onDemand from 'virtual:starpod/on-demand';
 
 const READ_TIMEOUT_MS = 10_000;
 
@@ -26,6 +27,9 @@ const positive = (n: number) => Number.isFinite(n) && n > 0;
  * `width="0"`).
  */
 export function remoteSize(src: string): Promise<RemoteSize | undefined> {
+  if (onDemand && Object.hasOwn(onDemand.images, src)) {
+    return Promise.resolve(onDemand.images[src] ?? undefined);
+  }
   if (!sizes.has(src)) {
     sizes.set(
       src,

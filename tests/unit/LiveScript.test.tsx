@@ -15,6 +15,7 @@ vi.mock('starpod/src/components/media/cue-cache', async (original) => ({
 }));
 
 import LiveScript from 'starpod/src/components/media/LiveScript';
+import { loadCues } from 'starpod/src/components/media/cue-cache';
 import { currentEpisode, currentTime } from 'starpod/src/components/state';
 
 const episode = (slug: string) => ({
@@ -29,7 +30,7 @@ const liveLine = (container: Element) =>
   container.querySelector('.script-line[data-d="0"] .script-text')?.textContent;
 
 async function mount(slug: string) {
-  const view = render(<LiveScript episode={episode(slug)} />);
+  const view = render(<LiveScript episode={episode(slug)} opening={lines} />);
   await act(async () => {});
   return view;
 }
@@ -79,6 +80,16 @@ describe('LiveScript', () => {
       currentTime.value = 29.8;
     });
     expect(liveLine(container)).toBe('Line three');
+  });
+
+  it('shows the lines the page came with until the rest arrive, and when they cannot be fetched', async () => {
+    let answer!: (cues: typeof lines) => void;
+    vi.mocked(loadCues).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { container } = render(<LiveScript episode={episode('slow')} opening={lines.slice(0, 2)} />);
+    expect(liveLine(container)).toBe('Line zero');
+
+    await act(async () => answer([]));
+    expect(liveLine(container)).toBe('Line zero');
   });
 
   it('holds its opening preview while another episode plays', async () => {

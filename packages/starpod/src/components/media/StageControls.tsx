@@ -14,6 +14,7 @@ import {
   queue,
   type PlayableEpisode
 } from '../state';
+import { spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { startEngine, watchStage } from './engine';
 import { resumePoint } from './position';
@@ -79,7 +80,7 @@ export default function StageControls({ episode, part }: Props) {
           class="stage-play"
           episode={episode}
           labelFor={(playing) =>
-            `${playing ? 'Pause' : resumeAt > 0 && !isCurrent ? 'Resume' : 'Play'} episode ${episode.episodeNumber}: ${episode.title}`
+            `${playing ? 'Pause' : resumeAt > 0 && !isCurrent ? 'Resume' : 'Play'} ${spokenEpisodeLabel(episode.episodeNumber)}: ${episode.title}`
           }
           size={30}
         />
