@@ -18,38 +18,49 @@ const READ_TIMEOUT_MS = 10_000;
 const MAX_READS = 32;
 const RETRY_AFTER_MS = [500, 1500];
 
-let reading = 0;
-const queue: Array<() => void> = [];
+interface Host {
+  name: string;
+  reading: number;
+  queue: Array<() => void>;
+  // Reads in a row left to time out. After a full batch of them the host
+  // counts as down, so it costs a build two timeouts, not three for every
+  // batch of its images.
+  silent: number;
+}
 
-async function inTurn<T>(read: () => Promise<T>): Promise<T> {
-  if (reading < MAX_READS) {
-    reading++;
+const hosts = new Map<string, Host>();
+
+function hostOf(src: string): Host {
+  const name = URL.canParse(src) ? new URL(src).host : src;
+  const host = hosts.get(name) ?? { name, reading: 0, queue: [], silent: 0 };
+  hosts.set(name, host);
+  return host;
+}
+
+/** Each host has its own turns, so one that stalls holds up no other. */
+async function inTurn<T>(host: Host, read: () => Promise<T>): Promise<T> {
+  if (host.reading < MAX_READS) {
+    host.reading++;
   } else {
-    await new Promise<void>((resolve) => queue.push(resolve));
+    await new Promise<void>((resolve) => host.queue.push(resolve));
   }
   try {
     return await read();
   } finally {
-    const next = queue.shift();
+    const next = host.queue.shift();
     if (next) {
       next();
     } else {
-      reading--;
+      host.reading--;
     }
   }
 }
 
-// Reads in a row that each host left to time out. After a full batch of them
-// the host counts as down, so it costs a build two timeouts, not three for
-// every batch of its images.
-const silent = new Map<string, number>();
-
 type Read = { size: RemoteSize } | { error: string; final?: boolean };
 
-async function readOnce(src: string): Promise<Read> {
-  const host = URL.canParse(src) ? new URL(src).host : src;
-  if ((silent.get(host) ?? 0) >= MAX_READS) {
-    return { error: `${host} is not answering`, final: true };
+async function readOnce(src: string, host: Host): Promise<Read> {
+  if (host.silent >= MAX_READS) {
+    return { error: `${host.name} is not answering`, final: true };
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<undefined>((resolve) => {
@@ -58,31 +69,29 @@ async function readOnce(src: string): Promise<Read> {
   try {
     const size = await Promise.race([inferRemoteSize(src), timeout]);
     if (!size) {
-      silent.set(host, (silent.get(host) ?? 0) + 1);
+      host.silent++;
       return { error: `no answer in ${READ_TIMEOUT_MS / 1000}s` };
     }
-    silent.delete(host);
+    host.silent = 0;
     const { width, height, format } = size;
     return positive(width) && positive(height)
       ? { size: { width, height, format } }
       : { error: 'it has no width or height', final: true };
   } catch (error) {
+    host.silent = 0;
     const { name, message } = error as Error;
     // Astro says NoImageMetadata of an answer that isn't an image. Any other
     // error can be the network's: it doesn't say which, so it is retried.
-    const final = name === 'NoImageMetadata';
-    if (final) {
-      silent.delete(host);
-    }
-    return { error: message, final };
+    return { error: message, final: name === 'NoImageMetadata' };
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function readSize(src: string): Promise<RemoteSize | undefined> {
+  const host = hostOf(src);
   for (let attempt = 0; ; attempt++) {
-    const read = await inTurn(() => readOnce(src));
+    const read = await inTurn(host, () => readOnce(src, host));
     if ('size' in read) {
       return read.size;
     }

@@ -60,10 +60,22 @@ async function slowAnswer() {
 }
 
 const refusals = new Map<string, number>();
+const unsteady = new Set<string>();
 
 const fetchMock = vi.fn(async (request: Request) => {
   const { host } = new URL(request.url);
   if (host === 'stalled.example') {
+    return new Promise<Response>(() => {});
+  }
+  if (host === 'unsteady.example' && !request.url.endsWith('/ep.png')) {
+    if (request.url.endsWith('/refused.png')) {
+      throw new TypeError('fetch failed');
+    }
+    // Only a first read stalls; its retries find nothing.
+    if (unsteady.has(request.url)) {
+      return new Response(null, { status: 404 });
+    }
+    unsteady.add(request.url);
     return new Promise<Response>(() => {});
   }
   if (host === 'slow.example') {
@@ -78,6 +90,11 @@ const fetchMock = vi.fn(async (request: Request) => {
     if (refused < 2) {
       throw new TypeError('fetch failed');
     }
+    return Object.defineProperty(new Response(PNG), 'url', {
+      value: request.url
+    });
+  }
+  if (host === 'unsteady.example') {
     return Object.defineProperty(new Response(PNG), 'url', {
       value: request.url
     });
@@ -110,6 +127,7 @@ describe('remote artwork', () => {
     getImage.mockClear();
     fetchMock.mockClear();
     refusals.clear();
+    unsteady.clear();
     vi.stubGlobal('fetch', fetchMock);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // Loaded before the clock is faked: a module loads in real time.
@@ -189,6 +207,33 @@ describe('remote artwork', () => {
     );
     expect(getImage).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(urls.length);
+  });
+
+  it('is optimized without waiting for another host that stalls', async () => {
+    const stalled = Array.from({ length: 64 }, (_, index) =>
+      optimize(`https://stalled.example/${index}.png`)
+    );
+    const url = 'https://art.example/ep.png';
+    expect(await settled(optimize(url), 100)).toBe(optimized(url));
+    await settled(Promise.all(stalled), 30_000);
+  });
+
+  it('is still read from a host that fails between its timeouts', async () => {
+    const host = 'https://unsteady.example';
+    const stalled = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        optimize(`${host}/stalled-${from + index}.png`)
+      );
+    const first = stalled(0, 31);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // Refused between the 31st timeout and the next.
+    const refused = optimize(`${host}/refused.png`);
+    await vi.advanceTimersByTimeAsync(100);
+    const last = stalled(31, 1);
+    const url = `${host}/ep.png`;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await settled(optimize(url), 100)).toBe(optimized(url));
+    await settled(Promise.all([...first, refused, ...last]), 90_000);
   });
 
   it('falls back to its own URL, never reaching Astro, when it is an SVG', async () => {
