@@ -1,4 +1,5 @@
 import { changePlan, creatorOf, getShow } from './db/store';
+import { releaseLock, waitForLock } from './lock';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
 import { platform } from './platform';
@@ -24,21 +25,41 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   // could change hands, so by whoever made the show.
   const ownerId = event.ownerId ?? (await creatorOf(showId));
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
+  if (owned || ownerId === undefined) return;
   // A show that isn't here at all (another environment's, on the same Polar
   // organization) is not ours to revoke.
-  const held = owned || ownerId === undefined ? undefined : await getShow(showId);
-  if (held) {
-    // The delivery may have found the current owner's own subscription live: it stays the plan.
-    // The former owner's never becomes it, not even paused: it is revoked below.
-    const changes = event.changes.filter((c) => c.type !== 'paused');
-    const theirs =
-      event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
-    if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
-    const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
-    if (live) {
-      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} no longer owns ${showId}`);
-      await platform.billing.revokeSubscription(subscriptionId);
-    }
+  const held = await getShow(showId);
+  if (!held) return;
+  // The delivery may have found the current owner's own subscription: it stays the plan.
+  // The former owner's never becomes it, live or paused: it is revoked below.
+  const changes = event.changes.filter((c) => c.type === 'ended' || c.subscriptionId !== subscriptionId);
+  const theirs =
+    event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
+  if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
+  const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
+  // Handed back to its buyer meanwhile: the event is about the show's own subscription after all.
+  if (live && !(await revokeUnlessHeld(showId, ownerId, subscriptionId))) await handleBillingEvent(event);
+}
+
+/**
+ * Revokes `buyer`'s subscription for a show that is no longer theirs, and says
+ * whether it did: not if they hold it again. Polar can't undo a revocation, and
+ * a show changes hands only under its domain lock (handOver), so this holds
+ * that lock from its last look at the owner until Polar has answered. If the
+ * lock stays busy it throws, and Polar sends the event again.
+ */
+async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: string): Promise<boolean> {
+  const token = crypto.randomUUID();
+  if (!(await waitForLock('domain', showId, token, 2_000))) {
+    throw new Error(`${showId} may be changing hands: not revoking ${subscriptionId} yet`);
+  }
+  try {
+    if ((await getShow(showId))?.ownerId === buyer) return false;
+    console.warn(`[billing] revoking ${subscriptionId}: ${buyer} no longer owns ${showId}`);
+    await platform.billing.revokeSubscription(subscriptionId);
+    return true;
+  } finally {
+    await releaseLock('domain', showId, token);
   }
 }
 
