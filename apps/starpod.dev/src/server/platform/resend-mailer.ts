@@ -19,6 +19,8 @@ export function resendMailer(apiKey: string, from: string): Mailer {
     for (let attempt = 1; ; attempt++) {
       const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
       if (!error) return;
+      // Resend took a message under this key, with other words: that one is on its way.
+      if (error.name === 'invalid_idempotent_request') return;
       if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
         throw new Error(`Resend: ${error.message}`);
       }
@@ -40,7 +42,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       );
     },
 
-    async sendRebuildFailing(email, { build, show, offline, message, settingsUrl }) {
+    async sendRebuildFailing(email, { id, show, offline, message, settingsUrl }) {
       await send(
         {
           to: email,
@@ -55,7 +57,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
             `If you can’t tell what is wrong, write to ${CONTACT} and we will look into it.`
           ].join('\n\n')
         },
-        `rebuild-failing/${build}`
+        `rebuild-failing/${id}`
       );
     }
   };

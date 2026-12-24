@@ -23,6 +23,10 @@ let deletion: typeof import('../src/server/delete-show');
 let cron: typeof import('../src/pages/api/cron/feeds');
 let platform: typeof import('../src/server/platform').platform;
 
+// What the hourly pass leaves running: the emails to the owner.
+const left: Promise<unknown>[] = [];
+vi.mock('@vercel/functions', () => ({ waitUntil: (work: Promise<unknown>) => void left.push(work) }));
+
 let episodes = 1;
 let title = 'One';
 const feed = () =>
@@ -83,7 +87,7 @@ function simulatedHost(slug: string) {
   };
   const { hosting } = platform;
   vi.spyOn(hosting, 'deploy').mockImplementation((_project, _files, _target, ref) => start(false, ref));
-  vi.spyOn(hosting, 'takeOffline').mockImplementation(() => start(true));
+  vi.spyOn(hosting, 'takeOffline').mockImplementation((_project, ref) => start(true, ref));
   vi.spyOn(hosting, 'findDeployment').mockImplementation(async (_project, ref) => builds.find((b) => b.ref === ref) ?? null);
   vi.spyOn(hosting, 'deploymentStatus').mockImplementation(async (id) => {
     settle();
@@ -124,11 +128,16 @@ function simulatedPolar(showId: string, lags: () => boolean) {
   /** What a replica that lags still answers: everything as it was before the last change. */
   let before = now;
   const answer = () => (lags() ? before : now);
-  const subscriptions: Subscriptions = {
+  const subscriptions: Pick<Subscriptions, 'get' | 'list'> = {
     get: async (id) => answer().find((s) => s.id === id) ?? now.find((s) => s.id === id)!,
     list: async ({ status }) => ({ items: answer().filter((s) => (status as string[]).includes(s.status)) })
   };
-  const { parseWebhook } = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox', subscriptions });
+  const { parseWebhook } = polarBilling({
+    accessToken: 'unused',
+    webhookSecret: secret,
+    environment: 'sandbox',
+    subscriptions: subscriptions as Subscriptions
+  });
   return {
     newest: () => now.at(-1)!,
     change(status: Status) {
@@ -195,12 +204,13 @@ test(
         expect((await show()).plan, explain('the plan is as Polar has the subscription')).toMatchObject(expected);
       };
       let told: string | undefined;
-      vi.spyOn(platform.mailer, 'sendRebuildFailing').mockImplementation(async (_email, { build }) => {
+      vi.spyOn(platform.mailer, 'sendRebuildFailing').mockImplementation(async (_email, { offline }) => {
+        if (offline !== Boolean(host.served()?.offline)) host.wrong.push(`an email that says offline is ${offline}`);
         const builds = (await store.deploymentsOf(id)).filter((d) => d.target === 'production');
         const since = builds.slice(0, builds.findIndex((d) => d.id === told));
         // A production build that worked ends the run of failures.
         if (told && !since.some((d) => d.state === 'ready')) host.wrong.push('a second email in one run of failures');
-        told = build;
+        told = builds.find((d) => d.state === 'error')?.id;
         // A billing event that comes in while it is sent has the site looked at again.
         if (roll() < 0.5) await billing.syncAfterBilling(id);
       });
@@ -224,6 +234,7 @@ test(
         const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
         await publish.refreshBuildingDeployments();
         expect((await cron.GET({ request } as unknown as APIContext)).status).toBe(200);
+        await Promise.all(left.splice(0));
       };
       const bill = async (event: PolarEvent) => {
         onTheirWay.push(event);

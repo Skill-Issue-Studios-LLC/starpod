@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import type { Plan } from '../src/server/model';
 import { nextPlan } from '../src/server/plan';
@@ -20,9 +20,13 @@ const hold = (id: string, status: string, started: string, metadata?: Record<str
   held.push({ id, status, started_at: started, created_at: started, modified_at: null, metadata });
 /** Polar's lookup has the subscription's new status, since `at`. */
 const becomes = (of: Held, status: string, at: string) => Object.assign(of, { status, modified_at: at });
+const withStatus = (status: string[]) => held.filter((s) => status.includes(s.status));
 const subscriptions: Subscriptions = {
   get: async (id) => held.find((s) => s.id === id)!,
-  list: async ({ status }) => ({ items: held.filter((s) => (status as string[]).includes(s.status)) })
+  list: async ({ status }) => ({ items: withStatus(status) }),
+  async *iterList({ status }) {
+    yield* withStatus(status);
+  }
 };
 const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox', subscriptions });
 
@@ -93,7 +97,10 @@ test('an event is read against Polar now, so a late one cannot undo a later subs
   expect(await billing.parseWebhook(activated())).toEqual({
     showId: 's1',
     subscriptionId: 'sub_old',
-    changes: [{ type: 'subscribed', subscriptionId: 'sub_new', at: at('2026-12-01T00:00:00Z') }]
+    changes: [
+      { type: 'subscribed', subscriptionId: 'sub_old', at: at('2026-11-20T00:00:00Z') },
+      { type: 'subscribed', subscriptionId: 'sub_new', at: at('2026-12-01T00:00:00Z') }
+    ]
   });
   held[0].status = 'canceled';
   expect(await billing.parseWebhook(delivery(subscription('subscription.revoked', undefined, 'sub_old')))).toEqual({
@@ -204,6 +211,57 @@ test('a show’s open subscriptions are the ones that bill or can resume', async
   held = [];
   for (const status of ['active', 'trialing', 'past_due', 'paused', 'canceled', 'unpaid']) hold(`sub_${status}`, status, '2026-12-01T00:00:00Z');
   expect(await billing.openSubscriptions('s1')).toEqual(['sub_active', 'sub_trialing', 'sub_past_due', 'sub_paused']);
+});
+
+test('however many a show has, all of them are found', async () => {
+  // The SDK itself, on a stand-in for Polar's API that answers a page at a time.
+  const open = Array.from({ length: 101 }, (_, i) => ({ id: `sub_${i}`, status: 'active' }));
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const { searchParams } = new URL(input instanceof Request ? input.url : input);
+    const [page, limit] = [Number(searchParams.get('page') ?? 1), Number(searchParams.get('limit'))];
+    return Response.json({
+      items: open.slice((page - 1) * limit, page * limit),
+      pagination: { total_count: open.length, max_page: Math.ceil(open.length / limit) }
+    });
+  });
+  try {
+    const real = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox' });
+    expect(await real.openSubscriptions('s1')).toEqual(open.map((s) => s.id));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test.each<[string, Plan]>([
+  ['paused since', { state: 'paused', subscriptionId: 'sub_b', seen: { sub_b: at('2026-12-10T00:00:00Z') } }],
+  ['ended since', { state: 'canceled', subscriptionId: 'sub_b' }]
+])('a subscription that resumes counts, though the lookup still has a newer one active that has %s', async (_, plan) => {
+  held = [];
+  hold('sub_a', 'active', '2026-11-01T00:00:00Z');
+  hold('sub_b', 'active', '2026-12-01T00:00:00Z');
+  const resumed = subscription('subscription.resumed', undefined, 'sub_a', '2026-12-11T00:00:00Z');
+  const event = (await billing.parseWebhook(delivery(resumed)))!;
+  expect(event.changes.reduce(nextPlan, plan)).toMatchObject({ state: 'active', subscriptionId: 'sub_a' });
+});
+
+test('once the subscription that pays ends, one paused earlier is the plan’s: it can resume, so none is sold', async () => {
+  held = [];
+  hold('sub_a', 'active', '2026-11-01T00:00:00Z');
+  hold('sub_b', 'active', '2026-12-01T00:00:00Z');
+  let plan: Plan = { state: 'active', subscriptionId: 'sub_b' };
+  const happens = async (type: string, id: string, time: string) => {
+    becomes(held.find((s) => s.id === id)!, STATUS[type] ?? 'active', time);
+    const event = (await billing.parseWebhook(delivery(subscription(type, undefined, id, time))))!;
+    plan = event.changes.reduce(nextPlan, plan);
+  };
+  await happens('subscription.paused', 'sub_a', '2026-12-10T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'active', subscriptionId: 'sub_b' });
+  await happens('subscription.revoked', 'sub_b', '2026-12-11T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'paused', subscriptionId: 'sub_a' });
+  await happens('subscription.resumed', 'sub_a', '2026-12-12T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'active', subscriptionId: 'sub_a' });
+  await happens('subscription.revoked', 'sub_a', '2026-12-13T00:00:00Z');
+  expect(plan).toMatchObject({ state: 'canceled', subscriptionId: 'sub_a' });
 });
 
 test('a cancellation waits for the period to end; other events and other products are ignored', async () => {

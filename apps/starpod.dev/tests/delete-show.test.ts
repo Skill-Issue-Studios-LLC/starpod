@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import type { Vercel } from '@vercel/sdk';
 import type { APIContext } from 'astro';
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
@@ -148,17 +148,28 @@ async function fullShow(id: string) {
   if (!connected.ok) throw new Error(connected.message);
   return now(id);
 }
-/** The IDs of the builds the fake host has for a project. */
-const buildsOf = (projectId: string) => {
-  const { deployments } = JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')) as {
+/** What the fake host has now. */
+const host = () =>
+  JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')) as {
+    projects: Record<string, string>;
     deployments: Record<string, { projectId: string }>;
   };
+/** The IDs of the builds the fake host has for a project. */
+const buildsOf = (projectId: string) => {
+  const { deployments } = host();
   return Object.keys(deployments).filter((id) => deployments[id].projectId === projectId);
 };
+/** Everything the database says of a show: its row and its builds'. */
+const held = async (id: string) =>
+  JSON.stringify([
+    await db.select().from(t.show).where(eq(t.show.id, id)),
+    await db.select().from(t.deployment).where(eq(t.deployment.showId, id))
+  ]);
 /** What is left of a show anywhere, under the project it had. */
 async function leftOf(show: Show) {
   const { projectId } = show;
   return {
+    project: Object.values(host().projects).includes(projectId!),
     builds: buildsOf(projectId!).length,
     bindings: (await platform.hosting.listDomains(projectId!)).length,
     images: (await photos.imagesOf(show.id)).length,
@@ -166,13 +177,13 @@ async function leftOf(show: Show) {
     seen: Boolean(await store.getShow(show.id))
   };
 }
-const nothing = { builds: 0, bindings: 0, images: 0, domains: 0, seen: false };
+const nothing = { project: false, builds: 0, bindings: 0, images: 0, domains: 0, seen: false };
 
 describe('deleting a show', () => {
   test('removes its domains, project, pictures and records, and nobody else’s', async () => {
     const [mine, other] = [await fullShow('mine'), await fullShow('other')];
     const before = await leftOf(other);
-    expect(before).toEqual({ builds: 1, bindings: 2, images: 2, domains: 1, seen: true });
+    expect(before).toEqual({ project: true, builds: 1, bindings: 2, images: 2, domains: 1, seen: true });
     expect(await deletion.deleteForOwner(mine)).toBe(true);
     expect(await leftOf(mine)).toEqual(nothing);
     expect(await leftOf(other)).toEqual(before);
@@ -202,11 +213,14 @@ describe('deleting a show', () => {
     expect(await leftOf(show)).toEqual(nothing);
   });
 
-  test('a project that can’t be deleted keeps its address, but not the owner’s own domain', async () => {
+  test('a project that can’t be deleted keeps its address, but not the owner’s own domain, pictures or settings', async () => {
     const show = await fullShow('refused');
+    await store.saveDraft('refused', 'u1', { ...settings(), blurb: 'a private matter' });
     vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(new Error('linked to a repository'));
     await deletion.deleteForOwner(show);
-    await deletion.finishDeletions();
+    expect(await photos.imagesOf('refused')).toEqual([]);
+    for (const theirs of ['a private matter', 'example.com', 'Fixture']) expect(await held('refused')).not.toContain(theirs);
+    await dayLater();
     expect(await onboarding.slugAvailable('refused')).toBe(false);
     await makeShow('fresh');
     expect(await domains.connectDomain(await now('fresh'), 'refused.com')).toMatchObject({ ok: true });
@@ -315,9 +329,9 @@ describe('deleting a show', () => {
     let arrive = () => {};
     const sent = new Promise<void>((resolve) => (arrive = resolve));
     const { takeOffline } = platform.hosting;
-    const sending = vi.spyOn(platform.hosting, 'takeOffline').mockImplementation(async (projectId) => {
+    const sending = vi.spyOn(platform.hosting, 'takeOffline').mockImplementation(async (...args) => {
       await sent;
-      return takeOffline(projectId);
+      return takeOffline(...args);
     });
     const synced = billing.syncAfterBilling('leaving');
     await vi.waitFor(() => expect(sending).toHaveBeenCalled());
@@ -329,6 +343,47 @@ describe('deleting a show', () => {
     expect(await deleted).toBe(true);
     expect(await leftOf(show)).toEqual(nothing);
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  test('an offline page whose answer was lost goes with the show, and nothing looks for it again', async () => {
+    await makeShow('lostpage', { plan: active });
+    await publishes('lostpage', settings());
+    await store.updateShow('lostpage', { plan: canceled });
+    const show = await now('lostpage');
+    const { takeOffline } = platform.hosting;
+    vi.spyOn(platform.hosting, 'takeOffline').mockImplementationOnce(async (...args) => {
+      await takeOffline(...args);
+      throw new Error('socket hang up');
+    });
+    await billing.syncAfterBilling('lostpage');
+    expect((await store.deploymentsOf('lostpage'))[0]).toMatchObject({ state: 'building', offline: true });
+    expect(await deletion.deleteForOwner(show)).toBe(true);
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(await store.deploymentsOf('lostpage')).toEqual([]);
+    pass(HOUR);
+    const looked = vi.spyOn(platform.hosting, 'findDeployment');
+    await publish.refreshBuildingDeployments();
+    expect(looked).not.toHaveBeenCalled();
+  });
+
+  test('an email about failing builds that Resend answers after the show was deleted leaves nothing behind', async () => {
+    const { tellOwner } = await import('../src/server/rebuilds');
+    await makeShow('told', { plan: active });
+    await publishes('told', settings());
+    const show = await now('told');
+    let answer = () => {};
+    const mail = vi.spyOn(platform.mailer, 'sendRebuildFailing').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const failed = { seq: show.publication!.seq, siteUrl: '', fingerprint: '', startedAt: '', count: 2 };
+    const telling = tellOwner(show, { state: 'error', id: 'dpl_failed', target: 'production', message: 'exit code 1', failed }, false);
+    await vi.waitFor(() => expect(mail).toHaveBeenCalled());
+    await store.updateShow('told', { plan: canceled });
+    expect(await deletion.deleteForOwner(await now('told'))).toBe(true);
+    answer();
+    await telling;
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(await store.deploymentsOf('told')).toEqual([]);
+    const [row] = await db.select({ publication: t.show.publication }).from(t.show).where(eq(t.show.id, 'told'));
+    expect(row).toEqual({ publication: null });
   });
 
   test('a rebuild for a resumed plan is not sent to a show deleted meanwhile', async () => {
@@ -384,18 +439,20 @@ describe('deleting a show', () => {
   });
 
   test('waits for a project being set up, then deletes it', async () => {
+    // Real from the start: a lock taken on the fake clock has lapsed on the real one.
+    vi.useRealTimers();
     const show = await makeShow('settingup');
     expect(await store.takeLock('submit', 'settingup', 'setup')).toBe(true);
+    let projectId: string | null = null;
     setTimeout(async () => {
-      const projectId = await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true);
+      projectId = await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true);
       await store.updateShow('settingup', { projectId });
       await store.releaseLock('submit', 'settingup', 'setup');
     }, 600);
-    vi.useRealTimers();
     await store.markDeleted('settingup', 'u1');
     await deletion.deleteShow('settingup', 5000);
-    expect(await store.deletedShows('settingup')).toMatchObject([{ projectId: null }]);
-    expect(await leftOf({ ...show, projectId: await platform.hosting.ensureProject({ slug: 'settingup', createdAt: new Date() }, async () => true) })).toEqual(nothing);
+    expect(projectId).toMatch(/^prj_/);
+    expect(await leftOf({ ...show, projectId })).toEqual(nothing);
   });
 
   test('one that stalled holding a lock is overtaken, and can’t go on', async () => {
@@ -472,8 +529,9 @@ describe('deleting a show', () => {
       await deletion.deleteForOwner(show);
       const down = vi.spyOn(platform.billing, 'revokeSubscription').mockRejectedValue(new Error('Polar is down'));
       pass(23 * HOUR);
+      // Answered: enough failures in a row would have Polar turn the webhook off for every show.
       const { id, delivered } = await pay(checkout);
-      await expect(delivered).rejects.toThrow('Polar is down');
+      await delivered;
       await dayLater();
       expect(revoked()).not.toContain(id);
       down.mockRestore();
@@ -481,6 +539,15 @@ describe('deleting a show', () => {
       await deletion.finishDeletions();
       expect(revoked()).toContain(id);
       expect(await store.deletedShows('charged')).toEqual([]);
+    });
+
+    test('is Polar’s to send again if it can’t be revoked and the row is gone', async () => {
+      const show = await makeShow('forgotten');
+      const checkout = await open('forgotten');
+      await deletion.deleteForOwner(show);
+      await dayLater();
+      vi.spyOn(platform.billing, 'revokeSubscription').mockRejectedValue(new Error('Polar is down'));
+      await expect((await pay(checkout)).delivered).rejects.toThrow('Polar is down');
     });
 
     test('is not taken for one that was paid', async () => {
@@ -516,15 +583,93 @@ describe('deleting a show', () => {
     await makeShow('private', { plan: active });
     await publishes('private', { ...settings(), blurb: 'a private matter' });
     await store.updateShow('private', { plan: canceled });
-    const held = async () =>
-      JSON.stringify([
-        await db.select().from(t.show).where(eq(t.show.id, 'private')),
-        await db.select().from(t.deployment).where(eq(t.deployment.showId, 'private'))
-      ]);
-    expect(await held()).toContain('a private matter');
+    expect(await held('private')).toContain('a private matter');
     await deletion.deleteForOwner(await now('private'));
     expect(await store.deletedShows('private')).toHaveLength(1);
-    for (const theirs of ['a private matter', 'example.com', 'Fixture', 'prj_']) expect(await held()).not.toContain(theirs);
+    for (const theirs of ['a private matter', 'example.com', 'Fixture', 'prj_']) expect(await held('private')).not.toContain(theirs);
+  });
+
+  describe('a request under way when its show is deleted puts nothing back', () => {
+    const secret = { ...settings(), blurb: 'a private matter' };
+    /** Holds the host's next answer to `method` until the show has been deleted. */
+    const answersLate = (method: 'deploy' | 'deploymentStatus') => {
+      const answer = platform.hosting[method] as (...args: unknown[]) => Promise<unknown>;
+      let release = () => {};
+      const deleted = new Promise<void>((resolve) => (release = resolve));
+      const asked = vi.spyOn(platform.hosting, method).mockImplementationOnce((async (...args: unknown[]) => {
+        const answered = await answer(...args);
+        await deleted;
+        return answered;
+      }) as never);
+      return { asked: () => vi.waitFor(() => expect(asked).toHaveBeenCalled()), release };
+    };
+    const marked = async (id: string) => {
+      expect(await store.markDeleted(id, 'u1')).toBe(true);
+      await store.emptyDeletedShow(id);
+      expect(await held(id)).not.toContain('a private matter');
+    };
+
+    test('a build that turned ready', async () => {
+      await makeShow('ready', { plan: active });
+      const { id } = await publish.deploy(await now('ready'), secret);
+      pass(5000);
+      const late = answersLate('deploymentStatus');
+      const refreshed = publish.refreshDeployment(id);
+      await late.asked();
+      await store.updateShow('ready', { plan: canceled });
+      await marked('ready');
+      late.release();
+      await refreshed;
+      expect(await held('ready')).not.toContain('a private matter');
+    });
+
+    test('a Publish that was being sent, whose build then goes with the project', async () => {
+      await makeShow('sending', { plan: active });
+      const projectId = await publish.projectOf(await now('sending'));
+      const show = await now('sending');
+      const late = answersLate('deploy');
+      const sent = publish.deploy(show, secret);
+      await late.asked();
+      await store.updateShow('sending', { plan: canceled });
+      await marked('sending');
+      late.release();
+      await sent;
+      expect(buildsOf(projectId)).toHaveLength(1);
+      expect(await held('sending')).not.toContain('a private matter');
+      await deletion.finishDeletions();
+      expect(await leftOf(show)).toEqual(nothing);
+    });
+
+    test('an autosave, a claim link and a Publish not sent yet', async () => {
+      const show = await makeShow('typing');
+      await marked('typing');
+      expect(await store.saveDraft('typing', 'u1', secret)).toBe(false);
+      expect(await store.setClaimToken('typing', 'u1', 'tok-late')).toBe(false);
+      await store.saveDeployment('typing', {
+        state: 'building',
+        id: 'pending:late',
+        target: 'production',
+        startedAt: new Date().toISOString(),
+        publishes: { seq: 1, build: 1, settings: secret, siteUrl: '', fingerprint: '' }
+      });
+      await store.updateShow('typing', { draft: secret, feed: show.feed });
+      for (const late of ['a private matter', 'tok-late', 'Fixture']) expect(await held('typing')).not.toContain(late);
+    });
+  });
+
+  test('one handed to staff for a rollback is finished all the same, late payments included', async () => {
+    const show = await fullShow('rolledback');
+    vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
+    const checkout = await platform.billing.checkoutSubscription({ showId: show.id, ownerId: 'u1', email: ada.email, successUrl: '/app', cancelUrl: '/app' });
+    await deletion.deleteForOwner(show);
+    // What "Rolling the app back" in PLATFORM.md has staff run.
+    await db.update(t.show).set({ ownerId: 'u2' }).where(isNotNull(t.show.deletingAt));
+    // Paid while the older version ran, which kept no note of it.
+    const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
+    await dayLater();
+    expect(fakeControls.revokedSubscriptions!()).toContain(event.subscriptionId);
+    expect(await leftOf(show)).toEqual(nothing);
+    expect(await store.deletedShows(show.id)).toEqual([]);
   });
 
   test('of a deletion and a subscription at once, one wins', async () => {
@@ -614,21 +759,33 @@ describe('uploading a picture', () => {
     expect(await photos.imagesOf('interrupted')).toEqual([]);
   });
 
-  test.each([
-    ['its show’s pictures can’t be counted', () => vi.spyOn(platform.storage, 'listImages')],
-    ['its show can’t be read', () => vi.spyOn(store, 'getShow')]
-  ])('one is not kept when, once it is stored, %s', async (_what, spy) => {
+  test('is kept when storage or the database stops answering once it is stored, so its place is not lost', async () => {
     await makeShow('unsure');
     const put = platform.storage.putImage.bind(platform.storage);
-    let failing: { mockRestore(): void } | undefined;
     vi.spyOn(platform.storage, 'putImage').mockImplementation(async (...args) => {
       const url = await put(...args);
-      failing = spy().mockRejectedValue(new Error('down'));
+      for (const method of ['listImages', 'deleteImages'] as const) vi.spyOn(platform.storage, method).mockRejectedValue(new Error('down'));
+      vi.spyOn(store, 'getShow').mockRejectedValue(new Error('down'));
       return url;
     });
-    await expect(send('unsure', 10)).rejects.toThrow('down');
-    failing!.mockRestore();
-    expect(await photos.imagesOf('unsure')).toEqual([]);
+    const answered = await send('unsure', 10);
+    expect(answered.status).toBe(201);
+    const { url } = (await answered.json()) as { url: string };
+    vi.restoreAllMocks();
+    expect(await photos.imagesOf('unsure')).toEqual([url]);
+  });
+
+  test('says why it was refused though the file can’t be deleted yet', async () => {
+    const show = await makeShow('late');
+    const put = platform.storage.putImage.bind(platform.storage);
+    vi.spyOn(platform.storage, 'putImage').mockImplementation(async (...args) => {
+      await deletion.deleteForOwner(show);
+      vi.spyOn(platform.storage, 'deleteImages').mockRejectedValueOnce(new Error('down'));
+      return put(...args);
+    });
+    expect((await send('late', 10)).status).toBe(404);
+    await deletion.finishDeletions();
+    expect(await photos.imagesOf('late')).toEqual([]);
   });
 
   test('the same file again, or for another show, is a picture of its own', async () => {
