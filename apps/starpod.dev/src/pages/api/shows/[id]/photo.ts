@@ -22,16 +22,21 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const checked = checkImage(kind, file.type, bytes);
   if (!checked.ok) return problem(checked.problem, checked.status);
   const url = await storeImage(show.id, kind, checked, bytes);
-  let kept = false;
-  try {
-    // Counted once it is stored, so uploads at once can't all pass.
-    const full = (await imagesOf(show.id)).length > IMAGES_PER_SHOW;
-    kept = !full && Boolean(await getShow(show.id));
-    if (kept) return Response.json({ url }, { status: 201 });
-    return full
-      ? problem(`This show has uploaded ${IMAGES_PER_SHOW} photos and logos, the most it can. Email ${CONTACT} if you need more.`, 429)
-      : noSuchShow();
-  } finally {
-    if (!kept) await platform.storage.deleteImages([url]);
-  }
+  // Counted once it is stored, so uploads at once can't all pass. If storage
+  // or the database can't answer, the picture stays, and its owner gets it:
+  // storage that can't list it may not delete it either, and one left behind
+  // would use up a place. One of a deleted show goes with the hourly pass.
+  const unsure = (error: unknown) => console.error(`[photos] could not check ${show.slug}'s upload; it stays`, error);
+  const [images, current] = await Promise.all([
+    imagesOf(show.id).catch((error: unknown) => (unsure(error), [])),
+    getShow(show.id).catch((error: unknown) => (unsure(error), show))
+  ]);
+  const full = images.length > IMAGES_PER_SHOW;
+  if (current && !full) return Response.json({ url }, { status: 201 });
+  await platform.storage.deleteImages([url]).catch((error: unknown) =>
+    console.error(`[photos] could not delete an upload ${show.slug} has no place for`, error)
+  );
+  return current
+    ? problem(`This show has uploaded ${IMAGES_PER_SHOW} photos and logos, the most it can. Email ${CONTACT} if you need more.`, 429)
+    : noSuchShow();
 };

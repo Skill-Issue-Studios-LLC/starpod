@@ -168,9 +168,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
-  turns the endpoint off after 10 events in a row fail. Only a bad
-  signature gets a 400; anything else that fails is logged and gets a 503.
-  Polar tries either again, 10 times in all. Once the plan
+  turns the endpoint off after 10 events in a row fail, each of them 10 times.
+  Only a bad signature gets a 400; anything else that fails is logged and gets
+  a 503, unless the hourly pass does it over (a deleted show's subscription to
+  revoke). Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings and domains
@@ -236,20 +237,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Rolling the app back.** Vercel's rollback restores old code, not old data.
   A version from before paused plans can't read one, and one paused show with a
   site stops its whole hourly pass. A version from before deleting lists
-  deleted shows again until their rows go. So fix forward if you can. To roll
-  back past both (past deleting alone, leave out what is about pausing):
+  deleted shows again, and a late checkout starts their plan. So fix forward if
+  you can. To roll back past both (past deleting alone, leave out what is about
+  pausing):
   1. In Polar, keep subscription pausing off in the customer portal, and
      pause none by hand.
-  2. Finish the deletions: request `/api/cron/feeds` with `CRON_SECRET` as the
-     bearer token. This lists any that are stuck. Remove their Vercel project,
-     and their `photos/people/<id>/` and `photos/logos/<id>/` in Blob, by hand.
-     ```sql
-     select id, slug, project_id from show
-     where deleting_at is not null and json_extract(draft, '$.rssFeed') <> '';
-     ```
-  3. List the paused plans in a table of their own, which the old version
+  2. List the paused plans in a table of their own, which the old version
      can't change, and give them a state it knows, which also keeps their
-     sites offline. Remove the deleted shows.
+     sites offline. Hand the deleted shows to a staff account: only it sees
+     them then, and the old version revokes a late checkout as a former
+     owner's. Leave them alone there, and delete nothing of theirs by hand.
      ```sql
      create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
      insert or replace into paused_before_rollback
@@ -257,17 +254,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      update show set plan_state = 'canceled'
      where plan_state = 'paused' and (id, json_extract(plan, '$.subscriptionId')) in
        (select show_id, subscription_id from paused_before_rollback);
-     delete from deployment where show_id in (select id from show where deleting_at is not null);
-     delete from domain where show_id in (select id from show where deleting_at is not null);
-     delete from show where deleting_at is not null;
+     update show set owner_id = (select id from user where email = '<staff email>')
+     where deleting_at is not null;
      ```
-  4. Roll back at once. Then run step 3 again, and once more five minutes
-     later: the newer version may still be handling an event, for five minutes
-     at most, and save another pause.
-  5. While rolled back, a subscription that resumes doesn't bring its site
-     back, its owner is offered a second one, and a checkout for a deleted show
-     isn't revoked. Watch Polar for all three.
-  6. After going forward again, restore the paused plans. Then have Polar send
+  3. Roll back at once. Then run step 2 again, and once more five minutes
+     later: the newer version may still be handling a request, for five minutes
+     at most, and save another pause or deletion.
+  4. While rolled back, a subscription that resumes doesn't bring its site
+     back, and its owner is offered a second one. Watch Polar for both.
+  5. After going forward again, the hourly pass goes on with the deletions, and
+     revokes what was still paid for them. Restore the paused plans. Then have Polar send
      again the last event of each listed subscription that has resumed or ended
      since, and drop the table. A show that has bought another subscription
      isn't restored, but its paused one can still resume and bill: settle with
@@ -280,11 +276,14 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Deleting a show.** The owner types the show's address in settings.
   `markDeleted`, one conditional write, refuses while the plan is `active`,
   `past_due` or `paused` (it can resume and bill again), so of a deletion and a subscription at once one wins. From then
-  on every read but `deletedShows` finds no show, and nobody else can take
-  its locks. `deleteShow` then waits for both locks and removes the Vercel
-  project, which takes its builds and domains with it, then the photos and
-  logos, then the feed and settings in its row. Meanwhile it revokes any
-  subscription the show still has at Polar. Each step works from what is
+  on every read but `deletedShows` finds no show, nobody else can take its
+  locks, and a write that saves anything of a show's lands only if the show is
+  not deleted (`presentShow`), so a request under way puts nothing back.
+  `deleteShow` then does four things, none of which waits for another to
+  work: it removes the Vercel project, with its builds and domains, once it has
+  both locks; the photos and logos; the feed and settings in its row; and any
+  subscription the show still has at Polar. The row goes once all four have
+  worked. Each works from what is
   still there and takes "already gone" for an answer, so the hourly pass
   (`finishDeletions`) finishes one that failed or crashed. It does so before
   it reads any feed, but waits a minute at most, so that live shows get the
@@ -304,10 +303,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   not the show's. `ensureProject` refuses to use it, and `deleteProject` to
   delete it even if its ID is recorded. A show with such a project stays
   hidden with its address taken, and the log says so each hour, but its
-  owner's domain is let go of.
+  owner's domain is let go of, and its photos, logos and settings are deleted.
+  Before you delete such a project by hand, make sure in Vercel that only the
+  show uses it.
 - **Photos and logos.** Sites link to them in Blob, so they stay until their
   show is deleted. A show can upload 500 (`limits.ts`), counted by listing
-  its folders. An upload is at most 4 MB, because Vercel refuses a request
+  its folders once it is stored; one that can't be counted is kept. An upload is at most 4 MB, because Vercel refuses a request
   over 4.5 MB before Studio sees it.
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section

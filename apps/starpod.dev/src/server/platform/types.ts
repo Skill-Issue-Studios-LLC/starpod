@@ -109,7 +109,7 @@ export interface Billing {
    * bought the subscription doesn't show whose customer record it is on.
    */
   portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
-  /** The show's subscriptions that bill, or can start to again, whoever bought them. */
+  /** All the show's subscriptions that bill, or can start to again, whoever bought them. */
   openSubscriptions(showId: string): Promise<string[]>;
   /** Ends the subscription now, without charging again. */
   revokeSubscription(subscriptionId: string): Promise<void>;

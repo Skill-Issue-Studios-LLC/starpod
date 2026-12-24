@@ -126,11 +126,16 @@ function simulatedPolar(showId: string, lags: () => boolean) {
   /** What a replica that lags still answers: everything as it was before the last change. */
   let before = now;
   const answer = () => (lags() ? before : now);
-  const subscriptions: Subscriptions = {
+  const subscriptions: Pick<Subscriptions, 'get' | 'list'> = {
     get: async (id) => answer().find((s) => s.id === id) ?? now.find((s) => s.id === id)!,
     list: async ({ status }) => ({ items: answer().filter((s) => (status as string[]).includes(s.status)) })
   };
-  const { parseWebhook } = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox', subscriptions });
+  const { parseWebhook } = polarBilling({
+    accessToken: 'unused',
+    webhookSecret: secret,
+    environment: 'sandbox',
+    subscriptions: subscriptions as Subscriptions
+  });
   return {
     newest: () => now.at(-1)!,
     change(status: Status) {

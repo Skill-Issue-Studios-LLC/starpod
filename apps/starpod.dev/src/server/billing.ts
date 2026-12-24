@@ -1,4 +1,4 @@
-import { changePlan, creatorOf, getShow, userExists } from './db/store';
+import { changePlan, creatorOf, deletedShows, getShow, userExists } from './db/store';
 import { releaseLock, waitForLock } from './lock';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
@@ -35,7 +35,14 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
     // same Polar organization, and not ours to revoke.
     if (live && (await userExists(ownerId))) {
       console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} deleted ${showId}`);
-      await platform.billing.revokeSubscription(subscriptionId);
+      try {
+        await platform.billing.revokeSubscription(subscriptionId);
+      } catch (error) {
+        // While the show's row is there, the hourly pass revokes it (endSubscriptions). Polar isn't told of the
+        // failure then: ten events in a row that fail turn the webhook off for every show.
+        if ((await deletedShows(showId)).length === 0) throw error;
+        console.error(`[billing] could not revoke ${subscriptionId}; the hourly pass will`, error);
+      }
     }
     return;
   }
