@@ -6,7 +6,7 @@ import { expect, test } from './fixture';
 // The hero has video; the other is audio only.
 const { hero, markdownAndFeed: audioEpisode } = featured;
 const VIDEO_EPISODE = hero.path;
-const AUDIO_EPISODE = `/${audioEpisode.number}`;
+const AUDIO_EPISODE = audioEpisode.path;
 const playEpisode = (episode: typeof hero) =>
   new RegExp(`^Play episode ${episode.number}`);
 
@@ -404,6 +404,55 @@ async function openCard(page: Page) {
   return island;
 }
 
+// The card still opening (its journey slowed), over the page's play button,
+// when a shelf arrives whose covers can't be drawn: their titles have no text.
+async function brokenShelfMidway(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/shelf.json', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const episode of body) {
+      episode.title = { toString: null };
+    }
+    await held;
+    await route.fulfill({ response, json: body });
+  });
+  await open(page, VIDEO_EPISODE);
+  await page.addStyleTag({ content: ':root { --slomo: 4 !important; }' });
+  const opener = page.locator('.stage-play');
+  const asked = page.waitForRequest('**/api/shelf.json');
+  await opener.click();
+  await asked;
+  await opener.focus();
+  const broken = page.waitForEvent('pageerror');
+  const arrived = page.waitForResponse('**/api/shelf.json');
+  await page.keyboard.press('2');
+  const island = page.locator('#player');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  release();
+  await (await arrived).finished();
+  return { broken, island, opener };
+}
+
+test('the card lands whole though its shelf cannot be drawn', async ({ page }) => {
+  const { broken, island } = await brokenShelfMidway(page);
+  await expect(island).toHaveAttribute('data-moving', '');
+  await broken;
+  await expect(island).not.toHaveAttribute('data-moving');
+  expect(await page.locator('body > [inert]').count()).toBeGreaterThan(0);
+  expect(await island.evaluate((el) => [el.style.width, el.style.height])).toEqual(['', '']);
+});
+
+test('the card closed midway gives the focus back though its shelf cannot be drawn', async ({ page }) => {
+  const { broken, island, opener } = await brokenShelfMidway(page);
+  await expect(island).toHaveAttribute('data-moving', '');
+  await page.keyboard.press('Escape');
+  await expect(island).not.toHaveAttribute('data-state', 'card');
+  await expect(opener).toBeFocused();
+  await broken;
+});
+
 test('a cover shows wherever it is dragged or flies, not only over its slot', async ({ page }) => {
   const island = await openCard(page);
   const cover = island.locator('.tile[data-slot="--slot-s0"]');
@@ -612,10 +661,21 @@ test('arrow keys move the seek bar five seconds at a time', async ({ page }) => 
   const island = await openCard(page);
   const scrubber = island.locator('.scrubber');
   await scrubber.focus();
+  // Where the media is once its seek has landed: until then currentTime only
+  // says where it was asked to go. Each key waits for the last one's, since
+  // WebKit on Linux loses a seek asked for before the one ahead of it began,
+  // and stays where it was paused.
+  const landed = () =>
+    media(page).evaluate((video) => {
+      const { currentTime, seeking } = video as HTMLVideoElement;
+      return seeking ? NaN : currentTime;
+    });
   // (Home alone does nothing to a slider already showing 0.)
+  const paused = await playhead(page);
   await page.keyboard.press('PageUp');
+  await expect.poll(landed).toBeGreaterThan(paused + 5);
   await page.keyboard.press('Home');
-  await expect.poll(() => playhead(page)).toBe(0);
+  await expect.poll(landed).toBe(0);
   for (const [key, at] of [
     ['ArrowRight', 5],
     ['ArrowUp', 10],
@@ -624,7 +684,7 @@ test('arrow keys move the seek bar five seconds at a time', async ({ page }) => 
     ['ArrowLeft', 0]
   ] as const) {
     await page.keyboard.press(key);
-    await expect.poll(() => playhead(page)).toBeCloseTo(at, 1);
+    await expect.poll(landed).toBeCloseTo(at, 1);
     await expect(scrubber).toHaveValue(String(at));
   }
 });
