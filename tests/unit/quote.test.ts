@@ -73,6 +73,20 @@ describe('a quote', () => {
     expect(quoteFrom(root, select('First'), [], 12)?.moment).toEqual({ start: 10, end: 15 });
   });
 
+  it('of a last line said within the last second is told from one of the line before', () => {
+    show(turn(10, 'First.') + turn(14, 'Bye.', { long: true }));
+    const cues = [
+      { s: 10.2, t: 'First.' },
+      { s: 14.3, t: 'Bye.' }
+    ];
+    const lines = linesOf(root);
+    const both = quoteFrom(root, select('First', 'Bye.'), cues, 15)!.moment;
+    expect(quotedLines(lines, both)).toEqual(lines);
+    expect(quotedWords(lines, lines[1]!, both, cues)?.toString()).toBe('Bye.');
+    const first = quoteFrom(root, select('First'), cues, 15)!.moment;
+    expect(quotedLines(lines, first)).toEqual([lines[0]]);
+  });
+
   it('works on speaker-first paragraphs and the untimed ones after them', () => {
     show(
       `<p><strong>Ada:</strong> ${chip(5)} Hello there.</p><p>And more.</p><p><strong>Grace:</strong> ${chip(15)} Hi.</p>`
@@ -131,6 +145,21 @@ describe('a quote', () => {
     const lines = linesOf(root);
     const words = quotedWords(lines, lines[0]!, { start: 20, end: 31 }, cues);
     expect(words?.toString()).toBe('Two two two.');
+  });
+
+  it('finds words again that were over before the next second', () => {
+    show(turn(10, 'Yes. No, never. Maybe so.', { long: true }) + turn(40, 'Next.'));
+    const cues = [
+      { s: 10.4, t: 'Yes.' },
+      { s: 10.8, t: 'No, never.' },
+      { s: 20.2, t: 'Maybe so.' },
+      { s: 40.1, t: 'Next.' }
+    ];
+    const moment = quoteFrom(root, select('Yes.'), cues)!.moment;
+    expect(moment).toEqual({ start: 10, end: 11 });
+    const lines = linesOf(root);
+    // A link has whole seconds: the words sharing that second come along.
+    expect(quotedWords(lines, lines[0]!, moment, cues)?.toString()).toBe('Yes. No, never.');
   });
 });
 

@@ -172,8 +172,14 @@ export function quoteFrom(
 
   const start = Math.floor(locate(first, 'start').start);
   // Timestamps are whole seconds, rounded down: a second more hears it out.
-  const { next = Infinity } = locate(last, 'end');
-  const end = Number.isFinite(next) ? Math.floor(next) + 1 : Math.ceil(length);
+  const { next = Infinity, start: said } = locate(last, 'end');
+  let end = Math.floor(next) + 1;
+  // The last line has no next one, and ends with the episode. Of a line in
+  // the episode's last second that would say what a quote of the line before
+  // does, so it says a second more: the file ends first.
+  if (!Number.isFinite(next) && length > said) {
+    end = Math.max(Math.ceil(length), Math.floor(said) + 2);
+  }
   return {
     moment: Number.isFinite(end) && end > start ? { start, end } : { start },
     text: parts.map((part) => part.text).join(' ')
@@ -221,7 +227,10 @@ export function quotedWords(
     return null;
   }
   const said = spoken(cues, line.start, nextStart(lines, lines.indexOf(line))).filter(
-    (cue) => Math.floor(cue.next) > start && cue.start < Math.max(end - 1, start + 1)
+    // From the second named: over within it, or still under way after it.
+    (cue) =>
+      (cue.start >= start || Math.floor(cue.next) > start) &&
+      cue.start < Math.max(end - 1, start + 1)
   );
   if (!said.length) {
     return null;
