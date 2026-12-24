@@ -47,6 +47,11 @@ import {
 } from '../state';
 import FullPlayButton from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
+import {
+  episodeLabel,
+  shortEpisodeLabel,
+  spokenEpisodeLabel
+} from '../../utils/episode-label';
 import { effect, untracked } from '@preact/signals';
 import { h, render as mount } from 'preact';
 import { propsFor, register } from 'prop-for-that';
@@ -85,7 +90,7 @@ function playableOf(li: HTMLElement): PlayableEpisode {
   return {
     audio: { src: data.audio!, type: data.audioType ?? 'audio/mpeg' },
     duration: Number(data.duration),
-    episodeNumber: li.querySelector<HTMLElement>('.xp-number')!.dataset.number!,
+    episodeNumber: data.number,
     id: data.id!,
     image: data.thumb,
     slug: title.getAttribute('href')!.slice(1),
@@ -1846,13 +1851,13 @@ export function startExplorer() {
           tally.set(id, (tally.get(id) ?? 0) + 1)
         )
       );
-      const seen = new Map<string, { count: number; first: string }>();
+      const seen = new Map<string, { count: number; first?: string }>();
       for (const other of [...cards].sort(
         (a, b) => b.entry.index - a.entry.index
       )) {
-        const number =
-          other.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!;
-        const label = number === 'Bonus' ? 'a bonus episode' : `Ep ${number}`;
+        const { number } = other.li.dataset;
+        const label =
+          number === 'Bonus' ? 'a bonus episode' : shortEpisodeLabel(number);
         const hosts = new Set(idsOf(other.li, 'hosts'));
         const lines = new Map<string, string>();
         for (const id of other.entry.people) {
@@ -1950,6 +1955,7 @@ export function startExplorer() {
     };
     const face = layer('xp-face xp-back');
     face.setAttribute('aria-hidden', 'true');
+    const { number } = card.li.dataset;
     const length = card.facts.querySelector('.xp-facts-length')?.textContent;
     const light = card.turn
       .querySelector('.xp-progress')!
@@ -1959,10 +1965,7 @@ export function startExplorer() {
       img,
       light,
       layer('xp-plate-shade'),
-      layer(
-        'xp-plate-no',
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!
-      ),
+      ...(number ? [layer('xp-plate-no', number)] : []),
       layer(
         'xp-plate-tag',
         `${card.entry.video ? 'Video' : 'Audio'} · ${length ?? ''}`
@@ -2033,9 +2036,7 @@ export function startExplorer() {
       [read, ...read.children].forEach((el) => words.observe(el));
       card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
-      closeLabel.textContent = `Close episode ${
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number
-      }`;
+      closeLabel.textContent = `Close ${spokenEpisodeLabel(card.li.dataset.number)}`;
       fillResume(card);
       syncQueue(card);
       // The text slots hold invisible copies, so they are exactly as big
@@ -2238,10 +2239,7 @@ export function startExplorer() {
       fadeIn(prev.detail, SWAP_ARRIVED_MS * scale, scale);
     }
     if (next) {
-      status.textContent = `Episode ${
-        next.facts.querySelector<HTMLElement>('.xp-number')?.dataset.number ??
-        ''
-      }: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
+      status.textContent = `${episodeLabel(next.li.dataset.number) ?? 'Episode'}: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
     }
   }
 
