@@ -122,7 +122,6 @@ export default function QuoteShare({ episode, root }: Props) {
     const life = new AbortController();
     const { signal } = life;
     arrive(article, signal, episode.slug);
-    let cues: Awaited<ReturnType<typeof loadCues>> = [];
     let selected: Range | null = null;
     let line: HTMLElement | null = null;
     // The pointer is down: on the page a selection may be being drawn, and on
@@ -133,11 +132,7 @@ export default function QuoteShare({ episode, root }: Props) {
     let settle = 0;
     let done = 0;
 
-    const time = () => {
-      if (episode.slug && !cues.length) {
-        void loadCues(episode.slug).then((loaded) => (cues = loaded));
-      }
-    };
+    const times = async () => (episode.slug ? loadCues(episode.slug) : []);
     const hide = () => {
       selected = null;
       if (offer.matches(':popover-open')) {
@@ -178,7 +173,7 @@ export default function QuoteShare({ episode, root }: Props) {
         }
         return;
       }
-      time();
+      void times();
       selected = range.cloneRange();
       if (offer.matches(':popover-open')) {
         place(range);
@@ -241,7 +236,7 @@ export default function QuoteShare({ episode, root }: Props) {
       ) {
         return;
       }
-      time();
+      void times();
       line?.removeAttribute('data-shareable');
       line = next;
       line.setAttribute('data-shareable', '');
@@ -276,7 +271,8 @@ export default function QuoteShare({ episode, root }: Props) {
         range = document.createRange();
         range.selectNodeContents(line);
       }
-      const quote = range && quoteFrom(article, range, cues, lengthOf(episode));
+      // Without its times, words inside a long turn would play all of it.
+      const quote = range && quoteFrom(article, range, await times(), lengthOf(episode));
       const copied = quote ? await send(quote) : null;
       if (copied === null || signal.aborted) {
         return;
