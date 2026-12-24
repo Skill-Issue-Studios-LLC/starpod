@@ -71,6 +71,43 @@ describe('leftOff', () => {
     expect(said(cues, 130)![0]).toMatch(/^… \S/);
   });
 
+  it('keeps to its length over the lines of two speakers', () => {
+    const answer = 'So the button was never the problem at all, then?';
+    const cues = [
+      { s: 90, t: `${HARD} ${TEAMS}`, n: 'Grace', v: 1 },
+      { s: 101, t: answer, n: 'Lane', v: 0 }
+    ];
+    const { lines } = leftOff(cues, 106)!;
+    expect(lines).toEqual([
+      { t: TEAMS, n: 'Grace', v: 1 },
+      { t: answer, n: 'Lane', v: 0 }
+    ]);
+    expect(lines.reduce((sum, line) => sum + line.t.length, 0)).toBeLessThanOrEqual(160);
+  });
+
+  it('finds the last words within a line that began long before them', () => {
+    const cues = [
+      { s: 100, t: 'This is a complete sentence about the current topic. '.repeat(30).trim() },
+      { s: 220, t: TEAMS }
+    ];
+    const passage = leftOff(cues, 170)!;
+    expect(passage.at).toBeGreaterThan(150);
+    expect(passage.at).toBeLessThan(170);
+    expect(passage.lines[0]!.t).toMatch(/^This is a complete sentence/);
+  });
+
+  it('gives a short recent sentence alone rather than with one from long before', () => {
+    const cues = [
+      { s: 60, t: HARD },
+      { s: 90, t: 'Four teams and one button.' }
+    ];
+    expect(leftOff(cues, 100)).toEqual({ at: 90, lines: [{ t: 'Four teams and one button.' }] });
+  });
+
+  it('gives nothing when an aside is all that was said lately', () => {
+    expect(leftOff([{ s: 60, t: `${HARD} Right.` }], 96)).toBeNull();
+  });
+
   it('gives nothing where nobody was speaking', () => {
     expect(leftOff([], 100)).toBeNull();
     expect(leftOff([{ s: 10, t: HARD }], 100)).toBeNull();

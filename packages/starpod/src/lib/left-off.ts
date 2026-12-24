@@ -34,16 +34,12 @@ const ENDS = /[.!?…]["”’)]*$/;
 const continues = (before: Phrase | undefined, speaker: string | undefined) =>
   Boolean(before && before.n === speaker && !ENDS.test(before.t));
 
-/** The phrases heard before `seconds`, asides left out. */
+/** Every phrase begun before `seconds`, asides left out. */
 function phrasesBefore(cues: Array<TranscriptCue>, seconds: number): Array<Phrase> {
   const heard = seconds - HEARD_SECONDS;
   const phrases: Array<Phrase> = [];
   cues.forEach((cue, index) => {
-    if (
-      cue.s < seconds - REACH_SECONDS * 2 ||
-      cue.s > heard ||
-      (cue.t.length < ASIDE && !continues(phrases.at(-1), cue.n))
-    ) {
+    if (cue.s > heard || (cue.t.length < ASIDE && !continues(phrases.at(-1), cue.n))) {
       return;
     }
     // Speech runs at some 15 characters a second; a pause may follow it.
@@ -69,19 +65,20 @@ export function leftOff(cues: Array<TranscriptCue>, seconds: number): LeftOff | 
   let from = said.length;
   let length = 0;
   let turns = 0;
-  while (from > 0) {
+  while (from > 0 && said[from - 1]!.s >= seconds - REACH_SECONDS) {
     const first = said[from];
     const before = said[from - 1]!;
     const complete = first?.timed && !continues(before, first.n) && length >= ENOUGH;
-    length += before.t.length;
-    turns += !first || before.n !== first.n ? 1 : 0;
-    if (complete || (first && (length > MOST || turns > 2))) {
+    const turn = !first || before.n !== first.n ? 1 : 0;
+    if (complete || (first && (length + before.t.length > MOST || turns + turn > 2))) {
       break;
     }
+    length += before.t.length;
+    turns += turn;
     from -= 1;
   }
   const first = said[from];
-  if (!first || first.s < seconds - REACH_SECONDS) {
+  if (!first || length < ASIDE) {
     return null;
   }
 
