@@ -40,7 +40,6 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
-  isPlaying,
   playEpisode,
   queue,
   savedPlace,
@@ -2365,15 +2364,13 @@ export function startExplorer() {
 
   // A pause saves the place (the engine: where it stopped, or 0 at the
   // end), and the loaded card's progress follows: its bar, the In progress
-  // count, and the cut when that filter is on. Never on a tick: a place
-  // saved while it plays waits for the pause.
-  let shown = savedPlace.peek();
+  // count, and the cut when that filter is on. Never on a tick (savedPlace).
+  const before = savedPlace.peek();
   const stopProgress = effect(() => {
     const place = savedPlace.value;
-    if (isPlaying.value || !place || place === shown) {
+    if (!place || place === before) {
       return;
     }
-    shown = place;
     untracked(() => {
       const card = byId.get(place.id);
       if (!card) {

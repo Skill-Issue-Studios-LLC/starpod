@@ -134,6 +134,9 @@ function recover(source = generation) {
   void loadSource(episode, activeMedium.value, { at, resume });
 }
 
+/** The last place saved, playing or not. */
+let lastPlace: { id: string; seconds: number } | null = null;
+
 function savePosition(id: string, seconds: number) {
   const place = Math.floor(seconds);
   try {
@@ -142,7 +145,10 @@ function savePosition(id: string, seconds: number) {
     // Storage unavailable: resuming is a nicety, never a requirement.
     return;
   }
-  savedPlace.value = { id, seconds: place };
+  lastPlace = { id, seconds: place };
+  if (!isPlaying.peek()) {
+    savedPlace.value = lastPlace;
+  }
 }
 
 
@@ -808,7 +814,10 @@ export function startEngine() {
         // Mid-swap, begin() plays the new source once it is ready.
         safePlay(element);
       }
+    } else if (element.paused) {
+      savedPlace.value = lastPlace;
     } else {
+      // (Its `pause` event saves the place, and shows it.)
       element.pause();
     }
     if ('mediaSession' in navigator) {

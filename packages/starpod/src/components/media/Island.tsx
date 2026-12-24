@@ -341,11 +341,12 @@ export function go(home: IslandHome) {
   window.clearTimeout(settling);
   settling = window.setTimeout(() => {
     delete island.dataset.moving;
-    islandMoving.value = false;
     delete document.documentElement.dataset.islandGoing;
     island.style.removeProperty('width');
     island.style.removeProperty('height');
     syncPage();
+    // Last: what waits for the landing runs right here.
+    islandMoving.value = false;
   }, 900 * s + 50);
   // Parts at rest take their delay from CSS (sibling-index()); parts already
   // in flight keep the zero flip() gave them, so an interrupt never freezes.

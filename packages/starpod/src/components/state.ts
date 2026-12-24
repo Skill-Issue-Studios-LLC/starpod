@@ -18,7 +18,11 @@ export type PlayableEpisode = Pick<
 export const currentEpisode = signal<PlayableEpisode | null>(null);
 export const isPlaying = signal(false);
 export const isMuted = signal(false);
-/** The last place the engine saved, and the episode it is in. */
+/**
+ * The last place the engine saved, and the episode it is in, as of when
+ * playback last stopped: one saved as it plays shows here once a pause has
+ * saved its own.
+ */
 export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 
 // Set to a time (in seconds) to ask the player to seek there. The player
