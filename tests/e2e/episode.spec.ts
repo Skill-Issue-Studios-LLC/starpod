@@ -11,7 +11,7 @@ import {
   urlLogoSponsor,
   type Episode
 } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const {
   bonus,
@@ -27,12 +27,9 @@ const {
   split
 } = featured;
 
-/** An episode's page by its number, as old links name it. */
-const byNumber = (episode: Episode) => `/${episode.number}`;
-
 /** What an episode page's meta says about it. */
 const metaOf = (episode: Episode) => ({
-  title: `${episode.title} - ${show.title} - ${episode.number ? `Episode ${episode.number}` : 'Bonus episode'}`,
+  title: `${episode.title} - ${show.title}${episode.number ? ` - Episode ${episode.number}` : episode.type === 'bonus' ? ' - Bonus episode' : ''}`,
   // The summary's first words, as text.
   description: new RegExp(
     `^${episode.summary
@@ -45,27 +42,6 @@ const metaOf = (episode: Episode) => ({
 
 const episode1 = metaOf(markdownAndFeed);
 const episode2 = metaOf(bonus);
-
-test('works with episode numbers', async ({ page }) => {
-  await page.goto(byNumber(markdownAndFeed));
-
-  await expect(page).toHaveTitle(episode1.title);
-
-  const ogTitle = page.locator('meta[property="og:title"]');
-  await expect(ogTitle).toHaveAttribute('content', episode1.title);
-
-  const twitterTitle = page.locator('meta[name="twitter:title"]');
-  await expect(twitterTitle).toHaveAttribute('content', episode1.title);
-
-  const description = page.locator('meta[name="description"]');
-  await expect(description).toHaveAttribute('content', episode1.description);
-
-  const ogImage = page.locator('meta[property="og:image"]');
-  await expect(ogImage).toHaveAttribute('content', episode1.image);
-
-  const twitterImage = page.locator('meta[name="twitter:image:src"]');
-  await expect(twitterImage).toHaveAttribute('content', episode1.image);
-});
 
 test('works with episode slugs', async ({ page }) => {
   await page.goto(markdownAndFeed.path);
@@ -122,7 +98,7 @@ test.describe('transcripts', () => {
   test('falls back to the RSS transcript with clickable timestamps when no markdown exists', async ({
     page
   }) => {
-    await page.goto(byNumber(feedOnly));
+    await page.goto(feedOnly.path);
 
     await expect(
       page.getByRole('heading', { name: 'Transcript', exact: true })
@@ -141,7 +117,7 @@ test.describe('transcripts', () => {
   test('prefers the explicit markdown transcript, with its own clickable timestamps', async ({
     page
   }) => {
-    await page.goto(byNumber(markdownAndFeed));
+    await page.goto(markdownAndFeed.path);
 
     await expect(
       page.getByRole('heading', { name: 'Transcript', exact: true })
@@ -184,7 +160,7 @@ test.describe('transcripts', () => {
     page
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await page.evaluate(() => {
       const clicks: Array<Element> = ((window as any).__clicks = []);
       document.addEventListener(
@@ -257,7 +233,7 @@ test.describe('transcripts', () => {
     test(`clicking a timestamp on episode ${episode.number} loads it into the player`, async ({
       page
     }) => {
-      await page.goto(byNumber(episode));
+      await page.goto(episode.path);
 
       // The dock's controls only exist once an episode is loaded.
       await expect(page.locator('.dock-controls')).toHaveCount(0);
@@ -279,7 +255,7 @@ test.describe('transcripts', () => {
 test.describe('episode page navigation', () => {
   // This episode has video, a feed transcript, two hosts, two guests and a
   // sponsor, so every section of the page is present.
-  const page239 = byNumber(sections);
+  const page239 = sections.path;
 
   test('a sticky bar docks the episode once the stage scrolls away, and plays it', async ({
     page
@@ -386,7 +362,7 @@ test.describe('episode page navigation', () => {
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const nav = page.getByRole('navigation', { name: 'Episode sections' });
     // The bar's script is up once it marks the first section.
     await expect(nav.locator('a[aria-current]')).toHaveCount(1);
@@ -556,7 +532,7 @@ test.describe('episode page navigation', () => {
     page
   }) => {
     // One guest and two hosts, with a transcript naming them.
-    await page.goto(byNumber(firstTimer));
+    await page.goto(firstTimer.path);
     const people = page.locator('#people');
     await people.scrollIntoViewIfNeeded();
 
@@ -617,7 +593,7 @@ test.describe('episode page navigation', () => {
       browserName !== 'chromium',
       'scroll-state queries are Chromium-only'
     );
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     // The button shows once prop-for-that finds the preview really clips.
     await page.locator('#transcript').scrollIntoViewIfNeeded();
     await page
@@ -686,7 +662,7 @@ test.describe('episode page review fixes', () => {
   test("each person gets their own lines, not a namesake's", async ({
     page
   }) => {
-    await page.goto(byNumber(longTranscript));
+    await page.goto(longTranscript.path);
     const travis = page.locator('[data-ep-person]', {
       hasText: guests.tess.name
     });
@@ -703,7 +679,7 @@ test.describe('episode page review fixes', () => {
   test('a clamped transcript keeps what it hides out of reach, and opens to what it hid', async ({
     page
   }) => {
-    await page.goto(byNumber(longTranscript));
+    await page.goto(longTranscript.path);
     const controls = page.locator('.transcript-section .transcript button');
     const reachable = () =>
       controls.evaluateAll(
@@ -730,7 +706,7 @@ test.describe('episode page review fixes', () => {
     page,
     browserName
   }) => {
-    await page.goto(byNumber(longTranscript));
+    await page.goto(longTranscript.path);
     await page.locator('#transcript').scrollIntoViewIfNeeded();
     await page
       .locator('#transcript-heading')
@@ -750,7 +726,7 @@ test.describe('episode page review fixes', () => {
       );
     }).toPass({ timeout: 10_000 });
 
-    await page.goto(byNumber(longTranscript));
+    await page.goto(longTranscript.path);
     await page
       .locator('.ep-turns[hidden]')
       .first()
@@ -767,7 +743,7 @@ test.describe('episode page review fixes', () => {
     page,
     browserName
   }) => {
-    await page.goto(byNumber(sections));
+    await page.goto(sections.path);
     const link = page
       .getByRole('navigation', { name: 'Episode sections' })
       .getByRole('link', { name: 'Transcript' });
@@ -799,7 +775,7 @@ test.describe('episode page review fixes', () => {
     test.skip(browserName !== 'chromium', 'plays media');
     // The first-timer's transcript calls the host by her surname; the long
     // transcript's episode has a guest who shares it.
-    await page.goto(byNumber(firstTimer));
+    await page.goto(firstTimer.path);
     await page.locator('.stage-play').click();
     await page.waitForFunction(
       () =>
@@ -812,12 +788,12 @@ test.describe('episode page review fixes', () => {
       link.id = 'to-long';
       link.textContent = 'The long transcript';
       document.body.append(link);
-    }, byNumber(longTranscript));
+    }, longTranscript.path);
     await page
       .locator('#to-long')
       .evaluate((link: HTMLElement) => link.click());
     // Client-side navigations take up to ~9s on CI's runners under load.
-    await expect(page).toHaveURL(new RegExp(`${byNumber(longTranscript)}$`), {
+    await expect(page).toHaveURL(new RegExp(`${longTranscript.path}$`), {
       timeout: 15_000
     });
     // Play on from one of the host's lines.
@@ -864,7 +840,7 @@ test.describe('the section bar and the dock', () => {
     // found below, as fonts set the stage a little differently in each
     // browser.
     await page.setViewportSize({ width: 1460, height: 880 });
-    await page.goto(byNumber(shortStage));
+    await page.goto(shortStage.path);
     await page.locator('.stage-play').click();
     const media = page.locator('.starpod-media');
     await expect
@@ -915,7 +891,7 @@ test.describe('the stage, split', () => {
       browserName !== 'chromium',
       'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
     );
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await page.evaluate(() => localStorage.removeItem('starpod:split'));
     await page.reload();
 
@@ -987,7 +963,7 @@ test.describe('the stage, split', () => {
       browserName !== 'chromium',
       'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
     );
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const divider = page.getByRole('separator', {
       name: 'Resize the picture and the transcript'
     });
@@ -1030,7 +1006,7 @@ test.describe('the stage, split', () => {
       'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
     );
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const divider = page.getByRole('separator', {
       name: 'Resize the picture and the transcript'
     });
@@ -1097,7 +1073,7 @@ test.describe('the stage, split', () => {
     // window widened and narrowed: it stays Read, and the indicator never
     // animates.
     await page.setViewportSize({ width: 1040, height: 800 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await page.evaluate(() => localStorage.removeItem('starpod:split'));
     await page.reload();
     const read = page.locator('.ep-presets [data-preset=read]');
@@ -1139,7 +1115,7 @@ test.describe('the stage, split', () => {
       });
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const presets = page.getByRole('group', { name: 'Stage layout' });
     for (const name of ['Watch', 'Read', 'Balanced']) {
       await presets.getByRole('button', { name }).click();
@@ -1152,7 +1128,7 @@ test.describe('the stage, split', () => {
 
   test('phones keep the stacked stage with no divider', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await expect(page.locator('.stage-room')).toBeVisible();
     await expect(page.locator('.ep-split')).toBeHidden();
     await expect(page.locator('.ep-presets')).toBeHidden();
@@ -1160,6 +1136,37 @@ test.describe('the stage, split', () => {
 });
 
 test.describe('the stage on phones', () => {
+  for (const viewport of [
+    { width: 412, height: 839 },
+    { width: 839, height: 412 }
+  ]) {
+    test(`the page is laid out before its scripts run at ${viewport.width}x${viewport.height}`, async ({
+      page
+    }) => {
+      await page.setViewportSize(viewport);
+      const layout = async () => {
+        await page.evaluate(() => document.fonts.ready);
+        await rendered(page);
+        return page.evaluate(() =>
+          ['.stage-meta', '.stage-script', '.ep-bar', '#notes'].map((part) => {
+            const box = document.querySelector(part)!.getBoundingClientRect();
+            return `${part} at ${Math.round(box.top)}, ${Math.round(box.height)} tall`;
+          })
+        );
+      };
+      await page.route('**/_astro/*.js', (route) => route.abort());
+      await page.goto(split.path);
+      const before = await layout();
+
+      await page.unroute('**/_astro/*.js');
+      const lines = page.waitForResponse('**/api/cues/*.json');
+      await page.goto(split.path);
+      await (await lines).finished();
+      await expect(page.locator('astro-island[ssr]:has(.script)')).toHaveCount(0);
+      expect(await layout()).toEqual(before);
+    });
+  }
+
   const top = (page: Page, selector: string) =>
     page
       .locator(selector)
@@ -1170,7 +1177,7 @@ test.describe('the stage on phones', () => {
     page
   }) => {
     await page.setViewportSize({ width: 393, height: 659 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await expect(page.locator('.script[data-state="preview"]')).toBeVisible();
 
     // Before playback: picture, then the title on the first screen, then
@@ -1196,7 +1203,7 @@ test.describe('the stage on phones', () => {
     page
   }) => {
     await page.setViewportSize({ width: 734, height: 343 });
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const box = async (selector: string) =>
       (await page.locator(selector).first().boundingBox())!;
     const floor = (await box('.tabbar')).y;
@@ -1213,24 +1220,12 @@ test.describe('the stage on phones', () => {
   });
 });
 
-test('going back to an episode left by its number morphs into its card', async ({
-  page
-}) => {
+test('going back from an episode morphs it into its card', async ({ page }) => {
   await page.goto(markdownAndFeed.path);
   const previous = page.locator('.ep-pager-link[rel="prev"]');
   const slugPath = await previous.getAttribute('href');
-  const number = (await previous.innerText()).match(/Ep (\d+)/)?.[1];
-  expect(number, 'the previous card names its episode number').toBeTruthy();
-
-  await page.evaluate((href) => {
-    const link = document.createElement('a');
-    link.href = href;
-    link.id = 'by-number';
-    link.textContent = 'by number';
-    document.body.append(link);
-  }, `/${number}`);
-  await page.locator('#by-number').dispatchEvent('click');
-  await expect(page).toHaveURL(new RegExp(`/${number}$`));
+  await previous.click();
+  await expect(page).toHaveURL(new RegExp(`${slugPath}$`));
 
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${markdownAndFeed.path}$`));
@@ -1248,15 +1243,15 @@ test.describe('episode sponsors', () => {
       .locator('#sponsors')
       .getByRole('link', { name: new RegExp(sponsor.name) });
 
-    await page.goto(byNumber(sections));
+    await page.goto(sections.path);
     await expect(card).toHaveAttribute('href', sponsor.url);
 
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     await expect(card).toHaveAttribute('href', sponsorEpisodeUrl);
   });
 
   test('a sponsor logo given as a URL shows as an image', async ({ page }) => {
-    await page.goto(byNumber(split));
+    await page.goto(split.path);
     const logo = page
       .locator('#sponsors')
       .getByRole('link', { name: new RegExp(urlLogoSponsor.name) })

@@ -4,9 +4,10 @@ import { vercel } from 'virtual:starpod/config';
 import type { EpisodeCollection } from './collections';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
+import { episodeLabel } from '../utils/episode-label';
+import type { CustomPage } from '../utils/pages';
 import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
-import { episodeLabel } from './seo';
 
 /**
  * Format duration in seconds to HH:MM:SS or MM:SS format
@@ -205,6 +206,11 @@ function literalLine(text: string) {
     .replace(/^[-+=]/, '\\$&')
     .replace(/^(\d+)([.)])/, '$1\\$2');
 }
+
+/** "Episode 42: Its title", or the title alone for an unnumbered episode. */
+const labeledTitle = ({ episodeNumber, title }: Episode) =>
+  [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
+
 /**
  * Generate markdown for a single episode
  */
@@ -218,13 +224,15 @@ export function generateEpisodeMarkdown(
   const hostNames = config.hosts.map((h) => h.name).join(', ');
   const episodeContent = htmlToMarkdown(episode.content);
 
-  let markdown = `# ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
+  let markdown = `# ${labeledTitle(episode)}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-  markdown += `**Episode Number**: ${episode.episodeNumber}\n\n`;
+  if (episode.episodeNumber) {
+    markdown += `**Episode Number**: ${episode.episodeNumber}\n`;
+  }
 
-  markdown += `## Hosts\n\n${hostNames}\n\n`;
+  markdown += `\n## Hosts\n\n${hostNames}\n\n`;
 
   if (guests.length) {
     markdown += `## Guests\n\n${guests.map((name) => `- ${literalLine(name)}`).join('\n')}\n\n`;
@@ -266,7 +274,7 @@ export function generateEpisodesIndex(
 
 /** An episode in a list of episodes. */
 function episodeEntry(episode: Episode, baseUrl: string): string {
-  let markdown = `## ${episodeLabel(episode.episodeNumber)}: ${episode.title}\n\n`;
+  let markdown = `## ${labeledTitle(episode)}\n\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
   markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
@@ -351,7 +359,8 @@ export function generateForLlmsMarkdown(
   markdown += `\n## Recent Episodes\n\n`;
   const recentEpisodes = episodes.slice(0, 10);
   for (const episode of recentEpisodes) {
-    markdown += `- **Episode ${episode.episodeNumber}**: [${episode.title}](${baseUrl}/${episode.episodeSlug}.html.md) - ${formatDate(episode.published)}\n`;
+    const label = episodeLabel(episode.episodeNumber);
+    markdown += `- ${label ? `**${label}**: ` : ''}[${episode.title}](${baseUrl}/${episode.episodeSlug}.html.md) - ${formatDate(episode.published)}\n`;
   }
 
   markdown += `\n## Transcript Availability\n\n`;

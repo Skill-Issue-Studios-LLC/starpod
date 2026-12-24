@@ -17,6 +17,7 @@ import { optimizeImage } from '../../lib/optimize-episode-image';
 import { markdownText, renderMarkdown } from '../../lib/page-markdown';
 import { getShowInfo, type Episode } from '../../lib/rss';
 import { seriesId } from '../../lib/seo';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { countEpisodes, formatDuration } from '../../utils/playable';
 
 export async function getStaticPaths() {
@@ -55,7 +56,7 @@ const description = collection
 const cards = collection ? (await loadArchive(collection.episodes, show)).cards : [];
 const tile = async (episode: Episode) => ({
   href: `/${episode.episodeSlug}`,
-  number: episode.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${episode.episodeNumber}`,
+  number: shortEpisodeLabel(episode.episodeNumber),
   title: episode.title,
   art:
     (await optimizeImage(episode.episodeImage ?? show.image, { width: 320, height: 320 })) ??

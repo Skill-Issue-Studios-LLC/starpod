@@ -31,7 +31,8 @@ export function fillCollections(
   return collections.flatMap(({ episodes: listed = [], match = [], ...collection }) => {
     const members = new Set<Episode>();
     for (const key of listed) {
-      const episode = byId.get(key) ?? bySlug.get(key);
+      // Slugs are NFC; one written in the config may not be.
+      const episode = byId.get(key) ?? bySlug.get(key.normalize());
       if (episode) {
         members.add(episode);
       } else {

@@ -74,6 +74,15 @@ describe('filling collections', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('finds an episode by a slug in decomposed letters', () => {
+    const cafe = { ...episode('5', 'Café'), episodeSlug: 'caf\u00e9' };
+    const [found] = fillCollections(
+      [collection({ match: undefined, episodes: ['cafe\u0301'] })],
+      [cafe]
+    );
+    expect(found?.episodes).toEqual([cafe]);
+  });
+
   it('matches the starts of words in titles, newest first', () => {
     expect(idsOf({ match: ['reac'] })).toEqual(['3']);
     expect(idsOf({ match: ['ABOUT', 'career'] })).toEqual(['4', '3']);

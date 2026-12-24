@@ -1,4 +1,4 @@
-import { featured } from '../fixture-site/feed/episodes';
+import { archived, featured } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 const { firstTimer, hero, sections } = featured;
@@ -40,6 +40,21 @@ test('a card plays its own episode', async ({ page }) => {
   const second = page.locator('.xp-card').nth(1);
   await second.getByRole('button', { name: /^Play/ }).click();
   await expect(second.getByRole('button', { name: /^Pause/ })).toBeVisible();
+});
+
+test('an episode without a number is listed and plays without one', async ({ page, request }) => {
+  const { guid, title } = archived(3);
+  await page.goto('/collections');
+  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('undefined');
+
+  await page.goto('/collections/css');
+  const card = page.locator(`.xp-card[data-id="${guid}"]`);
+  await card.getByRole('button', { name: `Play episode: ${title}` }).click();
+  await expect(card.getByRole('button', { name: `Pause episode: ${title}` })).toBeVisible();
+
+  const twin = await (await request.get('/collections/css.html.md')).text();
+  expect(twin).toContain(`\n## ${title}\n`);
 });
 
 test('the collections page, the nav, home and an episode link to collections', async ({ page }) => {

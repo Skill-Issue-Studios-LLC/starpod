@@ -1,6 +1,6 @@
 import type { StarpodConfig } from 'starpod/config';
 
-import { featured } from './feed/episodes';
+import { archived, featured } from './feed/episodes';
 
 const { firstTimer, hero, sections } = featured;
 
@@ -17,6 +17,7 @@ export const collections = [
     // By slug and by feed id, oldest first; the third names no episode.
     episodes: [firstTimer.slug, sections.guid, 'no-such-episode', hero.guid]
   },
-  { slug: 'css', title: 'CSS', match: ['css', 'markdown'] },
+  // The listed one has no number.
+  { slug: 'css', title: 'CSS', episodes: [archived(3).slug], match: ['css', 'markdown'] },
   { slug: 'zebras', title: 'Zebras', match: ['zebra'] }
 ] satisfies StarpodConfig['collections'];

@@ -6,6 +6,7 @@ import { startEngine } from './media/engine';
 import PlayGlyph from './media/PlayGlyph';
 import PlayToggle from './media/PlayToggle';
 import { resumePoint } from './media/position';
+import { spokenEpisodeLabel } from '../utils/episode-label';
 import { formatClock } from '../utils/playable';
 import {
   currentEpisode,
@@ -84,7 +85,7 @@ export default function FullPlayButton({ episode, look = 'row' }: Props) {
       class={look === 'disc' ? 'stage-play' : 'row-play halo'}
       episode={episode}
       labelFor={(on) =>
-        `${on ? 'Pause' : 'Play'} episode ${episode.episodeNumber}: ${episode.title}`
+        `${on ? 'Pause' : 'Play'} ${spokenEpisodeLabel(episode.episodeNumber)}: ${episode.title}`
       }
       onAir={look === 'row'}
       size={look === 'disc' ? 30 : 18}
@@ -104,7 +105,7 @@ export function playableOf(li: HTMLElement): PlayableEpisode {
   return {
     audio: { src: data.audio!, type: data.audioType ?? 'audio/mpeg' },
     duration: Number(data.duration),
-    episodeNumber: li.querySelector<HTMLElement>('.xp-number')!.dataset.number!,
+    episodeNumber: data.number,
     id: data.id!,
     image: data.thumb,
     slug: title.getAttribute('href')!.slice(1),

@@ -30,6 +30,10 @@ export default defineConfig({
       'virtual:starpod/cast': fileURLToPath(
         new URL('./tests/unit/stubs/starpod-cast.ts', import.meta.url)
       ),
+      // Likewise the data a build bundles for its on-demand pages: none.
+      'virtual:starpod/on-demand': fileURLToPath(
+        new URL('./tests/unit/stubs/starpod-on-demand.ts', import.meta.url)
+      ),
       // Content collections exist only inside an Astro build; tests mock them.
       'astro:content': fileURLToPath(
         new URL('./tests/unit/stubs/astro-content.ts', import.meta.url)
