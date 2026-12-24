@@ -1,14 +1,25 @@
 import type { Person, PodcastSeries, WithContext } from 'schema-dts';
 
 import type { Host, StarpodConfig } from '../utils/config';
+import { episodeLabel } from '../utils/episode-label';
 import { truncate } from '../utils/truncate';
-import type { Show } from './rss';
+import type { Episode, Show } from './rss';
 
 /** How long a search result's description may run before it is cut. */
 const META_DESCRIPTION_LENGTH = 155;
 
 export function metaDescription(text: string): string {
   return truncate(text, META_DESCRIPTION_LENGTH);
+}
+
+/** An episode page's title: its own, the show's, then its number if it has one. */
+export function episodeTitle(
+  episode: Pick<Episode, 'episodeNumber' | 'title'>,
+  showTitle: string
+): string {
+  return [episode.title, showTitle, episodeLabel(episode.episodeNumber)]
+    .filter(Boolean)
+    .join(' - ');
 }
 
 /** The page's title with the show's name after it, unless it names the show. */

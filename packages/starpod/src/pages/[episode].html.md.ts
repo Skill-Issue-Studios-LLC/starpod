@@ -13,11 +13,10 @@ export async function getStaticPaths() {
   const allEpisodes = await getAllEpisodes();
   void prefetchFeedTranscripts(allEpisodes);
 
-  return allEpisodes.flatMap((episode) =>
-    [episode.episodeNumber, episode.episodeSlug]
-      .filter((path) => path !== undefined)
-      .map((path) => ({ params: { episode: path }, props: { episode } }))
-  );
+  return allEpisodes.map((episode) => ({
+    params: { episode: episode.episodeSlug },
+    props: { episode }
+  }));
 }
 
 export const GET: APIRoute = async ({ props }) => {
