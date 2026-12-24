@@ -66,7 +66,7 @@ type Show = {
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
+  publication: { seq; build; siteUrl; told? } | null // the build `published` came from; told: that builds fail since
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
@@ -180,7 +180,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   on the first hourly pass that can read it.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
-  tell. Polar is
+  tell. The offline page is recorded as pending before it is sent, and tagged
+  like a build, so if Vercel's answer is lost, the hourly pass still finds
+  the page and knows the site is offline. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
@@ -208,9 +210,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   is offline though its plan is active is tried on every pass. Each rebuild's
   record carries on how many failed in a row before it, and after the second
   the owner is emailed, once until a build works, they publish or the site
-  goes offline. That they were is saved on the build they heard about, and
-  looked for in every failure of the row, so a rebuild that began meanwhile
-  doesn't have them told again.
+  goes offline. That they were is noted on the show's publication (`told`),
+  which no build's record touches and the next publication replaces. The
+  notice carries the publication's number as Resend's idempotency key, so one
+  that went out but wasn't noted doesn't arrive twice. It is sent beside the
+  pass (`waitUntil`), which doesn't wait for Resend.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)

@@ -184,12 +184,13 @@ export function vercelHosting(
       return { id: production.id, state };
     },
 
-    async takeOffline(projectId) {
+    async takeOffline(projectId, ref) {
       const deployment = await vercel.deployments.createDeployment({
         teamId,
         requestBody: {
           name: 'starpod-site',
           project: projectId,
+          meta: { [STUDIO_REF]: ref },
           target: 'production',
           files: [{ file: 'public/index.html', data: OFFLINE }],
           projectSettings: STATIC_PAGE

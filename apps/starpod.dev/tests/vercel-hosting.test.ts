@@ -37,7 +37,9 @@ test('the placeholder and offline page skip the project’s Astro build', async 
   } as unknown as Vercel;
   const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
   await hosting.ensureProject('show', async () => true);
-  expect(await hosting.takeOffline('prj_1')).toEqual({ id: 'dpl_1' });
+  expect(await hosting.takeOffline('prj_1', 'pending:page')).toEqual({ id: 'dpl_1' });
+  // So findDeployment finds it if its answer is lost.
+  expect(createDeployment.mock.lastCall?.[0].requestBody.meta).toEqual({ studioRef: 'pending:page' });
   // A setting left out falls back to the preset, and `astro build` fails with nothing installed.
   const sent = { framework: null, installCommand: 'true', buildCommand: 'true', outputDirectory: 'public' };
   for (const [{ requestBody }] of createDeployment.mock.calls) {

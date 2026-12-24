@@ -46,8 +46,8 @@ export interface Hosting {
   productionDeployment(
     projectId: string
   ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
-  /** Sends production a page saying the site is offline; earlier builds stay. */
-  takeOffline(projectId: string): Promise<{ id: string }>;
+  /** Sends production a page saying the site is offline, tagged with `ref` as `deploy` does; earlier builds stay. */
+  takeOffline(projectId: string, ref: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
   removeDomain(projectId: string, name: string): Promise<void>;
@@ -110,8 +110,8 @@ export interface Dns {
 }
 
 export type RebuildFailing = {
-  /** The failed build's ID. */
-  build: string;
+  /** Names the notice: sent again under the same name, it arrives once. */
+  id: string;
   show: string;
   /** Visitors get the offline page, not an older build. */
   offline: boolean;
@@ -122,7 +122,7 @@ export type RebuildFailing = {
 
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
-  /** The show's site isn't updating. Sent again for the same `build`, it arrives once. */
+  /** The show's site isn't updating. */
   sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
 }
 
