@@ -421,7 +421,7 @@ async function loadSource(
     }
     swapping = false;
     // A link can name a time the feed's length has and the file does not.
-    if (startAt === taken && startAt >= video.duration) {
+    if (taken?.id === episode.id && startAt === taken.start && startAt >= video.duration) {
       clip.value = null;
       waitAt(resumePoint(episode.id));
     }
@@ -828,7 +828,13 @@ export function startEngine() {
       return;
     }
     if (loaded?.id !== episode.id || loaded.medium !== medium) {
-      void loadSource(episode, medium);
+      // One that ran out of retries goes on from where it stopped.
+      const failed = !loaded && recovered?.id === episode.id;
+      void loadSource(
+        episode,
+        medium,
+        failed ? { at: startAt, resume: isPlaying.peek() } : undefined
+      );
     }
   });
 
@@ -864,6 +870,9 @@ export function startEngine() {
         // Loaded already, and paused: a link's moment is still to go to.
         // So is the listener's own place, when the file ended before its clip.
         const spent = clip.peek()?.phase === 'over' && element.ended;
+        if (spent) {
+          clip.value = null;
+        }
         const at =
           loaded.id === episode.id
             ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))

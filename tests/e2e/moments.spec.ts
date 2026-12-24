@@ -536,6 +536,24 @@ for (const { kind, episode, words, query, from } of quotes) {
   });
 }
 
+test('a quote from inside a long turn waits for the times of its words', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/cues/${sections.slug}.json`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(sections.path);
+  const turn = page.locator('.ep-turn-text', { hasText: 'Caption 14' }).first();
+  await turn.evaluate((el) => el.setAttribute('data-test-turn', ''));
+  await selectWords(page, '[data-test-turn]', 'Caption 14');
+  await page.getByRole('button', { name: 'Share this quote' }).click();
+  await page.waitForTimeout(300);
+  release();
+  await expect.poll(() => copied(page)).toHaveLength(1);
+  expect((await copied(page))[0]).toContain(`${sections.path}?t=42&end=53#transcript`);
+});
+
 test('a link into a long transcript lands far down it and stays there', async ({ page }) => {
   await page.goto(`${split.path}?t=1000&end=1010#transcript`);
   const quoted = page.locator('[data-quoted]').first();
