@@ -148,9 +148,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `tailwind.css`; use those named steps rather than arbitrary values, and
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
-  video type), and people from its `<podcast:person>` tags, which
-  `src/lib/feed-media.ts` scans from the raw XML; `src/lib/feed.ts` parses
-  the rest of the feed with `fast-xml-parser`.
+  video type), and people from its `<podcast:person>` tags;
+  `src/lib/feed.ts` parses the feed with `fast-xml-parser`.
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content
