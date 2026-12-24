@@ -25,6 +25,11 @@ export const isMuted = signal(false);
  */
 export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 
+/** Is the player on this episode, playing it or paused anywhere but at `place`? */
+export const playerHasMoved = (id: string, place: number) =>
+  currentEpisode.value?.id === id &&
+  (isPlaying.value || Math.abs(currentTime.value - place) >= 1);
+
 // Set to a time (in seconds) to ask the player to seek there. The player
 // consumes it and resets it back to null. Used by clickable transcript
 // timestamps to jump to a moment in the current episode.

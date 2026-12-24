@@ -358,6 +358,10 @@ file, Starpod falls back to the transcript referenced by the feed's
 the two most frequent speakers each get their own typeface in the live
 transcript beside the player.
 
+A listener who comes back to an episode three hours or more after stopping
+partway sees "Where you left off" there: the last sentence or two they heard,
+with "Pick up here" and "Start over". This stays on their device.
+
 ## Search
 
 The search palette (⌘K) answers from three places:

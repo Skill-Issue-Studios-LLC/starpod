@@ -45,7 +45,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment, taken } from './linked';
-import { POSITION_PREFIX, readPosition, resumePoint } from './position';
+import { markHeard, readPosition, resumePoint, savePosition } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
 import { installShortcuts } from './shortcuts';
@@ -139,12 +139,9 @@ function recover(source = generation) {
 /** The last place saved, playing or not. */
 let lastPlace: { id: string; seconds: number } | null = null;
 
-function savePosition(id: string, seconds: number) {
-  const place = Math.floor(seconds);
-  try {
-    localStorage.setItem(POSITION_PREFIX + id, String(place));
-  } catch {
-    // Storage unavailable: resuming is a nicety, never a requirement.
+function keepPlace(id: string, seconds: number) {
+  const place = savePosition(id, seconds);
+  if (place === undefined) {
     return;
   }
   lastPlace = { id, seconds: place };
@@ -152,7 +149,6 @@ function savePosition(id: string, seconds: number) {
     savedPlace.value = lastPlace;
   }
 }
-
 
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
@@ -253,7 +249,14 @@ function createElement(): HTMLVideoElement {
     }
   });
   video.addEventListener('waiting', () => (isBuffering.value = true));
-  video.addEventListener('playing', () => (isBuffering.value = false));
+  video.addEventListener('playing', () => {
+    isBuffering.value = false;
+    // At once: the place is next saved seconds from now, and a page left
+    // before then may not save it (seen in Firefox).
+    if (playhead && !inClip(playhead)) {
+      markHeard(playhead);
+    }
+  });
   video.addEventListener('canplay', () => (isBuffering.value = false));
   video.addEventListener('ratechange', () => {
     playbackRate.value = video.playbackRate;
@@ -270,7 +273,7 @@ function createElement(): HTMLVideoElement {
         return;
       }
     } else if (id) {
-      savePosition(id, 0);
+      keepPlace(id, 0);
     }
     batch(() => {
       // Nobody pressed Play on the link of the page that is open: Up next
@@ -293,7 +296,7 @@ function saveProgress() {
   const id = currentEpisode.value?.id;
   if (element && id && id === playhead && !inClip(id)) {
     lastSaved = element.currentTime;
-    savePosition(id, element.currentTime);
+    keepPlace(id, element.currentTime);
   }
 }
 

@@ -1,11 +1,20 @@
-import { useComputed, useSignal } from '@preact/signals';
+import { computed, useComputed, useSignal } from '@preact/signals';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import type { TranscriptCue } from '../../lib/cues';
+import { leftOff } from '../../lib/left-off';
 import { formatClock } from '../../utils/playable';
-import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
+import {
+  currentEpisode,
+  currentTime,
+  playerHasMoved,
+  seekToEpisode,
+  type PlayableEpisode
+} from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
+import LeftOff from './LeftOff';
 import { offered } from './linked';
+import { leftOffAt } from './position';
 
 type Props = {
   episode: PlayableEpisode;
@@ -156,6 +165,34 @@ export default function LiveScript({ episode, opening }: Props) {
     [cues]
   );
 
+  // A link to a moment says where to start; otherwise, back after a break,
+  // the script opens on what was being said when the visitor stopped.
+  // (The server has no saved place, and no address to ask about.)
+  const stopped = useMemo(
+    () =>
+      computed(() => {
+        const place = leftOffAt(episode.id, episode.duration);
+        return place &&
+          !playerHasMoved(episode.id, place) &&
+          !new URLSearchParams(location.search).has('t')
+          ? place
+          : 0;
+      }),
+    [episode.id, episode.duration]
+  ).value;
+  const stage = useRef<Element | null>(null);
+  const holdsPlace = stopped > 0 && cues.length > 0;
+  useLayoutEffect(() => {
+    stage.current ??= list.current?.closest('[data-stage]') ?? null;
+    stage.current?.toggleAttribute('data-left-off', holdsPlace);
+  }, [holdsPlace]);
+  // Not from the opening lines: they end before most places.
+  const heard = loaded.value;
+  const passage = useMemo(
+    () => (stopped && heard ? leftOff(heard, stopped) : null),
+    [heard, stopped]
+  );
+
   // Idle (not this episode, or not started): the line it will start on (the
   // opening one, or a link's) already holds the stage at full voice, with
   // what follows waiting below it.
@@ -172,6 +209,10 @@ export default function LiveScript({ episode, opening }: Props) {
 
   if (cues.length === 0) {
     return <div class="script" data-state="empty" />;
+  }
+
+  if (passage) {
+    return <LeftOff episode={episode} passage={passage} />;
   }
 
   const start = idle ? anchor : Math.max(0, anchor - BEFORE);

@@ -17,7 +17,8 @@ vi.mock('starpod/src/components/media/cue-cache', async (original) => ({
 import LiveScript from 'starpod/src/components/media/LiveScript';
 import { loadCues } from 'starpod/src/components/media/cue-cache';
 import { offerMoment } from 'starpod/src/components/media/linked';
-import { currentEpisode, currentTime } from 'starpod/src/components/state';
+import { HEARD_PREFIX, LEFT_OFF, POSITION_PREFIX } from 'starpod/src/components/media/position';
+import { currentEpisode, currentTime, isPlaying } from 'starpod/src/components/state';
 
 const episode = (slug: string) => ({
   id: slug,
@@ -152,5 +153,45 @@ describe('LiveScript', () => {
     } finally {
       renders.stop();
     }
+  });
+
+  describe('back after a break', () => {
+    const LAST = 'These are the last words that anybody heard here.';
+    const leftOff = (container: Element) => container.querySelector('.script-left-off');
+    beforeEach(() => {
+      localStorage.setItem(`${POSITION_PREFIX}gone`, '204');
+      localStorage.setItem(`${HEARD_PREFIX}gone`, `204@${Date.now() - LEFT_OFF.away}`);
+      vi.mocked(loadCues).mockResolvedValueOnce([
+        { s: 0, t: 'The opening line' },
+        { s: 200, t: LAST }
+      ]);
+      currentEpisode.value = episode('gone');
+      currentTime.value = 204.6;
+    });
+    afterEach(() => {
+      isPlaying.value = false;
+      localStorage.clear();
+    });
+
+    it('opens on the last words heard while the player holds the episode paused there', async () => {
+      const { container } = await mount('gone');
+      expect(leftOff(container)).toHaveTextContent(LAST);
+
+      act(() => {
+        isPlaying.value = true;
+      });
+      expect(leftOff(container)).toBeNull();
+      expect(liveLine(container)).toBe(LAST);
+    });
+
+    it('follows the player once it is paused somewhere else in the episode', async () => {
+      const { container } = await mount('gone');
+      expect(leftOff(container)).not.toBeNull();
+      act(() => {
+        currentTime.value = 12;
+      });
+      expect(leftOff(container)).toBeNull();
+      expect(liveLine(container)).toBe('The opening line');
+    });
   });
 });
