@@ -369,12 +369,14 @@ describe('the engine', () => {
 
   it('marks an episode heard as soon as it plays, before its place moves', () => {
     localStorage.setItem(POSITION_PREFIX + 'heard-a', '754');
-    localStorage.setItem(HEARD_PREFIX + 'heard-a', '1');
+    localStorage.setItem(HEARD_PREFIX + 'heard-a', '754@1');
     currentEpisode.value = episode('heard-a');
     isPlaying.value = true;
     arrive();
     video.dispatchEvent(new Event('playing'));
-    expect(Date.now() - Number(localStorage.getItem(HEARD_PREFIX + 'heard-a'))).toBeLessThan(5000);
+    const [place, time] = localStorage.getItem(HEARD_PREFIX + 'heard-a')!.split('@');
+    expect(place).toBe('754');
+    expect(Date.now() - Number(time)).toBeLessThan(5000);
   });
 
   it('starts the video where the audio got to when Watch is chosen', async () => {
