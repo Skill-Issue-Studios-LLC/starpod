@@ -21,6 +21,7 @@ import type { TranscriptCue } from './lib/cues';
 import { sitemapPage } from './lib/seo';
 import { writeShards, type TranscriptManifest } from './lib/transcript-index';
 import { withTranscriptTimestamps } from './markdown-processor';
+import { readOnDemandData } from './on-demand';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
 import {
   OVERRIDABLE_COMPONENTS,
@@ -55,14 +56,16 @@ const VIRTUAL_CONFIG_ID = 'virtual:starpod/config';
 const RESOLVED_VIRTUAL_CONFIG_ID = '\0' + VIRTUAL_CONFIG_ID;
 const VIRTUAL_CAST_ID = 'virtual:starpod/cast';
 const RESOLVED_VIRTUAL_CAST_ID = '\0' + VIRTUAL_CAST_ID;
+const VIRTUAL_ON_DEMAND_ID = 'virtual:starpod/on-demand';
+const RESOLVED_VIRTUAL_ON_DEMAND_ID = '\0' + VIRTUAL_ON_DEMAND_ID;
 const VIRTUAL_USER_CSS_ID = 'virtual:starpod/user-css';
 const RESOLVED_VIRTUAL_USER_CSS_ID = '\0' + VIRTUAL_USER_CSS_ID;
 const VIRTUAL_COMPONENT_PREFIX = 'virtual:starpod/components/';
 
 /**
  * Serves the virtual modules that connect the consuming site to the package:
- * the validated config (plus feature flags), user CSS, and component
- * overrides.
+ * the validated config (plus feature flags), the cast source, the data for
+ * pages rendered on demand, user CSS, and component overrides.
  */
 function starpodVitePlugin(
   config: StarpodConfig,
@@ -80,6 +83,9 @@ function starpodVitePlugin(
       }
       if (id === VIRTUAL_CAST_ID) {
         return RESOLVED_VIRTUAL_CAST_ID;
+      }
+      if (id === VIRTUAL_ON_DEMAND_ID) {
+        return RESOLVED_VIRTUAL_ON_DEMAND_ID;
       }
       if (id === VIRTUAL_USER_CSS_ID) {
         return RESOLVED_VIRTUAL_USER_CSS_ID;
@@ -100,7 +106,7 @@ function starpodVitePlugin(
           : fileURLToPath(new URL(defaultPath, import.meta.url));
       }
     },
-    load(id) {
+    async load(id) {
       if (id === RESOLVED_VIRTUAL_CONFIG_ID) {
         // The show's details; the options below are served on their own.
         const {
@@ -124,6 +130,16 @@ function starpodVitePlugin(
           this.error(`${VIRTUAL_CAST_ID} is server-only`);
         }
         return castModule(config.cast, root);
+      }
+      if (id === RESOLVED_VIRTUAL_ON_DEMAND_ID) {
+        // A build bundles the pages rendered on demand in the `ssr`
+        // environment, and the static ones in `prerender`.
+        const { mode, name } = this.environment;
+        const data =
+          mode === 'build' && name === 'ssr'
+            ? await readOnDemandData(config)
+            : null;
+        return `export default ${JSON.stringify(data)};`;
       }
       if (id === RESOLVED_VIRTUAL_USER_CSS_ID) {
         const imports = (config.customCss ?? []).map(

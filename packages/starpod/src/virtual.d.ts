@@ -20,6 +20,12 @@ declare module 'virtual:starpod/cast' {
   export default loadCast;
 }
 
+declare module 'virtual:starpod/on-demand' {
+  /** Null in dev and in a build's static pages, which read the feed. */
+  const data: import('./on-demand').OnDemandData | null;
+  export default data;
+}
+
 declare module 'virtual:starpod/user-css' {
   const noop: Record<string, never>;
   export default noop;
