@@ -893,6 +893,7 @@ const publicationLinkTag =
       // laid it out, so an episode linked to at a moment, or left off, is
       // marked here (EpisodeStage.astro does it on a full load).
       import { leftOffAt } from '../components/media/position';
+      import { playerHasMoved } from '../components/state';
 
       document.addEventListener('astro:after-swap', () => {
         const stage = document.querySelector<HTMLElement>('[data-stage][data-split]');
@@ -905,7 +906,8 @@ const publicationLinkTag =
         }
         const { duration, leftOffId } =
           stage.querySelector<HTMLElement>('[data-left-off-id]')?.dataset ?? {};
-        if (leftOffId && leftOffAt(leftOffId, Number(duration))) {
+        const place = leftOffId && leftOffAt(leftOffId, Number(duration));
+        if (place && !playerHasMoved(leftOffId, place)) {
           stage.dataset.leftOff = '';
         }
       });
