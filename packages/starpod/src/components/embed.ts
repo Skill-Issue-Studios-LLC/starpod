@@ -36,7 +36,8 @@ function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof s
     seek.max = String(to);
     seek.value = String(at);
     seek.disabled = !to;
-    seek.style.setProperty('--fill', `${to ? ((at - from) / (to - from)) * 100 : 0}%`);
+    // The system's own controls can go back past a clip's start.
+    seek.style.setProperty('--fill', `${to ? Math.max(0, (at - from) / (to - from)) * 100 : 0}%`);
     seek.setAttribute('aria-valuetext', `${formatClock(at)} of ${formatClock(to)}`);
     find('.embed-time').textContent = to
       ? `${formatClock(at)} / ${formatClock(to)}`
@@ -114,7 +115,7 @@ function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof s
       return;
     }
     at = audio.currentTime;
-    if (clip && at >= to && !audio.paused) {
+    if (clip && at >= to) {
       audio.pause();
       at = to;
     }

@@ -148,6 +148,31 @@ test('the scrubber works by keyboard before and after Play', async ({ page, brow
   await expect(seek).toHaveAttribute('aria-valuetext', '5:00 of 5:00');
 });
 
+// A lock screen or a media key, which this page has no say in.
+test("a seek out of a clip by the system's own controls is the listener's", async ({
+  page,
+  browserName
+}) => {
+  await page.goto(embed(longTranscript.slug, '&t=60&end=90'));
+  const { play, pause, seek } = player(page);
+  await expect(play).toBeEnabled();
+  needsAudio(browserName);
+  await play.click();
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(60);
+  await pause.click();
+  const audio = page.locator('audio');
+
+  await audio.evaluate((element: HTMLAudioElement) => (element.currentTime = 100));
+  await expect(seek).toHaveAttribute('aria-valuetext', '1:30 of 1:30');
+
+  await audio.evaluate((element: HTMLAudioElement) => (element.currentTime = 40));
+  await expect(seek).toHaveAttribute('aria-valuetext', '0:40 of 1:30');
+  expect(await seek.evaluate((element) => element.style.getPropertyValue('--fill'))).toBe('0%');
+  await play.click();
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(40.2);
+  expect(await audioTime(page)).toBeLessThan(60);
+});
+
 test("it leaves the listener's saved places alone", async ({ page, browserName }) => {
   await page.goto('/about');
   const key = `starpod:pos:${ethics.guid}`;
