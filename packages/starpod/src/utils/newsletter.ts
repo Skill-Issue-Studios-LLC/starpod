@@ -37,8 +37,9 @@ const PROVIDERS = [
   },
   {
     name: 'Mailchimp',
-    host: /(^|\.)(list-manage\.com|mailchi\.mp)$/,
-    endpoint: /\.list-manage\.com\/subscribe\/post\/?$/,
+    // Some older embed codes post to list-manage1.com or list-manage2.com.
+    host: /(^|\.)(list-manage\d?\.com|mailchi\.mp)$/,
+    endpoint: /^[^/]+\.list-manage\d?\.com\/subscribe\/post\/?$/,
     example: 'https://<account>.list-manage.com/subscribe/post?u=…&id=…',
     emailField: 'EMAIL'
   }

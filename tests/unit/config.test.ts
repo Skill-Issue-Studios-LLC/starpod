@@ -76,7 +76,8 @@ describe('defineStarpodConfig', () => {
       'https://show.us1.list-manage.com/subscribe?u=a&id=b',
       /<account>\.list-manage\.com\/subscribe\/post\?u=…&id=…/
     ],
-    ['https://mailchi.mp/abc/join', /list-manage\.com\/subscribe\/post/]
+    ['https://mailchi.mp/abc/join', /list-manage\.com\/subscribe\/post/],
+    ['https://mailchi.mp/x/.list-manage.com/subscribe/post', /<account>\.list-manage\.com/]
   ])('refuses %s, a page to visit, and says which address to paste', (action, example) => {
     for (const newsletter of [{ action }, { action, emailField: 'email' }]) {
       expect(() => validateStarpodConfig({ ...validConfig, newsletter })).toThrow(example);

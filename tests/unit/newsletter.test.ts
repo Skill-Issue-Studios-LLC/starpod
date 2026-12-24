@@ -8,7 +8,8 @@ describe('newsletterForm', () => {
     ['https://buttondown.email/api/emails/embed-subscribe/show?tag=site', 'email', 'Buttondown'],
     ['https://app.kit.com/forms/123/subscriptions', 'email_address', 'Kit'],
     ['https://app.convertkit.com/forms/123/subscriptions', 'email_address', 'Kit'],
-    ['https://show.us1.list-manage.com/subscribe/post?u=a&id=b', 'EMAIL', 'Mailchimp']
+    ['https://show.us1.list-manage.com/subscribe/post?u=a&id=b', 'EMAIL', 'Mailchimp'],
+    ['https://show.us1.list-manage1.com/subscribe/post?u=a&id=b', 'EMAIL', 'Mailchimp']
   ])('names the email field as %s expects it', (action, emailField, provider) => {
     expect(newsletterForm({ action })).toEqual({ action, emailField, provider });
   });
