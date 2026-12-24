@@ -1,0 +1,62 @@
+---
+import type { SponsorOnShow } from '../../lib/show-sponsor';
+import SponsorLogo from './SponsorLogo.astro';
+
+export interface Props {
+  sponsor: SponsorOnShow;
+}
+
+const { sponsor } = Astro.props;
+const { cutout, name, role, url } = sponsor;
+---
+
+<a
+  aria-label={`${name}, ${role}`}
+  class:list={['show-sponsor block text-ink no-underline', cutout && 'show-sponsor-cutout']}
+  data-tip={`${name}, ${role}`}
+  href={url}
+  rel="sponsored noopener"
+  target="_blank"
+>
+  <span class="show-sponsor-mark">
+    {
+      sponsor.img ? (
+        <SponsorLogo sponsor={sponsor} />
+      ) : (
+        <span class="ep-logo font-display text-2xl font-extrabold">
+          {[...name][0]}
+        </span>
+      )
+    }
+  </span>
+  {
+    cutout ? (
+      <span class="show-sponsor-open flex items-end gap-3 border-b border-line-strong">
+        <img
+          alt=""
+          class="show-sponsor-object h-13 w-14 flex-none object-contain object-bottom"
+          decoding="async"
+          height={cutout.height}
+          src={cutout.src}
+          width={cutout.width}
+        />
+        <span class="min-w-0 pb-2">
+          <span class="show-sponsor-name block font-display text-2xl leading-tight font-extrabold tracking-snug uppercase font-stretch-[72%]">
+            {name}
+          </span>
+          <span class="block text-xs leading-snug font-medium text-muted">{role}</span>
+        </span>
+      </span>
+    ) : (
+      <span class="show-sponsor-open block">
+        <span class="rail-label mb-2 block text-xs font-demibold tracking-[0.04em] text-muted">
+          {role}
+        </span>
+        <span class="flex items-center gap-3">
+          {sponsor.img && <SponsorLogo sponsor={sponsor} />}
+          <span class="show-sponsor-name min-w-0 text-md leading-snug font-demibold">{name}</span>
+        </span>
+      </span>
+    )
+  }
+</a>

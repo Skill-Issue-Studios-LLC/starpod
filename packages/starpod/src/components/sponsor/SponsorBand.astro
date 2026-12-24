@@ -1,0 +1,64 @@
+---
+import type { SponsorOnShow } from '../../lib/show-sponsor';
+import SponsorLogo from './SponsorLogo.astro';
+
+export interface Props {
+  class?: string;
+  sponsor: SponsorOnShow;
+}
+
+const { class: className, sponsor } = Astro.props;
+const { action, blurb, link, name, photo, role, url } = sponsor;
+const elsewhere = link && /^https?:\/\//i.test(link.href);
+// A narrow band crops the photo to 3:2, so a wider one is drawn wider than
+// the band by this much (sponsor.css).
+const zoom = photo && Math.max(1, photo.width / photo.height / 1.5).toFixed(2);
+---
+
+<section
+  aria-label={role}
+  class:list={['sponsor-band @container', photo ? 'sponsor-band-photo' : 'sponsor-band-type', className]}
+>
+  <div class="sponsor-band-in">
+    {
+      photo && (
+        <img
+          alt=""
+          class="sponsor-band-img"
+          decoding="async"
+          height={photo.height}
+          loading="lazy"
+          sizes={`(max-width: 1023px) calc(100vw * ${zoom}), (max-width: 1240px) calc((100vw - 330px) * ${zoom}), min(1230px, calc(100vw - 330px))`}
+          src={photo.src}
+          srcset={photo.srcset}
+          width={photo.width}
+        />
+      )
+    }
+    <div class="sponsor-band-copy">
+      <h2 class="sponsor-band-name m-0 text-balance">
+        {!photo && sponsor.img && <SponsorLogo sponsor={sponsor} />}
+        <span>{name}</span>
+      </h2>
+      <p class="sponsor-band-blurb m-0 max-w-blurb leading-normal">
+        <span class="font-demibold">{role}.</span>
+        {blurb}
+      </p>
+      <p class="sponsor-band-links m-0 flex flex-wrap items-center gap-x-5.5 gap-y-2.5 font-demibold">
+        <a class="sponsor-band-action" href={url} rel="sponsored noopener" target="_blank">{action}</a>
+        {
+          link && (
+            <a
+              class="sponsor-band-link"
+              href={link.href}
+              rel={elsewhere ? 'sponsored noopener' : undefined}
+              target={elsewhere ? '_blank' : undefined}
+            >
+              {link.label}
+            </a>
+          )
+        }
+      </p>
+    </div>
+  </div>
+</section>

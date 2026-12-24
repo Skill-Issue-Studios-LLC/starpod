@@ -3,6 +3,7 @@ import {
   check,
   custom,
   instance,
+  isoDate,
   minLength,
   nonEmpty,
   object,
@@ -12,6 +13,7 @@ import {
   record,
   safeParse,
   string,
+  trim,
   union,
   url,
   type GenericSchema
@@ -70,6 +72,61 @@ export type NavLink = {
   icon?: NavLinkIcon;
 };
 
+/** Where the show's sponsor can appear. */
+export const SPONSOR_PLACEMENTS = ['sidebar', 'band'] as const;
+export type SponsorPlacement = (typeof SPONSOR_PLACEMENTS)[number];
+
+export type ShowSponsor = {
+  /**
+   * The sponsor's `id` in your cast, which has its name, logo and link.
+   */
+  id: string;
+  /**
+   * What it is to the show, e.g. "Glassware sponsor". Always shown beside
+   * its name, so visitors can tell it is a sponsor.
+   */
+  role: string;
+  /**
+   * `sidebar` (every page's sidebar, and the More sheet on phones), `band`
+   * (a large feature at the end of each page), or both, the default. The
+   * home page has the band only when there is no sidebar placement.
+   */
+  placements?: Array<SponsorPlacement>;
+  /**
+   * The band's landscape photo, with the subject to the right of center: a
+   * URL, or the filename of a .jpeg, .jpg, .png or .webp file in your site's
+   * src/img/sponsors/. Without it the band sets the logo and name large.
+   */
+  photo?: string;
+  /**
+   * The sidebar's product shot: a transparent .png or .webp trimmed to the
+   * product, as a URL or a filename as for `photo`. Without it the sidebar
+   * shows the logo and name.
+   */
+  cutout?: string;
+  /**
+   * A sentence about them, in the band.
+   */
+  blurb?: string;
+  /**
+   * The band's link to them. Defaults to "Visit" and their name.
+   */
+  action?: string;
+  /**
+   * A second link in the band, e.g. to the episode they were on.
+   */
+  link?: { label: string; href: string };
+  /**
+   * A link to use here instead of the sponsor's own.
+   */
+  url?: string;
+  /**
+   * The last day it shows, as YYYY-MM-DD (UTC). Checked when the site
+   * builds, so it goes with the first build after that day.
+   */
+  until?: string;
+};
+
 /** Built-in components a site may replace through `components`. */
 export const OVERRIDABLE_COMPONENTS = [
   'Breadcrumbs',
@@ -86,6 +143,7 @@ export type OverridableComponent = (typeof OVERRIDABLE_COMPONENTS)[number];
 /**
  * Everything the `starpod()` integration takes, in one object: the show
  * (blurb through links), where its guests and sponsors come from (cast),
+ * its own sponsor (sponsor),
  * and the site (components, customCss, head).
  */
 export type StarpodConfig = {
@@ -130,6 +188,11 @@ export type StarpodConfig = {
    */
   cast?: CastSource;
   /**
+   * The show's own sponsor, shown across the site while the sponsorship
+   * runs. Episodes' sponsors come from `cast`.
+   */
+  sponsor?: ShowSponsor;
+  /**
    * Replace built-in components with your own, e.g.
    * `{ Hosts: './src/components/MyHosts.astro' }`. Paths are resolved from
    * the project root.
@@ -167,21 +230,21 @@ const REMOVED: Record<string, string> = {
 const urlField = (name: string) =>
   pipe(string(`${name} must be a string`), url(`${name} must be a valid URL`));
 
-/** The extensions a photo in src/img/people can have. */
-const PEOPLE_PHOTO_EXTENSIONS = ['jpeg', 'jpg', 'png', 'webp'] as const;
+/** The extensions a photo in src/img/people or src/img/sponsors can have. */
+const PHOTO_EXTENSIONS = ['jpeg', 'jpg', 'png', 'webp'] as const;
 
 /**
- * A host's `img`: an http(s) URL, or a bare filename with one of
- * PEOPLE_PHOTO_EXTENSIONS, as src/img/people holds it.
+ * An http(s) URL, or a bare filename with one of PHOTO_EXTENSIONS, as
+ * src/img/people and src/img/sponsors hold them.
  */
-function isHostPhoto(img: string): boolean {
+function isPhoto(img: string): boolean {
   if (/^https?:\/\//i.test(img)) {
     return URL.canParse(img);
   }
   const extension = /^[^/\\]+\.([a-z]+)$/.exec(img)?.[1];
   return (
     !img.startsWith('.') &&
-    (PEOPLE_PHOTO_EXTENSIONS as ReadonlyArray<string>).includes(extension ?? '')
+    (PHOTO_EXTENSIONS as ReadonlyArray<string>).includes(extension ?? '')
   );
 }
 
@@ -192,7 +255,7 @@ const HostSchema: GenericSchema<Host> = object({
     pipe(
       string('host img must be a string'),
       check(
-        isHostPhoto,
+        isPhoto,
         "host img must be an http(s) URL or the filename of a .jpeg, .jpg, .png or .webp file in your site's src/img/people/ (e.g. \"your-name.jpg\", no folders); leave img out to show the default avatar"
       )
     )
@@ -210,7 +273,66 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
-const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
+const sponsorPhoto = (name: string) =>
+  pipe(
+    string(`${name} must be a string`),
+    check(
+      isPhoto,
+      `${name} must be an http(s) URL or the filename of a .jpeg, .jpg, .png or .webp file in your site's src/img/sponsors/ (no folders)`
+    )
+  );
+
+const ShowSponsorSchema: GenericSchema<ShowSponsor> = object(
+  {
+    id: pipe(string('sponsor.id must be a string'), nonEmpty('sponsor.id is required')),
+    role: pipe(
+      string('sponsor.role is required, e.g. "Glassware sponsor"'),
+      trim(),
+      nonEmpty('sponsor.role is required, e.g. "Glassware sponsor"')
+    ),
+    placements: optional(
+      pipe(
+        array(
+          picklist(
+            SPONSOR_PLACEMENTS,
+            `sponsor.placements can be: ${SPONSOR_PLACEMENTS.join(', ')}`
+          ),
+          'sponsor.placements must be an array'
+        ),
+        minLength(1, 'sponsor.placements needs at least one place; leave it out for both')
+      )
+    ),
+    photo: optional(sponsorPhoto('sponsor.photo')),
+    cutout: optional(sponsorPhoto('sponsor.cutout')),
+    blurb: optional(string('sponsor.blurb must be a string')),
+    action: optional(
+      pipe(
+        string('sponsor.action must be a string'),
+        trim(),
+        nonEmpty('sponsor.action needs text; leave it out for "Visit" and their name')
+      )
+    ),
+    link: optional(
+      object(
+        {
+          label: pipe(string(), nonEmpty('sponsor.link needs a label')),
+          href: pipe(string(), nonEmpty('sponsor.link needs an href'))
+        },
+        'sponsor.link must have a label and an href'
+      )
+    ),
+    url: optional(urlField('sponsor.url')),
+    until: optional(
+      pipe(
+        string('sponsor.until must be a string'),
+        isoDate('sponsor.until must be a date like 2027-06-30')
+      )
+    )
+  },
+  "sponsor must be an object naming one of your cast's sponsors, e.g. { id: 'acme', role: 'Glassware sponsor' }"
+);
+
+const StarpodConfigSchema: GenericSchema<StarpodConfig> = pipe(object({
   blurb: pipe(
     string('blurb must be a string'),
     nonEmpty('blurb is required — a one-line tagline for your show')
@@ -252,6 +374,7 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
       CAST_MESSAGE
     )
   ),
+  sponsor: optional(ShowSponsorSchema),
   components: optional(
     record(
       picklist(
@@ -267,7 +390,10 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
     array(string('every customCss entry must be a path'), 'customCss must be an array of paths')
   ),
   head: HeadSchema
-});
+}), check(
+  (config) => !config.sponsor || Boolean(config.cast),
+  "sponsor names one of your cast's sponsors, so it needs cast too"
+));
 
 /** Whether a value survives JSON.stringify unchanged. */
 function isJson(value: unknown): boolean {

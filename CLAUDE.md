@@ -74,7 +74,7 @@ unless it says the site's `src/`.
 
 - `starpod.config.ts` — the one object `starpod()` takes: podcast metadata
   (hosts, platforms, RSS feed URL, description, links) and the site's options
-  (`cast`, `components`, `customCss`, `head`). Uses
+  (`cast`, `sponsor`, `components`, `customCss`, `head`). Uses
   `defineStarpodConfig()` from `src/utils/config.ts` for type safety and
   validation. `starpod()` refuses a second argument.
 - `astro.config.mjs` — Astro config. It picks the Vercel adapter when
@@ -94,7 +94,9 @@ Episodes are fetched from the RSS feed at build time via `src/lib/rss.ts`.
 Each episode's hosts and guests come from the site's cast source where it
 lists the episode, else from the feed's `<podcast:person>` tags, else the
 config's `hosts` (`src/lib/people.ts`); its sponsors come from the cast
-source alone (`src/lib/sponsors.ts`). A cast source (`src/cast/index.ts`,
+source alone (`src/lib/sponsors.ts`). The show's own sponsor, on every page,
+is the config's `sponsor`, one of the cast's sponsors by id
+(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). A cast source (`src/cast/index.ts`,
 the `cast` option) names an entrypoint module whose default export loads a
 `Cast`; the integration serves it as `virtual:starpod/cast`, and
 `src/lib/cast-source.ts` loads it once and validates it. A cast names each
@@ -145,7 +147,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   and `search-icon.css` first, then tokens in `tokens.css`, the people
   identity in `people.css`, the app shell in `shell.css`, the episode stage
   in `stage.css` and `worlds.css`, hover/press states in
-  `interactions.css`, then the rail and player (`rail.css`, `player.css`),
+  `interactions.css`, then the rail, sponsors and player (`rail.css`,
+  `sponsor.css`, `player.css`),
   and `forced-colors.css` last.
   Pages import their own: `index.astro` imports `explorer.css`, and the
   episode and standalone pages import `episode.css`. Prefer Tailwind

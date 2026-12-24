@@ -14,6 +14,8 @@ import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
+import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
+import SponsorBand from '../components/sponsor/SponsorBand.astro';
 import { loadPeople } from '../components/explorer/archive';
 import {
   CloseIcon,
@@ -25,6 +27,7 @@ import {
 
 import { hostVoices } from '../lib/cast';
 import { getShowInfo } from '../lib/rss';
+import { getShowSponsor } from '../lib/show-sponsor';
 import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
@@ -34,6 +37,8 @@ import '../styles/global.css';
 import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
+// From the cast, so built pages only, as below.
+const sponsor = Astro.isPrerendered ? await getShowSponsor() : undefined;
 // The palette's people: the explorer's With filter choices. The show's first
 // two hosts wear their transcript voices' colors, as on the About posters.
 // Only built pages gather them: an on-demand page such as the 404 would fetch
@@ -313,6 +318,8 @@ const publicationLinkTag =
           <i class="rail-island-slot" {...{ 'data-⚓️-name': '--home-rail' }}
           ></i>
 
+          {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
+
           <div class="rail-follow mt-auto">
             <p
               class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted"
@@ -407,6 +414,8 @@ const publicationLinkTag =
           )
         }
         <slot />
+        {/* The home page places its own, above the archive. */}
+        {!isHome && sponsor?.inBand && <SponsorBand sponsor={sponsor} />}
       </main>
     </div>
 
@@ -505,6 +514,7 @@ const publicationLinkTag =
       <nav aria-label="More" class="sheet-nav">
         <InfoCard />
       </nav>
+      {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
       <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted">Follow the show</p>
       <Platforms />
       <Hosts />
