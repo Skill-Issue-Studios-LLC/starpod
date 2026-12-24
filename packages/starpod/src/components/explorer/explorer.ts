@@ -40,13 +40,19 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
-  isPlaying,
   playEpisode,
   queue,
+  savedPlace,
   type PlayableEpisode
 } from '../state';
+import { pageTransition } from '../transition-clicks';
 import FullPlayButton from '../FullPlayButton';
 import { personFact } from '../../lib/cast';
+import {
+  episodeLabel,
+  shortEpisodeLabel,
+  spokenEpisodeLabel
+} from '../../utils/episode-label';
 import { effect, untracked } from '@preact/signals';
 import { h, render as mount } from 'preact';
 import { propsFor, register } from 'prop-for-that';
@@ -85,7 +91,7 @@ function playableOf(li: HTMLElement): PlayableEpisode {
   return {
     audio: { src: data.audio!, type: data.audioType ?? 'audio/mpeg' },
     duration: Number(data.duration),
-    episodeNumber: li.querySelector<HTMLElement>('.xp-number')!.dataset.number!,
+    episodeNumber: data.number,
     id: data.id!,
     image: data.thumb,
     slug: title.getAttribute('href')!.slice(1),
@@ -460,13 +466,6 @@ export function startExplorer() {
   let across = false;
 
   const inGrid = (card: Card) => card.li.parentElement === list;
-  const activeTransition = () => {
-    try {
-      return document.documentElement.matches(':active-view-transition');
-    } catch {
-      return false;
-    }
-  };
 
   // Right after a change, reading them lays the page out (the grid answers to
   // a container's width) with the cards of the window it had, only for the
@@ -783,9 +782,12 @@ export function startExplorer() {
       follow(true);
     };
     const wait = () => {
-      if (activeTransition()) {
-        const timer = window.setTimeout(wait, 100);
-        starting = () => clearTimeout(timer);
+      const transition = pageTransition();
+      if (transition) {
+        let stopped = false;
+        starting = () => (stopped = true);
+        const ended = () => stopped || wait();
+        transition.finished.then(ended, ended);
       } else if (typeof requestIdleCallback === 'function') {
         const idle = requestIdleCallback(begin, { timeout: 1000 });
         starting = () => cancelIdleCallback(idle);
@@ -1846,13 +1848,13 @@ export function startExplorer() {
           tally.set(id, (tally.get(id) ?? 0) + 1)
         )
       );
-      const seen = new Map<string, { count: number; first: string }>();
+      const seen = new Map<string, { count: number; first?: string }>();
       for (const other of [...cards].sort(
         (a, b) => b.entry.index - a.entry.index
       )) {
-        const number =
-          other.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!;
-        const label = number === 'Bonus' ? 'a bonus episode' : `Ep ${number}`;
+        const { number } = other.li.dataset;
+        const label =
+          number === 'Bonus' ? 'a bonus episode' : shortEpisodeLabel(number);
         const hosts = new Set(idsOf(other.li, 'hosts'));
         const lines = new Map<string, string>();
         for (const id of other.entry.people) {
@@ -1950,6 +1952,7 @@ export function startExplorer() {
     };
     const face = layer('xp-face xp-back');
     face.setAttribute('aria-hidden', 'true');
+    const { number } = card.li.dataset;
     const length = card.facts.querySelector('.xp-facts-length')?.textContent;
     const light = card.turn
       .querySelector('.xp-progress')!
@@ -1959,10 +1962,7 @@ export function startExplorer() {
       img,
       light,
       layer('xp-plate-shade'),
-      layer(
-        'xp-plate-no',
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number!
-      ),
+      ...(number ? [layer('xp-plate-no', number)] : []),
       layer(
         'xp-plate-tag',
         `${card.entry.video ? 'Video' : 'Audio'} · ${length ?? ''}`
@@ -2033,9 +2033,7 @@ export function startExplorer() {
       [read, ...read.children].forEach((el) => words.observe(el));
       card.detail.append(resume, actions);
       openLink.href = card.title.querySelector('a')!.href;
-      closeLabel.textContent = `Close episode ${
-        card.facts.querySelector<HTMLElement>('.xp-number')!.dataset.number
-      }`;
+      closeLabel.textContent = `Close ${spokenEpisodeLabel(card.li.dataset.number)}`;
       fillResume(card);
       syncQueue(card);
       // The text slots hold invisible copies, so they are exactly as big
@@ -2238,10 +2236,7 @@ export function startExplorer() {
       fadeIn(prev.detail, SWAP_ARRIVED_MS * scale, scale);
     }
     if (next) {
-      status.textContent = `Episode ${
-        next.facts.querySelector<HTMLElement>('.xp-number')?.dataset.number ??
-        ''
-      }: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
+      status.textContent = `${episodeLabel(next.li.dataset.number) ?? 'Episode'}: ${next.title.textContent?.trim()}. Arrow keys for the next and previous.`;
     }
   }
 
@@ -2367,28 +2362,28 @@ export function startExplorer() {
 
   // A pause saves the place (the engine: where it stopped, or 0 at the
   // end), and the loaded card's progress follows: its bar, the In progress
-  // count, and the cut when that filter is on. Only on a pause, never on a
-  // tick; read just after, once the engine's own save has landed.
-  let wasPlaying = isPlaying.peek();
-  let saved = 0;
+  // count, and the cut when that filter is on. Never on a tick (savedPlace).
+  const before = savedPlace.peek();
   const stopProgress = effect(() => {
-    const playing = isPlaying.value;
-    if (wasPlaying && !playing && live) {
-      const card = live;
-      clearTimeout(saved);
-      saved = window.setTimeout(() => {
-        const was = inProgress(card.entry);
-        showProgress(card, readPosition(card.li.dataset.id!));
-        if (inProgress(card.entry) !== was) {
-          countProgress();
-          if (state.progress) {
-            render(state);
-            amend();
-          }
-        }
-      }, 250);
+    const place = savedPlace.value;
+    if (!place || place === before) {
+      return;
     }
-    wasPlaying = playing;
+    untracked(() => {
+      const card = byId.get(place.id);
+      if (!card) {
+        return;
+      }
+      const was = inProgress(card.entry);
+      showProgress(card, place.seconds);
+      if (inProgress(card.entry) !== was) {
+        countProgress();
+        if (state.progress) {
+          render(state);
+          amend();
+        }
+      }
+    });
   });
 
   const stopQueue = effect(() => {
@@ -3050,7 +3045,6 @@ export function startExplorer() {
       stopClock();
       stopLive();
       stopProgress();
-      clearTimeout(saved);
       clearTimeout(stepping);
       words.disconnect();
       dim();

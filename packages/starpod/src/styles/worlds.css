@@ -173,13 +173,19 @@
   display: none;
 }
 
-.script[data-state='loading'] {
+/* The script opens on other lines than the page came with (a link to a
+   moment): bars hold their place until those arrive. */
+.stage[data-opens-later] .script:not([data-loaded]) {
   background: repeating-linear-gradient(
     transparent 0 22px,
     var(--line) 22px 34px,
     transparent 34px 52px
   );
   opacity: 0.6;
+
+  > * {
+    visibility: hidden;
+  }
 }
 
 /* Size, width, and case change instantly in the layout; LiveScript animates

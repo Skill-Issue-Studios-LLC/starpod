@@ -112,7 +112,9 @@ describe('scrubber preview', () => {
       ({ left: 0, width: 600, top: 800, right: 600, bottom: 810, height: 10 }) as DOMRect;
 
     fireEvent.pointerEnter(scrubber, { pointerType: 'mouse' });
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/cues/keyboard-episode.json'));
+    await vi.waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith('/api/cues/keyboard-episode.json', expect.anything())
+    );
     fireEvent.pointerMove(scrubber, { clientX: 320, pointerType: 'mouse' });
 
     const preview = await vi.waitFor(() => {

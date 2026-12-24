@@ -13,10 +13,13 @@ mkdir -p "$files/media/video" "$files/art" "$people"
 
 # The video episodes' stream: five minutes of color bars over silence, as
 # ten-second HLS segments behind a master playlist that names its codecs,
-# as a real host's does (H.264 Main and AAC).
+# as a real host's does (H.264 Main and AAC). AAC starts a frame of 1024
+# samples early; moved back by that, sound and picture both start at 0. With
+# the picture 23ms late, hls.js steps over the gap by seeking to 0.1, and
+# Playwright's WebKit on Linux sometimes never finishes that seek.
 ff -f lavfi -i "smptebars=size=192x108:rate=5" -f lavfi -i "anullsrc=r=44100:cl=mono" \
   -t 300 -c:v libx264 -profile:v main -level 3.0 -pix_fmt yuv420p -g 50 -crf 40 \
-  -c:a aac -b:a 24k -hls_time 10 -hls_playlist_type vod \
+  -af asetpts=PTS+1024 -c:a aac -b:a 24k -hls_time 10 -hls_playlist_type vod \
   -hls_segment_filename "$files/media/video/segment%03d.ts" \
   -master_pl_name master.m3u8 "$files/media/video/stream.m3u8"
 

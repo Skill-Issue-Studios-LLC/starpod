@@ -15,6 +15,7 @@ vi.mock('starpod/src/components/media/cue-cache', async (original) => ({
 }));
 
 import LiveScript from 'starpod/src/components/media/LiveScript';
+import { loadCues } from 'starpod/src/components/media/cue-cache';
 import { offerMoment } from 'starpod/src/components/media/linked';
 import { currentEpisode, currentTime } from 'starpod/src/components/state';
 
@@ -30,7 +31,7 @@ const liveLine = (container: Element) =>
   container.querySelector('.script-line[data-d="0"] .script-text')?.textContent;
 
 async function mount(slug: string) {
-  const view = render(<LiveScript episode={episode(slug)} />);
+  const view = render(<LiveScript episode={episode(slug)} opening={lines} />);
   await act(async () => {});
   return view;
 }
@@ -82,6 +83,16 @@ describe('LiveScript', () => {
     expect(liveLine(container)).toBe('Line three');
   });
 
+  it('shows the lines the page came with until the rest arrive, and when they cannot be fetched', async () => {
+    let answer!: (cues: typeof lines) => void;
+    vi.mocked(loadCues).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { container } = render(<LiveScript episode={episode('slow')} opening={lines.slice(0, 2)} />);
+    expect(liveLine(container)).toBe('Line zero');
+
+    await act(async () => answer([]));
+    expect(liveLine(container)).toBe('Line zero');
+  });
+
   it('holds its opening preview while another episode plays', async () => {
     currentEpisode.value = episode('a');
     const { container } = await mount('b');
@@ -108,6 +119,21 @@ describe('LiveScript', () => {
     expect(liveLine(container)).toBe('Line one');
     act(() => withdraw!());
     expect(liveLine(container)).toBe('Line two');
+  });
+
+  it('waits on the line a link names though the line starts within that second', async () => {
+    vi.mocked(loadCues).mockResolvedValueOnce([
+      { s: 0, t: 'Before' },
+      { s: 10.9, t: 'Linked' },
+      { s: 12, t: 'After' }
+    ]);
+    const { container } = await mount('fraction');
+    let withdraw: ReturnType<typeof offerMoment>;
+    act(() => {
+      withdraw = offerMoment('fraction', { start: 10 });
+    });
+    expect(liveLine(container)).toBe('Linked');
+    act(() => withdraw!());
   });
 
   it('renders only when the live line changes, and never for another episode’s clock', async () => {

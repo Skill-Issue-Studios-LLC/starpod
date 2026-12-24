@@ -78,6 +78,40 @@ test('a link opens the episode at its time, without playing', async ({ page }) =
   expect(new URL(canonical!).pathname + new URL(canonical!).search).toBe(markdownAndFeed.path);
 });
 
+for (const arriving of ['on a first load', 'from another page'] as const) {
+  test(`a link's lines take the place of the opening ones, which never show, ${arriving}`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/cues/*.json', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const path = `${markdownAndFeed.path}?t=95`;
+    if (arriving === 'on a first load') {
+      await page.goto(path);
+    } else {
+      await page.goto('/about');
+      await follow(page, path);
+    }
+    const line = page.locator('.script-line[data-d="0"]');
+    await expect(line).toContainText('Line 1.');
+    await expect(line).toBeHidden();
+    // The way out of the moment has its row by now.
+    await expect(stage(page).getByRole('button', { name: 'Start from the beginning' })).toBeVisible();
+    const notes = async () =>
+      page.evaluate(() => document.querySelector('#notes')!.getBoundingClientRect().top + scrollY);
+    const before = await notes();
+
+    answer();
+    await expect(line).toBeVisible();
+    await expect(line).toContainText('Line 10.');
+    expect(await notes()).toBeCloseTo(before, 0);
+  });
+}
+
 test("Play starts at the link's time, and saves the place from there", async ({
   page,
   browserName
@@ -189,6 +223,38 @@ test('a clip stops at its end, and then replays or goes on', async ({ page, brow
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(100);
   expect(await playing(page)).toBe(true);
   await expect.poll(saved, { timeout: 15_000 }).toMatch(/^1\d\d$/);
+});
+
+test('a clip stays stopped at its end when Listen is chosen there', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  const saved = await leaveAt200(page, split);
+  await page.goto(`${split.path}?t=95&end=97`);
+  await stage(page).getByRole('button', { name: 'Play clip from 1:35' }).click();
+  const replay = stage(page).getByRole('button', { name: 'Replay the clip' });
+  await expect(replay).toBeVisible({ timeout: 20_000 });
+  await stage(page).getByRole('radio', { name: 'Listen' }).click();
+  await expect(page.locator('video.starpod-media[data-medium="listen"][data-ready]')).toBeAttached();
+  await expect.poll(() => playhead(page)).toBeGreaterThanOrEqual(97);
+  await page.waitForTimeout(500);
+  await expect(replay).toBeVisible();
+  expect(await saved()).toBe('200');
+});
+
+test("Up next starts an episode at its own place, though a link's page for it is open", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(split.path);
+  await stage(page).getByRole('button', { name: 'Up next' }).click();
+  await page.goto(`${feedOnly.path}?t=296`);
+  await stage(page).getByRole('button', { name: 'Play from 4:56' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(296);
+  await follow(page, `${split.path}?t=95&end=130`);
+  await expect(stage(page).getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(0.5);
+  expect(await playhead(page)).toBeLessThan(30);
+  await expect(stage(page).getByText('Stops at')).toBeHidden();
 });
 
 // The feed says this episode is over an hour long; its file is five minutes.
@@ -329,6 +395,21 @@ test('Share copies the link, the link at this time or a player for it, and opens
   await expect(menu).toBeHidden();
 });
 
+test('Share says so when the share sheet does not open', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: () => Promise.reject(new DOMException('No.', 'NotAllowedError'))
+    });
+  });
+  await page.goto(feedOnly.path);
+  await stage(page).getByRole('button', { name: 'Share' }).click();
+  const menu = page.locator('#stage-share');
+  await menu.getByRole('button', { name: 'Share with an app' }).click();
+  await expect(menu.getByRole('button', { name: 'Could not share' })).toBeVisible();
+  await expect(menu.getByRole('status')).toHaveText('Could not share');
+});
+
 test('Share offers no time for an episode not started, and no sheet where there is none', async ({
   page
 }) => {
@@ -339,6 +420,30 @@ test('Share offers no time for an episode not started, and no sheet where there 
     'Copy embed code'
   ]);
 });
+
+for (const { path } of [split, markdownAndFeed]) {
+  test(`the way out of a moment has its row before any script runs, on a phone, at ${path}`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/_astro\/[^/]*\.js$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const height = async () => (await stage(page).boundingBox())!.height;
+    await page.goto(`${path}?t=95`, { waitUntil: 'commit' });
+    await expect(stage(page).getByRole('button', { name: 'Play episode' })).toBeVisible();
+    // (Its fonts too: with scripts held, document.fonts is never ready.)
+    await page.waitForTimeout(500);
+    const before = await height();
+    release();
+    await expect(stage(page).getByRole('button', { name: 'Start from the beginning' })).toBeVisible();
+    await expect(stage(page).getByRole('button', { name: 'Play from 1:35' })).toBeVisible();
+    expect(await height()).toBeCloseTo(before, 0);
+  });
+}
 
 for (const { path } of [split, bonus]) {
   test(`the row under ${path} is as tall playing as before, on a phone`, async ({ page }) => {
@@ -445,6 +550,33 @@ test('a link into a long transcript lands far down it and stays there', async ({
   // Past the time the page above takes to settle.
   await page.waitForTimeout(2500);
   await expect(quoted).toBeInViewport();
+});
+
+for (const [where, place] of [
+  ['above the transcript', 300],
+  ['in lines folded away until then', 5000]
+] as const) {
+  test(`going back to a quote goes to where the reader was, ${where}`, async ({ page }) => {
+    await page.goto(`${split.path}?t=1000&end=1010#transcript`);
+    await expect(page.locator('[data-quoted]').first()).toBeInViewport();
+    // Past the time the page above takes to settle.
+    await page.waitForTimeout(2500);
+    await page.evaluate((top) => scrollTo({ behavior: 'instant', top }), place);
+    await expect.poll(() => page.evaluate(() => Math.round(history.state.scrollY))).toBe(place);
+    await page.locator('.rail-nav a[href="/about"]').click();
+    await expect(page).toHaveURL(/\/about$/);
+    await page.goBack();
+    await expect(page.locator('[data-quoted]').first()).toBeAttached();
+    await page.waitForTimeout(500);
+    expect(Math.abs((await page.evaluate(() => scrollY)) - place)).toBeLessThan(3);
+  });
+}
+
+test('a link to a quote lands on it though the page it is on was reloaded', async ({ page }) => {
+  await page.goto('/about');
+  await page.reload();
+  await follow(page, `${split.path}?t=1000&end=1010#transcript`);
+  await expect(page.locator('[data-quoted]').first()).toBeInViewport();
 });
 
 test('a link to words far down a long paragraph lands on the words', async ({ page }) => {

@@ -69,6 +69,11 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
         [episode.title, showTitle()].filter(Boolean).join(' - ')
       )
     );
+  const share = async () => {
+    if (!(await openShareSheet({ title: episode.title, url: url() }))) {
+      said.value = { row: 'sheet', text: 'Could not share' };
+    }
+  };
 
   const row = (
     name: string,
@@ -123,9 +128,7 @@ export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
               () => embed('embed-time', at)
             )}
           {sheet.value &&
-            row('sheet', 'Share with an app', <ShareIcon size={18} />, () =>
-              void openShareSheet({ title: episode.title, url: url() })
-            )}
+            row('sheet', 'Share with an app', <ShareIcon size={18} />, () => void share())}
         </div>
         <span class="sr-only" role="status">
           {said.value?.text === 'Copied'

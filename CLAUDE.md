@@ -27,7 +27,11 @@ spoken.
   Pagefind index of episodes' show notes to `<build dir>/pagefind/`, from the
   build-only `/_starpod/search-records.json` route, which it then deletes.
   The search palette's "In show notes" results read it
-  (`src/components/notes-search.ts`); `astro dev` has none.
+  (`src/components/notes-search.ts`). It also writes
+  `<build dir>/transcript-index/`, from the built `/api/palette.json` and
+  `/api/cues/*.json`, for the palette's "Said in episodes" results
+  (`src/lib/transcript-index.ts` is the format, and
+  `src/components/transcript-search.ts` reads it). `astro dev` has neither.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
@@ -105,15 +109,22 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
 ### Source Structure
 
 - `src/pages/` — Astro pages and API routes. Dynamic episode pages use
-  `[episode].astro`. LLM-friendly `.html.md.ts` endpoints generate markdown
+  `[episode].astro`. `[number].astro` sends an episode's number (`/42`, or
+  `/Bonus` for the feed's oldest bonus; `src/lib/number-aliases.ts`) on to its slug:
+  a script redirect, or on Vercel a real one the build hook adds to the
+  output's routes (`src/vercel-number-redirects.mjs`). LLM-friendly `.html.md.ts` endpoints generate markdown
   versions. `openapi.json.ts` publishes an OpenAPI spec for the JSON API.
   `[...notFound].astro` is an on-demand (prerender=false) catch-all that
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
-  `Accept: text/markdown` clients, and the styled 404 page otherwise. API
-  routes return structured JSON errors via `src/lib/api-errors.ts`.
-  `embed.astro` is the player other sites frame. It stays off `Layout`, the
-  engine and the islands to keep its weight near 8 KB: its script is
-  `src/components/embed.ts` and its styles are `src/styles/embed.css`.
+  `Accept: text/markdown` clients, and the styled 404 page otherwise. Once
+  built, it never reads the feed: `src/on-demand.ts` reads what the layout
+  needs during the build, and `virtual:starpod/on-demand` bundles it into the
+  on-demand pages (the built e2e server runs with the feed's host down to hold
+  that). `astro dev` reads the feed for it. API routes return structured JSON
+  errors via `src/lib/api-errors.ts`.
+- `src/pages/embed.astro` — the player other sites frame. It stays off
+  `Layout`, the engine and the islands to keep its weight near 8 KB: its script
+  is `src/components/embed.ts` and its styles are `src/styles/embed.css`.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.
@@ -152,9 +163,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `tailwind.css`; use those named steps rather than arbitrary values, and
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
-  video type), and people from its `<podcast:person>` tags, which
-  `src/lib/feed-media.ts` scans from the raw XML; `src/lib/feed.ts` parses
-  the rest of the feed with `fast-xml-parser`.
+  video type), and people from its `<podcast:person>` tags;
+  `src/lib/feed.ts` parses the feed with `fast-xml-parser`.
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content
