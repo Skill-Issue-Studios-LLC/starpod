@@ -16,7 +16,7 @@ const withPages = (pages: unknown) =>
 const page = (over: object) => ({ path: 'sponsor', title: 'Sponsor', sections: [], ...over });
 
 describe('the pages option', () => {
-  it.each(['sponsor', 'events/live-2026'])('takes the path %s', (path) => {
+  it.each(['sponsor', 'events/live-2026', '42'])('takes the path %s', (path) => {
     expect(withPages([page({ path })]).pages?.[0]?.path).toBe(path);
   });
 
@@ -25,7 +25,7 @@ describe('the pages option', () => {
     ['Sponsor', /lowercase/],
     ['about', /already uses/],
     ['api/things', /already uses/],
-    ['42', /episode’s number/]
+    ['transcript-index', /already uses/]
   ])('refuses the path %s', (path, message) => {
     expect(() => withPages([page({ path })])).toThrow(message);
   });

@@ -59,8 +59,8 @@ describe('the fixture feed', () => {
         video: Boolean(video)
       }))
     ).toEqual(
-      episodes.map(({ number, slug, video }) => ({
-        episodeNumber: number === undefined ? 'Bonus' : String(number),
+      episodes.map(({ number, slug, type, video }) => ({
+        episodeNumber: type === 'bonus' ? 'Bonus' : number?.toString(),
         episodeSlug: slug,
         video: Boolean(video)
       }))

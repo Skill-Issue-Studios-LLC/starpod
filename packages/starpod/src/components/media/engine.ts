@@ -38,6 +38,7 @@ import {
   playbackRate,
   playerExpanded,
   playNext,
+  savedPlace,
   seekTo,
   type Medium,
   type PlayableEpisode
@@ -133,11 +134,20 @@ function recover(source = generation) {
   void loadSource(episode, activeMedium.value, { at, resume });
 }
 
+/** The last place saved, playing or not. */
+let lastPlace: { id: string; seconds: number } | null = null;
+
 function savePosition(id: string, seconds: number) {
+  const place = Math.floor(seconds);
   try {
-    localStorage.setItem(POSITION_PREFIX + id, String(Math.floor(seconds)));
+    localStorage.setItem(POSITION_PREFIX + id, String(place));
   } catch {
     // Storage unavailable: resuming is a nicety, never a requirement.
+    return;
+  }
+  lastPlace = { id, seconds: place };
+  if (!isPlaying.peek()) {
+    savedPlace.value = lastPlace;
   }
 }
 
@@ -202,11 +212,18 @@ function createElement(): HTMLVideoElement {
       mediaDuration.value = 0;
     }
   });
-  video.addEventListener('play', () => (isPlaying.value = true));
+  // Both events are queued, so on a slow device one can arrive after the
+  // opposite has been asked for: the element says which holds. (Taken at its
+  // word, a Pause right after Play set the two undoing each other.)
+  video.addEventListener('play', () => {
+    if (!video.paused) {
+      isPlaying.value = true;
+    }
+  });
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (!swapping && !video.error) {
+    if (video.paused && !swapping && !video.error) {
       isPlaying.value = false;
     }
   });
@@ -813,7 +830,10 @@ export function startEngine() {
         // Mid-swap, begin() plays the new source once it is ready.
         safePlay(element);
       }
+    } else if (element.paused) {
+      savedPlace.value = lastPlace;
     } else {
+      // (Its `pause` event saves the place, and shows it.)
       element.pause();
     }
     if ('mediaSession' in navigator) {

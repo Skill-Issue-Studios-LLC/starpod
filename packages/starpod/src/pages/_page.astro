@@ -18,8 +18,7 @@ const page = pages.find(({ path }) => `/${path}` === Astro.routePattern)!;
 
 // The page would take the episode's address, and Astro would only warn.
 const taken = (await getAllEpisodes()).find(
-  ({ episodeNumber, episodeSlug }) =>
-    page.path === episodeSlug || page.path === episodeNumber
+  ({ episodeSlug }) => episodeSlug === page.path
 );
 if (taken) {
   throw new Error(

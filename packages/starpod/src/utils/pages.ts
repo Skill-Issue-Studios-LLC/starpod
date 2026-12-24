@@ -21,19 +21,7 @@ import {
   variant
 } from 'valibot';
 
-/** First segments of the paths Starpod's own routes and files live under. */
-const RESERVED = new Set([
-  '404',
-  '_astro',
-  '_starpod',
-  'about',
-  'api',
-  'contact',
-  'episodes-index',
-  'for-llms',
-  'index',
-  'pagefind'
-]);
+import { RESERVED } from './reserved-paths';
 
 const text = (name: string) => pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));
 
@@ -203,8 +191,7 @@ const PageSchema = strictObject({
       /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/,
       'path is lowercase words joined by hyphens, without a leading slash (e.g. "sponsor" or "events/live")'
     ),
-    check((path) => !RESERVED.has(path.split('/')[0]!), 'path starts with a name Starpod already uses'),
-    check((path) => !/^(?:\d+|bonus)$/.test(path), 'path is one an episode’s number would use')
+    check((path) => !RESERVED.has(path.split('/')[0]!), 'path starts with a name Starpod already uses')
   ),
   title: text('title'),
   /** The lede under the title; markdown. */
