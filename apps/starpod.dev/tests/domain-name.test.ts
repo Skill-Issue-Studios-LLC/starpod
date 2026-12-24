@@ -12,6 +12,9 @@ describe('parseDomain', () => {
     ['https://www.myshow.fm/episodes?page=2#top', 'myshow.fm', 'www.myshow.fm'],
     ['http://user@myshow.fm:8080/', 'myshow.fm', 'www.myshow.fm'],
     ['myshow.fm.', 'myshow.fm', 'www.myshow.fm'],
+    // Here www is the registered name itself, not a label in front of one.
+    ['www.com', 'www.com', 'www.www.com'],
+    ['www.co.uk', 'www.co.uk', 'www.www.co.uk'],
     ['www.myshow.co.uk', 'myshow.co.uk', 'www.myshow.co.uk'],
     ['podcast.example.com', 'podcast.example.com', null],
     ['www.podcast.example.com', 'www.podcast.example.com', null],

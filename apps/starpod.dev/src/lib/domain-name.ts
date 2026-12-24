@@ -34,7 +34,7 @@ export function parseDomain(input: string, sitesDomain: string): ParsedDomain {
   const read = readDomain(input, sitesDomain);
   if (!read.ok) return read;
   let { host } = read;
-  if (host.startsWith('www.') && isApex(host.slice(4))) {
+  if (host === `www.${apexOf(host)}`) {
     host = host.slice(4);
   }
   return {
