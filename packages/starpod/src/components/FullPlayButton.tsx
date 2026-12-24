@@ -5,6 +5,7 @@ import { startEngine } from './media/engine';
 import PlayGlyph from './media/PlayGlyph';
 import PlayToggle from './media/PlayToggle';
 import { resumePoint } from './media/position';
+import { spokenEpisodeLabel } from '../utils/episode-label';
 import { formatClock } from '../utils/playable';
 import {
   currentEpisode,
@@ -83,7 +84,7 @@ export default function FullPlayButton({ episode, look = 'row' }: Props) {
       class={look === 'disc' ? 'stage-play' : 'row-play halo'}
       episode={episode}
       labelFor={(on) =>
-        `${on ? 'Pause' : 'Play'} episode ${episode.episodeNumber}: ${episode.title}`
+        `${on ? 'Pause' : 'Play'} ${spokenEpisodeLabel(episode.episodeNumber)}: ${episode.title}`
       }
       onAir={look === 'row'}
       size={look === 'disc' ? 30 : 18}

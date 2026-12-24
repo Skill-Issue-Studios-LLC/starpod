@@ -28,11 +28,13 @@ test.describe('llms-full.txt', () => {
 
     const body = await response.text();
     expect(body).toContain('## When To Use This Site');
-    const titles = body
-      .split('\n')
-      .filter((line) => /^# (Episode \d+|Bonus episode): /.test(line))
-      .map((line) => line.slice(line.indexOf(': ') + 2));
-    expect(titles).toEqual(episodes.map((episode) => episode.title));
+    const headings = episodes.map(
+      ({ number, title, type }) =>
+        `# ${number ? `Episode ${number}: ` : type === 'bonus' ? 'Bonus episode: ' : ''}${title}`
+    );
+    expect(
+      body.split('\n').filter((line) => headings.includes(line))
+    ).toEqual(headings);
     expect(body).not.toContain(FEED_ONLY_WORDS);
   });
 });

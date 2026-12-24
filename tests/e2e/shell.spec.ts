@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 
 import { hosts as showHosts, show } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const [firstHost, secondHost] = [showHosts.ada.name, showHosts.grace.name];
 
@@ -23,12 +23,7 @@ const hydrated = (page: Page) =>
 // rail's own transitions: scroll-driven animations elsewhere always run.)
 // A click or a release settles in the next frame, so wait two first.
 const settled = async (page: Page) => {
-  await page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done))
-      )
-  );
+  await rendered(page);
   await page.waitForFunction(() =>
     document
       .querySelector('.rail')!
@@ -332,7 +327,7 @@ test.describe('desktop rail', () => {
     expect(await state(page)).toBe('expanded');
 
     await page.keyboard.press('ControlOrMeta+k');
-    await page.getByPlaceholder('Search episodes...').press('[');
+    await page.getByPlaceholder('Search episodes').press('[');
     expect(await state(page)).toBe('expanded');
   });
 
@@ -942,6 +937,7 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
     main.append(link);
     link.focus();
   });
+  await rendered(page);
   const below = await page.evaluate(
     () =>
       document.querySelector('#player')!.getBoundingClientRect().top -
@@ -969,7 +965,7 @@ test.describe('search palette', () => {
     const loaded = page.waitForResponse(/\/api\/palette\.json/);
     await page.keyboard.press('ControlOrMeta+k');
     expect((await loaded).ok()).toBe(true);
-    const input = page.getByPlaceholder('Search episodes...');
+    const input = page.getByPlaceholder('Search episodes');
     await input.fill('css');
     await expect(page.getByRole('option').first()).toContainText(/css/i);
     expect(asked).toEqual(['/api/palette.json']);
@@ -994,7 +990,7 @@ test.describe('search palette', () => {
     await expect(
       page.getByRole('dialog', { name: 'Search episodes' })
     ).toBeVisible();
-    await expect(page.getByPlaceholder('Search episodes...')).toBeFocused();
+    await expect(page.getByPlaceholder('Search episodes')).toBeFocused();
   });
 
   test('opens from the rail, filters, and returns focus on close', async ({
@@ -1009,7 +1005,7 @@ test.describe('search palette', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Search episodes' });
     await expect(dialog).toBeVisible();
-    const input = page.getByPlaceholder('Search episodes...');
+    const input = page.getByPlaceholder('Search episodes');
     await expect(input).toBeFocused();
 
     await input.fill('css');
@@ -1057,7 +1053,7 @@ test.describe('search palette', () => {
     await expect(
       page.getByRole('dialog', { name: 'Search episodes' })
     ).toBeVisible();
-    const input = page.getByPlaceholder('Search episodes...');
+    const input = page.getByPlaceholder('Search episodes');
     await expect(input).toBeFocused();
     // It takes a search at once, while the island is still flying home
     // (the page stays inert until it lands; the modal palette escapes that).
@@ -1140,7 +1136,7 @@ test.describe('search palette', () => {
     await expect(
       page.getByRole('dialog', { name: 'Search episodes' })
     ).toBeVisible();
-    await page.getByPlaceholder('Search episodes...').fill('css');
+    await page.getByPlaceholder('Search episodes').fill('css');
     await expect(page.getByRole('option').nth(1)).toBeVisible();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('option').nth(1)).toHaveAttribute(
@@ -1165,7 +1161,7 @@ test.describe('search palette', () => {
     await page.goto('/');
     await hydrated(page);
     await page.keyboard.press('ControlOrMeta+k');
-    const input = page.getByPlaceholder('Search episodes...');
+    const input = page.getByPlaceholder('Search episodes');
     await input.fill('part');
     await expect(page.getByRole('option').nth(7)).toBeAttached();
     const results = page.locator('.sp-results');
@@ -1182,7 +1178,7 @@ test.describe('search palette', () => {
     await page.goto('/');
     await hydrated(page);
     await page.keyboard.press('ControlOrMeta+k');
-    const input = page.getByPlaceholder('Search episodes...');
+    const input = page.getByPlaceholder('Search episodes');
     // Only in the show notes, and found there.
     await input.fill('formatting');
     await expect(page.getByRole('option').first()).toContainText(/formatting/i, { timeout: 10_000 });

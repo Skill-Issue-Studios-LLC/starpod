@@ -28,7 +28,7 @@ export interface Props {
     /** Their share of the talking, 0–1. */
     share?: number;
     /** Their latest other episodes. */
-    others: Array<{ href: string; number: string; title: string; art: string }>;
+    others: Array<{ href: string; number?: string; title: string; art: string }>;
   }>;
 }
 
@@ -172,7 +172,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
       <span class="text-sm font-semibold text-muted">Hosted by</span>
       {hosts.map((host) => (
         <a
-          class="person-chip inline-flex items-center gap-2 text-md leading-4.5 font-semibold text-ink no-underline"
+          class="person-chip inline-flex items-center gap-2 pointer-coarse:min-h-11 text-md leading-4.5 font-semibold text-ink no-underline"
           data-speaks-as={host.speaksAs}
           data-voice={host.voice}
           href={`/#guest=${encodeURIComponent(host.id)}`}

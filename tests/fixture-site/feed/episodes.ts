@@ -33,7 +33,7 @@ export interface FixtureEpisode {
   /** The item's guid. */
   guid: string;
   title: string;
-  /** Absent for a bonus or trailer. */
+  /** Absent for a bonus or trailer, or an episode the feed leaves unnumbered. */
   number?: number;
   type: 'full' | 'bonus' | 'trailer';
   /** ISO date. */
@@ -401,7 +401,12 @@ const featuredEpisodes = {
     duration: 2200,
     summary:
       '<p>In this crossover episode, the hosts join another made-up show. A bonus has no number.</p>',
-    art: art('episode-amber.jpg')
+    art: art('episode-amber.jpg'),
+    // Named by its slug, as a bonus episode's markdown transcript must be.
+    markdown: {
+      style: 'timed',
+      lines: talk([hosts.ada.speaksAs, hosts.grace.speaksAs], 20)
+    }
   }
 } satisfies Record<string, FixtureEpisode>;
 
@@ -482,7 +487,9 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
     summary: 'A description only itunes:summary carries, as plain text.',
     written: { description: 'summary-only' }
   },
-  29: { title: 'It’s the Café’s 😀 Hour', written: { title: 'numeric-entities' } }
+  29: { title: 'It’s the Café’s 😀 Hour', written: { title: 'numeric-entities' } },
+  // No itunes:episode, on the first of Robin Row's episodes.
+  3: { number: undefined }
 };
 
 /**
@@ -542,7 +549,7 @@ export const feedItems: Array<Episode> = [
 /** The episodes the site shows, in feed order, as `getAllEpisodes` returns them. */
 export const episodes = feedItems.filter(({ type }) => type !== 'trailer');
 
-/** The back catalog's episode by number. */
+/** The back catalog's episode by its place in it, which is its number. */
 export const archived = (number: number) =>
   episodes.find((episode) => episode.guid === `fixture-archive-${number}`)!;
 
