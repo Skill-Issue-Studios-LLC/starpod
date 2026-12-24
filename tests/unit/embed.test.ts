@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { embedCode, readEmbedQuery, stretchOf } from 'starpod/src/lib/embed';
 
@@ -42,13 +42,14 @@ describe('stretchOf', () => {
     expect(stretchOf({ start: 90 }, 600)).toEqual({ from: 0, to: 600, at: 90, clip: false });
   });
 
-  it('covers only a clip, cut to the episode', () => {
+  it('covers only a clip', () => {
     expect(stretchOf({ start: 90, end: 120 }, 600)).toEqual({ from: 90, to: 120, at: 90, clip: true });
-    expect(stretchOf({ start: 590, end: 700 }, 600)).toEqual({ from: 590, to: 600, at: 590, clip: true });
   });
 
-  it('starts over when the moment is past the end', () => {
-    expect(stretchOf({ start: 600, end: 700 }, 600)).toEqual({ from: 0, to: 600, at: 0, clip: false });
+  it("takes the link's word over the feed's duration, which can be short of the file", () => {
+    expect(stretchOf({ start: 590, end: 700 }, 600)).toEqual({ from: 590, to: 700, at: 590, clip: true });
+    expect(stretchOf({ start: 650, end: 700 }, 600)).toEqual({ from: 650, to: 700, at: 650, clip: true });
+    expect(stretchOf({ start: 650 }, 600)).toEqual({ from: 0, to: 0, at: 650, clip: false });
   });
 
   it('takes the link at its word when the feed gives no duration', () => {
@@ -58,6 +59,8 @@ describe('stretchOf', () => {
 });
 
 describe('embedCode', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   const frame = (slug: string, start: number | undefined, title: string) => {
     const box = document.createElement('div');
     box.innerHTML = embedCode('https://show.example', { slug, start }, title);
@@ -76,5 +79,12 @@ describe('embedCode', () => {
     const { height, src } = frame('a-talk', 0, 'A talk');
     expect(src).toBe('https://show.example/embed?episode=a-talk');
     expect(height).toBe('160');
+  });
+
+  it.each(['/podcast', '/podcast/'])('frames the player of a site under %s', (base) => {
+    vi.stubEnv('BASE_URL', base);
+    expect(frame('a-talk', 0, 'A talk').src).toBe(
+      'https://show.example/podcast/embed?episode=a-talk'
+    );
   });
 });

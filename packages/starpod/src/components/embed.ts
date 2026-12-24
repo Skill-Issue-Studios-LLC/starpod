@@ -5,7 +5,7 @@
  * someone's blog can't move their place on the show's own site.
  */
 import type { TranscriptCue } from '../lib/cues';
-import { readEmbedQuery, stretchOf, type EmbedEpisode } from '../lib/embed';
+import { readEmbedQuery, sitePath, stretchOf, type EmbedEpisode } from '../lib/embed';
 import { formatClock } from '../lib/seek-chip.mjs';
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
@@ -20,7 +20,7 @@ const status = find('.embed-status');
 const ARROWS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
 
 async function read<T>(kind: 'cues' | 'embed', slug: string): Promise<T> {
-  const response = await fetch(`/api/${kind}/${encodeURIComponent(slug)}.json`);
+  const response = await fetch(sitePath(`api/${kind}/${encodeURIComponent(slug)}.json`));
   if (!response.ok) {
     throw new Error(`${kind}: ${response.status}`);
   }
@@ -30,6 +30,7 @@ async function read<T>(kind: 'cues' | 'embed', slug: string): Promise<T> {
 function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof stretchOf>) {
   let { from, clip, at, to } = stretch;
   let cues: Array<TranscriptCue> = [];
+  let shown: TranscriptCue | undefined;
 
   const draw = () => {
     seek.min = String(from);
@@ -38,21 +39,22 @@ function setUp(slug: string, episode: EmbedEpisode, stretch: ReturnType<typeof s
     seek.disabled = !to;
     // The system's own controls can go back past a clip's start.
     seek.style.setProperty('--fill', `${to ? Math.max(0, (at - from) / (to - from)) * 100 : 0}%`);
-    seek.setAttribute('aria-valuetext', `${formatClock(at)} of ${formatClock(to)}`);
+    seek.setAttribute('aria-valuetext', formatClock(at) + (to ? ` of ${formatClock(to)}` : ''));
     find('.embed-time').textContent = to
       ? `${formatClock(at)} / ${formatClock(to)}`
       : formatClock(at);
 
     const second = Math.floor(at);
-    link.href = `/${encodeURIComponent(slug)}${second ? `?t=${second}` : ''}`;
+    link.href = sitePath(encodeURIComponent(slug)) + (second ? `?t=${second}` : '');
     link.firstElementChild!.textContent = second ? `Open at ${formatClock(second)}` : 'Open episode';
 
     if (cues.length) {
       // Links name whole seconds, so a line that starts within this one counts.
       const cue = cues.findLast(({ s }) => s < second + 1) ?? cues[0]!;
-      const words = find<HTMLElement>('.embed-words');
-      const [name, line] = words.children as unknown as [HTMLElement, HTMLElement];
-      if (line.textContent !== cue.t) {
+      if (cue !== shown) {
+        shown = cue;
+        const words = find<HTMLElement>('.embed-words');
+        const [name, line] = words.children as unknown as [HTMLElement, HTMLElement];
         name.textContent = cue.n ?? '';
         line.textContent = cue.t;
         words.dataset.v = String(cue.v ?? '');

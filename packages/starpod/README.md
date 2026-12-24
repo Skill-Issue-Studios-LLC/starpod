@@ -428,6 +428,10 @@ engines are told not to index it. A page that sets `sandbox` on the frame
 needs `allow-scripts allow-same-origin allow-popups`. If your host sends
 `X-Frame-Options` or a `frame-ancestors` policy, exempt `/embed` from it.
 
+`/embed` is one of Starpod's own pages, so an episode titled exactly "Embed"
+has its number in its address (`/embed-18`), as one titled "About" or
+"Contact" does.
+
 ## Guests and sponsors
 
 Each episode's hosts, guests and sponsors come from a cast source, set with

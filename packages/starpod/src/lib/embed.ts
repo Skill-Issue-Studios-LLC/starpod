@@ -27,21 +27,23 @@ export function readEmbedQuery(search: string): EmbedQuery | undefined {
 }
 
 /**
- * The stretch of a `duration`-second episode the player covers: the clip, or
- * all of it. A start past the end of the episode is no moment in it. A
- * duration of 0 is unknown and bounds nothing.
+ * The stretch the player covers until the file's own length is known: the
+ * clip, or all of an episode of `duration` seconds by its feed (0 when it
+ * gives none). The feed can be wrong, as when ads are put in at download, so
+ * it cuts no moment short, and one that starts past it leaves the end unknown.
  */
 export function stretchOf(
   { start = 0, end }: Omit<EmbedQuery, 'slug'>,
   duration: number
 ): { from: number; to: number; at: number; clip: boolean } {
-  if (duration && start >= duration) {
-    return { from: 0, to: duration, at: 0, clip: false };
-  }
   return end === undefined
-    ? { from: 0, to: duration, at: start, clip: false }
-    : { from: start, to: duration ? Math.min(end, duration) : end, at: start, clip: true };
+    ? { from: 0, to: start < duration ? duration : 0, at: start, clip: false }
+    : { from: start, to: end, at: start, clip: true };
 }
+
+/** A path of this site's, under Astro's `base`. */
+export const sitePath = (path = ''): string =>
+  `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 
 const attribute = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -52,7 +54,7 @@ export function embedCode(
   { slug, start }: Pick<EmbedQuery, 'slug' | 'start'>,
   title: string
 ): string {
-  const src = new URL('/embed', site);
+  const src = new URL(sitePath('embed'), site);
   src.searchParams.set('episode', slug);
   if (start) {
     src.searchParams.set('t', String(Math.floor(start)));

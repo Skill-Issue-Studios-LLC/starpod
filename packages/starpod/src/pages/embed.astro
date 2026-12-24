@@ -4,11 +4,13 @@
  * One static page for every episode. It stays off Layout, whose shell, fonts
  * and islands weigh many times what it does.
  */
-import 'virtual:starpod/user-css';
-
 import { ArrowOutIcon, PauseIcon, PlayIcon } from '../components/icons';
+import { sitePath } from '../lib/embed';
 import { getShowInfo } from '../lib/rss';
+
 import '../styles/embed.css';
+// After the player's own styles, so the site's win the cascade.
+import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
 ---
@@ -47,7 +49,7 @@ const show = await getShowInfo();
           value="0"
         />
         <p class="embed-time"></p>
-        <a class="embed-open" data-astro-prefetch="false" href="/" target="_blank"
+        <a class="embed-open" data-astro-prefetch="false" href={sitePath()} target="_blank"
           ><span>Open the show</span><ArrowOutIcon size={16} /></a
         >
       </div>

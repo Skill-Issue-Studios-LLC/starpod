@@ -20,6 +20,20 @@ const player = (page: Page | FrameLocator) => ({
 const audioTime = (page: Page | FrameLocator) =>
   page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
 
+/** Press Play, and what the audio's time was until it next stopped by itself. */
+async function playThrough(page: Page | FrameLocator) {
+  const times = page.locator('audio').evaluate(
+    (audio: HTMLAudioElement) =>
+      new Promise<Array<number>>((done) => {
+        const heard: Array<number> = [];
+        audio.addEventListener('timeupdate', () => heard.push(audio.currentTime));
+        audio.addEventListener('pause', () => done(heard), { once: true });
+      })
+  );
+  await player(page).play.click();
+  return times;
+}
+
 // CI's Firefox has no audio output, so an MP3 errors there (player.spec.ts).
 // Called where a test starts to listen: what comes before still counts.
 const needsAudio = (browserName: string) =>
@@ -44,9 +58,12 @@ test("a clip plays inside another site's page", async ({ page, baseURL, browserN
   );
   await new Promise<void>((listening) => blog.listen(0, '127.0.0.1', listening));
   const post = `http://127.0.0.1:${(blog.address() as AddressInfo).port}/`;
-  await page.route(post, (route) => route.continue());
-  await page.goto(post);
-  blog.close();
+  try {
+    await page.route(post, (route) => route.continue());
+    await page.goto(post);
+  } finally {
+    blog.close();
+  }
 
   const frame = page.frameLocator('iframe');
   const { play, pause, seek, link, words } = player(frame);
@@ -65,10 +82,9 @@ test("a clip plays inside another site's page", async ({ page, baseURL, browserN
   await expect(play).toBeVisible({ timeout: 15_000 });
   await expect(seek).toHaveAttribute('aria-valuetext', '1:03 of 1:03');
   await expect(link).toHaveText('Open at 1:03');
-  await play.click();
-  await expect(pause).toBeVisible();
-  expect(await audioTime(frame)).toBeLessThan(63);
-  expect(await audioTime(frame)).toBeGreaterThanOrEqual(60);
+  const again = await playThrough(frame);
+  expect(Math.min(...again)).toBeGreaterThanOrEqual(60);
+  expect(again.filter((time) => time > 60 && time < 63)).not.toEqual([]);
 });
 
 test('a clip that ends after the audio does starts again from its own start', async ({
@@ -87,10 +103,69 @@ test('a clip that ends after the audio does starts again from its own start', as
       timeout: 20_000
     })
     .toBe(true);
+  const again = await playThrough(page);
+  expect(Math.min(...again)).toBeGreaterThanOrEqual(297);
+  expect(again.filter((time) => time > 297 && time < 299.5)).not.toEqual([]);
+});
+
+// Ads put in when a file is downloaded make it longer than its feed says.
+const feedSays = (page: Page, duration: number) =>
+  page.route(`**/api/embed/${ethics.slug}.json`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), duration } });
+  });
+
+for (const [query, from, to] of [
+  ['&t=250&end=253', '4:10', '4:13'],
+  ['&t=198&end=203', '3:18', '3:23']
+] as const) {
+  test(`${query}, past the feed's 200 seconds, plays as the link says`, async ({
+    page,
+    browserName
+  }) => {
+    await feedSays(page, 200);
+    await page.goto(embed(ethics.slug, query));
+    const { play, seek } = player(page);
+    await expect(play).toBeEnabled();
+    await expect(seek).toHaveAttribute('aria-valuetext', `${from} of ${to}`);
+    needsAudio(browserName);
+    await playThrough(page);
+    await expect(seek).toHaveAttribute('aria-valuetext', `${to} of ${to}`);
+  });
+}
+
+test("a time past the feed's length is where the episode opens", async ({ page, browserName }) => {
+  await feedSays(page, 200);
+  await page.goto(embed(ethics.slug, '&t=250'));
+  const { play, seek } = player(page);
+  await expect(play).toBeEnabled();
+  await expect(seek).toHaveAttribute('aria-valuetext', '4:10');
+  needsAudio(browserName);
   await play.click();
-  await expect(pause).toBeVisible();
-  await expect.poll(() => audioTime(page)).toBeGreaterThan(0.1);
-  expect(await audioTime(page)).toBeGreaterThanOrEqual(297);
+  await expect(seek).toHaveAttribute('aria-valuetext', /^4:1\d of 5:00$/);
+});
+
+test('it names the speaker of a line in the same words as the last', async ({ page }) => {
+  await page.route(`**/api/cues/${ethics.slug}.json`, (route) =>
+    route.fulfill({
+      json: [
+        { s: 10, t: 'Yes.', n: 'Alice', v: 0 },
+        { s: 15, t: 'Yes.', n: 'Bob', v: 1 }
+      ]
+    })
+  );
+  await page.goto(embed(ethics.slug, '&t=10'));
+  const { seek, words } = player(page);
+  await expect(words).toHaveText('AliceYes.');
+  await seek.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(words).toHaveText('BobYes.');
+  await expect(words).toHaveAttribute('data-v', '1');
+});
+
+test("it wears the site's customCss", async ({ page }) => {
+  await page.goto(embed(ethics.slug));
+  await expect(page.locator('.embed-art')).toHaveCSS('border-radius', '13px');
 });
 
 // The file is five minutes long; the feed says more.
