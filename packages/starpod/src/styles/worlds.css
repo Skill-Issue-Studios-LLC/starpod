@@ -215,11 +215,11 @@
 }
 
 .script-left-off-text {
-  font-size: clamp(1.4rem, 8cqi, 2.6rem);
+  font-size: clamp(var(--text-3xl), 8cqi, 2.6rem);
 }
 
 .script-left-off[data-long] .script-left-off-text {
-  font-size: clamp(1.25rem, 6.4cqi, 2.1rem);
+  font-size: clamp(var(--text-3xl), 6.4cqi, 2.1rem);
 }
 
 /* Size, width, and case change instantly in the layout; LiveScript animates
