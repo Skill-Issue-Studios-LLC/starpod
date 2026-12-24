@@ -78,27 +78,39 @@ test('a link opens the episode at its time, without playing', async ({ page }) =
   expect(new URL(canonical!).pathname + new URL(canonical!).search).toBe(markdownAndFeed.path);
 });
 
-test("a link's lines take the place of the opening ones, which never show", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route('**/api/cues/*.json', async (route) => {
-    await held;
-    await route.fallback();
-  });
-  await page.goto(`${markdownAndFeed.path}?t=95`);
-  const line = page.locator('.script-line[data-d="0"]');
-  await expect(line).toContainText('Line 1.');
-  await expect(line).toBeHidden();
-  const notes = async () =>
-    page.evaluate(() => document.querySelector('#notes')!.getBoundingClientRect().top + scrollY);
-  const before = await notes();
+for (const arriving of ['on a first load', 'from another page'] as const) {
+  test(`a link's lines take the place of the opening ones, which never show, ${arriving}`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/cues/*.json', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const path = `${markdownAndFeed.path}?t=95`;
+    if (arriving === 'on a first load') {
+      await page.goto(path);
+    } else {
+      await page.goto('/about');
+      await follow(page, path);
+    }
+    const line = page.locator('.script-line[data-d="0"]');
+    await expect(line).toContainText('Line 1.');
+    await expect(line).toBeHidden();
+    // The way out of the moment has its row by now.
+    await expect(stage(page).getByRole('button', { name: 'Start from the beginning' })).toBeVisible();
+    const notes = async () =>
+      page.evaluate(() => document.querySelector('#notes')!.getBoundingClientRect().top + scrollY);
+    const before = await notes();
 
-  answer();
-  await expect(line).toBeVisible();
-  await expect(line).toContainText('Line 10.');
-  expect(await notes()).toBeCloseTo(before, 0);
-});
+    answer();
+    await expect(line).toBeVisible();
+    await expect(line).toContainText('Line 10.');
+    expect(await notes()).toBeCloseTo(before, 0);
+  });
+}
 
 test("Play starts at the link's time, and saves the place from there", async ({
   page,
