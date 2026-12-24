@@ -5,7 +5,6 @@ import {
   getEpisodeChapters,
   parseJsonChapters
 } from 'starpod/src/lib/chapters';
-import { extractChaptersByGuid } from 'starpod/src/lib/feed-media';
 import type { Episode } from 'starpod/src/lib/rss';
 import { chapterClips } from 'starpod/src/lib/seo';
 
@@ -132,29 +131,6 @@ describe('findNotesChapters', () => {
       'https://example.com/?a=1&b=2',
       undefined
     ]);
-  });
-});
-
-describe('extractChaptersByGuid', () => {
-  const feed = (body: string) =>
-    `<rss><channel><item><guid>one</guid>${body}</item><item><guid>none</guid></item></channel></rss>`;
-
-  test('reads the chapters file and Podlove chapters', () => {
-    const found = extractChaptersByGuid(
-      feed(
-        `<podcast:chapters url="https://example.com/c.json?a=1&amp;b=2" type="application/json+chapters"/>
-        <psc:chapters><psc:chapter start="0" title="Zero"/><psc:chapter start="01:30.500" title="A &amp; B" href="https://example.com"/><psc:chapter start="1:00:00" title="Hour"/><psc:chapter start="soon" title="Bad"/></psc:chapters>`
-      )
-    );
-    expect(found.get('one')).toEqual({
-      url: 'https://example.com/c.json?a=1&b=2',
-      inline: [
-        { start: 0, title: 'Zero' },
-        { start: 90.5, title: 'A & B', url: 'https://example.com' },
-        { start: 3600, title: 'Hour' }
-      ]
-    });
-    expect(found.has('none')).toBe(false);
   });
 });
 

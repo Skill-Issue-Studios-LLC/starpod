@@ -31,6 +31,7 @@ import {
   islandAt,
   islandBack,
   islandHome,
+  islandMoving,
   ISLAND_HOMES,
   mediaDuration,
   miniClosed,
@@ -44,6 +45,7 @@ import {
   type IslandHome,
   type PlayableEpisode
 } from '../state';
+import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
 import { currentChapter } from './chapters';
@@ -331,6 +333,7 @@ export function go(home: IslandHome) {
     // Its own tween runs only for the journey (and the rail slot's growth);
     // at rest it follows its station exactly. The longest leg is 0.8s.
     island.dataset.moving = '';
+    islandMoving.value = true;
     island.dataset.state = to;
     island.setAttribute('data-⚓️-to', `--home-${to}`);
     document.documentElement.dataset.island = to;
@@ -355,6 +358,8 @@ export function go(home: IslandHome) {
     island.style.removeProperty('width');
     island.style.removeProperty('height');
     syncPage();
+    // Last: what waits for the landing runs right here.
+    islandMoving.value = false;
   }, 900 * s + 50);
   // Parts at rest take their delay from CSS (sibling-index()); parts already
   // in flight keep the zero flip() gave them, so an interrupt never freezes.
@@ -873,9 +878,12 @@ export default function Island() {
         {episode.title}
       </b>
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {episode.episodeNumber !== 'Bonus' ? `Ep ${episode.episodeNumber}` : 'Bonus'}
-        {' · '}
-        {currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')}
+        {[
+          shortEpisodeLabel(episode.episodeNumber),
+          currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </span>
     </>
   );

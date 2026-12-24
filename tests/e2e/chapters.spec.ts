@@ -251,6 +251,39 @@ test.describe('the sleep timer', () => {
     );
   });
 
+  test('stops at the end of a chapter inside a clip, which then plays to its own end', async ({
+    browserName,
+    page
+  }) => {
+    test.skip(browserName === 'firefox' && !!process.env.CI, "CI's Firefox plays no audio");
+    test.slow();
+    const end = listed[4]!.startTime;
+    await open(page, { ...fromFile, path: `${fromFile.path}?t=${end - 20}&end=${end + 20}` });
+    const stage = page.locator('.stage-actions');
+    const seek = page.getByRole('slider', { name: 'Seek' });
+    await stage.getByRole('button', { name: /^Play clip from/ }).click();
+    await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(end - 20);
+    // Set while paused: a slow machine would play past the chapter's end.
+    await stage.getByRole('button', { name: 'Pause' }).click();
+    await seek.fill(String(end - 3));
+    const menu = await openSleepMenu(page);
+    await menu.getByRole('button', { name: 'End of chapter' }).click();
+    await page.keyboard.press('Escape');
+    const halts = async (at: number) => {
+      await stage.getByRole('button', { name: 'Play episode' }).click();
+      await expect
+        .poll(() => media(page, (video) => (video.paused ? video.currentTime : 0)), { timeout: 30_000 })
+        .toBeGreaterThan(at - 1);
+      expect(await playhead(page)).toBeLessThan(at + 3);
+    };
+    await halts(end);
+    await expect(stage).toContainText('Stops at 3:40');
+
+    await seek.fill(String(end + 17));
+    await halts(end + 20);
+    await expect(stage.getByRole('button', { name: 'Replay the clip' })).toBeVisible();
+  });
+
   test('its menu takes Tab and Escape from the open card', async ({ browserName, page }) => {
     await open(page, fromFile);
     await playFrom(page, listed[1]!);

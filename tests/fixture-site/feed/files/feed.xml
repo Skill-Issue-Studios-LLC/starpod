@@ -769,7 +769,6 @@
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
   <itunes:duration>2155</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
-  <itunes:episode>3</itunes:episode>
 </item>
 <item>
   <title>CSS Container Queries, Part 8</title>

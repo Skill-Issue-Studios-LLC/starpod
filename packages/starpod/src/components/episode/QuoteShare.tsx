@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { momentUrl, readMoment } from '../../lib/moment';
 import { CheckIcon, LinkIcon, ShareIcon } from '../icons';
 import { loadCues } from '../media/cue-cache';
+import { placeLeft } from '../media/linked';
 import { canShare, copyText, openShareSheet } from '../share';
 import { coarsePointer, lengthOf, type PlayableEpisode } from '../state';
 import { openPreview } from './preview';
@@ -60,21 +61,19 @@ function arrive(root: HTMLElement, page: AbortSignal, slug?: string) {
   if (box) {
     openPreview(box, false);
   }
-  // A reload puts the reader back where they were.
-  const [visit] = performance.getEntriesByType('navigation') as Array<
-    PerformanceNavigationTiming | undefined
-  >;
-  if (visit && visit.type !== 'navigate' && history.state?.scrollY) {
-    return;
-  }
+  // Coming back goes to where the reader was, not to the quote. The router
+  // could not, where that was in text still folded away.
+  const place = placeLeft();
   // The page above still settles for a moment (fonts, the stage, groups of
-  // turns taking their real height): keep the words in view until it has, or
-  // until the reader takes over.
+  // turns taking their real height): stay there until it has, or until the
+  // reader takes over.
   const over = new AbortController();
   const stop = () => over.abort();
   let words: Range | null | undefined;
   const aim = () => {
-    if (words) {
+    if (place !== undefined) {
+      scrollTo({ behavior: 'instant', top: place });
+    } else if (words) {
       const { top } = words.getBoundingClientRect();
       scrollBy({ behavior: 'instant', top: top - innerHeight / 2 });
     } else {

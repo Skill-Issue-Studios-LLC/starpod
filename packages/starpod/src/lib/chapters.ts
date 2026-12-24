@@ -6,7 +6,7 @@
 import { htmlToText } from 'html-to-text';
 
 import { decodeEntities } from './entities';
-import { webUrl } from './feed-media';
+import { webUrl } from './feed';
 import type { Episode } from './rss';
 import { fetchTranscriptText } from './transcript';
 
@@ -267,9 +267,8 @@ async function readChapters(episode: Episode): Promise<EpisodeChapters> {
   return inNotes;
 }
 
-// Read once per build, a failed download included: the page, its data and
-// its redirect ask for the same episode, and a dead host answers each only
-// after the timeout.
+// Read once per build, a failed download included: the page and its data ask
+// for the same episode, and a dead host answers each only after the timeout.
 const read = new Map<string, Promise<EpisodeChapters>>();
 
 export function getEpisodeChapters(episode: Episode): Promise<EpisodeChapters> {

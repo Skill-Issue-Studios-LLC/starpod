@@ -16,6 +16,7 @@ import {
   queue,
   type PlayableEpisode
 } from '../state';
+import { spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatClock, formatMoment, readMoment } from '../../lib/moment';
 import { seek, startEngine, watchStage } from './engine';
 import { clip, offered, offerMoment, takeMoment } from './linked';
@@ -116,7 +117,9 @@ export default function StageControls({ episode, part }: Props) {
         <PlayToggle
           class="stage-play"
           episode={episode}
-          labelFor={() => `${verb} episode ${episode.episodeNumber}${from}: ${episode.title}`}
+          labelFor={() =>
+            `${verb} ${spokenEpisodeLabel(episode.episodeNumber)}${from}: ${episode.title}`
+          }
           size={30}
         />
         {!playing && (ready || resumes) && (
@@ -165,7 +168,9 @@ export default function StageControls({ episode, part }: Props) {
                 isPlaying.value = true;
               }
             }
-          : null;
+          : mounted
+            ? null
+            : { label: 'Start from the beginning', go: () => {} };
 
   return (
     <div class="stage-actions @container/actions flex flex-wrap items-center gap-3">
@@ -198,8 +203,12 @@ export default function StageControls({ episode, part }: Props) {
         <span>Up next</span>
       </button>
       <ShareMenu episode={episode} />
+      {/* On a page the browser loads at a moment, it keeps its place from the
+          first paint until the moment is read (EpisodeStage.astro). */}
       {other && (
-        <span class="flex items-center gap-2 text-sm text-muted tabular-nums">
+        <span
+          class={`${mounted ? 'flex' : 'invisible hidden in-data-[opens-later=load]:flex'} items-center gap-2 text-sm text-muted tabular-nums @max-md/actions:order-last @max-md/actions:basis-full`}
+        >
           {other.note}
           <button
             class="cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink"

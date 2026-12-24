@@ -15,10 +15,11 @@ vi.mock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => {
   return { default: FakeHls };
 });
 
+import { chapters } from 'starpod/src/components/media/chapters';
 import { seek, setRate, skip, startEngine } from 'starpod/src/components/media/engine';
 import { clip, offered, offerMoment } from 'starpod/src/components/media/linked';
 import { HEARD_PREFIX, POSITION_PREFIX } from 'starpod/src/components/media/position';
-import { setSleep, sleepAt } from 'starpod/src/components/media/sleep';
+import { setSleep, sleepAt, sleepClock } from 'starpod/src/components/media/sleep';
 import {
   anchorPositioning,
   currentEpisode,
@@ -28,6 +29,7 @@ import {
   isPlaying,
   miniClosed,
   playEpisode,
+  savedPlace,
   seekTo,
   seekToEpisode,
   setMedium
@@ -54,6 +56,8 @@ let time = 0;
 let ready = 0;
 let failure: { code: number } | null = null;
 let paused = true;
+let ended = false;
+let length = NaN;
 const load = vi.fn(() => {
   failure = null;
   ready = 0;
@@ -94,6 +98,8 @@ beforeAll(() => {
       Object.defineProperties(video, {
         currentSrc: { get: () => video.getAttribute('src') ?? '' },
         currentTime: { get: () => time, set: (value: number) => (time = value) },
+        duration: { get: () => length },
+        ended: { get: () => ended },
         paused: { get: () => paused },
         readyState: { get: () => ready },
         error: { get: () => failure }
@@ -110,6 +116,8 @@ afterAll(() => vi.restoreAllMocks());
 beforeEach(() => {
   setMedium('listen');
   isPlaying.value = false;
+  ended = false;
+  length = NaN;
 });
 
 function arrive() {
@@ -199,6 +207,22 @@ describe('the engine', () => {
     arrive();
     expect(play.mock.calls.length).toBe(plays);
     expect(isPlaying.value).toBe(false);
+  });
+
+  it('shows the last place saved once stopped, though no pause event will come', () => {
+    currentEpisode.value = episode('place', 'mp4');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    video.dispatchEvent(new Event('seeked'));
+    expect(localStorage.getItem(POSITION_PREFIX + 'place')).toBe('64');
+    expect(savedPlace.value?.id).not.toBe('place');
+
+    // The next source is loading: the element is paused already.
+    ready = 0;
+    setMedium('watch');
+    isPlaying.value = false;
+    expect(savedPlace.value).toEqual({ id: 'place', seconds: 64 });
   });
 
   it("doesn't save a source being reset as the next episode's progress", () => {
@@ -340,6 +364,19 @@ describe('the engine', () => {
     failure = null;
     video.dispatchEvent(new Event('pause'));
     expect(isPlaying.value).toBe(true);
+  });
+
+  it('holds a Pause pressed before the browser says it is playing', () => {
+    currentEpisode.value = episode('quick-pause');
+    arrive();
+    isPlaying.value = true;
+    isPlaying.value = false;
+    const plays = play.mock.calls.length;
+    // The browser queues both events, and delivers them late and in order.
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('pause'));
+    expect(isPlaying.value).toBe(false);
+    expect(play.mock.calls.length).toBe(plays);
   });
 
   it('saves the place at once on pause', () => {
@@ -588,6 +625,83 @@ describe('the engine', () => {
       dequeue('after-clip-f');
     });
 
+    describe('under a sleep timer', () => {
+      const CHAPTERS = [
+        { start: 0, title: 'One' },
+        { start: 110, title: 'Two' },
+        { start: 130, title: 'Three' }
+      ];
+      const start = (id: string, moment: { start: number; end?: number }) => {
+        localStorage.setItem(POSITION_PREFIX + id, '754');
+        link(id, moment);
+        playEpisode(episode(id));
+        arrive();
+        chapters.value = CHAPTERS;
+      };
+
+      it('stops with a chapter inside its clip, and goes on to its end on Play', () => {
+        start('clip-sleep', { start: 95, end: 130 });
+        setSleep('chapter');
+        tick(109.5);
+        expect(isPlaying.value).toBe(true);
+        tick(110.1);
+        expect(isPlaying.value).toBe(false);
+        expect(sleepAt.value).toBe(null);
+        expect(clip.value?.phase).toBe('playing');
+        expect(saved('clip-sleep')).toBe('754');
+
+        isPlaying.value = true;
+        tick(129);
+        expect(isPlaying.value).toBe(true);
+        tick(130.1);
+        expect(isPlaying.value).toBe(false);
+        expect(clip.value?.phase).toBe('over');
+        expect(saved('clip-sleep')).toBe('754');
+      });
+
+      it('stops once where its clip and the chapter both end', () => {
+        start('clip-chapter', { start: 95, end: 130 });
+        tick(129.5);
+        setSleep('chapter');
+        tick(130.1);
+        expect(isPlaying.value).toBe(false);
+        expect(sleepAt.value).toBe(null);
+        expect(clip.value?.phase).toBe('over');
+
+        isPlaying.value = true;
+        tick(131);
+        expect(isPlaying.value).toBe(true);
+        expect(clip.value).toBe(null);
+      });
+
+      it('waits for the end of the chapter Play goes to, not of the one it is paused in', () => {
+        playEpisode(episode('paused-sleep'));
+        arrive();
+        tick(500);
+        video.dispatchEvent(new Event('pause'));
+        isPlaying.value = false;
+        chapters.value = CHAPTERS;
+        setSleep('chapter');
+        start('paused-sleep', { start: 95 });
+        expect(time).toBe(95);
+        expect(sleepClock.value).toBe('0:15');
+        setSleep(null);
+      });
+
+      it('ends with the episode its clip was let run on in, with nothing next', () => {
+        enqueue(episode('after-sleep'));
+        start('through-sleep', { start: 95, end: 130 });
+        clip.value = { ...clip.value!, phase: 'through' };
+        setSleep('episode');
+        tick(129);
+        video.dispatchEvent(new Event('ended'));
+        expect(isPlaying.value).toBe(false);
+        expect(currentEpisode.value?.id).toBe('through-sleep');
+        expect(saved('through-sleep')).toBe('754');
+        dequeue('after-sleep');
+      });
+    });
+
     it('keeps its clip, and the saved place, while the page of another link waits', () => {
       localStorage.setItem(POSITION_PREFIX + 'clip-g', '754');
       link('clip-g', { start: 95, end: 130 });
@@ -665,19 +779,132 @@ describe('the engine', () => {
       expect(time).toBe(95);
     });
 
-    it('ends like any episode once the clip is let run on, its place saved from there', () => {
-      localStorage.setItem(POSITION_PREFIX + 'clip-j', '754');
-      enqueue(episode('after-clip-j'));
-      link('clip-j', { start: 95, end: 130 });
-      playEpisode(episode('clip-j'));
+    it('stays stopped, the saved place kept, when Watch or Listen is chosen at its end', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-k', '754');
+      link('clip-k', { start: 95, end: 130 });
+      playEpisode(episode('clip-k', 'mp4'));
+      arrive();
+      tick(130.1);
+      expect(clip.value?.phase).toBe('over');
+      ready = 0;
+      setMedium('watch');
+      time = 0;
+      arrive();
+      go(time);
+      video.dispatchEvent(new Event('seeked'));
+      expect(time).toBe(130.1);
+      expect(clip.value?.phase).toBe('over');
+      expect(saved('clip-k')).toBe('754');
+    });
+
+    for (const [how, again] of [
+      ['a source that failed is loaded again', fail],
+      [
+        'Watch or Listen is chosen',
+        () => {
+          ready = 0;
+          setMedium('watch');
+        }
+      ]
+    ] as const) {
+      it(`gives way to the saved place when the file has no such time, though ${how} first`, () => {
+        const id = `link-short-${how.length}`;
+        localStorage.setItem(POSITION_PREFIX + id, '40');
+        link(id, { start: 95, end: 130 });
+        playEpisode(episode(id, 'mp4'));
+        time = 0;
+        again();
+        length = 60;
+        arrive();
+        expect(time).toBe(40);
+        expect(clip.value).toBe(null);
+      });
+    }
+
+    it('gives way to the saved place when a file still loading at Play has no such time', () => {
+      localStorage.setItem(POSITION_PREFIX + 'link-short', '40');
+      currentEpisode.value = episode('link-short');
+      link('link-short', { start: 95, end: 130 });
+      isPlaying.value = true;
+      time = 0;
+      length = 60;
+      arrive();
+      expect(time).toBe(40);
+      expect(clip.value).toBe(null);
+    });
+
+    it('is not where Up next starts its episode, which nobody pressed Play on there', () => {
+      localStorage.setItem(POSITION_PREFIX + 'link-queued', '754');
+      playEpisode(episode('before-link-queued'));
+      arrive();
+      enqueue(episode('link-queued'));
+      link('link-queued', { start: 95, end: 130 });
+      video.dispatchEvent(new Event('ended'));
+      expect(currentEpisode.value?.id).toBe('link-queued');
+      time = 0;
+      arrive();
+      expect(time).toBe(754);
+      expect(clip.value).toBe(null);
+      isPlaying.value = false;
+      isPlaying.value = true;
+      expect(time, 'nor where a pause goes on').toBe(754);
+    });
+
+    it('is not taken over by a transcript line chosen before another episode', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-l', '754');
+      currentEpisode.value = episode('clip-l');
+      seekTo.value = 300;
+      playEpisode(episode('other'));
+      link('clip-l', { start: 95, end: 130 });
+      playEpisode(episode('clip-l'));
+      time = 0;
+      arrive();
+      expect(time).toBe(95);
+      expect(clip.value?.phase).toBe('playing');
+      expect(saved('clip-l')).toBe('754');
+    });
+
+    it('is let run on into Up next, the saved place kept when the file ends no later', () => {
+      for (const end of [130, 129]) {
+        const id = `clip-j-${end}`;
+        localStorage.setItem(POSITION_PREFIX + id, '40');
+        enqueue(episode(`after-${id}`));
+        link(id, { start: 95, end });
+        playEpisode(episode(id));
+        arrive();
+        clip.value = { ...clip.value!, phase: 'through' };
+        tick(110);
+        expect(saved(id)).toBe('40');
+        tick(129);
+        video.dispatchEvent(new Event('ended'));
+        expect(saved(id)).toBe('40');
+        expect(currentEpisode.value?.id).toBe(`after-${id}`);
+      }
+    });
+
+    it('goes on from the saved place on Play, once let run on to the end of the file', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-m', '40');
+      link('clip-m', { start: 95, end: 130 });
+      playEpisode(episode('clip-m'));
       arrive();
       clip.value = { ...clip.value!, phase: 'through' };
-      tick(110);
-      expect(saved('clip-j')).toBe('754');
       tick(129);
+      ended = true;
       video.dispatchEvent(new Event('ended'));
-      expect(saved('clip-j')).toBe('0');
-      expect(currentEpisode.value?.id).toBe('after-clip-j');
+      expect(isPlaying.value).toBe(false);
+      isPlaying.value = true;
+      expect(time).toBe(40);
+    });
+
+    it('ends like any episode once playback has passed its end', () => {
+      localStorage.setItem(POSITION_PREFIX + 'clip-n', '754');
+      link('clip-n', { start: 95, end: 130 });
+      playEpisode(episode('clip-n'));
+      arrive();
+      clip.value = { ...clip.value!, phase: 'through' };
+      tick(131);
+      video.dispatchEvent(new Event('ended'));
+      expect(saved('clip-n')).toBe('0');
     });
 
     it('is where a video starts whose host has to be asked again without CORS', () => {

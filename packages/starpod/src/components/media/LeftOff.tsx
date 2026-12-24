@@ -30,6 +30,7 @@ export default function LeftOff({ episode, passage }: { episode: PlayableEpisode
     <div
       aria-labelledby="left-off-label"
       class="script script-left-off"
+      data-loaded=""
       data-long={long ? '' : undefined}
       data-state="left-off"
       role="group"
