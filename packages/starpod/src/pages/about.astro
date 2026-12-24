@@ -11,6 +11,7 @@ import { optimizeImage } from '../lib/optimize-episode-image';
 import { peopleBySlug, photoOf } from '../lib/people';
 import { fitWidth } from '../lib/remote-image';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import starpodConfig from 'virtual:starpod/config';
 import LargePlatforms from 'virtual:starpod/components/LargePlatforms';
 
@@ -48,7 +49,7 @@ const bySlug = new Map(
 
 const tile = async (item: Episode) => ({
   href: `/${item.episodeSlug}`,
-  number: item.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${item.episodeNumber}`,
+  number: shortEpisodeLabel(item.episodeNumber),
   title: item.title,
   art:
     (await optimizeImage(item.episodeImage ?? show.image, {

@@ -16,6 +16,7 @@ import {
   queue,
   type PlayableEpisode
 } from '../state';
+import { spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatClock, formatMoment, readMoment } from '../../lib/moment';
 import { seek, startEngine, watchStage } from './engine';
 import { clip, offered, offerMoment, takeMoment } from './linked';
@@ -116,7 +117,9 @@ export default function StageControls({ episode, part }: Props) {
         <PlayToggle
           class="stage-play"
           episode={episode}
-          labelFor={() => `${verb} episode ${episode.episodeNumber}${from}: ${episode.title}`}
+          labelFor={() =>
+            `${verb} ${spokenEpisodeLabel(episode.episodeNumber)}${from}: ${episode.title}`
+          }
           size={30}
         />
         {!playing && (ready || resumes) && (

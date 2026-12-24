@@ -231,7 +231,7 @@ export function generateOpenApiSpec(
               in: 'path',
               required: true,
               description:
-                'Episode slug or episode number, as listed in the episodes index',
+                'Episode slug, as listed in the episodes index. An episode number redirects to it, or gives a summary with a link to it',
               schema: { type: 'string' }
             }
           ],
@@ -282,7 +282,11 @@ export function generateOpenApiSpec(
               type: 'string',
               description: 'Full show notes as HTML'
             },
-            episodeNumber: { type: 'string' },
+            episodeNumber: {
+              type: 'string',
+              description:
+                'The number the feed gives the episode, or "Bonus"; absent when it gives none'
+            },
             episodeSlug: { type: 'string' },
             episodeImage: { type: 'string' },
             episodeThumbnail: { type: 'string' },

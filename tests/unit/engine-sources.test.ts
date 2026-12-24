@@ -27,6 +27,7 @@ import {
   isPlaying,
   miniClosed,
   playEpisode,
+  savedPlace,
   seekTo,
   setMedium
 } from 'starpod/src/components/state';
@@ -180,6 +181,22 @@ describe('the engine', () => {
     expect(isPlaying.value).toBe(false);
   });
 
+  it('shows the last place saved once stopped, though no pause event will come', () => {
+    currentEpisode.value = episode('place', 'mp4');
+    isPlaying.value = true;
+    arrive();
+    time = 64;
+    video.dispatchEvent(new Event('seeked'));
+    expect(localStorage.getItem(POSITION_PREFIX + 'place')).toBe('64');
+    expect(savedPlace.value?.id).not.toBe('place');
+
+    // The next source is loading: the element is paused already.
+    ready = 0;
+    setMedium('watch');
+    isPlaying.value = false;
+    expect(savedPlace.value).toEqual({ id: 'place', seconds: 64 });
+  });
+
   it("doesn't save a source being reset as the next episode's progress", () => {
     localStorage.setItem(POSITION_PREFIX + 'resume-b', '754');
     currentEpisode.value = episode('resume-a');
@@ -287,6 +304,19 @@ describe('the engine', () => {
     failure = null;
     video.dispatchEvent(new Event('pause'));
     expect(isPlaying.value).toBe(true);
+  });
+
+  it('holds a Pause pressed before the browser says it is playing', () => {
+    currentEpisode.value = episode('quick-pause');
+    arrive();
+    isPlaying.value = true;
+    isPlaying.value = false;
+    const plays = play.mock.calls.length;
+    // The browser queues both events, and delivers them late and in order.
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('pause'));
+    expect(isPlaying.value).toBe(false);
+    expect(play.mock.calls.length).toBe(plays);
   });
 
   it('saves the place at once on pause', () => {
