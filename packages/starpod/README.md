@@ -456,8 +456,10 @@ export default defineStarpodConfig({
 Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
 `ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
 [README](../turso/README.md) has the schema, the seed and the upgrade notes.
-When the database is out of reach, the build warns and episodes fall back
-to the feed's people and the hosts.
+When the URL isn't set, the build warns and episodes fall back to the feed's
+people and the hosts. When it is set and the database can't be read in
+three tries, the build fails, so an outage can't publish your site without its guests and
+sponsors.
 
 ### Your own source
 
@@ -722,7 +724,7 @@ are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
 read the changes it proposes before you accept them. For a database that
 predates `SponsorForEpisode.url`, it should only add that column; decline
 anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
-so it logs a warning and the site builds without its guests and sponsors.
+so the build fails.
 If your seed doesn't write `SponsorForEpisode.url` either, see
 [Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
 
@@ -772,10 +774,10 @@ places it can be, then run `pnpm install`:
 
 ### What else changed
 
-- **Turso failures warn.** When the database is out of reach or
-  `ASTRO_DB_REMOTE_URL` isn't set, the build warns and the site builds
-  without its guests and sponsors. In 2.x a sponsors query that failed
-  failed the build.
+- **Turso failures.** When `ASTRO_DB_REMOTE_URL` isn't set, the build warns
+  and the site builds without its guests and sponsors. When it is set and
+  the database can't be read, the build fails; `@starpod/turso` 1.0.0 warned
+  then too.
 - **Sponsor counts.** The number of episodes shown for each sponsor counts
   only episodes in the feed. With Turso it used to count every
   `SponsorForEpisode` row.
