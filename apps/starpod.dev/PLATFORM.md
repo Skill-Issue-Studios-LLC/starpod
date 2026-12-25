@@ -263,7 +263,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      later: the newer version may still be handling a request, for five minutes
      at most, and save another pause or deletion.
   4. While rolled back, a subscription that resumes doesn't bring its site
-     back, and its owner is offered a second one. Watch Polar for both.
+     back, and its owner is offered a second one. Watch Polar for both, and for
+     a new subscription whose show has no row any more: the old version ignores
+     it, so revoke and refund it by hand.
   5. After going forward again, the hourly pass goes on with the deletions, and
      revokes what was still paid for them. Restore the paused plans. Then have Polar send
      again the last event of each listed subscription that has resumed or ended
@@ -315,9 +317,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   record goes only once the project has, so one that a stalled request
   attaches late is still known. Staff settle such a project in Vercel. If only
   the show uses it, delete it, and the next pass does the rest. If something
-  else does, take the show's domain off it there, then set the show's
-  `project_id` to null: the next pass frees the domain, and the address stays
-  taken.
+  else does, take the show's domains off it there, `<slug>.starpod.dev` and any
+  that Studio has no record of too, then set the show's `project_id` to null:
+  the next pass frees the domain. The address stays taken only while a project
+  has its name.
 - **Photos and logos.** Sites link to them in Blob, so they stay until their
   show is deleted. A show can upload 500 (`limits.ts`), counted by listing
   its folders once it is stored; one that can't be counted is kept. An upload is at most 4 MB, because Vercel refuses a request
