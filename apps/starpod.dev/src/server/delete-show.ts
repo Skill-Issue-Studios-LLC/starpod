@@ -21,7 +21,10 @@ import { platform } from './platform';
 import { loaded } from './platform/on-first-call';
 
 const HOUR_MS = 60 * 60_000;
-/** How long a Polar checkout can be paid for. Nothing closes one early. */
+/**
+ * How long a Polar checkout can be paid for. Nothing closes one early. A
+ * payment made in time can go through later still: that one is the webhook's.
+ */
 const CHECKOUT_MS = 24 * HOUR_MS;
 /**
  * How long a deleted show's row stays, so that the hourly pass can remove

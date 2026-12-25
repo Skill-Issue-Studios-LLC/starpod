@@ -684,6 +684,18 @@ export async function forgetProject(id: string): Promise<void> {
   await db.update(t.show).set({ projectId: null }).where(and(eq(t.show.id, id), isNotNull(t.show.deletingAt)));
 }
 
+/**
+ * Keeps a deleted show's row for its whole time again, for something of the show's that is still to be removed, and
+ * says whether the row was there. One write, so it either stops forgetDeletedShow or comes too late.
+ */
+export async function keepDeletedShow(id: string): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ deletingAt: new Date() })
+    .where(and(eq(t.show.id, id), isNotNull(t.show.deletingAt)));
+  return result.rowsAffected > 0;
+}
+
 /** Deletes the show's row and its previews' records, if it was deleted before `before`. */
 export async function forgetDeletedShow(id: string, before: Date): Promise<void> {
   const over = and(eq(t.show.id, id), lt(t.show.deletingAt, before));

@@ -590,6 +590,29 @@ describe('deleting a show', () => {
       expect(await store.deletedShows('charged')).toEqual([]);
     });
 
+    test('is not forgotten if it is paid after the last pass asked Polar, and can’t be revoked then', async () => {
+      const show = await makeShow('lastpass');
+      const checkout = await open('lastpass');
+      await deletion.deleteForOwner(show);
+      const { openSubscriptions } = platform.billing;
+      let paid = '';
+      vi.spyOn(platform.billing, 'revokeSubscription').mockRejectedValueOnce(new Error('Polar is down'));
+      vi.spyOn(platform.billing, 'openSubscriptions').mockImplementationOnce(async (id) => {
+        const before = await openSubscriptions(id);
+        const payment = await pay(checkout);
+        await payment.delivered;
+        paid = payment.id;
+        return before;
+      });
+      await dayLater();
+      expect(revoked()).not.toContain(paid);
+      pass(HOUR);
+      await deletion.finishDeletions();
+      expect(revoked()).toContain(paid);
+      await dayLater();
+      expect(await store.deletedShows('lastpass')).toEqual([]);
+    });
+
     test('is Polar’s to send again if it can’t be revoked and the row is gone', async () => {
       const show = await makeShow('forgotten');
       const checkout = await open('forgotten');

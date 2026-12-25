@@ -296,7 +296,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   was open. Polar keeps a checkout open for 24 hours and its API can't close
   one. When such a checkout is paid, the webhook revokes the subscription
   like a former owner's, if the buyer is in this database. The hourly pass
-  does it if the webhook couldn't, and the row stays until that has worked.
+  does it if the webhook couldn't: that failure keeps the row for another 25
+  hours (`keepDeletedShow`), and the row stays until the revocation has worked.
+  A payment made in time can still go through after the row has gone. Then
+  only the webhook knows of it, and a failure is Polar's to send again.
   Either way the log names the subscription, to refund by hand.
 - **Whose project.** A show's project is found by its name until its ID is
   recorded, so one that is linked to a repository or older than the show is

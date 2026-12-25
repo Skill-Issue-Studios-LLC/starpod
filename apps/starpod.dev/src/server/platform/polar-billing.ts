@@ -182,6 +182,7 @@ export function polarBilling(options: {
 
     async openSubscriptions(showId) {
       const open: string[] = [];
+      // Not `incomplete`: Polar makes a subscription once its first payment is in, and refuses to revoke one that isn't paid.
       const query = { metadata: { showId }, product_id: STANDARD_PRODUCT[options.environment], status: [...LIVE, 'paused' as const], limit: 100 };
       for await (const { id } of subscriptions.iterList(query)) open.push(id);
       return open;
