@@ -45,6 +45,27 @@ test("the filter's placeholder isn't cut off by the count", async ({
   await expect(count).toBeVisible();
 });
 
+test("an episode's section links scroll under the tab bar", async ({ page }) => {
+  await page.goto(sections.path);
+  const tabs = page.locator('.tabbar');
+  const links = page.locator('[data-ep-nav]');
+  await links.evaluate((nav) => {
+    const { bottom } = nav.getBoundingClientRect();
+    scrollBy({ top: bottom - innerHeight + 8, behavior: 'instant' });
+  });
+  const box = (await links.boundingBox())!;
+  const bar = (await tabs.boundingBox())!;
+  expect(box.y).toBeGreaterThan(bar.y - box.height);
+  expect(
+    await tabs.evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].map((share) =>
+        el.contains(document.elementFromPoint(share * innerWidth, top + height / 2))
+      );
+    })
+  ).toEqual([true, true, true]);
+});
+
 test('the chip row fades at the edge it scrolls toward', async ({ page }) => {
   await page.goto('/');
   const chips = page.locator('.xp-chips');
