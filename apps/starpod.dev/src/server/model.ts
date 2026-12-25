@@ -67,6 +67,15 @@ export const PersonSchema = v.object({
 });
 export type FeedPerson = v.InferOutput<typeof PersonSchema>;
 
+/** The hourly pass's last read of a published feed, with what its host needs to say it hasn't changed since. */
+export const FeedReadSchema = v.object({
+  url: v.string(),
+  fingerprint: v.string(),
+  etag: v.optional(v.string()),
+  lastModified: v.optional(v.string())
+});
+export type FeedRead = v.InferOutput<typeof FeedReadSchema>;
+
 export const FeedSnapshotSchema = v.object({
   url: v.string(),
   title: v.string(),
@@ -74,8 +83,9 @@ export const FeedSnapshotSchema = v.object({
   artwork: v.optional(v.string()),
   author: v.optional(v.string()),
   people: v.array(PersonSchema),
-  /** Latest episode guid and episode count: changes when an episode lands. */
+  /** Changes when an episode lands or anything the site shows of the feed does; see fingerprint.ts. */
   fingerprint: v.string(),
+  read: v.optional(FeedReadSchema),
   appleId: v.optional(v.string())
 });
 export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;

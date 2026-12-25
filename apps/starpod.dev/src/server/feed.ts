@@ -7,7 +7,8 @@ import * as v from 'valibot';
 import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
-import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
+import { episodesIn, fingerprintOf } from './fingerprint';
+import { hue, type FeedPerson, type FeedRead, type FeedSnapshot, type ShowSettings } from './model';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 
 const parser = new XMLParser({
@@ -104,7 +105,7 @@ export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId
     ...(artwork && { artwork }),
     ...(author && { author }),
     people: people.length ? people : toPeople(latest?.['podcast:person']),
-    fingerprint: `${latest?.guid || latest?.title || ''}:${channel.item.length}`
+    fingerprint: fingerprintOf(xml, latest?.guid || latest?.title || '', channel.item.length)
   };
 }
 
@@ -219,8 +220,8 @@ export class FeedError extends Error {}
 const FEED_MAX_BYTES = 25 * 1024 * 1024;
 
 /** The feed's response, or a FeedError the owner can act on. */
-const getFeed = (url: string) =>
-  fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES }).catch((error: unknown) => {
+const getFeed = (url: string, headers?: Record<string, string>) =>
+  fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES, headers }).catch((error: unknown) => {
     throw new FeedError(
       error instanceof NotPublic
         ? 'That is not a public web address. Paste the feed link from your podcast host.'
@@ -232,9 +233,34 @@ const getFeed = (url: string) =>
     );
   });
 
-/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
-export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
-  const response = await getFeed(url);
+/** Fetches and parses a feed, without the Apple lookup. */
+export const fetchFeed = async (url: string) => snapshotOf(await xmlOf(await getFeed(url)), url);
+
+/**
+ * Reads a published feed for the hourly pass, with the episodes to build from
+ * if it changed. A host that says it is as it was last time (304) sends no
+ * body, and `feed.read` comes back as it is.
+ * That is asked only while the site is built from that read, so a host that
+ * wrongly says "unchanged" can't keep a rebuild going every hour.
+ */
+export async function checkFeed(url: string, feed: FeedSnapshot): Promise<{ read: FeedRead; episodes?: FeedEpisode[] }> {
+  const last = feed.read?.url === url && feed.read.fingerprint === feed.fingerprint ? feed.read : undefined;
+  const response = await getFeed(url, {
+    ...(last?.etag && { 'if-none-match': last.etag }),
+    ...(last?.lastModified && { 'if-modified-since': last.lastModified })
+  });
+  if (last && response.status === 304) return { read: last };
+  const xml = await xmlOf(response);
+  const { fingerprint } = snapshotOf(xml, url);
+  const etag = response.headers.get('etag');
+  const lastModified = response.headers.get('last-modified');
+  return {
+    read: { url, fingerprint, ...(etag && { etag }), ...(lastModified && { lastModified }) },
+    episodes: parseEpisodes(xml)
+  };
+}
+
+async function xmlOf(response: Response): Promise<string> {
   if (!response.ok) {
     throw new FeedError(
       response.status === 404 || response.status === 410
@@ -242,7 +268,10 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  const body = await response.text();
+  return response.text();
+}
+
+function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   try {
     return parseFeed(body, url);
   } catch {
@@ -291,7 +320,7 @@ export async function readFeed(url: string): Promise<FeedSnapshot> {
 }
 
 /** How many episodes the feed held when it was read. */
-export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
+export const episodeCount = (feed: FeedSnapshot) => Number(episodesIn(feed.fingerprint).split(':').pop()) || 0;
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
