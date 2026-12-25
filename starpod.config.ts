@@ -38,45 +38,6 @@ export default defineStarpodConfig({
     { label: 'Become a sponsor', href: '/sponsor', icon: 'sponsor' },
     { label: 'Store', href: 'https://whiskey.fund/', icon: 'store' }
   ],
-  pages: [
-    {
-      path: 'sponsor',
-      title: 'Sponsor Whiskey Web and Whatnot',
-      intro:
-        'Want to dazzle a crowd of tech nerds and whiskey connoisseurs? Throw your brand into the mix! Our listeners love innovation, good banter, and a stiff drink—so get in on the fun and make some magic happen. Stay classy, sponsor.',
-      sections: [
-        {
-          type: 'packages',
-          items: ['30 second ad', '60 second ad'].map((name, index) => ({
-            name,
-            price: ['$500', '$1,000'][index]!,
-            period: 'per episode',
-            includes: ['Host read ad', '10% off for 3+', '20% off for 6+'],
-            link: { label: 'Become a sponsor', href: '/contact' }
-          }))
-        },
-        {
-          type: 'stats',
-          heading: 'Your overall ad reach',
-          items: [
-            { value: '1,000', label: 'Listeners per episode' },
-            { value: '15,000', label: 'Listeners per 90 days' }
-          ]
-        },
-        {
-          type: 'shares',
-          heading: 'Top listeners by location',
-          items: [
-            { label: '🇺🇸 United States', percent: 52 },
-            { label: '🇬🇧 United Kingdom', percent: 7 },
-            { label: '🇨🇦 Canada', percent: 5 },
-            { label: '🇩🇪 Germany', percent: 4 },
-            { label: '🇦🇺 Australia', percent: 4 }
-          ]
-        }
-      ]
-    }
-  ],
   // Per-episode guests and sponsors from Turso.
   cast: tursoCast()
 });

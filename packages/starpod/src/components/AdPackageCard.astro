@@ -1,63 +1,49 @@
 ---
-/**
- * Something for sale: its name, its price, what it includes and a button.
- * Three rows a parent grid can take over through subgrid, so the prices and
- * buttons of cards side by side line up.
- */
 export interface Props {
   bullets: Array<string>;
   heading: string;
   price: string;
-  /** Follows the price, e.g. "per month". */
-  period?: string;
-  /** Where the button goes: a checkout link, or the contact page. */
-  href?: string;
-  /** The heading's level: 3 under a section's own heading. */
-  level?: 2 | 3;
-  /** The button's text. */
-  action?: string;
 }
 
-const {
-  action = 'Become a sponsor',
-  bullets,
-  heading,
-  href = '/contact',
-  level = 2,
-  period = 'per episode',
-  price
-} = Astro.props;
-const external = /^https?:/i.test(href);
-const Heading = `h${level}` as 'h2' | 'h3';
+const { bullets, heading, price } = Astro.props;
 ---
 
-<article
-  class="bg-surface border-line rounded-card row-span-3 grid grid-rows-[auto_1fr_auto] gap-y-0 border p-1 supports-[grid-template-rows:subgrid]:grid-rows-subgrid"
->
-  <header class="bg-raised rounded-tray px-5 pt-5 pb-6">
-    <Heading class="text-ink m-0 text-2xl leading-snug font-bold">{heading}</Heading>
-    <p class="text-muted m-0 mt-4 flex flex-wrap items-baseline gap-x-2">
-      <span
-        class="text-ink font-display text-[clamp(2.25rem,1.9rem+1.4vw,3rem)] leading-none font-extrabold tabular-nums"
-        >{price}</span
-      >
-      {period && <span class="text-md">{period}</span>}
-    </p>
-  </header>
+<div class="bg-surface relative z-10 mb-6 rounded-card p-1">
+  <h2
+    class="bg-raised text-ink rounded-tray px-5 py-4 font-bold lg:py-6"
+  >
+    {heading}
+  </h2>
 
-  <ul class="divide-line m-0 list-none divide-y px-5 py-2">
-    {bullets.map((bullet) => <li class="text-text py-4">{bullet}</li>)}
-  </ul>
+  <ul class="list-disc px-5 sm:px-8">
+    {
+      bullets.map((bullet) => {
+        return <li class="border-line border-b py-6">{bullet}</li>;
+      })
+    }
 
-  <div class="p-4">
-    <a
-      aria-label={`${action}: ${heading}`}
-      class="button-primary w-full justify-center"
-      href={href}
-      rel={external ? 'noopener' : undefined}
-      target={external ? '_blank' : undefined}
+    <h3
+      class="text-ink mt-8 mb-12 text-[2.25rem] leading-10 font-bold tabular-nums sm:px-5"
     >
-      {action}
-    </a>
-  </div>
-</article>
+      {price}
+      <span
+        class="text-text text-[1.875rem] leading-9 font-light"
+      >
+        /
+      </span>
+      <span class="text-text text-[1.5rem] leading-8">
+        per episode
+      </span>
+    </h3>
+
+    <div class="flex w-full">
+      <a class="btn mb-8 w-full justify-center" href="/contact">
+        <span
+          class="text-ink rounded-full px-8 py-3 text-center text-md leading-5"
+        >
+          Become a sponsor
+        </span>
+      </a>
+    </div>
+  </ul>
+</div>

@@ -259,11 +259,7 @@ describe('Island', () => {
       'fetch',
       vi.fn(async () => ({
         ok: true,
-        json: async () => ({
-          episodes: {
-            data: [{ ...withVideo, id: 'ep-9', title: 'Shelf Episode', episodeSlug: 'shelf-episode' }]
-          }
-        })
+        json: async () => [{ ...withVideo, id: 'ep-9', title: 'Shelf Episode', slug: 'shelf-episode' }]
       }))
     );
     currentEpisode.value = audioOnly;

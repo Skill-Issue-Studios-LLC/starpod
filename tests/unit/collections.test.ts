@@ -4,15 +4,14 @@ import { fillCollections } from 'starpod/src/lib/collections';
 import type { Episode } from 'starpod/src/lib/rss';
 import { validateStarpodConfig, type StarpodConfig } from 'starpod/src/utils/config';
 
-const withCollections = (collections: unknown, pages?: unknown) =>
+const withCollections = (collections: unknown) =>
   validateStarpodConfig({
     blurb: 'A test show.',
     description: 'A show for testing Starpod.',
     hosts: [{ name: 'Test Host', bio: '' }],
     platforms: {},
     rssFeed: 'https://example.com/feed.xml',
-    collections,
-    pages
+    collections
   } as StarpodConfig);
 
 const collection = (over: object) => ({ slug: 'react', title: 'React', match: ['react'], ...over });
@@ -45,13 +44,6 @@ describe('the collections option', () => {
 
   it('refuses two collections with one slug', () => {
     expect(() => withCollections([collection({}), collection({})])).toThrow(/its own slug/);
-  });
-
-  it.each(['collections', 'collections/live'])('takes /%s from the site’s own pages only when it has collections', (path) => {
-    const pages = [{ path, title: 'Ours', sections: [] }];
-    expect(withCollections(undefined, pages).pages).toHaveLength(1);
-    expect(withCollections([], pages).pages).toHaveLength(1);
-    expect(() => withCollections([collection({})], pages)).toThrow(/pages: .*collections/);
   });
 });
 

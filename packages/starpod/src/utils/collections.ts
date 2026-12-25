@@ -1,6 +1,6 @@
 /**
  * The `collections` option: groups of episodes a visitor can browse and play
- * through, such as "Start here". Like `pages`, it is all JSON.
+ * through, such as "Start here". It is all JSON.
  */
 import {
   array,
@@ -14,7 +14,9 @@ import {
 } from 'valibot';
 
 import { queryTerms } from '../components/explorer/query';
-import { text } from './pages';
+
+const text = (name: string) =>
+  pipe(string(`${name} must be text`), regex(/\S/, `${name} is required`));
 
 const CollectionSchema = pipe(
   strictObject({

@@ -69,18 +69,3 @@ export const getCollections = once(async (config?: StarpodConfig) => {
   const collections = await resolveCollections(config);
   return collections.length ? fillCollections(collections, await getAllEpisodes(config)) : [];
 });
-
-/** The collections' pages, for llms.txt; none without a collection. */
-export async function collectionPages() {
-  const collections = await getCollections();
-  return collections.length
-    ? [
-        { path: 'collections', title: 'Collections', description: 'Episodes grouped by the show' },
-        ...collections.map(({ slug, title, description }) => ({
-          path: `collections/${slug}`,
-          title,
-          description
-        }))
-      ]
-    : [];
-}

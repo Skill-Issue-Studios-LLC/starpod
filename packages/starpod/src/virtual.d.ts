@@ -8,12 +8,6 @@ declare module 'virtual:starpod/config' {
   export const sitePaths: Array<string>;
   /** Extra tags for every page's `<head>`, from the `head` option. */
   export const head: Array<import('./head').HeadEntry>;
-}
-
-declare module 'virtual:starpod/pages' {
-  /** The `pages` option's pages. */
-  const pages: Array<import('./utils/pages').CustomPage>;
-  export default pages;
   /** The `collections` option, without their episodes (see lib/collections.ts). */
   export const collections: Array<import('./utils/collections').Collection>;
 }

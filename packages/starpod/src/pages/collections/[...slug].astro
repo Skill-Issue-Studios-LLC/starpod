@@ -12,9 +12,9 @@ import JsonLd from '../../components/JsonLd.astro';
 import PlayGlyph from '../../components/media/PlayGlyph';
 import PageHeader from '../../components/PageHeader.astro';
 import Layout from '../../layouts/Layout.astro';
+import { introHtml, introText } from '../../lib/collection-intro';
 import { getCollections, type EpisodeCollection } from '../../lib/collections';
 import { optimizeImage } from '../../lib/optimize-episode-image';
-import { markdownText, renderMarkdown } from '../../lib/page-markdown';
 import { getShowInfo, type Episode } from '../../lib/rss';
 import { seriesId } from '../../lib/seo';
 import { shortEpisodeLabel } from '../../utils/episode-label';
@@ -43,10 +43,10 @@ const show = await getShowInfo();
 const collections = await getCollections();
 
 const title = collection?.title ?? 'Collections';
-const intro = collection?.intro && (await renderMarkdown(collection.intro));
+const intro = collection?.intro && (await introHtml(collection.intro));
 /** What it says of itself, as plain text. */
 const about = async ({ description, intro }: EpisodeCollection) =>
-  description?.trim() || (intro && (await markdownText(intro))) || undefined;
+  description?.trim() || (intro && (await introText(intro))) || undefined;
 const names = new Intl.ListFormat('en').format(collections.map((item) => item.title));
 const description = collection
   ? ((await about(collection)) ??

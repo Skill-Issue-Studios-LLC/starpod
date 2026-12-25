@@ -80,10 +80,12 @@ describe('SearchDialog with transcripts', () => {
   beforeEach(async () => {
     asked.clear();
     vi.mocked(navigate).mockClear();
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(episodes)
-    });
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url === '/api/palette-people.json' ? [] : episodes)
+      })
+    );
     isSearchOpen.value = true;
     render(<SearchDialog />);
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { collectionPages } from '../lib/collections';
+import { getCollections } from '../lib/collections';
 import {
   getEpisodeTranscriptText,
   prefetchFeedTranscripts
@@ -9,7 +9,6 @@ import { generateLlmsFullTxt } from '../lib/llms';
 import { guestNames } from '../lib/people';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
-import pages from 'virtual:starpod/pages';
 
 export const GET: APIRoute = async ({ site }) => {
   const show = await getShowInfo();
@@ -36,7 +35,7 @@ export const GET: APIRoute = async ({ site }) => {
     transcriptSlugs,
     site,
     guestsBySlug,
-    [...pages, ...(await collectionPages())]
+    await getCollections()
   );
 
   return new Response(content, {

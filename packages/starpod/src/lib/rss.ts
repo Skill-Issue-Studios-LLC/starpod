@@ -79,9 +79,8 @@ async function resolveRssFeed(config?: StarpodConfig): Promise<string> {
 
 /** The config's `collections`, found the same way. */
 export async function resolveCollections(config?: StarpodConfig) {
-  return config
-    ? (config.collections ?? [])
-    : (await import('virtual:starpod/pages')).collections;
+  const { collections } = config ?? (await import('virtual:starpod/config'));
+  return collections ?? [];
 }
 
 export interface Show {

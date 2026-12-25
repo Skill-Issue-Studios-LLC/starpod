@@ -54,8 +54,6 @@ const COMPONENT_PATHS: Record<OverridableComponent, string> = {
 
 const VIRTUAL_CONFIG_ID = 'virtual:starpod/config';
 const RESOLVED_VIRTUAL_CONFIG_ID = '\0' + VIRTUAL_CONFIG_ID;
-const VIRTUAL_PAGES_ID = 'virtual:starpod/pages';
-const RESOLVED_VIRTUAL_PAGES_ID = '\0' + VIRTUAL_PAGES_ID;
 const VIRTUAL_CAST_ID = 'virtual:starpod/cast';
 const RESOLVED_VIRTUAL_CAST_ID = '\0' + VIRTUAL_CAST_ID;
 const VIRTUAL_ON_DEMAND_ID = 'virtual:starpod/on-demand';
@@ -82,9 +80,6 @@ function starpodVitePlugin(
     resolveId(id) {
       if (id === VIRTUAL_CONFIG_ID) {
         return RESOLVED_VIRTUAL_CONFIG_ID;
-      }
-      if (id === VIRTUAL_PAGES_ID) {
-        return RESOLVED_VIRTUAL_PAGES_ID;
       }
       if (id === VIRTUAL_CAST_ID) {
         return RESOLVED_VIRTUAL_CAST_ID;
@@ -116,24 +111,18 @@ function starpodVitePlugin(
         // The show's details; the options below are served on their own.
         const {
           cast: _cast,
-          collections: _collections,
+          collections,
           components: _components,
           customCss: _customCss,
           head,
-          pages: _pages,
           ...show
         } = config;
         return [
           `export default ${JSON.stringify(show)};`,
           `export const vercel = ${onVercel()};`,
           `export const sitePaths = ${JSON.stringify(sitePaths())};`,
-          `export const head = ${JSON.stringify(head ?? [])};`
-        ].join('\n');
-      }
-      if (id === RESOLVED_VIRTUAL_PAGES_ID) {
-        return [
-          `export default ${JSON.stringify(config.pages ?? [])};`,
-          `export const collections = ${JSON.stringify(config.collections ?? [])};`
+          `export const head = ${JSON.stringify(head ?? [])};`,
+          `export const collections = ${JSON.stringify(collections ?? [])};`
         ].join('\n');
       }
       if (id === RESOLVED_VIRTUAL_CAST_ID) {
@@ -207,7 +196,12 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     pattern: '/api/episodes/search.json',
     entrypoint: 'api/episodes/search.json.ts'
   },
-  { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' }
+  { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' },
+  { pattern: '/api/shelf.json', entrypoint: 'api/shelf.json.ts' },
+  {
+    pattern: '/api/palette-people.json',
+    entrypoint: 'api/palette-people.json.ts'
+  }
 ];
 
 /** Injected only for a site with collections. */
@@ -458,18 +452,6 @@ export default function starpod(
             entrypoint: new URL(`./pages/${route.entrypoint}`, import.meta.url)
           });
         }
-        // A route of its own for each page of the config, rather than one
-        // that matches any path: that would contend with /[episode].
-        for (const { path } of starpodConfig.pages ?? []) {
-          injectRoute({
-            pattern: `/${path}`,
-            entrypoint: new URL('./pages/_page.astro', import.meta.url)
-          });
-          injectRoute({
-            pattern: `/${path}.html.md`,
-            entrypoint: new URL('./pages/_page.html.md.ts', import.meta.url)
-          });
-        }
         if (starpodConfig.collections?.length) {
           for (const [pattern, entrypoint] of COLLECTION_ROUTES) {
             injectRoute({
@@ -492,9 +474,6 @@ export default function starpod(
           // Astro 7's default, 'jsx', drops the whitespace between inline
           // elements on separate lines, which Starpod's markup relies on.
           compressHTML: true,
-          experimental: {
-            clientPrerender: true
-          },
           fonts: [
             // UI and display.
             {
@@ -570,12 +549,9 @@ export default function starpod(
         });
       },
       'astro:routes:resolved': (options) => {
-        sitePaths = [
-          ...(starpodConfig.pages ?? []).map(({ path }) => path),
-          ...options.routes.flatMap(({ origin, pathname }) =>
-            origin === 'project' && pathname ? pathname.slice(1) : []
-          )
-        ];
+        sitePaths = options.routes.flatMap(({ origin, pathname }) =>
+          origin === 'project' && pathname ? pathname.slice(1) : []
+        );
         return sitemapHooks['astro:routes:resolved']?.(options);
       },
       'astro:config:done': async (options) => {

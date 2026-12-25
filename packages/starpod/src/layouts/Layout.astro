@@ -14,7 +14,6 @@ import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
-import { loadPeople } from '../components/explorer/archive';
 import {
   CloseIcon,
   FollowIcon,
@@ -23,7 +22,6 @@ import {
   RailIcon
 } from '../components/icons';
 
-import { hostVoices } from '../lib/cast';
 import { getShowInfo } from '../lib/rss';
 import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
@@ -34,20 +32,6 @@ import '../styles/global.css';
 import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
-// The palette's people: the explorer's With filter choices. The show's first
-// two hosts wear their transcript voices' colors, as on the About posters.
-// Only built pages gather them: an on-demand page such as the 404 would fetch
-// the feed and load the cast on every request, so its palette starts
-// with episodes instead.
-const everyone = Astro.isPrerendered ? await loadPeople() : [];
-const voices = hostVoices(
-  starpodConfig.hosts.map((host) => host.name),
-  everyone.map((person) => person.label)
-);
-const people = everyone.map((person) => {
-  const voice = voices.get(person.label);
-  return voice === undefined ? person : { ...person, voice };
-});
 
 export interface Props {
   /**
@@ -95,8 +79,8 @@ const publicationLinkTag =
 <html lang="en" dir="ltr" data-props-typed>
   <head>
     <meta charset="UTF-8" />
-    <!-- The sidebar's state, applied before first paint so a collapsed rail
-         never flashes open. Navigations carry it over in astro:before-swap. -->
+    {/* The sidebar's state, applied before first paint so a collapsed rail
+         never flashes open. Navigations carry it over in astro:before-swap. */}
     <script is:inline>
       {
         let rail = 'expanded';
@@ -141,7 +125,7 @@ const publicationLinkTag =
       )
     }
 
-    <!-- Favicons -->
+    {/* Favicons */}
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -157,17 +141,17 @@ const publicationLinkTag =
       media="(prefers-color-scheme: dark)"
     />
 
-    <!-- Title -->
+    {/* Title */}
     <title>{title}</title>
     <meta content={title} property="og:title" />
     <meta content={title} name="twitter:title" />
 
-    <!-- Description -->
+    {/* Description */}
     <meta content={description} name="description" />
     <meta content={description} property="og:description" />
     <meta content={description} name="twitter:description" />
 
-    <!-- Image -->
+    {/* Image */}
     <meta content={imageUrl ?? show.image} property="og:image" />
     <meta content="summary" name="twitter:card" />
     <meta content={imageUrl ?? show.image} name="twitter:image:src" />
@@ -189,16 +173,16 @@ const publicationLinkTag =
   </head>
   <body>
     <a class="skip-link fixed top-2 left-2 text-on-ink z-100 rounded-chrome px-4 py-[0.6rem] bg-ink -translate-y-[200%] transition-[translate] duration-200 ease-out focus:translate-y-0" href="#main">Skip to content</a>
-    <!-- The island sits at the end of the page and this reaches it in one
+    {/* The island sits at the end of the page and this reaches it in one
          step (it takes focus, its title is next). It is shown only while an
-         episode is loaded, when there is an island (shell.css). -->
+         episode is loaded, when there is an island (shell.css). */}
     <a class="skip-link fixed top-2 left-2 text-on-ink z-100 rounded-chrome px-4 py-[0.6rem] bg-ink -translate-y-[200%] transition-[translate] duration-200 ease-out focus:translate-y-0" href="#player">Skip to the player</a>
 
     <div class="app grid min-h-dvh grid-cols-[minmax(0,1fr)] content-start lg:grid-cols-[var(--rail-w)_minmax(0,1fr)]">
-      <!-- The divider between the rail and the page, and the only anchor the
+      {/* The divider between the rail and the page, and the only anchor the
            layout hangs on: drag it, fling it, double-click it, or step it
            with the arrow keys. It comes first: a fixed box can only anchor
-           to a fixed box laid out before it. -->
+           to a fixed box laid out before it. */}
       <div
         aria-controls="rail"
         aria-label="Resize sidebar"
@@ -213,8 +197,8 @@ const publicationLinkTag =
       >
       </div>
 
-      <!-- The rail rides the divider: its right edge is anchored to
-           --rail-edge, the one line that holds the layout (rail.css). -->
+      {/* The rail rides the divider: its right edge is anchored to
+           --rail-edge, the one line that holds the layout (rail.css). */}
       <aside
         aria-label="Show"
         class="rail"
@@ -238,8 +222,8 @@ const publicationLinkTag =
                 {...{ 'data-⚓️-to': '--slot', 'data-⚓️-fill': '' }}
               >
                 <ShowArtwork image={show.image} sizes="72px" srcset={show.imageSrcset} />
-                <!-- The now-playing ring holds the media clock itself: the art
-                     is an anchored piece, and a write to it re-lays them all. -->
+                {/* The now-playing ring holds the media clock itself: the art
+                     is an anchored piece, and a write to it re-lays them all. */}
                 <i
                   aria-hidden="true"
                   class="rail-ring lg:pointer-events-none lg:absolute lg:-inset-1 lg:hidden"
@@ -305,11 +289,11 @@ const publicationLinkTag =
               </a>
             </span>
             <InfoCard anchored />
-            <!-- One highlight for the nav: hovered, focused, or current. -->
+            {/* One highlight for the nav: hovered, focused, or current. */}
             <i aria-hidden="true" class="rail-hl"></i>
           </nav>
 
-          <!-- The now-playing island's rail home; the player sizes it. -->
+          {/* The now-playing island's rail home; the player sizes it. */}
           <i class="rail-island-slot" {...{ 'data-⚓️-name': '--home-rail' }}
           ></i>
 
@@ -324,11 +308,11 @@ const publicationLinkTag =
             >
               Follow the show
             </p>
-            <!-- The group's own place, kept by the layout so an overriding
+            {/* The group's own place, kept by the layout so an overriding
                  component only renders content: it names the anchor the
                  label, stack and flyout ride, and the icon rail makes it
                  inert. The built-in list names the same anchor on itself,
-                 and the later name in the tree wins, so it rides its list. -->
+                 and the later name in the tree wins, so it rides its list. */}
             <div
               class="rail-follow-body lg:mt-6.5"
               {...{ 'data-⚓️-name': '--rail-platforms' }}
@@ -345,8 +329,8 @@ const publicationLinkTag =
           </div>
 
           <div class="rail-hosts">
-            <!-- As for the platforms: the stack and flyout's anchor and the
-                 inert hook, whatever the Hosts component renders. -->
+            {/* As for the platforms: the stack and flyout's anchor and the
+                 inert hook, whatever the Hosts component renders. */}
             <div
               class="rail-hosts-body"
               {...{ 'data-⚓️-name': '--rail-hosts' }}
@@ -364,14 +348,14 @@ const publicationLinkTag =
         </div>
       </aside>
 
-      <!-- Top bar (phones, tablets, foldables). -->
+      {/* Top bar (phones, tablets, foldables). */}
       <header
         class="topbar sticky top-0 z-30 col-span-full box-content flex h-topbar items-center gap-3 border-b border-line bg-ground/86 px-gutter pt-[env(safe-area-inset-top)] backdrop-blur-glass backdrop-saturate-140"
       >
-        <!-- The show's artwork, a site's own ShowArtwork as in the rail, is
+        {/* The show's artwork, a site's own ShowArtwork as in the rail, is
              the home link. The title goes home too, for a pointer; to the
              keyboard and assistive tech it's the same link, so it stays out
-             of their way. -->
+             of their way. */}
         <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
           <span class="w-9 flex-none"
             ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
@@ -390,8 +374,8 @@ const publicationLinkTag =
         </button>
       </header>
 
-      <!-- Stage light may spill past the column; it never scrolls the page
-           (overflow-x-clip). -->
+      {/* Stage light may spill past the column; it never scrolls the page
+           (overflow-x-clip). */}
       <main
         id="main"
         class:list={[
@@ -410,21 +394,21 @@ const publicationLinkTag =
       </main>
     </div>
 
-    <!-- The dock block holds the island's stations, the room the picture
+    {/* The dock block holds the island's stations, the room the picture
          floats in and the island itself, all fixed to the screen; it has no
          box of its own, so it never blocks the page. It keeps the sidebar's
          own clock (rail.css), so the stations and the picture's room follow
-         it as it folds and unfolds. -->
+         it as it folds and unfolds. */}
     <div class="dock contents [--rail-glide:calc(0.55s*var(--slomo))_var(--ease-out)]" transition:persist="dock">
-      <!-- Where the picture may float: the screen between the chrome. Its
-           corners are the picture-in-picture places (player.css). -->
+      {/* Where the picture may float: the screen between the chrome. Its
+           corners are the picture-in-picture places (player.css). */}
       <i aria-hidden="true" class="player-room" data-player-room></i>
       <i aria-hidden="true" class="pip-zone" data-pip-zone="se"></i>
       <i aria-hidden="true" class="pip-zone" data-pip-zone="sw"></i>
       <i aria-hidden="true" class="pip-zone" data-pip-zone="nw"></i>
       <i aria-hidden="true" class="pip-zone" data-pip-zone="ne"></i>
-      <!-- The island's homes: empty stations it fills (the fourth, the
-           rail's, is in the sidebar). player.css places them. -->
+      {/* The island's homes: empty stations it fills (the fourth, the
+           rail's, is in the sidebar). player.css places them. */}
       <i aria-hidden="true" class="island-home pointer-events-none fixed" data-home="pill" {...{ 'data-⚓️-name': '--home-pill' }}></i>
       <i aria-hidden="true" class="island-home pointer-events-none fixed" data-home="dock" {...{ 'data-⚓️-name': '--home-dock' }}></i>
       <i aria-hidden="true" class="island-home pointer-events-none fixed" data-home="card" {...{ 'data-⚓️-name': '--home-card' }}></i>
@@ -437,9 +421,9 @@ const publicationLinkTag =
         import '../components/episode/speaking-source';
       </script>
     </div>
-    <!-- The picture in the air, outside the fixed dock so that on its stage it
+    {/* The picture in the air, outside the fixed dock so that on its stage it
          can scroll with the page. After the player (its cell is an anchor for
-         the picture) and before the picture's bar (anchored to the picture). -->
+         the picture) and before the picture's bar (anchored to the picture). */}
     <div class="player-air" transition:persist="player-air">
       <div
         class="player-media"
@@ -510,8 +494,8 @@ const publicationLinkTag =
       <Hosts />
     </div>
 
-    <!-- The collapsed rail's names and flyouts. One tooltip travels between
-         the icons; each stack opens a flyout that flips up near the bottom. -->
+    {/* The collapsed rail's names and flyouts. One tooltip travels between
+         the icons; each stack opens a flyout that flips up near the bottom. */}
     <div
       aria-hidden="true"
       class="rail-tip pointer-events-none overflow-visible border-0 bg-transparent p-0 -translate-y-1/2"
@@ -555,7 +539,6 @@ const publicationLinkTag =
 
     <SearchDialog
       client:idle={{ timeout: 500 }}
-      people={people}
       transition:persist="search-dialog"
     />
     <script>

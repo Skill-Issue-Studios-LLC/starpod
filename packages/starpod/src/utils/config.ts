@@ -2,7 +2,6 @@ import {
   array,
   check,
   custom,
-  forward,
   instance,
   minLength,
   nonEmpty,
@@ -21,7 +20,6 @@ import {
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
 import { CollectionsSchema, type Collection } from './collections';
-import { PagesSchema, type CustomPage } from './pages';
 
 export type Host = {
   /**
@@ -125,13 +123,6 @@ export type StarpodConfig = {
    */
   links?: Array<NavLink>;
   /**
-   * Extra pages, such as a sponsor page: each a path, a title and a list of
-   * sections (text, packages, stats, shares, photos, quotes, questions,
-   * sponsors, buttons). Give one a place in the navigation with `links`. For
-   * anything these can't express, add an Astro page to your src/pages/.
-   */
-  pages?: Array<CustomPage>;
-  /**
    * Groups of episodes, each with a page under /collections that plays them
    * in order: a slug, a title, and `episodes` (feed ids or slugs, in order),
    * `match` (words to find in titles, so new episodes join by themselves),
@@ -172,7 +163,7 @@ export type StarpodConfig = {
  */
 export type StarpodShow = Omit<
   StarpodConfig,
-  'cast' | 'collections' | 'components' | 'customCss' | 'head' | 'pages'
+  'cast' | 'collections' | 'components' | 'customCss' | 'head'
 >;
 
 const CAST_MESSAGE =
@@ -230,7 +221,7 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
-const OptionsSchema: GenericSchema<StarpodConfig> = object({
+const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
     nonEmpty('blurb is required — a one-line tagline for your show')
@@ -256,7 +247,6 @@ const OptionsSchema: GenericSchema<StarpodConfig> = object({
   ),
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
-  pages: PagesSchema,
   collections: CollectionsSchema,
   cast: optional(
     object(
@@ -290,18 +280,6 @@ const OptionsSchema: GenericSchema<StarpodConfig> = object({
   ),
   head: HeadSchema
 });
-
-const StarpodConfigSchema = pipe(
-  OptionsSchema,
-  forward(
-    check(
-      ({ collections, pages }) =>
-        !collections?.length || !pages?.some(({ path }) => path.split('/')[0] === 'collections'),
-      'a page can’t be at "collections" on a site that has collections; give it another path'
-    ),
-    ['pages']
-  )
-);
 
 /** Whether a value survives JSON.stringify unchanged. */
 function isJson(value: unknown): boolean {
