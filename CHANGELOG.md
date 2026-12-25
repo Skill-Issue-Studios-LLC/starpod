@@ -1,5 +1,57 @@
 # Changelog
 
+## Release (2026-12-25)
+
+* starpod 3.2.0 (minor)
+* @starpod/turso 1.0.1 (patch)
+
+#### :rocket: Enhancement
+* `starpod`
+  * [#209](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/209) feat(starpod): a page for every guest and host ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#196](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/196) perf(starpod): lighter pages and link hovers ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#181](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/181) perf(starpod): load the search palette's people from a static file ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#201](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/201) feat(starpod): search what was said in every episode ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#195](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/195) perf(starpod): make episode number pages redirects to the slug ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#183](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/183) feat(starpod): markdown transcripts for bonus episodes, by slug ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#187](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/187) perf(starpod.dev): index the deployment and show lookups ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#197](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/197) perf(starpod.dev): keep the public suffix list out of the settings page ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#173](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/173) feat(starpod.dev): launch readiness: free preview, legal drafts, FAQ data ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :bug: Bug Fix
+* Other
+  * [#191](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/191) fix(starpod.dev): back off rebuilds that keep failing, and email the owner once ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#190](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/190) fix(starpod.dev): log and retry billing events Polar can't confirm, and answer in time ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#224](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/224) fix(starpod.dev): accept a feed with two show covers, or one with no address ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `starpod`
+  * [#221](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/221) fix(starpod): keep an episode's section links under the tab bar ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#207](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/207) fix(starpod): retry artwork that fails to load, and name what still fails ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#208](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/208) perf(starpod): answer 404s without reading the feed ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#213](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/213) fix(starpod): keep clicks and pauses that a slow device loses ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#192](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/192) fix(starpod): read guids, videos and people from the parsed feed ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#220](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/220) fix(starpod): give every episode a link of its own ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#189](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/189) fix(starpod): leave episodes without an itunes:episode unnumbered ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#175](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/175) fix(starpod): phone toolbar, chip fades and touch targets ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `starpod`, `@starpod/turso`
+  * [#202](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/202) fix(turso): fail the build when the configured database can't be read ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :memo: Documentation
+* `starpod`
+  * [#198](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/198) docs(starpod): show how to keep links from an old podcast host ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#179](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/179) feat(starpod.dev): Starpod vs PodView and Podpage guides, and an RSS feed how-to ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* `starpod`
+  * [#226](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/226) Remove custom pages from the config ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#186](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/186) feat(starpod): add pages from the config ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#210](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/210) refactor(starpod): replace three timers with the events they waited for ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#162](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/162) Add the product demo video ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-12-23)
 
 * starpod 3.1.0 (minor)
