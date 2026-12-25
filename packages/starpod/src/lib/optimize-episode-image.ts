@@ -22,6 +22,10 @@ export async function optimizeImageSet(
   image?: string,
   options?: { height?: number; width?: number; widths?: Array<number> }
 ): Promise<{ src: string; srcset?: string } | undefined> {
+  // The show's artwork, optimized already, stands in for an episode's.
+  if (image?.startsWith('/')) {
+    return { src: image };
+  }
   if (image) {
     try {
       const { getLoadableImage } = await import('./remote-image');

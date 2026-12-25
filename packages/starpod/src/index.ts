@@ -195,7 +195,11 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/episodes/search.json.ts'
   },
   { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' },
-  { pattern: '/api/shelf.json', entrypoint: 'api/shelf.json.ts' }
+  { pattern: '/api/shelf.json', entrypoint: 'api/shelf.json.ts' },
+  {
+    pattern: '/api/palette-people.json',
+    entrypoint: 'api/palette-people.json.ts'
+  }
 ];
 
 // Widths Starpod's own images ask for. Vercel's image CDN serves only the
