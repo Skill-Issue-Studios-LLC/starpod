@@ -2,6 +2,7 @@
 import { render } from 'astro:content';
 
 import BarPlay from '../components/episode/BarPlay';
+import InCollections from '../components/episode/InCollections.astro';
 import InteractiveTranscript from '../components/episode/InteractiveTranscript';
 import Onward from '../components/episode/Onward.astro';
 import People from '../components/episode/People.astro';
@@ -527,11 +528,14 @@ const documentLinkTag =
     </section>
 
     {
-      hasOnward && (
+      hasOnward ? (
         <section aria-labelledby="more-heading" class="mb-[clamp(56px,7vw,96px)]" id="more">
           <h2 class="section-title ep-reveal" id="more-heading">More episodes</h2>
+          <InCollections episode={episode} />
           <Onward newer={newerCard} older={olderCard} related={related} />
         </section>
+      ) : (
+        <InCollections episode={episode} />
       )
     }
   </div>

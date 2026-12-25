@@ -17,11 +17,12 @@ import { decodeEntities } from './entities';
 import { parseFeed, type FeedPerson, type FeedVideo } from './feed';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
+import { reservedPaths } from '../utils/reserved-paths';
 import { truncate } from '../utils/truncate';
 
 // Shares one load among every caller in the process, concurrent ones
 // included. A failed load is forgotten so the next call tries again.
-function once<Args extends Array<unknown>, T>(
+export function once<Args extends Array<unknown>, T>(
   load: (...args: Args) => Promise<T>
 ): (...args: Args) => Promise<T> {
   let pending: Promise<T> | undefined;
@@ -74,6 +75,12 @@ async function resolveRssFeed(config?: StarpodConfig): Promise<string> {
   }
   const { default: starpodConfig } = await import('virtual:starpod/config');
   return starpodConfig.rssFeed;
+}
+
+/** The config's `collections`, found the same way. */
+export async function resolveCollections(config?: StarpodConfig) {
+  const { collections } = config ?? (await import('virtual:starpod/config'));
+  return collections ?? [];
 }
 
 export interface Show {
@@ -234,7 +241,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
   const feedUrl = await resolveRssFeed(config);
   const { items } = parse(FeedSchema, await readFeed(feedUrl));
 
-  const slugs = episodeSlugs(items);
+  const slugs = episodeSlugs(items, reservedPaths(await resolveCollections(config)));
   for (const { enclosures, itunes_episodeType, title } of items) {
     if (itunes_episodeType !== 'trailer' && !playable(enclosures).length) {
       console.warn(`[starpod] Left out "${title}": the feed gives no file to play.`);

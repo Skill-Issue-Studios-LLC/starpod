@@ -7,7 +7,8 @@ import type { StarpodConfig } from 'starpod/src/utils/config';
 vi.mock('@bryanguffey/astro-standard-site', () => ({
   StandardSitePublisher: class {}
 }));
-vi.mock('../../starpod.config', () => ({ default: {} }));
+const site = vi.hoisted((): Pick<StarpodConfig, 'collections'> => ({}));
+vi.mock('../../starpod.config', () => ({ default: site }));
 
 vi.stubEnv('ATPROTO_HANDLE', '');
 vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -62,10 +63,18 @@ describe('the ATProto publisher’s feed', () => {
     vi.stubGlobal('fetch', async () => new Response(xml));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { getAllEpisodes } = await import('starpod/src/lib/rss');
-    const site = await getAllEpisodes({ rssFeed: 'https://show.example/feed' } as StarpodConfig);
+    const built = await getAllEpisodes({ rssFeed: 'https://show.example/feed' } as StarpodConfig);
 
     const paths = readEpisodes(xml).map(({ path }) => path);
-    expect(paths).toEqual(site.map(({ episodeSlug }) => `/${episodeSlug}`));
+    expect(paths).toEqual(built.map(({ episodeSlug }) => `/${episodeSlug}`));
     expect(paths).toEqual(['/mail-8', '/contact-7', '/1984', '/raw-lt-stays', '/qa', '/mail']);
+  });
+
+  it('moves an episode titled "Collections" as the site does, when it has some', () => {
+    const xml = feed('<itunes:episode>7</itunes:episode>').replace('An episode', 'Collections');
+    expect(readEpisodes(xml)[0]!.path).toBe('/collections');
+    site.collections = [{ slug: 'all', title: 'All', match: ['show'] }];
+    expect(readEpisodes(xml)[0]!.path).toBe('/collections-7');
+    delete site.collections;
   });
 });

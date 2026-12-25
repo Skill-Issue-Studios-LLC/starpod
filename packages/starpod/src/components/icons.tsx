@@ -138,6 +138,13 @@ export const MegaphoneIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const StackIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 4 8 4.2-8 4.2-8-4.2Z" />
+    <path d="m4.6 12.3 7.4 3.9 7.4-3.9M4.6 16.2l7.4 3.9 7.4-3.9" />
+  </Svg>
+);
+
 export const HeartIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10Z" />

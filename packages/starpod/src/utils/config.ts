@@ -19,6 +19,7 @@ import {
 
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
+import { CollectionsSchema, type Collection } from './collections';
 
 export type Host = {
   /**
@@ -122,6 +123,13 @@ export type StarpodConfig = {
    */
   links?: Array<NavLink>;
   /**
+   * Groups of episodes, each with a page under /collections that plays them
+   * in order: a slug, a title, and `episodes` (feed ids or slugs, in order),
+   * `match` (words to find in titles, so new episodes join by themselves),
+   * or both.
+   */
+  collections?: Array<Collection>;
+  /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
    * `@starpod/turso`. Without one, episodes take their people from the
@@ -153,7 +161,10 @@ export type StarpodConfig = {
  * The show's own details: what `virtual:starpod/config` exports by default.
  * The integration serves the site options as named exports instead.
  */
-export type StarpodShow = Omit<StarpodConfig, 'cast' | 'components' | 'customCss' | 'head'>;
+export type StarpodShow = Omit<
+  StarpodConfig,
+  'cast' | 'collections' | 'components' | 'customCss' | 'head'
+>;
 
 const CAST_MESSAGE =
   "cast must be a cast source: castFile('./cast.json') from 'starpod/cast', or tursoCast() from '@starpod/turso'";
@@ -236,6 +247,7 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   ),
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
+  collections: CollectionsSchema,
   cast: optional(
     object(
       {

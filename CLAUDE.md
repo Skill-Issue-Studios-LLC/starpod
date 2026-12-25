@@ -74,7 +74,9 @@ unless it says the site's `src/`.
 
 - `starpod.config.ts` — the one object `starpod()` takes: podcast metadata
   (hosts, platforms, RSS feed URL, description, links) and the site's options
-  (`cast`, `components`, `customCss`, `head`). Uses
+  (`collections`, `cast`, `components`, `customCss`, `head`). `collections`
+  are groups of episodes (`src/utils/collections.ts`), filled from the feed by
+  `src/lib/collections.ts`. Uses
   `defineStarpodConfig()` from `src/utils/config.ts` for type safety and
   validation. `starpod()` refuses a second argument.
 - `astro.config.mjs` — Astro config. It picks the Vercel adapter when

@@ -107,7 +107,7 @@ The show:
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `components`, `customCss` and
-`head`.
+`head`. [`collections`](#collections) groups episodes.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -313,6 +313,51 @@ for a full reference.
 
 A page or redirect of yours at an episode's number, such as
 `src/pages/42.astro`, keeps that path. The episode is then at its slug only.
+
+## Collections
+
+Group episodes, such as "Start here" or everything on one topic, with
+`collections`. Each has a `slug`, a `title`, an optional `intro` (markdown)
+and `description` (for search results), and its episodes:
+
+```ts
+export default defineStarpodConfig({
+  // …
+  collections: [
+    {
+      slug: 'start-here',
+      title: 'Start here',
+      intro: 'New to the show? Begin with these.',
+      episodes: ['how-we-met', 'https://example.com/?p=1042']
+    },
+    { slug: 'react', title: 'React', match: ['react', 'next.js'] }
+  ]
+});
+```
+
+- `episodes` lists them by feed id (the feed's `guid`, or the audio URL when
+  it has none) or by slug, in the order they play. An entry that names no
+  episode is skipped, with a warning in the build.
+- `match` picks every episode whose title contains one of its entries, newest
+  first, so new episodes join by themselves. It finds the starts of words, in
+  any case: `react` finds "React" and "Reactive" but not "overreact". An entry
+  of several words needs all of them, in any order. It doesn't read show
+  notes, which mention far more than an episode is about: add an episode whose
+  title doesn't say it to `episodes`.
+
+Use either, or both: the listed episodes come first. Each collection gets a
+page at `/collections/<slug>` whose Play all button plays the first episode
+and puts the rest at the front of Up next. `/collections` lists them all and
+joins the navigation, and an episode's page names the collections it is in.
+The pages have markdown twins and are in `llms.txt` and the sitemap. A
+collection with no episodes isn't published, and a site with no collections
+gets none of this.
+
+With `collections` set, `/collections` is one of Starpod's own pages, so an
+episode titled exactly "Collections" gets its number in its address
+(`/collections-18`), as one titled "About" or "Contact" does. A transcript
+file or cast entry named after its old slug needs the new one. Without
+collections, the path stays free for such an episode or a page of yours.
 
 ## Transcripts
 

@@ -111,6 +111,7 @@ function starpodVitePlugin(
         // The show's details; the options below are served on their own.
         const {
           cast: _cast,
+          collections,
           components: _components,
           customCss: _customCss,
           head,
@@ -120,7 +121,8 @@ function starpodVitePlugin(
           `export default ${JSON.stringify(show)};`,
           `export const vercel = ${onVercel()};`,
           `export const sitePaths = ${JSON.stringify(sitePaths())};`,
-          `export const head = ${JSON.stringify(head ?? [])};`
+          `export const head = ${JSON.stringify(head ?? [])};`,
+          `export const collections = ${JSON.stringify(collections ?? [])};`
         ].join('\n');
       }
       if (id === RESOLVED_VIRTUAL_CAST_ID) {
@@ -201,6 +203,15 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/palette-people.json.ts'
   }
 ];
+
+/** Injected only for a site with collections. */
+const COLLECTION_ROUTES = [
+  // The list of collections and each one's page: one route, so neither is
+  // built when every collection turns out empty.
+  ['/collections/[...slug]', 'collections/[...slug].astro'],
+  ['/collections.html.md', 'collections.html.md.ts'],
+  ['/collections/[slug].html.md', 'collections/[slug].html.md.ts']
+] as const;
 
 // Widths Starpod's own images ask for. Vercel's image CDN serves only the
 // widths in the adapter's imagesConfig.sizes and snaps any other request to
@@ -440,6 +451,14 @@ export default function starpod(
             pattern: route.pattern,
             entrypoint: new URL(`./pages/${route.entrypoint}`, import.meta.url)
           });
+        }
+        if (starpodConfig.collections?.length) {
+          for (const [pattern, entrypoint] of COLLECTION_ROUTES) {
+            injectRoute({
+              pattern,
+              entrypoint: new URL(`./pages/${entrypoint}`, import.meta.url)
+            });
+          }
         }
         if (command === 'build') {
           injectRoute({

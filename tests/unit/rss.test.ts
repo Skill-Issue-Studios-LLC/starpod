@@ -326,4 +326,18 @@ describe('the feed', () => {
       expect(episodes[1].episodeSlug).toBe('emoji-\u{1F600}-and-its-more');
     });
   });
+
+  it('gives an episode titled "Collections" that address, unless the site has collections', async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(FEED.replace('First Episode', 'Collections'))
+    );
+    const slugFor = async (collections?: StarpodConfig['collections']) => {
+      const { getAllEpisodes } = await loadRss();
+      const [episode] = await getAllEpisodes({ ...config, collections });
+      return episode!.episodeSlug;
+    };
+    expect(await slugFor()).toBe('collections');
+    expect(await slugFor([])).toBe('collections');
+    expect(await slugFor([{ slug: 'all', title: 'All', match: ['show'] }])).toBe('collections-1');
+  });
 });

@@ -1,9 +1,11 @@
 import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
+import type { EpisodeCollection } from './collections';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
+import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
 
 /**
@@ -147,7 +149,8 @@ export function generateLlmsTxt(
   show: Show,
   recentEpisodes: Episode[],
   config: StarpodConfig,
-  siteUrl?: URL
+  siteUrl?: URL,
+  collections: Array<EpisodeCollection> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
   const hostNames = config.hosts.map((h) => h.name).join(', ');
@@ -166,7 +169,14 @@ export function generateLlmsTxt(
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
-  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
+  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
+  if (collections.length) {
+    content += `- [Collections](${baseUrl}/collections.html.md): Episodes grouped by the show\n`;
+  }
+  for (const { slug, title, description } of collections) {
+    content += `- [${literalLine(title)}](${baseUrl}/collections/${slug}.html.md)${description ? `: ${literalLine(description)}` : ''}\n`;
+  }
+  content += `\n`;
 
   // Machine-readable endpoints, listed by name for discoverability
   content += generateDeveloperResourcesSection(show, config, siteUrl);
@@ -269,15 +279,43 @@ export function generateEpisodesIndex(
   markdown += `---\n\n`;
 
   for (const episode of episodes) {
-    markdown += `## ${labeledTitle(episode)}\n\n`;
-    markdown += `**Published**: ${formatDate(episode.published)}\n`;
-    markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-    markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
-    markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
-    markdown += `---\n\n`;
+    markdown += episodeEntry(episode, baseUrl);
   }
 
   return markdown;
+}
+
+/** An episode in a list of episodes. */
+function episodeEntry(episode: Episode, baseUrl: string): string {
+  let markdown = `## ${labeledTitle(episode)}\n\n`;
+  markdown += `**Published**: ${formatDate(episode.published)}\n`;
+  markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
+  markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
+  markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
+  markdown += `---\n\n`;
+  return markdown;
+}
+
+/** One collection: its intro and its episodes in order. */
+export function generateCollectionMarkdown(
+  { title, intro, episodes }: EpisodeCollection,
+  siteUrl?: URL
+): string {
+  const opening = [`# ${literalLine(title)}`, intro, '---'].filter(Boolean).join('\n\n');
+  return `${opening}\n\n${episodes.map((episode) => episodeEntry(episode, siteUrl?.origin || '')).join('')}`;
+}
+
+/** Every collection, with a link to its own markdown. */
+export function generateCollectionsMarkdown(
+  show: Show,
+  collections: Array<EpisodeCollection>,
+  siteUrl?: URL
+): string {
+  const lines = collections.map(
+    ({ slug, title, description, episodes }) =>
+      `- [${literalLine(title)}](${siteUrl?.origin || ''}/collections/${slug}.html.md) (${countEpisodes(episodes.length)})${description ? `: ${literalLine(description)}` : ''}`
+  );
+  return `# ${show.title} - Collections\n\n${lines.join('\n')}\n`;
 }
 
 /**
@@ -472,11 +510,12 @@ export function generateLlmsFullTxt(
   config: StarpodConfig,
   transcriptSlugs: Set<string>,
   siteUrl?: URL,
-  guestsBySlug = new Map<string, Array<string>>()
+  guestsBySlug = new Map<string, Array<string>>(),
+  collections: Array<EpisodeCollection> = []
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
-  let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
+  let content = `${generateLlmsTxt(show, [], config, siteUrl, collections)}\n`;
 
   for (const episode of episodes) {
     const transcript = transcriptSlugs.has(episode.episodeSlug)

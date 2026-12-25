@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 
+import { getCollections } from '../lib/collections';
 import {
   getEpisodeTranscriptText,
   prefetchFeedTranscripts
@@ -33,7 +34,8 @@ export const GET: APIRoute = async ({ site }) => {
     starpodConfig,
     transcriptSlugs,
     site,
-    guestsBySlug
+    guestsBySlug,
+    await getCollections()
   );
 
   return new Response(content, {

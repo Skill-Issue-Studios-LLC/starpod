@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import type { Episode } from '../lib/rss';
 
 /**
@@ -111,6 +111,25 @@ export function moveInQueue(id: string, index: number) {
     rest.splice(Math.max(0, Math.min(rest.length, index)), 0, moving);
     queue.value = rest;
   }
+}
+
+/**
+ * Play these in order, from the first: the rest go to the front of Up next,
+ * ahead of whatever was queued before.
+ */
+export function playInOrder(episodes: Array<PlayableEpisode>) {
+  const [first, ...rest] = episodes;
+  if (!first) {
+    return;
+  }
+  const theirs = new Set(episodes.map((episode) => episode.id));
+  batch(() => {
+    queue.value = [...rest, ...queue.value.filter((queued) => !theirs.has(queued.id))];
+    if (currentEpisode.value?.id !== first.id) {
+      currentEpisode.value = { ...first };
+    }
+    isPlaying.value = true;
+  });
 }
 
 /** Play the first queued episode. False when the queue is empty. */

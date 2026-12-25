@@ -11,3 +11,10 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'index',
   'pagefind'
 ]);
+
+/**
+ * RESERVED, and `collections` on a site that has some. Any other site keeps
+ * its own page there, or an episode of that name.
+ */
+export const reservedPaths = (collections?: ReadonlyArray<unknown>): ReadonlySet<string> =>
+  collections?.length ? new Set([...RESERVED, 'collections']) : RESERVED;
