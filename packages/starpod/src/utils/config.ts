@@ -19,6 +19,15 @@ import {
 
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
+import {
+  isBeehiiv,
+  isHttpsUrl,
+  newsletterForm,
+  notAnEndpoint,
+  type Newsletter
+} from './newsletter';
+
+export type { Newsletter };
 
 export type Host = {
   /**
@@ -122,6 +131,11 @@ export type StarpodConfig = {
    */
   links?: Array<NavLink>;
   /**
+   * An email signup on the About page that posts straight to your
+   * newsletter provider: `{ action }`, the address its embed form posts to.
+   */
+  newsletter?: Newsletter;
+  /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
    * `@starpod/turso`. Without one, episodes take their people from the
@@ -210,6 +224,33 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
+const NewsletterSchema: GenericSchema<Newsletter> = pipe(
+  object(
+    {
+      action: pipe(
+        string('newsletter.action must be a string'),
+        check(isHttpsUrl, "newsletter.action must be the https URL your provider's form posts to"),
+        check(
+          (action) => !isBeehiiv(action),
+          "beehiiv has no address a plain form can post to; link to your beehiiv page with `links` instead"
+        ),
+        check(
+          (action) => !notAnEndpoint(action),
+          ({ input }) => notAnEndpoint(input)!
+        )
+      ),
+      emailField: optional(string('newsletter.emailField must be a string')),
+      blurb: optional(string('newsletter.blurb must be a string'))
+    },
+    'newsletter must be { action }'
+  ),
+  check(
+    (newsletter) =>
+      !isHttpsUrl(newsletter.action) || Boolean(newsletterForm(newsletter).emailField),
+    "newsletter.emailField is needed for this provider: the name its form gives the email field"
+  )
+);
+
 const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
@@ -236,6 +277,7 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   ),
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
+  newsletter: optional(NewsletterSchema),
   cast: optional(
     object(
       {

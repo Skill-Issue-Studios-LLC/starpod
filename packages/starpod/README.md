@@ -104,6 +104,8 @@ The show:
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+- `newsletter` (optional) — an email signup on the About page. See
+  [Newsletter](#newsletter).
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `components`, `customCss` and
@@ -121,6 +123,41 @@ the video and offers a Watch / Listen switch; the visitor's choice is
 remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
+
+## Newsletter
+
+Give Starpod the address your provider's embed form posts to, and the About
+page gets a signup form:
+
+```ts
+newsletter: {
+  action: 'https://buttondown.com/api/emails/embed-subscribe/your-name',
+  // Optional: what a subscriber gets, in a sentence.
+  blurb: 'One email per episode, with the links we mentioned.'
+}
+```
+
+The form posts straight to the provider in a new tab, so it works without
+JavaScript, adds no script of theirs, and nothing is stored on your site. The
+provider's own page says whether the signup worked, and asks for a captcha
+or a confirmation if it needs one.
+
+| Provider | Where to find `action` | Looks like |
+|----------|------------------------|------------|
+| Buttondown | Settings → Embedding, the HTML form | `https://buttondown.com/api/emails/embed-subscribe/<name>` |
+| Kit | your form → Embed → HTML, the `<form>` tag's `action` | `https://app.kit.com/forms/<id>/subscriptions` |
+| Mailchimp | the embedded form's code, the `<form>` tag's `action` | `https://<account>.list-manage.com/subscribe/post?u=…&id=…` |
+
+The address of your public signup page, such as `https://buttondown.com/show`,
+can't take a form. The config refuses it and says which address to paste.
+
+For another provider whose form is a plain HTML post, add `emailField`, the
+`name` its form gives the email input. A list that requires more than an email
+address refuses the signup on the provider's page, so make its other fields
+optional.
+
+beehiiv isn't supported: its forms are a script or an iframe, and its API needs
+a secret key on a server. Link to your beehiiv page with `links` instead.
 
 ## Site options
 
