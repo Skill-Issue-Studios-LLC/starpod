@@ -68,10 +68,25 @@ export async function showsOf(ownerId: string): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+/**
+ * The shows in the rows the hourly pass walks, without any it can't read, such
+ * as one that a later version of Studio saved: that one is logged, and the
+ * others still get their turn.
+ */
+const readable = (rows: (typeof t.show.$inferSelect)[]): Show[] =>
+  rows.flatMap((row) => {
+    try {
+      return toShow(row);
+    } catch (error) {
+      console.error(`[store] skipped ${row.slug}, which this version can't read`, error);
+      return [];
+    }
+  });
+
 /** Every show with a published site: what the feed cron walks. */
 export async function publishedShows(): Promise<Show[]> {
   const rows = await db.query.show.findMany({ where: isNotNull(t.show.published) });
-  return rows.map(toShow);
+  return readable(rows);
 }
 
 /** Every show with a hosting project: the hourly pass checks their domains. */
@@ -83,7 +98,7 @@ export async function showsToReconcile(): Promise<Show[]> {
       exists(db.select({ name: t.domain.name }).from(t.domain).where(eq(t.domain.showId, t.show.id)))
     )
   });
-  return rows.map(toShow);
+  return readable(rows);
 }
 
 const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan });

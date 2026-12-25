@@ -30,7 +30,7 @@ export const fakeBilling: Billing = {
   async checkoutSubscription({ showId, ownerId, email, successUrl }) {
     const subscriptionId = `sub_fake_${crypto.randomUUID().slice(0, 8)}`;
     return startCheckout({
-      event: { showId, ownerId, subscriptionId, changes: [{ type: 'subscribed', subscriptionId }] },
+      event: { showId, ownerId, subscriptionId, changes: [{ type: 'subscribed', subscriptionId, at: Date.now() }] },
       email,
       successUrl
     });
