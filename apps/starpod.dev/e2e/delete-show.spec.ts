@@ -57,7 +57,7 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
 
   // It was the only one, so the owner is back where a show is made, and told.
   await expect(page).toHaveURL(/\/app\/new\?deleted$/);
-  await expect(page.getByRole('status')).toHaveText('Your show is deleted. Its address is free for a new show in about a day.');
+  await expect(page.getByRole('status')).toContainText('Your show is deleted.');
   await shot(page, 'delete-3-deleted');
   expect(projects()).not.toHaveProperty(slug);
   expect((await page.goto(`/app/${slug}`))?.status()).toBe(404);

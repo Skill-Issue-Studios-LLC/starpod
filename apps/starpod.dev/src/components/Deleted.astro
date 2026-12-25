@@ -1,7 +1,10 @@
 ---
+import { CONTACT } from '../lib/product';
+
 type Props = { class?: string };
 ---
 
 <p class:list={['rounded-2xl bg-panel p-5 text-[15px] text-soft ring-1 ring-hair', Astro.props.class]} role="status">
-  Your show is deleted. Its address is free for a new show in about a day.
+  Your show is deleted. Its site should be gone within a day, and its address is then free for a new show. If the site is
+  still up after that, write to <a class="text-aqua underline-offset-4 hover:underline" href={`mailto:${CONTACT}`}>{CONTACT}</a>.
 </p>
