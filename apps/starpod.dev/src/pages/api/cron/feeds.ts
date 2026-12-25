@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 
+import { DELETES_PER_HOUR, deleteOldBuilds } from '../../../server/cleanup';
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
@@ -14,7 +15,9 @@ export const prerender = false;
  * one whose published feed has a new episode or whose site is still built
  * for an old address or was offline. Then reconcileDomains takes off each
  * project any domain Studio has no record of, puts back any recorded one
- * that is missing, and releases any never verified in a week. Vercel sends
+ * that is missing, and releases any never verified in a week, and
+ * deleteOldBuilds deletes the builds nothing needs that are still there: a
+ * deletion that failed, or an ended plan's site. Vercel sends
  * CRON_SECRET as a bearer token. Without one set, only `astro dev`
  * answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -23,7 +26,8 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
-  await refreshBuildingDeployments();
+  const budget = { left: DELETES_PER_HOUR };
+  await refreshBuildingDeployments(budget);
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
       // An ended plan's site goes offline whatever its feed is doing.
@@ -40,8 +44,9 @@ export const GET: APIRoute = async ({ request }) => {
   for (const result of results) {
     if (result.status === 'rejected') console.error('Feed check failed', result.reason);
   }
+  const hosted = await showsToReconcile();
   const reconciled = await Promise.allSettled(
-    (await showsToReconcile()).map(async (show) => {
+    hosted.map(async (show) => {
       // One whose first Publish was never recorded isn't in the pass above.
       // A failed takedown is retried next hour, and doesn't hold up the domains.
       if (!canGoLive(show.plan) && !show.published) {
@@ -53,6 +58,7 @@ export const GET: APIRoute = async ({ request }) => {
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
+  await Promise.all(hosted.map((show) => deleteOldBuilds(show.id, budget)));
   return Response.json({
     shows,
     domains: reconciled.flatMap((result) =>

@@ -1,7 +1,7 @@
 import { Vercel } from '@vercel/sdk';
 
 import type { DnsRecord } from '../model';
-import type { Hosting } from './types';
+import type { HostBuild, Hosting } from './types';
 
 const status = (error: unknown) => (error as { statusCode?: number }).statusCode;
 
@@ -61,6 +61,12 @@ const ASTRO_SITE = {
  * after a successor took over.
  */
 const DOMAIN_CALL = { timeoutMs: 20_000 };
+
+const stateOf = (readyState: string) =>
+  readyState === 'READY' ? 'ready' : readyState === 'ERROR' || readyState === 'CANCELED' ? 'failed' : 'building';
+
+/** Vercel drops a rollback or promotion unfinished after three minutes, though it may read as pending from then on. */
+const MOVE_MS = 10 * 60_000;
 
 /** The deployment meta key a build's Studio reference goes under. */
 const STUDIO_REF = 'studioRef';
@@ -176,12 +182,51 @@ export function vercelHosting(
 
     async productionDeployment(projectId) {
       // Bounded: billing's sync and the takedown's lock wait on it.
-      const project = await vercel.projects.getProject({ idOrName: projectId, teamId }, { timeoutMs: 10_000 });
+      const project = await vercel.projects.getProject(
+        { idOrName: projectId, teamId, rollbackInfo: true },
+        { timeoutMs: 10_000 }
+      );
       const production = project.targets?.production;
       if (!production) return null;
-      const { readyState } = production;
-      const state = readyState === 'READY' ? 'ready' : readyState === 'ERROR' || readyState === 'CANCELED' ? 'failed' : 'building';
-      return { id: production.id, state };
+      const move = project.lastAliasRequest;
+      const moving =
+        (move?.jobStatus === 'pending' || move?.jobStatus === 'in-progress') && Date.now() - move.requestedAt < MOVE_MS;
+      return { id: production.id, state: moving ? 'building' : stateOf(production.readyState) };
+    },
+
+    async listDeployments(projectId) {
+      const builds: HostBuild[] = [];
+      let until: number | undefined;
+      do {
+        const page = await vercel.deployments.getDeployments(
+          { projectId, teamId, until, limit: 100 },
+          { timeoutMs: 10_000 }
+        );
+        for (const d of page.deployments) {
+          if (d.readyState === 'DELETED') continue;
+          builds.push({
+            id: d.uid,
+            target: d.target === 'production' ? 'production' : 'preview',
+            state: stateOf(d.readyState),
+            createdAt: d.createdAt,
+            readyAt: d.ready,
+            ref: d.meta?.[STUDIO_REF]
+          });
+        }
+        const next = page.pagination?.next;
+        until = typeof next === 'number' ? next : undefined;
+      } while (until !== undefined);
+      return builds;
+    },
+
+    async deleteDeployment(id) {
+      try {
+        await vercel.deployments.deleteDeployment({ id, teamId }, { timeoutMs: 10_000 });
+      } catch (error) {
+        if (status(error) !== 404) {
+          throw error;
+        }
+      }
     },
 
     async takeOffline(projectId) {
