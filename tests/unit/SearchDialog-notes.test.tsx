@@ -137,10 +137,14 @@ describe('SearchDialog with show notes', () => {
     notes.answers.clear();
     notes.excluded.clear();
     isSearchOpen.value = false;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(episodes)
-    });
+    // A show that names no one, so the palette opens on its episodes.
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(url === '/api/palette-people.json' ? [] : episodes)
+      })
+    );
   });
 
   afterEach(() => {
@@ -222,6 +226,20 @@ describe('SearchDialog with show notes', () => {
       { slug: 'svelte-runes', excerpt: snippet('', 'Ember') }
     ]);
     expect(titles()).toEqual(['Ember Octane', 'React Compiler']);
+  });
+
+  it('drops the last answer when the new query does not go on from it', async () => {
+    const input = await openAndType('ember');
+    await answer('ember', [
+      { slug: 'svelte-runes', excerpt: snippet('', 'Ember') }
+    ]);
+    await waitFor(() => expect(titles()).toContain('Svelte Runes'));
+
+    fireEvent.input(input, { target: { value: 'zebra' } });
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('searches the show notes once the query has been still for 150ms', async () => {
