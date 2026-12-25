@@ -18,6 +18,13 @@ describe('supportLink', () => {
     });
   });
 
+  it.each(['007', '1.00'])('keeps the label %s as the feed writes it', (label) => {
+    expect(
+      supportLink(tagsIn(`<podcast:funding url="https://x.test/">${label}</podcast:funding>`), undefined)
+        ?.label
+    ).toBe(label);
+  });
+
   it('words a tag that has no text', () => {
     expect(supportLink(tagsIn('<podcast:funding url="https://x.test/"/>'), undefined)?.label).toBe(
       'Support the show'

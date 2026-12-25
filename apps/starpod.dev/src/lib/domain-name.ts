@@ -1,6 +1,9 @@
-// Pure domain-name handling, shared by the domain settings island and the
-// server: what someone types becomes one name we connect.
+// Domain-name handling that needs the public suffix list. For the server
+// only: tldts brings the whole list, about 46 KB gzipped. The browser has
+// domain-syntax.ts, and asks /api/domain-names for the rest.
 import { getDomain } from 'tldts';
+
+import { readDomain } from './domain-syntax';
 
 /**
  * The registrable part of a host name, by the public suffix list:
@@ -22,47 +25,16 @@ export type ParsedDomain =
   | { ok: true; domain: ConnectName }
   | { ok: false; problem: string };
 
-const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
-
 /**
- * Accepts what people paste: `https://www.MyShow.fm/episodes`, `myshow.fm.`,
- * an internationalised name. `www.` in front of an apex is dropped, since the
- * apex is what we serve and www redirects to it.
+ * The name to connect for what someone typed (readDomain). `www.` in front
+ * of an apex is dropped, since the apex is what we serve and www redirects
+ * to it.
  */
 export function parseDomain(input: string, sitesDomain: string): ParsedDomain {
-  let host = input.trim().toLowerCase();
-  if (!host)
-    return {
-      ok: false,
-      problem: 'Type the domain you want to use, like myshow.fm.'
-    };
-  host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^[^/@]*@/, '');
-  host = host.split(/[/?#]/)[0].replace(/:\d+$/, '').replace(/\.$/, '');
-  try {
-    // Turns an internationalised name into the ASCII form DNS uses.
-    host = new URL(`http://${host}`).hostname;
-  } catch {
-    return { ok: false, problem: `“${input.trim()}” is not a domain name.` };
-  }
-  const labels = host.split('.');
-  if (
-    labels.length < 2 ||
-    host.length > 253 ||
-    !labels.every((label) => LABEL.test(label)) ||
-    !/^([a-z]{2,63}|xn--[a-z0-9-]+)$/.test(labels.at(-1)!)
-  ) {
-    return {
-      ok: false,
-      problem: `“${input.trim()}” is not a domain name. Try something like myshow.fm.`
-    };
-  }
-  if (host === sitesDomain || host.endsWith(`.${sitesDomain}`)) {
-    return {
-      ok: false,
-      problem: `That is already your free ${sitesDomain} address. Enter a domain you own.`
-    };
-  }
-  if (host.startsWith('www.') && isApex(host.slice(4))) {
+  const read = readDomain(input, sitesDomain);
+  if (!read.ok) return read;
+  let { host } = read;
+  if (host === `www.${apexOf(host)}`) {
     host = host.slice(4);
   }
   return {

@@ -227,6 +227,14 @@ describe('LLM Utilities', () => {
       );
     });
 
+    it('keeps the whole address of a support link with parentheses', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join(us)?a=)' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join\\(us\\)?a=\\))\n'
+      );
+    });
+
     it('uses site URL when provided', () => {
       const siteUrl = new URL('https://podcast.example.com');
       const result = generateLlmsTxt(
