@@ -493,7 +493,7 @@ export async function recordSubmitted(showId: string, pendingId: string, deploym
     where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id))`;
   const kept = (column: string) => sql`(select ${sql.identifier(column)} from deployment where id = ${pendingId})`;
   const message = 'This show changed hands before the build was recorded.';
-  const [, , refused] = await db.batch([
+  const [, , , recorded] = await db.batch([
     // The lookup of a lost answer may have recorded it first.
     db.run(sql`
       insert into deployment (id, show_id, state, payload, counted_for, created_at, updated_at)
@@ -504,9 +504,10 @@ export async function recordSubmitted(showId: string, pendingId: string, deploym
     db.run(sql`delete from deployment where id = ${pendingId} and not ${lost}`),
     db.run(sql`
       update deployment set state = 'error', payload = ${keepingOrigin({ id: pendingId, target: deployment.target, message })}
-      where id = ${pendingId}`)
+      where id = ${pendingId}`),
+    db.select({ id: t.deployment.id }).from(t.deployment).where(eq(t.deployment.id, deployment.id))
   ]);
-  return refused.rowsAffected === 0;
+  return recorded.length > 0;
 }
 
 /** The show's build that was first recorded as `pendingId`, under the host's ID since. */

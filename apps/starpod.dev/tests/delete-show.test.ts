@@ -640,6 +640,20 @@ describe('deleting a show', () => {
       expect(await leftOf(show)).toEqual(nothing);
     });
 
+    test('a preview that no limit counts, whose record went with the show', async () => {
+      await makeShow('uncounted');
+      await publish.projectOf(await now('uncounted'));
+      const reserved = { id: 'pending:uncounted', showId: 'uncounted', ownerId: 'u1', countedFor: null, at: new Date() };
+      expect(await store.reservePreview(reserved, { caps: [] })).toBe(true);
+      const late = answersLate('deploy');
+      const sent = publish.deployPreview(await now('uncounted'), secret, reserved.id);
+      await late.asked();
+      await marked('uncounted');
+      late.release();
+      await expect(sent).rejects.toBeInstanceOf(publish.NotOwned);
+      expect(await store.deploymentsOf('uncounted')).toEqual([]);
+    });
+
     test('an autosave, a claim link and a Publish not sent yet', async () => {
       const show = await makeShow('typing');
       await marked('typing');

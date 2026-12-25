@@ -228,7 +228,11 @@ describe('previews', () => {
     const show = await makeShow('swap', 'ada');
     const started = await limits.startPreview(ada, show, NOW);
     if (!started.ok) throw new Error(started.message);
-    await store.recordSubmitted('swap', started.reserved, { state: 'building', id: 'dpl_1', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    const record = () =>
+      store.recordSubmitted('swap', started.reserved, { state: 'building', id: 'dpl_1', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    expect(await record()).toBe(true);
+    // As the lookup of a lost answer may have done already.
+    expect(await record()).toBe(true);
     expect(await store.getDeployment(started.reserved)).toBeUndefined();
     expect(await store.countPreviews({ countedFor: 'ada', since: new Date(NOW - 1) })).toEqual({ count: 1, oldest: new Date(NOW) });
   });
