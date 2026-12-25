@@ -83,6 +83,10 @@ describe('episodeSlugs', () => {
     ).toEqual(['contact-17', 'about-bonus']);
   });
 
+  it('moves a title off the transcript search files', () => {
+    expect(slugs(['Transcript Index', 7])).toEqual(['transcript-index-7']);
+  });
+
   it('counts where there is no number', () => {
     expect(slugs(['Mail'], ['Mail'], ['Mail', 1])).toEqual(['mail-3', 'mail-2', 'mail']);
   });
