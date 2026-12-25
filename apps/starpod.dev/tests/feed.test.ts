@@ -114,9 +114,27 @@ test.each([
   expect(fingerprint(from, to)).toBe(fingerprint());
 });
 
+const withAudio = (url: string) => fingerprint('https://cdn.example/1.mp3?Expires=100&amp;Signature=abc', url);
+test('where a signature stands in a link makes no difference', () => {
+  const plain = withAudio('https://cdn.example/1.mp3?v=1&amp;w=2#t=5');
+  for (const query of ['token=a&amp;v=1&amp;w=2', 'v=1&amp;token=a&amp;w=2', 'v=1&amp;w=2&amp;token=a']) {
+    expect(withAudio(`https://cdn.example/1.mp3?${query}#t=5`)).toBe(plain);
+  }
+  expect(withAudio('https://cdn.example/1.mp3?token=a')).toBe(withAudio('https://cdn.example/1.mp3'));
+});
+
+test.each([
+  ['a title', '<title>One<', (text: string) => `<title>${text}<`],
+  ['a summary', 'Short.', (text: string) => text],
+  ['show notes', '>Shop<', (text: string) => `>${text}<`],
+  ['the show’s description', 'About tea.', (text: string) => text]
+])('words in %s that look like a parameter count as words', (_what, from, to) => {
+  expect(fingerprint(from, to('Debugging ?token=old'))).not.toBe(fingerprint(from, to('Debugging ?token=new')));
+});
+
 // Another hash for the same feed rebuilds every hosted show.
 test('a feed keeps its fingerprint from one release to the next', () => {
-  expect(fingerprint()).toBe('ep-1:1:c018bb7f0fbb4665f7c66dfdf1195cef7f1f782a62d912b61dd1f38ad05f8fe2');
+  expect(fingerprint()).toBe('ep-1:1:9efd17b032ca3ddda8e20759d76561849c60edf09e1ec530c03b683379dfff81');
 });
 
 test('the episode count is read from the fingerprint', () => {

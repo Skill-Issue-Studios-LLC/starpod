@@ -5,12 +5,27 @@ import { parseFeed } from 'starpod/src/lib/feed.ts';
 
 /** URL parameters that change while the link stays the same: signatures, their expiry, and tracking. */
 const VOLATILE = /^utm_|^x-(amz|goog)-|token|^(sig|signature|hmac|expires|expiry|exp|policy|key-pair-id|hdnts|hdnea|tk|se|st)$/i;
-const withoutVolatile = (text: string) =>
-  text.replace(/(?:[?&]|&amp;)([\w-]{1,40})=[^&"'<>\s\\]*/g, (param, name: string) => (VOLATILE.test(name) ? '' : param));
+const stableUrl = (url: unknown) =>
+  typeof url === 'string'
+    ? url.replace(/\?([^#]*)/, (_, query: string) => {
+        const kept = query.split('&').filter((param) => !VOLATILE.test(param.split('=')[0]));
+        return kept.length > 0 ? `?${kept.join('&')}` : '';
+      })
+    : url;
+
+/** HTML with the address in each attribute made stable, and the words it shows left alone, whatever they look like. */
+const stableHtml = (html: unknown) =>
+  typeof html === 'string'
+    ? html.replace(/<[a-z][^<>]*>/gi, (tag) =>
+        tag.replace(/=\s*(["'])(https?:.*?)\1/gi, (_, quote: string, url: string) =>
+          `=${quote}${stableUrl(url.replaceAll('&amp;', '&'))}${quote}`
+        )
+      )
+    : html;
 
 type Linked = { url?: string; type?: string };
 const links = (value: Linked | Linked[] | undefined) =>
-  [value ?? []].flat().map(({ url, type }) => [url, type]);
+  [value ?? []].flat().map(({ url, type }) => [stableUrl(url), type]);
 
 /**
  * A hash of what src/lib/rss.ts in Starpod reads from the feed, read with
@@ -24,19 +39,19 @@ function contentHash(xml: string): string {
     item.guid ?? '',
     item.title,
     item.published,
-    item.description ?? item.itunes_summary,
-    item.content_encoded,
+    stableHtml(item.description ?? item.itunes_summary),
+    stableHtml(item.content_encoded),
     item.itunes_duration,
     item.itunes_episode,
     item.itunes_episodeType,
-    item.itunes_image?.href,
+    stableUrl(item.itunes_image?.href),
     links(item.enclosures),
     links(item.podcast_transcript),
-    item.video,
-    item.people
+    [stableUrl(item.video?.src), item.video?.type],
+    item.people?.map(({ name, role, img, href }) => [name, role, stableUrl(img), stableUrl(href)])
   ]);
   return createHash('sha256')
-    .update(withoutVolatile(JSON.stringify([title, description, image, episodes])))
+    .update(JSON.stringify([title, stableHtml(description), stableUrl(image), episodes]))
     .digest('hex');
 }
 
