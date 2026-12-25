@@ -40,6 +40,12 @@ export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
 }
 
 /**
+ * What PLATFORM.md has staff put before a deleted show's project ID for a
+ * rollback, so that the older version finds no project to change.
+ */
+const PUT_AWAY = 'put-away:';
+
+/**
  * Removes the show's hosting project with every build and domain.
  *
  * Under both of the show's locks: a request that began before the show was
@@ -63,6 +69,8 @@ async function removeSite(id: string, patienceMs: number): Promise<void> {
     // Read under the locks: the last holder may have saved the project.
     const [show] = await deletedShows(id);
     if (!show) return;
+    // Vercel would answer that there is no such project, which reads as already gone.
+    if (show.projectId?.startsWith(PUT_AWAY)) throw new Error(`The project of show ${id} is still put away for a rollback`);
     const failed = await platform.hosting.deleteProject(show, fence).then(
       () => null,
       (error: unknown) => ({ error })

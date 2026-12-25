@@ -248,6 +248,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      nobody can sign in to and which never bought anything: nobody sees them
      then, and the old version revokes any late checkout as a former owner's.
      Delete nothing of theirs by hand, nor the account: its shows go with it.
+     The mark before their project IDs keeps the old version's hourly pass
+     from changing those projects, which may be something else's.
      ```sql
      create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
      insert or replace into paused_before_rollback
@@ -258,6 +260,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      insert or ignore into user (id, name, email, created_at, updated_at)
      values ('deleted-shows', 'Deleted shows', 'deleted-shows@starpod.invalid', 0, 0);
      update show set owner_id = 'deleted-shows' where deleting_at is not null;
+     update show set project_id = 'put-away:' || project_id
+     where deleting_at is not null and project_id not like 'put-away:%';
      ```
   3. Roll back at once. Then run step 2 again, and once more five minutes
      later: the newer version may still be handling a request, for five minutes
@@ -266,8 +270,15 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      back, and its owner is offered a second one. Watch Polar for both, and for
      a new subscription whose show has no row any more: the old version ignores
      it, so revoke and refund it by hand.
-  5. After going forward again, the hourly pass goes on with the deletions, and
-     revokes what was still paid for them. Restore the paused plans. Then have Polar send
+  5. After going forward again, take the mark off. The hourly pass then goes on
+     with the deletions, and until then it leaves those projects alone. It
+     revokes what was still paid for a deleted show, and the log names each
+     subscription, to refund by hand.
+     ```sql
+     update show set project_id = substr(project_id, length('put-away:') + 1)
+     where deleting_at is not null and project_id like 'put-away:%';
+     ```
+     Restore the paused plans. Then have Polar send
      again the last event of each listed subscription that has resumed or ended
      since, and drop the table. A show that has bought another subscription
      isn't restored, but its paused one can still resume and bill: settle with
@@ -308,9 +319,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Whose project.** A show's project is found by its name until its ID is
   recorded, so one that is linked to a repository or older than the show is
   not the show's. `ensureProject` refuses to use it, and `deleteProject` to
-  delete it even if its ID is recorded. One whose ID isn't recorded is deleted
-  only if its newest deployment, if it has any, is marked as Studio's
-  (`studioRef` in its `meta`). Otherwise deleting a show changes nothing on
+  delete it even if its ID is recorded. Both also refuse one whose ID isn't
+  recorded if its newest deployment isn't marked as Studio's (`studioRef` in
+  its `meta`). Placeholders sent before this check have no mark, so a setup that
+  stopped halfway back then is refused too: if the project is the show's,
+  record its ID in `project_id`. When `deleteProject` refuses, deleting a show changes nothing on
   that project, not even the show's domain, which may serve something else
   there. The photos, logos and settings go, but the show stays hidden with its
   address and its domain taken, and the log says so each hour. A domain's
@@ -318,9 +331,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   attaches late is still known. Staff settle such a project in Vercel. If only
   the show uses it, delete it, and the next pass does the rest. If something
   else does, take the show's domains off it there, `<slug>.starpod.dev` and any
-  that Studio has no record of too, then set the show's `project_id` to null:
-  the next pass frees the domain. The address stays taken only while a project
-  has its name.
+  that Studio has no record of too. Then rename the project, so that it isn't
+  `starpod-<slug>`, and only after that set the show's `project_id` to null:
+  Studio then looks for the project by that name, and could delete one it
+  finds. Do both between two hourly passes. The next pass frees the domain.
+  The address is free once the show's row goes, 25 hours after the deletion
+  at the earliest, and later if anything else of the show's is still there.
 - **Photos and logos.** Sites link to them in Blob, so they stay until their
   show is deleted. A show can upload 500 (`limits.ts`), counted by listing
   its folders once it is stored; one that can't be counted is kept. An upload is at most 4 MB, because Vercel refuses a request

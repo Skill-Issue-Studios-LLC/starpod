@@ -12,8 +12,8 @@ import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
 // Deleting a show, on the fake platform and a scratch database.
 const migrations = resolve('drizzle');
-/** The SQL that "Rolling the app back" in PLATFORM.md has staff run before a rollback. */
-const [beforeRollback] = readFileSync('PLATFORM.md', 'utf8')
+/** The SQL that "Rolling the app back" in PLATFORM.md has staff run before a rollback, and after going forward again. */
+const [beforeRollback, afterRollback] = readFileSync('PLATFORM.md', 'utf8')
   .split('```sql\n')
   .slice(1)
   .map((block) => block.split('```')[0].split(';').filter((statement) => statement.trim()))
@@ -780,10 +780,16 @@ describe('deleting a show', () => {
     expect(await now('unaffected')).toEqual(live);
     const [{ ownerId }] = await db.select({ ownerId: t.show.ownerId }).from(t.show).where(eq(t.show.id, show.id));
     expect(ownerId).toBe('deleted-shows');
+    // The older version changes only projects it finds, so it must not find this one. Marked once, however often it ran.
+    expect((await store.deletedShows(show.id))[0].projectId).toBe(`put-away:${show.projectId}`);
     // Paid while the older version ran, which kept no note of it.
     const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
+    // An hourly pass before staff take the mark off must not count the project as gone.
     await dayLater();
     expect(fakeControls.revokedSubscriptions!()).toContain(event.subscriptionId);
+    expect(await leftOf(show)).toMatchObject({ project: true, domains: 1 });
+    for (let run = 0; run < 2; run++) for (const statement of afterRollback) await db.run(sql.raw(statement));
+    await dayLater();
     expect(await leftOf(show)).toEqual(nothing);
     expect(await store.deletedShows(show.id)).toEqual([]);
   });
