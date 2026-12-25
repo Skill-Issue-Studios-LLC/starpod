@@ -21,20 +21,6 @@ interface Sponsors {
 
 let sponsors: Promise<Sponsors> | undefined;
 
-/** Everyone who has sponsored an episode, most episodes first. */
-export async function allSponsors(): Promise<
-  Array<EpisodeSponsor & { count: number }>
-> {
-  const [{ sponsors: listed }, { presented }] = await Promise.all([
-    getCast(),
-    episodeSponsors()
-  ]);
-  return listed
-    .map((sponsor) => ({ ...sponsor, count: presented.get(sponsor.id) ?? 0 }))
-    .filter((sponsor) => sponsor.count > 0)
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
-
 /**
  * Every episode's sponsors keyed by episode slug, and each sponsor's episode
  * count, from the cast; empty without a cast source. Gathered once.

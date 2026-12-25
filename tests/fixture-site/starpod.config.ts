@@ -2,7 +2,6 @@ import { castFile } from 'starpod/cast';
 import { defineStarpodConfig } from 'starpod/config';
 
 import { hosts, ORIGINS, show } from './feed/episodes';
-import { pages } from './pages';
 
 export default defineStarpodConfig({
   blurb: 'A made-up show for testing Starpod.',
@@ -35,11 +34,7 @@ export default defineStarpodConfig({
   },
   // Never fetched: the build answers the fixture's URLs itself (feed/msw.mjs).
   rssFeed: `${ORIGINS.feed}/show.xml`,
-  links: [
-    { label: 'Store', href: 'https://example.com/store', icon: 'store' },
-    { label: 'Sponsor', href: '/sponsor', icon: 'sponsor' }
-  ],
-  pages,
+  links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }],
   cast: castFile('./cast.json'),
   head: [
     { tag: 'meta', attrs: { name: 'fixture-head', content: 'from the head option' } },
