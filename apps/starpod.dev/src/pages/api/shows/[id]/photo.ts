@@ -27,10 +27,9 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   // storage that can't list it may not delete it either, and one left behind
   // would use up a place. One of a deleted show goes with the hourly pass.
   const unsure = (error: unknown) => console.error(`[photos] could not check ${show.slug}'s upload; it stays`, error);
-  const [images, current] = await Promise.all([
-    imagesOf(show.id).catch((error: unknown) => (unsure(error), [])),
-    getShow(show.id).catch((error: unknown) => (unsure(error), show))
-  ]);
+  const images = await imagesOf(show.id).catch((error: unknown) => (unsure(error), []));
+  // After the count, which can take a while: the show may have been deleted during it, and the picture with it.
+  const current = await getShow(show.id).catch((error: unknown) => (unsure(error), show));
   const full = images.length > IMAGES_PER_SHOW;
   if (current && !full) return Response.json({ url }, { status: 201 });
   await platform.storage.deleteImages([url]).catch((error: unknown) =>

@@ -749,6 +749,18 @@ describe('uploading a picture', () => {
     expect(await photos.imagesOf('uploading')).toEqual([]);
   });
 
+  test('one whose show is deleted while its pictures are counted is not kept', async () => {
+    const show = await makeShow('counting');
+    const { listImages } = platform.storage;
+    vi.spyOn(platform.storage, 'listImages').mockImplementationOnce(async (prefix) => {
+      const images = await listImages(prefix);
+      await deletion.deleteForOwner(show);
+      return images;
+    });
+    expect((await send('counting', 10)).status).toBe(404);
+    expect(await photos.imagesOf('counting')).toEqual([]);
+  });
+
   test('one that lands after its show was deleted, and whose request then stops, goes with the next hourly pass', async () => {
     await deletion.deleteForOwner(await fullShow('interrupted'));
     // Stored, and nothing after it ran.
