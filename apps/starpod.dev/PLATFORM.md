@@ -301,11 +301,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Whose project.** A show's project is found by its name until its ID is
   recorded, so one that is linked to a repository or older than the show is
   not the show's. `ensureProject` refuses to use it, and `deleteProject` to
-  delete it even if its ID is recorded. A show with such a project stays
-  hidden with its address taken, and the log says so each hour, but its
-  owner's domain is let go of, and its photos, logos and settings are deleted.
-  Before you delete such a project by hand, make sure in Vercel that only the
-  show uses it.
+  delete it even if its ID is recorded. Deleting a show then changes nothing on
+  that project, not even the show's domain, which may serve something else
+  there. The photos, logos and settings go, but the show stays hidden with its
+  address and its domain taken, and the log says so each hour. A domain's
+  record goes only once the project has, so one that a stalled request
+  attaches late is still known. Staff settle such a project in Vercel. If only
+  the show uses it, delete it, and the next pass does the rest. If something
+  else does, take the show's domain off it there, then set the show's
+  `project_id` to null: the next pass frees the domain, and the address stays
+  taken.
 - **Photos and logos.** Sites link to them in Blob, so they stay until their
   show is deleted. A show can upload 500 (`limits.ts`), counted by listing
   its folders once it is stored; one that can't be counted is kept. An upload is at most 4 MB, because Vercel refuses a request

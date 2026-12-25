@@ -13,7 +13,6 @@ import {
   renewLock,
   type LockKind
 } from './db/store';
-import { detach } from './domains';
 import { COUNTED_MS } from './limits';
 import { releaseLock, waitForLock } from './lock';
 import type { Show } from './model';
@@ -79,10 +78,10 @@ async function removeSite(id: string, patienceMs: number): Promise<void> {
       () => null,
       (error: unknown) => ({ error })
     );
-    for (const { name } of await domainsOf(id)) {
-      // A project that stays must let go of its owner's domain, which they may want on another show.
-      if (failed && show.projectId) await detach(show.projectId, name, fence);
-      await deleteDomain(id, name, token);
+    // A project that stays may not be the show's, so nothing on it is touched. The record of the domain that is on it,
+    // or that a stalled request may yet put there, stays until the project goes. One never recorded has no domain on it.
+    if (!failed || !show.projectId) {
+      for (const { name } of await domainsOf(id)) await deleteDomain(id, name, token);
     }
     if (failed) throw failed.error;
     await forgetProject(id);

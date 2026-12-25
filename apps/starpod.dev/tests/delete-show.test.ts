@@ -213,17 +213,66 @@ describe('deleting a show', () => {
     expect(await leftOf(show)).toEqual(nothing);
   });
 
-  test('a project that can’t be deleted keeps its address, but not the owner’s own domain, pictures or settings', async () => {
+  const NOT_THEIRS = new Error('linked to a repository');
+
+  test('a project that can’t be deleted is left as it is, and its address and domain stay taken until it goes', async () => {
     const show = await fullShow('refused');
     await store.saveDraft('refused', 'u1', { ...settings(), blurb: 'a private matter' });
-    vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(new Error('linked to a repository'));
+    const refused = vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(NOT_THEIRS);
     await deletion.deleteForOwner(show);
-    expect(await photos.imagesOf('refused')).toEqual([]);
+    // It may be something else's, and so may the domain on it.
+    expect(await leftOf(show)).toEqual({ project: true, builds: 1, bindings: 2, images: 0, domains: 1, seen: false });
     for (const theirs of ['a private matter', 'example.com', 'Fixture']) expect(await held('refused')).not.toContain(theirs);
     await dayLater();
     expect(await onboarding.slugAvailable('refused')).toBe(false);
     await makeShow('fresh');
-    expect(await domains.connectDomain(await now('fresh'), 'refused.com')).toMatchObject({ ok: true });
+    const connect = async () => domains.connectDomain(await now('fresh'), 'refused.com');
+    expect(await connect()).toMatchObject({ ok: false, status: 409 });
+
+    // Staff made sure that only the show used it, and deleted it by hand.
+    refused.mockRestore();
+    await platform.hosting.deleteProject({ ...show, createdAt: new Date() }, async () => {});
+    await deletion.finishDeletions();
+    expect(await onboarding.slugAvailable('refused')).toBe(true);
+    expect(await connect()).toMatchObject({ ok: true });
+  });
+
+  test('a domain that a stalled request puts on such a project after a pass is still known, and goes with the project', async () => {
+    await makeShow('lagging');
+    await publish.projectOf(await now('lagging'));
+    const show = await now('lagging');
+    const { addDomain } = platform.hosting;
+    let land = () => {};
+    const landing = new Promise<void>((resolve) => (land = resolve));
+    const adding = vi.spyOn(platform.hosting, 'addDomain').mockImplementationOnce(async (...args) => {
+      await landing;
+      return addDomain(...args);
+    });
+    const connecting = domains.connectDomain(show, 'lagging.com');
+    await vi.waitFor(() => expect(adding).toHaveBeenCalled());
+    const refused = vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(NOT_THEIRS);
+    await store.markDeleted('lagging', 'u1');
+    // Past the lease of the request that stalled.
+    pass(3 * MINUTE);
+    await deletion.finishDeletions();
+    land();
+    await expect(connecting).rejects.toBeInstanceOf(publish.Busy);
+    expect(await leftOf(show)).toMatchObject({ bindings: 1, domains: 1 });
+    refused.mockRestore();
+    await deletion.finishDeletions();
+    expect(await leftOf(show)).toEqual(nothing);
+  });
+
+  test('a show that never got a project frees its domain, though the project by its name is something else’s', async () => {
+    const show = await makeShow('namesake');
+    vi.spyOn(platform.hosting, 'ensureProject').mockRejectedValue(NOT_THEIRS);
+    vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(NOT_THEIRS);
+    await expect(domains.connectDomain(show, 'namesake.com')).rejects.toThrow(NOT_THEIRS);
+    expect(await store.domainsOf('namesake')).toHaveLength(1);
+    await deletion.deleteForOwner(show);
+    expect(await store.domainsOf('namesake')).toEqual([]);
+    await dayLater();
+    expect(await onboarding.slugAvailable('namesake')).toBe(false);
   });
 
   test('one that stalled looking its project up can’t delete the next show’s at the address', async () => {

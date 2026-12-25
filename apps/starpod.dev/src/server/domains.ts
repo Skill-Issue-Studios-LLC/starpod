@@ -105,7 +105,7 @@ async function restore(show: Show, projectId: string, entry: NamedDomain, fence:
   await moveDomain(show.id, name, 'awaiting_dns', next, token);
 }
 
-export async function detach(projectId: string, name: string, fence: Fence) {
+async function detach(projectId: string, name: string, fence: Fence) {
   const www = wwwOf(name);
   if (www) {
     await fence();
