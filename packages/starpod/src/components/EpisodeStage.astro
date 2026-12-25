@@ -2,6 +2,7 @@
 import { matchNames, sortCast, voiceFor, type CastPerson } from '../lib/cast';
 import { getEpisodeCues } from '../lib/episode-cues';
 import { faceOf } from '../lib/people';
+import { personHrefs } from '../lib/person-pages';
 import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
@@ -63,6 +64,7 @@ const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
 });
+const hrefOf = await personHrefs();
 const cast = await Promise.all(
   sortCast(people, starpodConfig.hosts.map((host) => host.name)).map(async (person) => {
     return {
@@ -154,7 +156,7 @@ const cast = await Promise.all(
             >
               <a
                 class="group flex items-center gap-2.5 no-underline"
-                href={`/#guest=${encodeURIComponent(person.id)}`}
+                href={hrefOf(person.id)}
               >
                 <PersonFace src={person.src} />
                 <span class="flex flex-col leading-snug">

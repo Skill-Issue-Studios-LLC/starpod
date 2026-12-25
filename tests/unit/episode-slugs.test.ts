@@ -74,6 +74,10 @@ describe('episodeSlugs', () => {
     expect(episodeSlugs([item('Hello', { enclosures: [{ url }] })])).toEqual(['hello']);
   });
 
+  it('leaves /people to the list of hosts and guests', () => {
+    expect(slugs(['People', 17])).toEqual(['people-17']);
+  });
+
   it("moves a title off one of Starpod's own pages", () => {
     expect(
       episodeSlugs([

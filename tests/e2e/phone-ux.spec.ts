@@ -1,19 +1,20 @@
 import { featured, guests } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
-const { sections } = featured;
+const { firstTimer, sections } = featured;
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('a guest link from an episode opens on the results, not the hero', async ({
   page
 }) => {
-  await page.goto(sections.path);
+  // On one episode only, so there is no page of theirs to go to instead.
+  await page.goto(firstTimer.path);
   await page
     .locator('.stage .cast')
-    .getByRole('link', { name: guests.casey.name })
+    .getByRole('link', { name: guests.priya.name })
     .click();
-  await page.waitForURL(`**/#guest=${guests.casey.id}`);
+  await page.waitForURL(`**/#guest=${guests.priya.id}`);
   await expect(page.locator('[data-xp-bar]')).toBeInViewport();
   await expect(
     page.locator('.xp [data-episode-row]:visible').first()
