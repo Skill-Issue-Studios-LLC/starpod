@@ -1,5 +1,5 @@
 import { dohDns } from './doh-dns';
-import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
+import { fakeBilling, fakeRevoked, payFakeCheckout } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
@@ -34,6 +34,7 @@ const noBilling: Billing = {
   portalUrl: async () => {
     throw new Error('Billing is not set up.');
   },
+  openSubscriptions: async () => [],
   revokeSubscription: async () => {
     throw new Error('Billing is not set up.');
   }
@@ -77,6 +78,6 @@ export const platform: Platform = {
 const allFake = !vercel && !polar;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
-  checkoutSession: allFake ? fakeCheckoutSession : undefined,
+  payCheckout: allFake ? payFakeCheckout : undefined,
   revokedSubscriptions: allFake ? fakeRevoked : undefined
 };

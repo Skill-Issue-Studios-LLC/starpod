@@ -1,0 +1,120 @@
+// Deleting the show, at the end of its settings: said plainly, then confirmed
+// by typing the show's address.
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+
+import { CONTACT } from '../../lib/product';
+import type { Plan } from '../../server/model';
+import { inputClass, quietButton, Section } from './ui';
+
+export default function DeleteSection(props: { showId: string; slug: string; plan: Plan['state'] }) {
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const inputId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!confirming) return;
+    input.current?.focus({ preventScroll: true });
+    form.current?.scrollIntoView({ block: 'nearest' });
+  }, [confirming]);
+  const matches = typed.trim() === props.slug;
+
+  // The plans markDeleted refuses: a subscription that pays for the show, or can resume.
+  if (props.plan !== 'trial' && props.plan !== 'canceled') {
+    return (
+      <Section id="delete" title="Delete this show" lede="Cancel Standard first.">
+        <p class="max-w-prose text-[15px] text-soft">
+          {props.plan === 'paused' && 'Your subscription is paused, so it could start again. '}
+          Cancel the subscription in the{' '}
+          <a class="text-aqua underline-offset-4 hover:underline" href={`/api/shows/${props.showId}/billing`}>
+            billing portal
+          </a>
+          {props.plan === 'paused'
+            ? `, or write to ${CONTACT}. Once it has ended, you can delete the show here.`
+            : '. Your site stays up until the end of the time you’ve paid for. After that, you can delete the show here.'}
+        </p>
+      </Section>
+    );
+  }
+
+  const remove = async (event: Event) => {
+    event.preventDefault();
+    if (!matches || busy) return;
+    setBusy(true);
+    setProblem(null);
+    const response = await fetch(`/api/shows/${encodeURIComponent(props.showId)}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ confirm: typed.trim() })
+    }).catch(() => null);
+    // A 404 may mean that someone else has the show by now, so it goes back to the list without saying it was deleted.
+    if (response?.ok || response?.status === 404) {
+      location.assign(response.ok ? '/app?deleted' : '/app');
+      return;
+    }
+    const body = (await response?.json().catch(() => null)) as { error?: string } | null | undefined;
+    setProblem(body?.error ?? 'The show could not be deleted. Try again in a moment.');
+    setBusy(false);
+  };
+
+  return (
+    <Section
+      id="delete"
+      title="Delete this show"
+      lede="This deletes its site and previews, its settings, and the photos and logos you uploaded. It can’t be undone, and its address stays taken for at least a day. Your podcast, its feed and any domain you own stay yours."
+    >
+      {confirming ? (
+        // The margin clears the publish bar, which floats over the end of the page.
+        <form ref={form} class="scroll-mb-32 space-y-4 rounded-2xl bg-panel p-5 ring-1 ring-iris/40" onSubmit={remove}>
+          <label for={inputId} class="block text-[15px] text-soft">
+            Type <strong class="font-mono text-ink">{props.slug}</strong> to delete this show for good.
+          </label>
+          <input
+            ref={input}
+            id={inputId}
+            type="text"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck={false}
+            value={typed}
+            disabled={busy}
+            onInput={(event) => setTyped(event.currentTarget.value)}
+            class={`${inputClass} font-mono`}
+          />
+          <div class="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={!matches || busy}
+              class="rounded-full bg-iris px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-iris"
+            >
+              {busy ? 'Deleting…' : 'Delete for good'}
+            </button>
+            <button
+              type="button"
+              class={quietButton}
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setTyped('');
+                setProblem(null);
+              }}
+            >
+              Keep it
+            </button>
+          </div>
+          {problem && (
+            <p class="text-[14px] text-iris" role="alert">
+              {problem}
+            </p>
+          )}
+        </form>
+      ) : (
+        <button type="button" class={quietButton} onClick={() => setConfirming(true)}>
+          Delete this show…
+        </button>
+      )}
+    </Section>
+  );
+}

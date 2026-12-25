@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -11,9 +11,11 @@ import {
   PlanSchema,
   PublicationSchema,
   ShowSettingsSchema,
+  hue,
   type Deployment,
   type DnsRecord,
   type Domain,
+  type FeedSnapshot,
   type Plan,
   type Publication,
   type Show,
@@ -23,6 +25,17 @@ import { db } from './index';
 import * as t from './schema';
 
 const settings = (json: unknown) => v.parse(ShowSettingsSchema, json);
+
+/** The show's owner has not deleted it. A deleted one is gone to everything but delete-show.ts. */
+const present = isNull(t.show.deletingAt);
+
+/**
+ * The show, unless its owner has deleted it. What saves anything of a show's
+ * has this in the write itself, so a request that was under way when the show
+ * was deleted puts nothing back.
+ */
+const presentShow = (id: string) => and(eq(t.show.id, id), present);
+const isPresent = (id: string) => sql`exists (select 1 from ${t.show} where ${presentShow(id)})`;
 
 function toShow(row: typeof t.show.$inferSelect): Show {
   return {
@@ -43,26 +56,31 @@ function toShow(row: typeof t.show.$inferSelect): Show {
 }
 
 export async function getShow(id: string): Promise<Show | undefined> {
-  const row = await db.query.show.findFirst({ where: eq(t.show.id, id) });
+  const row = await db.query.show.findFirst({ where: and(eq(t.show.id, id), present) });
   return row && toShow(row);
 }
 
 export async function getShowBySlug(slug: string): Promise<Show | undefined> {
-  const row = await db.query.show.findFirst({ where: eq(t.show.slug, slug) });
+  const row = await db.query.show.findFirst({ where: and(eq(t.show.slug, slug), present) });
   return row && toShow(row);
+}
+
+/** Whether a show has the address, or a deleted one whose row is still there. */
+export async function slugTaken(slug: string): Promise<boolean> {
+  return Boolean(await db.query.show.findFirst({ columns: { id: true }, where: eq(t.show.slug, slug) }));
 }
 
 /** The show a claim link names, while the link is out and the show is still a trial. */
 export async function getShowByClaimToken(token: string): Promise<Show | undefined> {
   const row = await db.query.show.findFirst({
-    where: and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'))
+    where: and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'), present)
   });
   return row && toShow(row);
 }
 
 export async function showsOf(ownerId: string): Promise<Show[]> {
   const rows = await db.query.show.findMany({
-    where: eq(t.show.ownerId, ownerId),
+    where: and(eq(t.show.ownerId, ownerId), present),
     orderBy: desc(t.show.createdAt)
   });
   return rows.map(toShow);
@@ -85,7 +103,7 @@ const readable = (rows: (typeof t.show.$inferSelect)[]): Show[] =>
 
 /** Every show with a published site: what the feed cron walks. */
 export async function publishedShows(): Promise<Show[]> {
-  const rows = await db.query.show.findMany({ where: isNotNull(t.show.published) });
+  const rows = await db.query.show.findMany({ where: and(isNotNull(t.show.published), present) });
   return readable(rows);
 }
 
@@ -93,9 +111,12 @@ export async function publishedShows(): Promise<Show[]> {
 /** Shows the hourly domain pass looks at: any with a project, or with a domain to release. */
 export async function showsToReconcile(): Promise<Show[]> {
   const rows = await db.query.show.findMany({
-    where: or(
-      isNotNull(t.show.projectId),
-      exists(db.select({ name: t.domain.name }).from(t.domain).where(eq(t.domain.showId, t.show.id)))
+    where: and(
+      present,
+      or(
+        isNotNull(t.show.projectId),
+        exists(db.select({ name: t.domain.name }).from(t.domain).where(eq(t.domain.showId, t.show.id)))
+      )
     )
   });
   return readable(rows);
@@ -127,7 +148,7 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
   await db
     .update(t.show)
     .set({ ...fields, ...(plan && planChange(plan)) })
-    .where(eq(t.show.id, id));
+    .where(presentShow(id));
 }
 
 /**
@@ -138,7 +159,7 @@ export async function saveDraft(id: string, ownerId: string, draft: ShowSettings
   const result = await db
     .update(t.show)
     .set({ draft })
-    .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId)));
+    .where(and(presentShow(id), eq(t.show.ownerId, ownerId)));
   return result.rowsAffected > 0;
 }
 
@@ -153,7 +174,7 @@ export async function setClaimToken(id: string, ownerId: string, token: string |
     .update(t.show)
     .set({ claimToken: token })
     .where(
-      and(eq(t.show.id, id), eq(t.show.ownerId, ownerId), token === null ? undefined : eq(t.show.planState, 'trial'))
+      and(presentShow(id), eq(t.show.ownerId, ownerId), token === null ? undefined : eq(t.show.planState, 'trial'))
     );
   return result.rowsAffected > 0;
 }
@@ -167,7 +188,7 @@ export async function setClaimToken(id: string, ownerId: string, token: string |
  * that lands. `lock` must still hold the show's domain lock.
  */
 export async function claimShow(token: string, ownerId: string, lock: string): Promise<Show | undefined> {
-  const claimable = and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'), eq(t.show.domainLock, lock));
+  const claimable = and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'), eq(t.show.domainLock, lock), present);
   const [, [row]] = await db.batch([
     db
       .delete(t.domain)
@@ -189,6 +210,13 @@ export async function emailOf(userId: string): Promise<string | undefined> {
   return row?.email;
 }
 
+/** When the show was made. */
+export async function createdAtOf(id: string): Promise<Date> {
+  const row = await db.query.show.findFirst({ columns: { createdAt: true }, where: eq(t.show.id, id) });
+  if (!row) throw new Error(`No show ${id}`);
+  return row.createdAt;
+}
+
 /** Who made the show; recorded by the time it first changes hands. */
 export async function creatorOf(id: string): Promise<string | undefined> {
   const row = await db.query.show.findFirst({ columns: { createdBy: true }, where: eq(t.show.id, id) });
@@ -203,7 +231,7 @@ export async function creatorOf(id: string): Promise<string | undefined> {
  * while that owner holds the show.
  */
 export async function changePlan(id: string, change: (plan: Plan) => Plan, ownerId?: string): Promise<boolean> {
-  const owned = ownerId === undefined ? undefined : eq(t.show.ownerId, ownerId);
+  const owned = and(present, ownerId === undefined ? undefined : eq(t.show.ownerId, ownerId));
   for (;;) {
     const row = await db.query.show.findFirst({
       columns: { planState: true, plan: true },
@@ -224,11 +252,12 @@ export async function saveDeployment(
   deployment: Deployment
 ): Promise<void> {
   const { state, ...payload } = deployment;
-  const row = { id: deployment.id, showId, state, payload };
-  await db
-    .insert(t.deployment)
-    .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
+  const now = Date.now();
+  await db.run(sql`
+    insert into deployment (id, show_id, state, payload, created_at, updated_at)
+    select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify(payload)}, ${now}, ${now}
+    where ${isPresent(showId)}
+    on conflict (id) do update set state = excluded.state, payload = ${keepingOrigin(payload)}, updated_at = excluded.updated_at`);
 }
 
 /**
@@ -267,23 +296,33 @@ export async function countTrialShows(createdBy: string): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(t.show)
-    .where(and(eq(t.show.createdBy, createdBy), eq(t.show.planState, 'trial')));
+    .where(and(eq(t.show.createdBy, createdBy), eq(t.show.planState, 'trial'), present));
   return row?.n ?? 0;
 }
 
+const madeAndDeleted = (createdBy: string) => and(eq(t.show.createdBy, createdBy), isNotNull(t.show.deletingAt));
+
+/** When each show the account created was deleted, whoever deleted it, oldest first: those that still have a row. */
+export async function deletionsOf(createdBy: string): Promise<Date[]> {
+  const rows = await db.select({ at: t.show.deletingAt }).from(t.show).where(madeAndDeleted(createdBy));
+  return rows.map(({ at }) => at!).sort((a, b) => a.getTime() - b.getTime());
+}
+
 /**
- * Creates the show, if its owner has created fewer than `maxTrials` that are
- * still on a trial, and says whether it did. Counted in the write itself, so
+ * Creates the show, if its owner has created fewer than `max.trials` that are
+ * still on a trial and fewer than `max.deleted` that were deleted and still
+ * have a row, and says whether it did. Counted in the write itself, so
  * requests at once can't all pass.
  */
-export async function createShowWithin(show: Show, maxTrials: number): Promise<boolean> {
+export async function createShowWithin(show: Show, max: { trials: number; deleted: number }): Promise<boolean> {
   const { state, ...plan } = show.plan;
   const now = Date.now();
   const result = await db.run(sql`
     insert into ${t.show} (id, owner_id, created_by, slug, feed, draft, build_seq, plan_state, plan, created_at, updated_at)
     select ${show.id}, ${show.ownerId}, ${show.ownerId}, ${show.slug}, ${JSON.stringify(show.feed)},
       ${JSON.stringify(show.draft)}, 0, ${state}, ${JSON.stringify(plan)}, ${now}, ${now}
-    where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial') < ${maxTrials}`);
+    where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial' and ${present}) < ${max.trials}
+      and (select count(*) from ${t.show} where ${madeAndDeleted(show.ownerId)}) < ${max.deleted}`);
   return result.rowsAffected > 0;
 }
 
@@ -333,7 +372,7 @@ export async function reservePreview(
   // `by` is for recordSubmitted: whose it is, should the show be claimed.
   const payload = JSON.stringify({ id, target: 'preview', startedAt: at.toISOString(), by: ownerId });
   const allowed = and(
-    sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId})`,
+    sql`exists (select 1 from ${t.show} where ${t.show.id} = ${showId} and ${t.show.ownerId} = ${ownerId} and ${present})`,
     alone && sql`not exists (select 1 from ${t.deployment} where ${buildingPreview(showId, alone)})`,
     ...caps.map((cap) => sql`(select count(*) from ${t.deployment} where ${counted(cap)}) < ${cap.max}`)
   );
@@ -357,14 +396,20 @@ const LOCKS = {
   domain: { token: t.show.domainLock, at: t.show.domainLockAt, set: (token: string | null, at: number | null) => ({ domainLock: token, domainLockAt: at }) }
 };
 
-/** Takes the show's lock for `token`, unless someone else holds it. */
-export async function takeLock(kind: LockKind, showId: string, token: string): Promise<boolean> {
+/** Takes the show's lock for `token`, unless someone else holds it. A deleted show's is only for deleting it. */
+export async function takeLock(kind: LockKind, showId: string, token: string, deleting = false): Promise<boolean> {
   const lock = LOCKS[kind];
   const now = Date.now();
   const rows = await db
     .update(t.show)
     .set(lock.set(token, now))
-    .where(and(eq(t.show.id, showId), sql`(${lock.token} is null or ${lock.at} < ${now - LOCK_MS})`))
+    .where(
+      and(
+        eq(t.show.id, showId),
+        deleting ? isNotNull(t.show.deletingAt) : present,
+        sql`(${lock.token} is null or ${lock.at} < ${now - LOCK_MS})`
+      )
+    )
     .returning({ id: t.show.id });
   return rows.length > 0;
 }
@@ -418,7 +463,7 @@ export async function publishIfNewer(
     })
     .where(
       and(
-        eq(t.show.id, showId),
+        presentShow(showId),
         // Ordered by (settings version, build): a later rebuild of the same
         // settings may update the address and fingerprint, an earlier one not.
         sql`(coalesce(json_extract(${t.show.publication}, '$.seq'), -1), coalesce(json_extract(${t.show.publication}, '$.build'), -1)) < (${seq}, ${build})`
@@ -436,7 +481,7 @@ export async function saveTold(showId: string, build: number, told: NonNullable<
   await db
     .update(t.show)
     .set({ publication: sql`json_set(${t.show.publication}, '$.told', ${told})` })
-    .where(and(eq(t.show.id, showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
+    .where(and(presentShow(showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
 }
 
 export async function deleteDeployment(id: string): Promise<void> {
@@ -447,30 +492,32 @@ export async function deleteDeployment(id: string): Promise<void> {
  * Replaces a pending build's row with the host's, in one batch; it still
  * counts, from when it started. A preview whose show was claimed since it
  * was reserved fails instead: it is the former owner's, so the new one never
- * sees it, but it was built and counts. Says whether it was recorded.
+ * sees it, but it was built and counts. So does one whose show was deleted.
+ * Says whether it was recorded.
  */
 export async function recordSubmitted(showId: string, pendingId: string, deployment: Deployment): Promise<boolean> {
   const { state, ...payload } = deployment;
   const now = Date.now();
-  const claimed = sql`exists (
+  const lost = sql`(not ${isPresent(showId)} or exists (
     select 1 from deployment d join show s on s.id = d.show_id
-    where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id)`;
+    where d.id = ${pendingId} and json_extract(d.payload, '$.by') <> s.owner_id))`;
   const kept = (column: string) => sql`(select ${sql.identifier(column)} from deployment where id = ${pendingId})`;
   const message = 'This show changed hands before the build was recorded.';
-  const [, , refused] = await db.batch([
+  const [, , , recorded] = await db.batch([
     // The lookup of a lost answer may have recorded it first.
     db.run(sql`
       insert into deployment (id, show_id, state, payload, counted_for, created_at, updated_at)
       select ${deployment.id}, ${showId}, ${state}, ${JSON.stringify({ ...payload, ref: pendingId })}, ${kept('counted_for')},
         coalesce(${kept('created_at')}, ${now}), ${now}
-      where not ${claimed}
+      where not ${lost}
       on conflict do nothing`),
-    db.run(sql`delete from deployment where id = ${pendingId} and not ${claimed}`),
+    db.run(sql`delete from deployment where id = ${pendingId} and not ${lost}`),
     db.run(sql`
       update deployment set state = 'error', payload = ${keepingOrigin({ id: pendingId, target: deployment.target, message })}
-      where id = ${pendingId}`)
+      where id = ${pendingId}`),
+    db.select({ id: t.deployment.id }).from(t.deployment).where(eq(t.deployment.id, deployment.id))
   ]);
-  return refused.rowsAffected === 0;
+  return recorded.length > 0;
 }
 
 /** The show's build that was first recorded as `pendingId`, under the host's ID since. */
@@ -482,11 +529,15 @@ export async function recordedAs(showId: string, pendingId: string): Promise<str
   return row?.id;
 }
 
-/** The deployments still building, oldest first. */
+/** The deployments still building, oldest first, but not a deleted show's. */
 export async function buildingDeploymentIds(): Promise<string[]> {
   const rows = await db.query.deployment.findMany({
     columns: { id: true },
-    where: eq(t.deployment.state, 'building'),
+    where: and(
+      eq(t.deployment.state, 'building'),
+      // Looked up by key, a build at a time: a list of the shows would read them all.
+      exists(db.select({ id: t.show.id }).from(t.show).where(and(eq(t.show.id, t.deployment.showId), present)))
+    ),
     orderBy: t.deployment.createdAt
   });
   return rows.map((row) => row.id);
@@ -579,4 +630,92 @@ export async function addDomain(showId: string, name: string, domain: Domain): P
 export async function deleteDomain(showId: string, name: string, lock: string): Promise<boolean> {
   const result = await db.delete(t.domain).where(and(eq(t.domain.name, name), holdsDomainLock(showId, lock)));
   return result.rowsAffected > 0;
+}
+
+/**
+ * Marks the show deleted, and says whether it did: only while `ownerId` owns
+ * it and no subscription is paying for it, or paused. One write, so a subscription that
+ * starts at the same moment either keeps the show or finds it gone. Its
+ * claim link goes with it.
+ */
+export async function markDeleted(id: string, ownerId: string): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ deletingAt: new Date(), claimToken: null })
+    .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId), inArray(t.show.planState, ['trial', 'canceled']), present));
+  return result.rowsAffected > 0;
+}
+
+/**
+ * The deleted shows that still have a row, or `id` if it is one. The one
+ * deleteShow tried longest ago comes first: taking a lock updates the row.
+ */
+export async function deletedShows(id?: string): Promise<{ id: string; slug: string; projectId: string | null; createdAt: Date }[]> {
+  return db
+    .select({ id: t.show.id, slug: t.show.slug, projectId: t.show.projectId, createdAt: t.show.createdAt })
+    .from(t.show)
+    .where(and(isNotNull(t.show.deletingAt), id === undefined ? undefined : eq(t.show.id, id)))
+    .orderBy(t.show.updatedAt);
+}
+
+// Valid, so a version of the app that doesn't know deleted shows can read the row.
+const NO_FEED: FeedSnapshot = { url: '', title: '', description: '', people: [], fingerprint: '' };
+const NO_SETTINGS: ShowSettings = {
+  blurb: '',
+  description: '',
+  people: [],
+  sponsors: [],
+  platforms: {},
+  rssFeed: '',
+  theme: { accent: hue(0), mode: 'system' },
+  analytics: false
+};
+
+/**
+ * Clears what a deleted show's row says: its feed and its settings. Its
+ * builds' records go too, but for the previews a limit counts, which hold no
+ * settings. Its project's ID stays until the project is gone (forgetProject).
+ */
+export async function emptyDeletedShow(id: string): Promise<void> {
+  const deleted = and(eq(t.show.id, id), isNotNull(t.show.deletingAt));
+  await db.batch([
+    db
+      .delete(t.deployment)
+      .where(and(inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(deleted)), isNull(t.deployment.countedFor))),
+    db
+      .update(t.show)
+      .set({ feed: NO_FEED, draft: NO_SETTINGS, published: null, publication: null })
+      .where(deleted)
+  ]);
+}
+
+/** Forgets a deleted show's hosting project, once it is gone. */
+export async function forgetProject(id: string): Promise<void> {
+  await db.update(t.show).set({ projectId: null }).where(and(eq(t.show.id, id), isNotNull(t.show.deletingAt)));
+}
+
+/**
+ * Keeps a deleted show's row for its whole time again, for something of the show's that is still to be removed, and
+ * says whether the row was there. One write, so it either stops forgetDeletedShow or comes too late.
+ */
+export async function keepDeletedShow(id: string): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ deletingAt: new Date() })
+    .where(and(eq(t.show.id, id), isNotNull(t.show.deletingAt)));
+  return result.rowsAffected > 0;
+}
+
+/** Deletes the show's row and its previews' records, if it was deleted before `before`. */
+export async function forgetDeletedShow(id: string, before: Date): Promise<void> {
+  const over = and(eq(t.show.id, id), lt(t.show.deletingAt, before));
+  await db.batch([
+    db.delete(t.deployment).where(inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(over))),
+    db.delete(t.show).where(over)
+  ]);
+}
+
+/** Whether the account is one of this database's. */
+export async function userExists(id: string): Promise<boolean> {
+  return Boolean(await db.query.user.findFirst({ columns: { id: true }, where: eq(t.user.id, id) }));
 }

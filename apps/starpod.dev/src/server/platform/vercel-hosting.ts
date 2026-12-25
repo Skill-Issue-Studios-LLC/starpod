@@ -62,7 +62,16 @@ const ASTRO_SITE = {
  */
 const DOMAIN_CALL = { timeoutMs: 20_000 };
 
-/** The deployment meta key a build's Studio reference goes under. */
+/** How far Vercel's clock may be behind ours. */
+const CLOCK_SKEW_MS = 60_000;
+
+const projectName = (slug: string) => `starpod-${slug}`;
+
+/**
+ * The deployment meta key a build's Studio reference goes under. Every
+ * deployment Studio sends has one. Their `name` doesn't tell them apart:
+ * Vercel puts the project's in its place.
+ */
 const STUDIO_REF = 'studioRef';
 
 export function vercelHosting(
@@ -86,26 +95,52 @@ export function vercelHosting(
     }, DOMAIN_CALL);
   }
 
-  async function findProject(name: string): Promise<string | null> {
+  /**
+   * The ID of the show's project, by its name or ID, if there is one. Throws
+   * if it can't be the show's: Studio makes a show's project after the show,
+   * and deploys uploaded files to it, never a repository.
+   */
+  async function findProject(idOrName: string, showCreatedAt: Date): Promise<string | null> {
+    let project;
     try {
-      return (await vercel.projects.getProject({ idOrName: name, teamId })).id;
+      project = await vercel.projects.getProject({ idOrName, teamId }, { timeoutMs: 10_000 });
     } catch (error) {
       if (status(error) !== 404) {
         throw error;
       }
       return null;
     }
+    if (project.link || (project.createdAt ?? 0) < showCreatedAt.getTime() - CLOCK_SKEW_MS) {
+      throw new Error(`Project ${project.name} is linked to a repository or older than the show, so it is not the show's`);
+    }
+    return project.id;
+  }
+
+  /**
+   * The show's project by its name, for a show with no recorded ID, and
+   * whether anything was deployed to it. Setup stopped before it saved the
+   * ID, or the name is all they share: whose deployment is newest tells which.
+   */
+  async function findUnrecorded(slug: string, showCreatedAt: Date): Promise<{ id: string; deployed: boolean } | null> {
+    const id = await findProject(projectName(slug), showCreatedAt);
+    if (!id) return null;
+    const { deployments } = await vercel.deployments.getDeployments({ projectId: id, teamId, limit: 1 }, { timeoutMs: 10_000 });
+    if (deployments.length > 0 && !deployments[0].meta?.[STUDIO_REF]) {
+      throw new Error(`Project ${projectName(slug)} was found by its name, and its newest deployment is not marked as Studio's, so it may not be the show's`);
+    }
+    return { id, deployed: deployments.length > 0 };
   }
 
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
-    async ensureProject(slug, mayDeploy) {
-      const name = `starpod-${slug}`;
+    async ensureProject({ slug, createdAt }, mayDeploy) {
+      const name = projectName(slug);
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
+      const found = await findUnrecorded(slug, createdAt);
       const projectId =
-        (await findProject(name)) ??
+        found?.id ??
         (
           await vercel.projects.createProject({
             teamId,
@@ -116,14 +151,14 @@ export function vercelHosting(
       // target it is given. A placeholder takes that slot, so the show's first
       // build is a real preview and every address serves only this until it
       // goes live. A project with any deployment already has its first one.
-      const { deployments } = await vercel.deployments.getDeployments({ projectId, teamId, limit: 1 });
-      if (deployments.length === 0) {
+      if (!found?.deployed) {
         if (!(await mayDeploy())) throw new Error(`Setting up ${name} was taken over`);
         await vercel.deployments.createDeployment({
           teamId,
           requestBody: {
             name: 'starpod-site',
             project: projectId,
+            meta: { [STUDIO_REF]: 'placeholder' },
             target: 'production',
             files: [{ file: 'public/index.html', data: NOT_LIVE_YET }],
             projectSettings: STATIC_PAGE
@@ -132,6 +167,19 @@ export function vercelHosting(
       }
       await addDomain(projectId, `${slug}.${sitesDomain}`);
       return projectId;
+    },
+
+    async deleteProject({ slug, projectId, createdAt }, fence) {
+      const id = projectId ? await findProject(projectId, createdAt) : (await findUnrecorded(slug, createdAt))?.id;
+      if (!id) return;
+      await fence();
+      try {
+        await vercel.projects.deleteProject({ idOrName: id, teamId }, { timeoutMs: 30_000 });
+      } catch (error) {
+        if (status(error) !== 404) {
+          throw error;
+        }
+      }
     },
 
     async deploy(projectId, files, target, ref) {

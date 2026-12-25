@@ -12,6 +12,7 @@ import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import DeleteSection from './DeleteSection';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
@@ -363,6 +364,7 @@ export default function Settings(props: SettingsProps) {
           onSubscribe={() => builds.start('production')}
           claimUrl={props.claimUrl}
         />
+        <DeleteSection showId={show.id} slug={show.slug} plan={props.plan} />
         </div>
 
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">

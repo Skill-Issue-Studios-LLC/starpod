@@ -1,4 +1,4 @@
-import { changePlan, creatorOf, getShow } from './db/store';
+import { changePlan, creatorOf, getShow, keepDeletedShow, userExists } from './db/store';
 import { releaseLock, waitForLock } from './lock';
 import type { Plan } from './model';
 import { nextPlan } from './plan';
@@ -17,7 +17,8 @@ import { syncWithPlan } from './publish';
  * renews, and its events may only end what the plan already has, unless
  * Polar read the current owner's own subscription as the show's. The first
  * payment was taken by then: the log names it, to refund by hand in Polar.
- * A checkout with no owner recorded counts as the show's creator's.
+ * A checkout with no owner recorded counts as the show's creator's. One for a
+ * show its owner has deleted since is revoked the same way.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, subscriptionId } = event;
@@ -26,17 +27,32 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const ownerId = event.ownerId ?? (await creatorOf(showId));
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
   if (owned || ownerId === undefined) return;
-  // A show that isn't here at all (another environment's, on the same Polar
-  // organization) is not ours to revoke.
+  const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
   const held = await getShow(showId);
-  if (!held) return;
+  if (!held) {
+    // A buyer who is ours and a show that isn't here: it was deleted with the
+    // checkout open. With neither here, it is another environment's, on the
+    // same Polar organization, and not ours to revoke.
+    if (live && (await userExists(ownerId))) {
+      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} deleted ${showId}`);
+      try {
+        await platform.billing.revokeSubscription(subscriptionId);
+      } catch (error) {
+        // While the show's row is there, the hourly pass revokes it (endSubscriptions), so the row stays for that.
+        // Polar isn't told of the failure then: ten events in a row that fail turn the webhook off for every show.
+        // With the row gone, only Polar can bring the subscription up again.
+        if (!(await keepDeletedShow(showId))) throw error;
+        console.error(`[billing] could not revoke ${subscriptionId}; the hourly pass will`, error);
+      }
+    }
+    return;
+  }
   // The delivery may have found the current owner's own subscription: it stays the plan.
   // The former owner's never becomes it, live or paused: it is revoked below.
   const changes = event.changes.filter((c) => c.type === 'ended' || c.subscriptionId !== subscriptionId);
   const theirs =
     event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
   if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
-  const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
   // Handed back to its buyer meanwhile: the event is about the show's own subscription after all.
   if (live && !(await revokeUnlessHeld(showId, ownerId, subscriptionId))) await handleBillingEvent(event);
 }

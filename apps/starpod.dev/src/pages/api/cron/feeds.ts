@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
+import { finishDeletions } from '../../../server/delete-show';
 import { reconcileDomains } from '../../../server/domains';
 import { fetchFeed } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
@@ -9,7 +10,8 @@ import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../
 export const prerender = false;
 
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end, takes
+ * Hourly (vercel.json): finishDeletions removes what is left of shows their
+ * owners deleted. Then it settles builds no tab watched to the end, takes
  * offline each published show whose plan ended, and rebuilds each other
  * one whose published feed has a new episode or whose site is still built
  * for an old address or was offline. Then reconcileDomains takes off each
@@ -23,6 +25,8 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
+  // Before the feeds, which can take the rest of the function's time. It waits a minute at most.
+  await finishDeletions();
   await refreshBuildingDeployments();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {

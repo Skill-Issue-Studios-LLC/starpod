@@ -35,15 +35,19 @@ const SubscriptionEvent = v.object({
 });
 type EventSubscription = v.InferOutput<typeof SubscriptionEvent>['data'];
 
+type OfShow = {
+  metadata: { showId: string };
+  product_id: string;
+  status: (Live | 'paused')[];
+  limit: number;
+};
 /** Polar's subscription calls that the plan is read from. */
 export type Subscriptions = {
   get(id: string): Promise<PolarSubscription>;
-  list(query: {
-    metadata: { showId: string };
-    product_id: string;
-    status: (Live | 'paused')[];
-    limit: number;
-  }): Promise<{ items: PolarSubscription[] }>;
+  /** The newest `limit` of them. */
+  list(query: OfShow): Promise<{ items: PolarSubscription[] }>;
+  /** All of them, `limit` to a request. */
+  iterList(query: OfShow): AsyncIterable<PolarSubscription>;
 };
 type PolarSubscription = {
   id: string;
@@ -130,7 +134,8 @@ export function polarBilling(options: {
   const polar = createPolar({ accessToken: options.accessToken, environment: options.environment });
   const subscriptions: Subscriptions = options.subscriptions ?? {
     get: (id) => polar.subscriptions.get(id, { timeout: 10 }),
-    list: (query) => polar.subscriptions.list(query, { timeout: 10 })
+    list: (query) => polar.subscriptions.list(query, { timeout: 10 }),
+    iterList: (query) => polar.subscriptions.iterList(query, { timeout: 10 })
   };
 
   return {
@@ -173,6 +178,14 @@ export function polarBilling(options: {
       const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
       if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    },
+
+    async openSubscriptions(showId) {
+      const open: string[] = [];
+      // Not `incomplete`: Polar makes a subscription once its first payment is in, and refuses to revoke one that isn't paid.
+      const query = { metadata: { showId }, product_id: STANDARD_PRODUCT[options.environment], status: [...LIVE, 'paused' as const], limit: 100 };
+      for await (const { id } of subscriptions.iterList(query)) open.push(id);
+      return open;
     },
 
     async revokeSubscription(subscriptionId) {

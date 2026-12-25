@@ -1,7 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -24,7 +20,7 @@ const claim = async (id: string, ownerId: string) => {
 
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
-  process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-limits-')), 'test.db')}`;
+  process.env.TURSO_DATABASE_URL = ':memory:';
   process.env.STAFF_EMAILS = ' Staff@Starpod.dev , other@starpod.dev';
   ({ db } = await import('../src/server/db'));
   const { migrate } = await import('drizzle-orm/libsql/migrator');
@@ -112,6 +108,49 @@ describe('trial shows', () => {
     await makeShow('one', 'staff');
     await makeShow('two', 'staff');
     expect(await limits.canCreateShow(staff)).toEqual({ ok: true });
+  });
+});
+
+describe('deleted shows', () => {
+  const HOUR = 60 * MINUTE;
+  /** Shows `ownerId` created, each deleted so many hours ago, whose rows are still there. */
+  async function deleted(ownerId: string, ...hoursAgo: number[]) {
+    for (const ago of hoursAgo) {
+      const { id } = await makeShow(`gone-${serial++}`, ownerId);
+      await db.update(t.show).set({ deletingAt: new Date(NOW - ago * HOUR) }).where(eq(t.show.id, id));
+    }
+  }
+
+  test('a trial can be replaced ten times, and the write itself refuses the next', async () => {
+    const show = await makeShow('mold', 'bot');
+    const add = (i: number) => limits.addShow(ada, { ...show, id: `ada-${i}`, slug: `ada-${i}`, ownerId: 'ada' });
+    for (let i = 0; i < 10; i++) {
+      expect(await add(i)).toEqual({ ok: true });
+      expect(await store.markDeleted(`ada-${i}`, 'ada')).toBe(true);
+    }
+    expect(await add(10)).toMatchObject({ ok: false, message: '10 shows you made are still being deleted. Try again in about 26 hours.' });
+    expect(await store.getShow('ada-10')).toBeUndefined();
+    expect(await limits.canCreateShow(bot)).toEqual({ ok: true });
+  });
+
+  test('the wait is for as many rows as have to go, and not for one that is stuck', async () => {
+    await deleted('ada', 2, 3, 20, 4, 5, 10, 6, 7, 8, 9);
+    expect(await limits.canCreateShow(ada, NOW)).toMatchObject({ ok: false, retryAfterSeconds: 6 * 60 * 60 });
+    await deleted('ada', 1);
+    expect(await limits.canCreateShow(ada, NOW)).toMatchObject({ ok: false, retryAfterSeconds: 16 * 60 * 60 });
+    await deleted('ada', 40);
+    expect(await limits.canCreateShow(ada, NOW)).toMatchObject({ ok: false, retryAfterSeconds: 17 * 60 * 60 });
+    await deleted('bot', ...Array.from({ length: 10 }, () => 40));
+    expect(await limits.canCreateShow(bot, NOW)).toMatchObject({ ok: false, retryAfterSeconds: 60 * 60 });
+  });
+
+  test('one that was claimed and then deleted counts for who made it, and staff’s don’t count', async () => {
+    await deleted('ada', ...Array.from({ length: 10 }, () => 1));
+    await db.update(t.show).set({ ownerId: 'bot' });
+    expect(await limits.canCreateShow(ada, NOW)).toMatchObject({ ok: false });
+    expect(await limits.canCreateShow(bot, NOW)).toEqual({ ok: true });
+    await deleted('staff', ...Array.from({ length: 10 }, () => 1));
+    expect(await limits.canCreateShow(staff, NOW)).toEqual({ ok: true });
   });
 });
 
@@ -228,7 +267,11 @@ describe('previews', () => {
     const show = await makeShow('swap', 'ada');
     const started = await limits.startPreview(ada, show, NOW);
     if (!started.ok) throw new Error(started.message);
-    await store.recordSubmitted('swap', started.reserved, { state: 'building', id: 'dpl_1', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    const record = () =>
+      store.recordSubmitted('swap', started.reserved, { state: 'building', id: 'dpl_1', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    expect(await record()).toBe(true);
+    // As the lookup of a lost answer may have done already.
+    expect(await record()).toBe(true);
     expect(await store.getDeployment(started.reserved)).toBeUndefined();
     expect(await store.countPreviews({ countedFor: 'ada', since: new Date(NOW - 1) })).toEqual({ count: 1, oldest: new Date(NOW) });
   });
