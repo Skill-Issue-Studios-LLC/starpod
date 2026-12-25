@@ -195,6 +195,7 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/episodes/search.json.ts'
   },
   { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' },
+  { pattern: '/api/shelf.json', entrypoint: 'api/shelf.json.ts' },
   {
     pattern: '/api/palette-people.json',
     entrypoint: 'api/palette-people.json.ts'
@@ -454,9 +455,6 @@ export default function starpod(
           // Astro 7's default, 'jsx', drops the whitespace between inline
           // elements on separate lines, which Starpod's markup relies on.
           compressHTML: true,
-          experimental: {
-            clientPrerender: true
-          },
           fonts: [
             // UI and display.
             {

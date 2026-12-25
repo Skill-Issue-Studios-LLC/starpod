@@ -147,11 +147,7 @@ describe('the Up next board', () => {
       'fetch',
       vi.fn(async () => ({
         ok: true,
-        json: async () => ({
-          episodes: {
-            data: shelf.map((e) => ({ ...e, episodeSlug: e.slug, episodeThumbnail: `${e.id}.jpg` }))
-          }
-        })
+        json: async () => shelf.map((e) => ({ ...e, image: `${e.id}.jpg` }))
       }))
     );
     const host = document.createElement('div');
