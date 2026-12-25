@@ -9,6 +9,7 @@
 import starpodConfig from 'virtual:starpod/config';
 
 import { sortCast, type CastPerson } from '../../lib/cast';
+import { once } from '../../lib/once';
 import { faceOf, peopleBySlug } from '../../lib/people';
 import { getLoadableImage } from '../../lib/remote-image';
 import type { Episode, Show } from '../../lib/rss';
@@ -60,47 +61,42 @@ async function cardArt(src: string | undefined, fallback: string) {
   }
 }
 
-let everyone: Promise<Array<ArchiveChoice>> | undefined;
-
 /**
  * Everyone in the archive and how many episodes they are on, most first: the
- * With filter's choices without the card art, for the search palette (every
- * page). Gathered once; empty when no episode names anyone. A cast source or
- * feed that fails to load rejects, as it does for every page with people.
+ * With filter's choices without the card art, for the search palette too.
+ * Gathered once; empty when no episode names anyone. A cast source or feed
+ * that fails to load rejects, as it does for every page with people.
  */
-export function loadPeople(): Promise<Array<ArchiveChoice>> {
-  everyone ??= (async () => {
-    const counted = new Map<
-      string,
-      CastPerson & { count: number; hosted: number }
-    >();
-    for (const cast of (await peopleBySlug()).values()) {
-      for (const person of cast) {
-        const seen = counted.get(person.id);
-        counted.set(person.id, {
-          ...person,
-          count: (seen?.count ?? 0) + 1,
-          hosted: (seen?.hosted ?? 0) + (person.isHost ? 1 : 0)
-        });
-      }
+export const loadPeople = once(async (): Promise<Array<ArchiveChoice>> => {
+  const counted = new Map<
+    string,
+    CastPerson & { count: number; hosted: number }
+  >();
+  for (const cast of (await peopleBySlug()).values()) {
+    for (const person of cast) {
+      const seen = counted.get(person.id);
+      counted.set(person.id, {
+        ...person,
+        count: (seen?.count ?? 0) + 1,
+        hosted: (seen?.hosted ?? 0) + (person.isHost ? 1 : 0)
+      });
     }
-    const choices = await Promise.all(
-      [...counted.values()].map(
-        async (person): Promise<ArchiveChoice> => ({
-          value: person.id,
-          label: person.name,
-          count: person.count,
-          avatar: await avatarFor(person.img),
-          host: person.hosted * 2 > person.count
-        })
-      )
-    );
-    return choices.sort(
-      (a, b) => b.count - a.count || a.label.localeCompare(b.label)
-    );
-  })();
-  return everyone;
-}
+  }
+  const choices = await Promise.all(
+    [...counted.values()].map(
+      async (person): Promise<ArchiveChoice> => ({
+        value: person.id,
+        label: person.name,
+        count: person.count,
+        avatar: await avatarFor(person.img),
+        host: person.hosted * 2 > person.count
+      })
+    )
+  );
+  return choices.sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label)
+  );
+});
 
 export async function loadArchive(episodes: Array<Episode>, show: Show) {
   const people = await peopleBySlug();

@@ -5,7 +5,8 @@ import { matchesWords } from '../components/explorer/query';
 import type { Collection } from '../utils/collections';
 import type { StarpodConfig } from '../utils/config';
 import { oldestFirst } from './episode-slugs';
-import { getAllEpisodes, once, resolveCollections, type Episode } from './rss';
+import { once } from './once';
+import { getAllEpisodes, resolveCollections, type Episode } from './rss';
 
 export interface EpisodeCollection {
   slug: string;

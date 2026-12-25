@@ -16,10 +16,10 @@ import type { Host } from '../utils/config';
 import { dasherize } from '../utils/dasherize';
 import { couldBeAny, matchEach, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
+import { once } from './once';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
-let people: Promise<Map<string, Array<CastPerson>>> | undefined;
 // A configured host by the name an episode gives them; null for a name more
 // than one person goes by, which links no one's profiles.
 const hostByName = new Map<string, Host | null>();
@@ -35,8 +35,8 @@ function nameHost(name: string, host: Host | null) {
  * knows (the same name, or surely the same person) is that record, so one
  * person has one id, and one photo, across both. Gathered once.
  */
-export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
-  people ??= (async () => {
+export const peopleBySlug = once(
+  async (): Promise<Map<string, Array<CastPerson>>> => {
     const [cast, episodes] = await Promise.all([getCast(), getAllEpisodes()]);
     const everyone = cast.people;
     const slugOf = slugFinder(episodes);
@@ -132,9 +132,8 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       }
     }
     return bySlug;
-  })();
-  return people;
-}
+  }
+);
 
 /** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
 export async function guestNames(episodeSlug: string): Promise<Array<string>> {

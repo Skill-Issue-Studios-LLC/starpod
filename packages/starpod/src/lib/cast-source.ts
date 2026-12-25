@@ -6,6 +6,7 @@ import { safeParse } from 'valibot';
 import loadCast, { keys, name } from 'virtual:starpod/cast';
 
 import { CastSchema, type Cast } from '../cast';
+import { once } from './once';
 import type { Episode } from './rss';
 
 const EMPTY: Cast = {
@@ -15,15 +16,13 @@ const EMPTY: Cast = {
   sponsorships: []
 };
 
-let cast: Promise<Cast> | undefined;
-
 /**
  * The cast source's cast, checked; empty without a source. Loaded once. A
  * source that returns something other than a cast, null included, fails the
  * build.
  */
-export function getCast(): Promise<Cast> {
-  cast ??= (async () => {
+export const getCast = once(
+  async (): Promise<Cast> => {
     if (name === null) {
       return EMPTY;
     }
@@ -40,9 +39,8 @@ export function getCast(): Promise<Cast> {
       );
     }
     return result.output;
-  })();
-  return cast;
-}
+  }
+);
 
 /**
  * The slug of the episode a cast's `episode` names: by feed id first, then
