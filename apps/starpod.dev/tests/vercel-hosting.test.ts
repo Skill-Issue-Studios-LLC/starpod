@@ -106,8 +106,8 @@ describe('deleting a show’s project', () => {
   const unrecorded = { ...show, projectId: null };
   const fence = async () => {};
   const notFound = Object.assign(new Error('Not found'), { statusCode: 404 });
-  const host = (found: object | Error) => {
-    const deployments = { getDeployments: vi.fn().mockResolvedValue({ deployments: [{ uid: 'dpl_theirs' }] }) };
+  const host = (found: object | Error, builds: object[] = [{ uid: 'dpl_1', meta: { studioRef: 'pending:1' } }]) => {
+    const deployments = { getDeployments: vi.fn().mockResolvedValue({ deployments: builds }) };
     const getProject = found instanceof Error ? vi.fn().mockRejectedValue(found) : vi.fn().mockResolvedValue(found);
     const deleteProject = vi.fn().mockResolvedValue(undefined);
     const getProjectDomain = vi.fn().mockResolvedValue({});
@@ -125,6 +125,40 @@ describe('deleting a show’s project', () => {
     await byId.hosting.deleteProject({ ...show, projectId: 'prj_1' }, fence);
     expect(byId.getProject.mock.calls[0][0]).toEqual({ idOrName: 'prj_1', teamId: 'team_1' });
     expect(byId.deleteProject).toHaveBeenCalledOnce();
+  });
+
+  test('one found by its name alone goes only if nothing or a build of Studio’s was deployed to it last', async () => {
+    const found = { id: 'prj_1', name: 'starpod-fixture', createdAt: createdAt.getTime() + 1_000 };
+    const theirs = [{ uid: 'dpl_theirs', name: 'starpod-fixture', meta: { githubCommitRef: 'main' } }];
+    const { hosting, deleteProject } = host(found, theirs);
+    await expect(hosting.deleteProject(unrecorded, fence)).rejects.toThrow('starpod-fixture');
+    expect(deleteProject).not.toHaveBeenCalled();
+    // One whose ID was recorded is the show's.
+    await hosting.deleteProject({ ...show, projectId: 'prj_1' }, fence);
+    expect(deleteProject).toHaveBeenCalledOnce();
+    const unused = host(found, []);
+    await unused.hosting.deleteProject(unrecorded, fence);
+    expect(unused.deleteProject).toHaveBeenCalledOnce();
+  });
+
+  test.each(['createDeployment', 'addProjectDomain'])('one whose setup stopped at %s goes by its name', async (step) => {
+    let project: object | undefined;
+    const deployments: object[] = [];
+    const calls = {
+      getProject: async () => project ?? Promise.reject(notFound),
+      createProject: async () => (project = { id: 'prj_1', name: 'starpod-fixture', createdAt: createdAt.getTime() + 1_000 }),
+      deleteProject: async () => (project = undefined),
+      getProjectDomain: async () => Promise.reject(notFound),
+      addProjectDomain: async () => {},
+      getDeployments: async () => ({ deployments }),
+      createDeployment: async ({ requestBody: { meta } }: { requestBody: { meta?: object } }) => deployments.unshift({ uid: 'dpl_1', meta }),
+      [step]: () => Promise.reject(new Error('down'))
+    };
+    const hosting = vercelHosting({ projects: calls, deployments: calls } as unknown as Vercel, 'team_1', 'sites.example');
+    await expect(hosting.ensureProject(show, async () => true)).rejects.toThrow('down');
+    expect(project).toBeDefined();
+    await hosting.deleteProject(unrecorded, fence);
+    expect(project).toBeUndefined();
   });
 
   test('one already gone is fine, also between the look and the deletion', async () => {

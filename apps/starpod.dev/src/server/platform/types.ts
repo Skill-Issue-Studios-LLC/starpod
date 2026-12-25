@@ -30,7 +30,8 @@ export interface Hosting {
   /**
    * Deletes the show's project with its builds and domains: `projectId`, or
    * the one ensureProject made for `slug` and never answered for. One
-   * already gone is fine. Throws if it can't be the show's, or if `fence`,
+   * already gone is fine. Throws if it can't be the show's, if it was found
+   * by its name and its newest deployment isn't Studio's, or if `fence`,
    * called right before the deletion, does.
    */
   deleteProject(

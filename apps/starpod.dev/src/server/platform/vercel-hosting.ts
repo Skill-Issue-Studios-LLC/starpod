@@ -67,7 +67,11 @@ const CLOCK_SKEW_MS = 60_000;
 
 const projectName = (slug: string) => `starpod-${slug}`;
 
-/** The deployment meta key a build's Studio reference goes under. */
+/**
+ * The deployment meta key a build's Studio reference goes under. Every
+ * deployment Studio sends has one. Their `name` doesn't tell them apart:
+ * Vercel puts the project's in its place.
+ */
 const STUDIO_REF = 'studioRef';
 
 export function vercelHosting(
@@ -139,6 +143,7 @@ export function vercelHosting(
           requestBody: {
             name: 'starpod-site',
             project: projectId,
+            meta: { [STUDIO_REF]: 'placeholder' },
             target: 'production',
             files: [{ file: 'public/index.html', data: NOT_LIVE_YET }],
             projectSettings: STATIC_PAGE
@@ -152,6 +157,13 @@ export function vercelHosting(
     async deleteProject({ slug, projectId, createdAt }, fence) {
       const id = await findProject(projectId ?? projectName(slug), createdAt);
       if (!id) return;
+      if (!projectId) {
+        // Setup stopped before it recorded the ID, or the name is all they share. Whose deployment is newest tells which.
+        const { deployments } = await vercel.deployments.getDeployments({ projectId: id, teamId, limit: 1 }, { timeoutMs: 10_000 });
+        if (deployments.length > 0 && !deployments[0].meta?.[STUDIO_REF]) {
+          throw new Error(`Project ${projectName(slug)} was found by its name, and its newest deployment is not marked as Studio's, so it may not be the show's`);
+        }
+      }
       await fence();
       try {
         await vercel.projects.deleteProject({ idOrName: id, teamId }, { timeoutMs: 30_000 });

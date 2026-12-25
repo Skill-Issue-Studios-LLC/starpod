@@ -306,7 +306,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Whose project.** A show's project is found by its name until its ID is
   recorded, so one that is linked to a repository or older than the show is
   not the show's. `ensureProject` refuses to use it, and `deleteProject` to
-  delete it even if its ID is recorded. Deleting a show then changes nothing on
+  delete it even if its ID is recorded. One whose ID isn't recorded is deleted
+  only if its newest deployment, if it has any, is marked as Studio's
+  (`studioRef` in its `meta`). Otherwise deleting a show changes nothing on
   that project, not even the show's domain, which may serve something else
   there. The photos, logos and settings go, but the show stays hidden with its
   address and its domain taken, and the log says so each hour. A domain's

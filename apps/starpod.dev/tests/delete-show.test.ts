@@ -293,7 +293,8 @@ describe('deleting a show', () => {
         await makeShow('next', { slug: 'reused', ownerId: 'u2' });
         return { id: 'prj_next', name: 'starpod-reused', createdAt: Date.now() };
       });
-    const real = vercelHosting({ projects: { getProject, deleteProject } } as unknown as Vercel, 'team_1', 'sites.example');
+    const deployments = { getDeployments: async () => ({ deployments: [{ meta: { studioRef: 'pending:1' } }] }) };
+    const real = vercelHosting({ projects: { getProject, deleteProject }, deployments } as unknown as Vercel, 'team_1', 'sites.example');
     vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(real.deleteProject);
     await deletion.deleteForOwner(show);
     expect(deleteProject).not.toHaveBeenCalled();
