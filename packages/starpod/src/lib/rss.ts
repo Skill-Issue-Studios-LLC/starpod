@@ -18,6 +18,7 @@ import { parseFeed, type FeedPerson, type FeedVideo } from './feed';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { StarpodConfig } from '../utils/config';
+import { dasherize } from '../utils/dasherize';
 import { truncate } from '../utils/truncate';
 
 // The deadline covers the whole request, body included, so a server that
@@ -86,6 +87,9 @@ export interface Episode {
   episodeNumber?: string;
   episodeSlug: string;
   episodeThumbnail?: string;
+  season?: number;
+  /** The show's trailer: played from the home page, never in the archive. */
+  trailer?: true;
   audio: {
     src: string;
     type: string;
@@ -173,7 +177,7 @@ export const getShowInfo = once(async (config?: StarpodConfig) => {
   return showInfo;
 });
 
-export const getAllEpisodes = once(async (config?: StarpodConfig) => {
+const getFeedItems = once(async (config?: StarpodConfig) => {
   let FeedSchema = object({
     items: array(
       object({
@@ -204,6 +208,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
         ),
         itunes_episode: optional(number()),
         itunes_episodeType: optional(string(), 'full'),
+        itunes_season: optional(pipe(string(), transform(Number))),
         itunes_image: optional(object({ href: optional(string()) })),
         // A feed may list several enclosures (e.g. the audio file plus a
         // generated cover image); the image enclosure has no `type`.
@@ -221,18 +226,16 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
   const { items } = parse(FeedSchema, await readFeed(feedUrl));
 
   const slugs = episodeSlugs(items);
-  for (const { enclosures, itunes_episodeType, title } of items) {
-    if (itunes_episodeType !== 'trailer' && !playable(enclosures).length) {
-      console.warn(`[starpod] Left out "${title}": the feed gives no file to play.`);
-    }
-  }
   const episodes: Array<Episode> = await Promise.all(
     items
       .flatMap((item, index) => {
-        const episodeSlug = slugs[index];
-        return episodeSlug === undefined
-          ? []
-          : { ...item, enclosures: playable(item.enclosures), episodeSlug };
+        const enclosures = playable(item.enclosures);
+        if (!enclosures.length) {
+          console.warn(`[starpod] Left out "${item.title}": the feed gives no file to play.`);
+          return [];
+        }
+        // A trailer has no page, so no slug of its own.
+        return { ...item, enclosures, episodeSlug: slugs[index] ?? dasherize(item.title) };
       })
       .map(
         async ({
@@ -250,6 +253,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_duration,
           itunes_episode,
           itunes_episodeType,
+          itunes_season,
           itunes_image
         }) => {
           const description =
@@ -270,7 +274,14 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             episodeImage: itunes_image?.href,
             episodeNumber: episodeNumber({ itunes_episode, itunes_episodeType }),
             episodeSlug,
-            episodeThumbnail: await optimizeImage(itunes_image?.href),
+            // Only the trailer on offer needs one: getTrailer makes it.
+            episodeThumbnail:
+              itunes_episodeType === 'trailer' ? undefined : await optimizeImage(itunes_image?.href),
+            // Past the safe integers, it wouldn't survive the archive's address.
+            ...(Number.isSafeInteger(itunes_season) && itunes_season! > 0
+              ? { season: itunes_season }
+              : {}),
+            ...(itunes_episodeType === 'trailer' ? { trailer: true as const } : {}),
             published: Number.isNaN(published) ? 0 : (published ?? Date.now()),
             ...(published === undefined || Number.isNaN(published)
               ? { undated: true as const }
@@ -290,3 +301,22 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
 
   return episodes;
 });
+
+export const getAllEpisodes = once(async (config?: StarpodConfig) =>
+  (await getFeedItems(config)).filter((episode) => !episode.trailer)
+);
+
+/** The newest trailer in the feed, if it has one. */
+export async function getTrailer(config?: StarpodConfig): Promise<Episode | undefined> {
+  const items = await getFeedItems(config);
+  const [trailer] = items.filter((item) => item.trailer).sort((a, b) => b.published - a.published);
+  if (!trailer) return undefined;
+  // The player tells episodes apart by id, so one that a feed gives to an
+  // episode as well would share its place and its turn in Up next.
+  const shared = items.some(({ id, trailer: isTrailer }) => !isTrailer && id === trailer.id);
+  return {
+    ...trailer,
+    id: shared ? `trailer:${trailer.id}` : trailer.id,
+    episodeThumbnail: await optimizeImage(trailer.episodeImage)
+  };
+}

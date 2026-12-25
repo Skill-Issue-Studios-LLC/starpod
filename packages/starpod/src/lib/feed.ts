@@ -148,6 +148,7 @@ export function parseFeed(xml: string) {
         itunes_duration: textField('itunes:duration'),
         itunes_episode: textField('itunes:episode'),
         itunes_episodeType: textField('itunes:episodeType'),
+        itunes_season: textIn(item['itunes:season']),
         itunes_image: field('itunes:image')
       };
     })

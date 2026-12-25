@@ -1,16 +1,18 @@
 ---
 import FullPlayButton from '../FullPlayButton';
+import TrailerButton from '../TrailerButton';
 import { ArrowOutIcon, HeadphonesIcon, VideoIcon } from '../icons';
 import {
   ART_SIZES,
   optimizeImage,
   optimizeImageSet
 } from '../../lib/optimize-episode-image';
-import type { Show } from '../../lib/rss';
+import type { Episode, Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
 import { episodeLabel } from '../../utils/episode-label';
 import { formatDuration, toPlayable } from '../../utils/playable';
 import type { ArchiveCard } from './archive';
+import { POSITION_PREFIX } from '../media/position';
 import PersonFace from '../PersonFace.astro';
 import { voiceFor } from '../../lib/cast';
 import { getEpisodeCues } from '../../lib/episode-cues';
@@ -18,9 +20,11 @@ import { getEpisodeCues } from '../../lib/episode-cues';
 export interface Props {
   card: ArchiveCard;
   show: Show;
+  /** Offered to a visitor who hasn't played anything here yet. */
+  trailer?: Episode;
 }
 
-const { card, show } = Astro.props;
+const { card, show, trailer } = Astro.props;
 const { episode } = card;
 const playable = toPlayable(episode, show);
 const art = (await optimizeImageSet(episode.episodeImage ?? show.image, {
@@ -87,19 +91,47 @@ const number = episodeLabel(episode.episodeNumber);
   </div>
 
   <div class="xp-hero-meta [grid-area:meta]">
-    <p class="mb-[0.6rem] text-sm font-demibold text-accent-ink">
-      <span
-        aria-hidden="true"
-        class="xp-onair mr-[0.4rem] hidden h-[0.7rem] items-end gap-0.5 align-[-1px]"
-        ><span class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span><span
-          class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span><span
-          class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
-        ></span></span
-      >
-      Latest episode
-    </p>
+    <div class="mb-[0.6rem] flex gap-x-4 text-sm font-demibold whitespace-nowrap">
+      <p class="text-accent-ink">
+        <span
+          aria-hidden="true"
+          class="xp-onair mr-[0.4rem] hidden h-[0.7rem] items-end gap-0.5 align-[-1px]"
+          ><span class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span><span
+            class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span><span
+            class="h-full w-[2.5px] origin-bottom rounded-[1px] bg-current"
+          ></span></span
+        >
+        Latest episode
+      </p>
+      {
+        trailer && (
+          <Fragment>
+          <div data-xp-trailer>
+            <TrailerButton
+              client:load
+              trailer={{
+                ...toPlayable(trailer, show),
+                episodeNumber: undefined,
+                slug: undefined
+              }}
+            />
+          </div>
+          {/* Before first paint, so it never flashes at a returning visitor. */}
+          <script is:inline data-astro-rerun define:vars={{ prefix: POSITION_PREFIX }}>
+            try {
+              document.querySelector('[data-xp-trailer]').hidden = Object.keys(
+                localStorage
+              ).some((key) => key.startsWith(prefix));
+            } catch {
+              // No storage: everyone is new.
+            }
+          </script>
+          </Fragment>
+        )
+      }
+    </div>
     <h2
       class="xp-hero-title m-0 mb-[0.85rem] font-display max-w-headline text-[clamp(2rem,1.2rem+2.6vw,3.6rem)] leading-none font-extrabold tracking-snug uppercase font-stretch-[72%]"
       id="xp-hero-title"

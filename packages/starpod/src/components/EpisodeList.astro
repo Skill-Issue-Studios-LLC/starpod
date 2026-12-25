@@ -11,18 +11,20 @@ export interface Props {
   cards: Array<ArchiveCard>;
   episodes: Array<Episode>;
   people: Array<ArchiveChoice>;
+  /** The show's seasons, newest first, when it has several. */
+  seasons?: Array<ArchiveChoice>;
   show: Show;
   years: Array<ArchiveChoice>;
 }
 
-const { cards, episodes, people, show, years } = Astro.props;
+const { cards, episodes, people, seasons = [], show, years } = Astro.props;
 ---
 
 <script is:inline>
   // Arriving with a cut in the hash: hold the archive back until the
   // explorer has applied it, rather than flash every episode first.
   if (
-    /[#&](q|kind|guest|year|progress|sort|view|open)=/.test(location.hash) &&
+    /[#&](q|kind|guest|year|season|progress|sort|view|open)=/.test(location.hash) &&
     !document.querySelector('[data-explorer][data-live]')
   ) {
     document.documentElement.dataset.xpPending = '';
@@ -50,7 +52,12 @@ const { cards, episodes, people, show, years } = Astro.props;
           {episodes.length}
         </span>
       </h2>
-      <Toolbar people={people} total={episodes.length} years={years} />
+      <Toolbar
+        people={people}
+        seasons={seasons}
+        total={episodes.length}
+        years={years}
+      />
       <div class="xp-stage">
         {/* The Close-Up: two skeletons, one change. Opening a card re-targets
             its artwork, facts line and title to these slots, and the archive

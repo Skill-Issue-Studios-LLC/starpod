@@ -334,6 +334,7 @@
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
   <itunes:duration>5054</itunes:duration>
   <itunes:episodeType>full</itunes:episodeType>
+  <itunes:season>2</itunes:season>
   <itunes:episode>44</itunes:episode>
 </item>
 <item>
@@ -774,7 +775,7 @@
   <title>The Show Trailer</title>
   <guid isPermaLink="false">fixture-trailer</guid>
   <pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate>
-  <description><![CDATA[<p>A trailer, which the site leaves out.</p>]]></description>
+  <description><![CDATA[<p>A trailer, which the archive leaves out.</p>]]></description>
   <enclosure url="https://media.fixture.example/quiet-5min.mp3" length="300429" type="audio/mpeg"/>
   <itunes:duration>60</itunes:duration>
   <itunes:episodeType>trailer</itunes:episodeType>

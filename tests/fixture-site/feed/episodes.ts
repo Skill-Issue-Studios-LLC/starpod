@@ -459,9 +459,9 @@ const quirks: Record<number, Partial<FixtureEpisode>> = {
   },
   47: { title: 'Café Ünïcödé 🎙️ — Ça Va?' },
   46: { title: LONG_TITLE, notes: IMAGE_NOTES },
-  // Metadata: a season, a time zone, and an episode dated in the future.
+  // Metadata: two seasons, a time zone, and an episode dated in the future.
   45: { season: 3 },
-  44: { published: '2025-08-14T23:30:00-07:00' },
+  44: { published: '2025-08-14T23:30:00-07:00', season: 2 },
   43: { published: '2030-01-01T00:00:00Z' },
   // Feed transcripts that fail: no type, the wrong Content-Type, missing,
   // malformed and empty. Each page still builds, without its transcript.
@@ -518,13 +518,13 @@ const archive: Array<FixtureEpisode> = Array.from(
   }
 );
 
-const trailer: FixtureEpisode = {
+const trailerItem: FixtureEpisode = {
   guid: 'fixture-trailer',
   title: 'The Show Trailer',
   type: 'trailer',
   published: day('2024-01-01'),
   duration: 60,
-  summary: '<p>A trailer, which the site leaves out.</p>'
+  summary: '<p>A trailer, which the archive leaves out.</p>'
 };
 
 const withPath = <T extends FixtureEpisode>(episode: T): T & Episode => {
@@ -543,8 +543,11 @@ export const featured = Object.fromEntries(
 export const feedItems: Array<Episode> = [
   ...Object.values(featured),
   ...archive.map(withPath),
-  withPath(trailer)
+  withPath(trailerItem)
 ];
+
+/** The feed's trailer: on the home page, but no episode. */
+export const trailer = withPath(trailerItem);
 
 /** The episodes the site shows, in feed order, as `getAllEpisodes` returns them. */
 export const episodes = feedItems.filter(({ type }) => type !== 'trailer');

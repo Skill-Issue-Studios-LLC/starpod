@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StarpodConfig } from 'starpod/src/utils/config';
 
 vi.mock('starpod/src/lib/optimize-episode-image', () => ({
-  optimizeImage: async (image?: string) => image,
+  optimizeImage: vi.fn(async (image?: string) => image),
   optimizeImageSet: async (image?: string) => image && { src: image }
 }));
 
@@ -54,11 +54,15 @@ describe('the feed', () => {
 
   it('leaves out an item with nothing to play, and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const item = '<item><title>A note</title></item>';
-    fetchMock.mockImplementation(async () => new Response(FEED.replace('<item>', `${item}<item>`)));
-    const { getAllEpisodes } = await loadRss();
+    const items =
+      '<item><title>A note</title></item>' +
+      '<item><title>A teaser</title><itunes:episodeType>trailer</itunes:episodeType></item>';
+    fetchMock.mockImplementation(async () => new Response(FEED.replace('<item>', `${items}<item>`)));
+    const { getAllEpisodes, getTrailer } = await loadRss();
     expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect(await getTrailer(config)).toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('A note'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A teaser'));
     warn.mockRestore();
   });
 
@@ -88,6 +92,72 @@ describe('the feed', () => {
     expect(episodes[0].people?.map((person) => person.name)).toEqual([
       'Ada Lovelace'
     ]);
+  });
+
+  it('keeps trailers out of the episodes, and gives the newest', async () => {
+    const trailer = (title: string, year: number) =>
+      `<item><title>${title}</title><pubDate>Mon, 01 Jan ${year} 00:00:00 GMT</pubDate><itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://show.example/${year}.mp3" type="audio/mpeg"/></item>`;
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          FEED.replace('</channel>', `${trailer('Old', 2018)}${trailer('New', 2024)}</channel>`)
+        )
+    );
+    const { getAllEpisodes, getTrailer } = await loadRss();
+
+    expect((await getAllEpisodes(config)).map(({ title }) => title)).toEqual(['First Episode']);
+    expect((await getTrailer(config))?.title).toBe('New');
+  });
+
+  it("tells a trailer from an episode with its guid", async () => {
+    const teaser =
+      '<item><guid>ep-1</guid><title>Teaser</title><itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://show.example/t.mp3" type="audio/mpeg"/></item>';
+    fetchMock.mockImplementation(async () => new Response(FEED.replace('</channel>', `${teaser}</channel>`)));
+    const { getAllEpisodes, getTrailer } = await loadRss();
+
+    expect((await getAllEpisodes(config))[0].id).toBe('ep-1');
+    expect((await getTrailer(config))?.id).toBe('trailer:ep-1');
+  });
+
+  it('makes artwork only for the trailer it gives', async () => {
+    const trailer = (year: number) =>
+      `<item><title>T</title><pubDate>Mon, 01 Jan ${year} 00:00:00 GMT</pubDate><itunes:episodeType>trailer</itunes:episodeType><itunes:image href="https://show.example/${year}.png"/><enclosure url="https://show.example/${year}.mp3" type="audio/mpeg"/></item>`;
+    fetchMock.mockImplementation(
+      async () => new Response(FEED.replace('</channel>', `${trailer(2018)}${trailer(2024)}</channel>`))
+    );
+    const { getAllEpisodes, getTrailer } = await loadRss();
+    const { optimizeImage } = await import('starpod/src/lib/optimize-episode-image');
+    vi.mocked(optimizeImage).mockClear();
+
+    await getAllEpisodes(config);
+    expect(optimizeImage).not.toHaveBeenCalledWith(expect.stringContaining('.png'));
+    expect((await getTrailer(config))?.episodeThumbnail).toBe('https://show.example/2024.png');
+    expect(optimizeImage).not.toHaveBeenCalledWith('https://show.example/2018.png');
+  });
+
+  it('has no trailer when the feed has none', async () => {
+    fetchMock.mockImplementation(async () => new Response(FEED));
+    const { getTrailer } = await loadRss();
+
+    expect(await getTrailer(config)).toBeUndefined();
+  });
+
+  it.each([
+    ['<itunes:season>2</itunes:season>', 2],
+    ['<itunes:season>Two</itunes:season>', undefined],
+    ['<itunes:season>0</itunes:season>', undefined],
+    ['<itunes:season>1.5</itunes:season>', undefined],
+    // Its address would read "1e+21", which the archive doesn't take back.
+    ['<itunes:season>1000000000000000000000</itunes:season>', undefined],
+    ['<itunes:season/>', undefined],
+    ['', undefined]
+  ])('reads the season in "%s"', async (tag, season) => {
+    fetchMock.mockImplementation(
+      async () => new Response(FEED.replace('</item>', `${tag}</item>`))
+    );
+    const { getAllEpisodes } = await loadRss();
+
+    expect((await getAllEpisodes(config))[0]!.season).toBe(season);
   });
 
   it('is fetched again after a failed fetch', async () => {
