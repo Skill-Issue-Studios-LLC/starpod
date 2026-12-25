@@ -1,8 +1,9 @@
 /** @jsxImportSource preact */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
-import { parseDomain } from '../../lib/domain-name';
-import { ApiError, type DomainsApi, type DomainView } from './api';
+import type { ConnectName } from '../../lib/domain-name';
+import { readDomain } from '../../lib/domain-syntax';
+import { ApiError, type DomainsApi, type DomainView, nameToConnect } from './api';
 
 /** Takes a domain the customer owns and starts connecting it. */
 export default function ConnectForm({
@@ -17,19 +18,36 @@ export default function ConnectForm({
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const parsed = value.trim() ? parseDomain(value, sitesDomain) : null;
+  const read = readDomain(value, sitesDomain);
+  const host = read.ok ? read.host : null;
+
+  // Which name connects, and whether www comes with it, once typing pauses.
+  const [connects, setConnects] = useState<{ host: string; domain: ConnectName } | null>(null);
+  useEffect(() => {
+    if (!host) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      // Without an answer the hint stays general; Connect asks the server anyway.
+      const parsed = await nameToConnect(host, controller.signal).catch(() => null);
+      if (parsed?.ok && !controller.signal.aborted) setConnects({ host, domain: parsed.domain });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [host]);
+  const domain = host !== null && connects?.host === host ? connects.domain : null;
 
   const submit = async (event: Event) => {
     event.preventDefault();
-    const result = parseDomain(value, sitesDomain);
-    if (!result.ok) {
-      setProblem(result.problem);
+    if (!read.ok) {
+      setProblem(read.problem);
       return;
     }
     setBusy(true);
     setProblem(null);
     try {
-      onConnected(await api.connect(result.domain.name));
+      onConnected(await api.connect(read.host));
     } catch (error) {
       setProblem(
         error instanceof ApiError
@@ -77,10 +95,10 @@ export default function ConnectForm({
         role={problem ? 'alert' : undefined}
       >
         {problem ??
-          (parsed?.ok
-            ? parsed.domain.www
-              ? `We will connect ${parsed.domain.name} and send ${parsed.domain.www} to it.`
-              : `We will connect ${parsed.domain.name}.`
+          (domain
+            ? domain.www
+              ? `We will connect ${domain.name} and send ${domain.www} to it.`
+              : `We will connect ${domain.name}.`
             : 'A domain like myshow.fm, or a subdomain like podcast.mysite.com.')}
       </p>
     </form>

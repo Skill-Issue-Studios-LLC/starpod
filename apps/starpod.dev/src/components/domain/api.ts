@@ -1,5 +1,6 @@
 // The domain endpoints, as the island calls them. Errors come back as
 // `{ error }` with a sentence fit to show.
+import type { ParsedDomain } from '../../lib/domain-name';
 import type { DomainView } from '../../server/domains';
 
 export type { DomainView };
@@ -47,6 +48,10 @@ export const domainsApi = (showId: string) => {
       call<null>(`${one(name)}?since=${encodeURIComponent(since)}`, { method: 'DELETE' })
   };
 };
+
+/** What connecting `host` would connect: whether it is an apex takes the public suffix list, which the server has. */
+export const nameToConnect = (host: string, signal: AbortSignal) =>
+  call<ParsedDomain>(`/api/domain-names/${encodeURIComponent(host)}`, { signal });
 
 export type DomainsApi = ReturnType<typeof domainsApi>;
 

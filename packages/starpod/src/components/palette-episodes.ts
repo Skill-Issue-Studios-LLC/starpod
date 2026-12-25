@@ -1,4 +1,5 @@
 import type { Episode } from '../lib/rss';
+import type { PalettePerson } from './SearchDialog';
 
 /** What the search palette matches on and shows of an episode. */
 export type PaletteEpisode = Pick<
@@ -14,20 +15,32 @@ export type PaletteEpisode = Pick<
   people: Array<string>;
 };
 
-let loading: Promise<PaletteEpisode[]> | undefined;
+const loading = new Map<string, Promise<unknown>>();
 
-/** The palette's episodes, fetched once for the visit when first wanted. */
-export function loadPaletteEpisodes(): Promise<PaletteEpisode[]> {
-  loading ??= fetch('/api/palette.json')
-    .then((res) => {
-      if (!res.ok) {
-        throw new Error(`palette.json: ${res.status}`);
-      }
-      return res.json() as Promise<PaletteEpisode[]>;
-    })
-    .catch((error: unknown) => {
-      loading = undefined;
-      throw error;
-    });
-  return loading;
+/** A palette file, fetched once for the visit when first wanted. */
+function load<T>(path: string): Promise<T> {
+  let file = loading.get(path);
+  if (!file) {
+    file = fetch(path)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`${path}: ${res.status}`);
+        }
+        return res.json();
+      })
+      .catch((error: unknown) => {
+        loading.delete(path);
+        throw error;
+      });
+    loading.set(path, file);
+  }
+  return file as Promise<T>;
 }
+
+/** The palette's episodes. */
+export const loadPaletteEpisodes = () =>
+  load<PaletteEpisode[]>('/api/palette.json');
+
+/** The palette's people, most on the show first. */
+export const loadPalettePeople = () =>
+  load<PalettePerson[]>('/api/palette-people.json');

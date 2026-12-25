@@ -18,6 +18,12 @@ export type PlayableEpisode = Pick<
 export const currentEpisode = signal<PlayableEpisode | null>(null);
 export const isPlaying = signal(false);
 export const isMuted = signal(false);
+/**
+ * The last place the engine saved, and the episode it is in, as of when
+ * playback last stopped: one saved as it plays shows here once a pause has
+ * saved its own.
+ */
+export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 
 // Set to a time (in seconds) to ask the player to seek there. The player
 // consumes it and resets it back to null. Used by clickable transcript
@@ -273,6 +279,9 @@ export function homeOnScreen(home: IslandHome): IslandHome {
 
 /** Where the island is: its chosen home, unless that home is not on screen. */
 export const islandAt = computed<IslandHome>(() => homeOnScreen(islandHome.value));
+
+/** The island is on its way to a home. */
+export const islandMoving = signal(false);
 
 // The island is the large now-playing card (the picture docks in it).
 export const playerExpanded = computed(() => islandAt.value === 'card');
