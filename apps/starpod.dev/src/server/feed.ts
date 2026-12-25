@@ -44,6 +44,15 @@ const Item = v.object({
   'podcast:person': v.optional(v.array(v.union([Person, Text])))
 });
 
+// The first cover with an address: a feed may repeat the tag, or leave its
+// href out.
+const Cover = v.pipe(
+  v.unknown(),
+  v.transform((node) => [node].flat()),
+  v.array(v.fallback(v.object({ '@href': v.optional(v.string()) }), {})),
+  v.transform((covers) => covers.find((cover) => cover['@href'])?.['@href'])
+);
+
 const Feed = v.object({
   rss: v.object({
     channel: v.object({
@@ -51,7 +60,7 @@ const Feed = v.object({
       description: v.optional(Text),
       'itunes:summary': v.optional(Text),
       'itunes:author': v.optional(Text),
-      'itunes:image': v.optional(v.object({ '@href': v.string() })),
+      'itunes:image': v.optional(Cover),
       image: v.optional(v.object({ url: v.optional(Text) })),
       'podcast:person': v.optional(v.array(v.union([Person, Text]))),
       item: v.optional(v.array(Item), [])
@@ -86,7 +95,7 @@ export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId
   const [latest] = channel.item;
   // People listed on the show, else the ones on its newest episode.
   const people = toPeople(channel['podcast:person']);
-  const artwork = channel['itunes:image']?.['@href'] ?? channel.image?.url;
+  const artwork = channel['itunes:image'] ?? channel.image?.url;
   const author = channel['itunes:author'];
   return {
     url,
