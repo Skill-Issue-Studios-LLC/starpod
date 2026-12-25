@@ -53,6 +53,31 @@ const mockEpisodes = [
   }
 ];
 
+const people = [
+  {
+    value: 'robbie',
+    label: 'RobbieTheWagner',
+    count: 106,
+    avatar: '/r.webp',
+    host: true,
+    voice: 0
+  },
+  { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
+  { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
+];
+
+// The palette's two files, as the build serves them.
+const serve =
+  (episodes: () => Promise<unknown>) =>
+  (url: string): Promise<Partial<Response>> =>
+    Promise.resolve({
+      ok: true,
+      json:
+        url === '/api/palette-people.json'
+          ? () => Promise.resolve(people)
+          : episodes
+    });
+
 describe('SearchDialog', () => {
   // jsdom has the <dialog> element but not its modal methods, nor scrolling.
   beforeAll(() => {
@@ -69,10 +94,9 @@ describe('SearchDialog', () => {
 
   beforeEach(() => {
     isSearchOpen.value = false;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockEpisodes)
-    });
+    global.fetch = vi
+      .fn()
+      .mockImplementation(serve(() => Promise.resolve(mockEpisodes)));
   });
 
   afterEach(() => {
@@ -80,7 +104,7 @@ describe('SearchDialog', () => {
     vi.mocked(navigate).mockClear();
   });
 
-  it('fetches episodes only once opened, and answers what was typed meanwhile', async () => {
+  it('fetches people and episodes only once opened, and answers what was typed meanwhile', async () => {
     // A fresh module graph, so no earlier test has loaded the episodes.
     vi.resetModules();
     const { default: FreshDialog } =
@@ -88,10 +112,11 @@ describe('SearchDialog', () => {
     const { isSearchOpen: freshOpen } =
       await import('starpod/src/components/state');
     let land = (_episodes: typeof mockEpisodes) => {};
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => new Promise((resolve) => (land = resolve))
-    });
+    global.fetch = vi
+      .fn()
+      .mockImplementation(
+        serve(() => new Promise((resolve) => (land = resolve)))
+      );
     freshOpen.value = false;
     render(<FreshDialog />);
     expect(global.fetch).not.toHaveBeenCalled();
@@ -100,7 +125,10 @@ describe('SearchDialog', () => {
       freshOpen.value = true;
     });
     const input = await screen.findByPlaceholderText('Search episodes');
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(global.fetch).mock.calls.map(([url]) => url)).toEqual([
+      '/api/palette-people.json',
+      '/api/palette.json'
+    ]);
     fireEvent.input(input, { target: { value: 'Different' } });
     expect(await screen.findByText('Searching...')).toBeInTheDocument();
 
@@ -111,6 +139,53 @@ describe('SearchDialog', () => {
       ).toEqual([expect.stringContaining('Different Title')])
     );
     freshOpen.value = false;
+  });
+
+  it('keeps the highlighted episode when matching people land above it', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    let landPeople = (_people: typeof people) => {};
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json:
+          url === '/api/palette-people.json'
+            ? () => new Promise((resolve) => (landPeople = resolve))
+            : () => Promise.resolve(mockEpisodes)
+      })
+    );
+    freshOpen.value = false;
+    render(<FreshDialog />);
+    act(() => {
+      freshOpen.value = true;
+    });
+    const input = await screen.findByPlaceholderText('Search episodes');
+    fireEvent.input(input, { target: { value: 'Ada' } });
+    await waitFor(() =>
+      expect(screen.getByRole('option', { selected: true })).toHaveTextContent(
+        'Episode One'
+      )
+    );
+
+    landPeople(people);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('option').map((option) => option.textContent)
+      ).toEqual([
+        expect.stringContaining('Adam Argyle'),
+        expect.stringContaining('Ada Lovelace'),
+        expect.stringContaining('Episode One')
+      ])
+    );
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent(
+      'Episode One'
+    );
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigate).toHaveBeenCalledWith('/episode-one');
   });
 
   it('renders nothing when search is closed', () => {
@@ -242,22 +317,132 @@ describe('SearchDialog', () => {
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
   });
 
-  const people = [
-    {
-      value: 'robbie',
-      label: 'RobbieTheWagner',
-      count: 106,
-      avatar: '/r.webp',
-      host: true,
-      voice: 0
-    },
-    { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
-    { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
-  ];
+  it('says it is loading, then shows episodes while the people are slow, then them', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    let landPeople = (_people: typeof people) => {};
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json:
+          url === '/api/palette-people.json'
+            ? () => new Promise((resolve) => (landPeople = resolve))
+            : () => Promise.resolve(mockEpisodes)
+      })
+    );
+    freshOpen.value = true;
+    render(<FreshDialog />);
+    expect(await screen.findByText('Loading...')).toBeInTheDocument();
+
+    // The episodes are here; a search that finds none waits for the people.
+    const input = screen.getByPlaceholderText('Search episodes');
+    fireEvent.input(input, { target: { value: 'Episode' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    fireEvent.input(input, { target: { value: 'argyle' } });
+    expect(await screen.findByText('Searching...')).toBeInTheDocument();
+    fireEvent.input(input, { target: { value: '' } });
+    await waitFor(
+      () =>
+        expect(screen.getAllByRole('option')[0]).toHaveTextContent(
+          'Episode One'
+        ),
+      { timeout: 3000 }
+    );
+
+    landPeople(people);
+    await waitFor(() =>
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent(
+        'RobbieTheWagner'
+      )
+    );
+    freshOpen.value = false;
+  });
+
+  it('shows episodes before typing when the people fail to load', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(
+        url === '/api/palette-people.json'
+          ? { ok: false, status: 500 }
+          : { ok: true, json: () => Promise.resolve(mockEpisodes) }
+      )
+    );
+    freshOpen.value = true;
+    render(<FreshDialog />);
+    await waitFor(() =>
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')
+    );
+    expect(errors).toHaveBeenCalledOnce();
+    freshOpen.value = false;
+  });
+
+  it('waits for people asked for again before it says nothing was found', async () => {
+    vi.resetModules();
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let landPeople = (_people: typeof people) => {};
+    let asked = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url !== '/api/palette-people.json') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockEpisodes)
+        });
+      }
+      return Promise.resolve(
+        ++asked === 1
+          ? { ok: false, status: 500 }
+          : {
+              ok: true,
+              json: () => new Promise((resolve) => (landPeople = resolve))
+            }
+      );
+    });
+    freshOpen.value = true;
+    render(<FreshDialog />);
+    const type = (value: string) =>
+      fireEvent.input(screen.getByPlaceholderText('Search episodes'), {
+        target: { value }
+      });
+    await screen.findAllByRole('option');
+    type('argyle');
+    expect(await screen.findByText('Nothing found')).toBeInTheDocument();
+
+    act(() => {
+      freshOpen.value = false;
+    });
+    act(() => {
+      freshOpen.value = true;
+    });
+    expect(asked).toBe(2);
+    // The episodes stay, with nothing to wait for before typing.
+    expect((await screen.findAllByRole('option'))[0]).toHaveTextContent(
+      'Episode One'
+    );
+    type('argyle');
+    // Long enough for every other source to have answered.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+
+    landPeople(people);
+    expect(await screen.findByRole('option')).toHaveTextContent('Adam Argyle');
+    freshOpen.value = false;
+  });
 
   it('offers the people most on the show before anything is typed', async () => {
     isSearchOpen.value = true;
-    render(<SearchDialog people={people} />);
+    render(<SearchDialog />);
 
     await screen.findByRole('dialog');
     const options = await screen.findAllByRole('option');
@@ -306,7 +491,7 @@ describe('SearchDialog', () => {
 
   it('puts matching people above episodes and opens their episodes', async () => {
     isSearchOpen.value = true;
-    render(<SearchDialog people={people} />);
+    render(<SearchDialog />);
 
     const input = await screen.findByPlaceholderText('Search episodes');
     fireEvent.input(input, { target: { value: 'lovelace' } });
@@ -390,6 +575,9 @@ describe('SearchDialog', () => {
   it('moves the selection with the arrow keys and opens it with Enter', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
+    fireEvent.input(await screen.findByPlaceholderText('Search episodes'), {
+      target: { value: 'episode' }
+    });
 
     await waitFor(() =>
       expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')
@@ -432,6 +620,9 @@ describe('SearchDialog', () => {
   it('cancels with Enter on Cancel, rather than opening the selection', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
+    fireEvent.input(await screen.findByPlaceholderText('Search episodes'), {
+      target: { value: 'episode' }
+    });
 
     await waitFor(() =>
       expect(screen.getAllByRole('option')[0]).toHaveTextContent('Episode One')

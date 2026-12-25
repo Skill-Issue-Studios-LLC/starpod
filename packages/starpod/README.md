@@ -492,6 +492,32 @@ its audio URL), then as a slug. A source whose keys are always slugs, like
 `tursoCast()`, sets `keys: 'slug'`, so a feed id that happens to equal
 another episode's slug can't claim that episode's guests and sponsors.
 
+## Keeping old links
+
+An episode's address is its title: "Edge Rendering, Part 2" is at
+`/edge-rendering-part-2`. After a move from another host, or a new title, send
+the old address on with Astro's own
+[`redirects`](https://docs.astro.build/en/reference/configuration-reference/#redirects),
+beside `integrations` in `astro.config.mjs`:
+
+```js
+redirects: {
+  // Every episode, when the last part of its old address is the same.
+  '/episodes/[episode]': '/[episode]',
+  // One episode: a new title, or an old address with an id in it.
+  '/old-title': '/new-title',
+  '/1234567-edge-rendering-part-2': '/edge-rendering-part-2',
+  // The feed, still at your podcast host.
+  '/feed': 'https://feeds.example.com/your-show.xml'
+}
+```
+
+The Node and Vercel adapters answer these with a permanent redirect (301). A
+pattern has to use the same `[names]` on both sides, so an address with an
+extra id needs a line of its own. This covers old addresses on your own domain;
+a page on your host's domain (`your-show.example-host.com`) can only be sent on
+from there.
+
 ## Environment variables
 
 | Variable | Used for |
