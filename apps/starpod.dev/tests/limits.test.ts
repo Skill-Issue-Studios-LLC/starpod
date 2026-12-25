@@ -1,7 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -24,7 +20,7 @@ const claim = async (id: string, ownerId: string) => {
 
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
-  process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-limits-')), 'test.db')}`;
+  process.env.TURSO_DATABASE_URL = ':memory:';
   process.env.STAFF_EMAILS = ' Staff@Starpod.dev , other@starpod.dev';
   ({ db } = await import('../src/server/db'));
   const { migrate } = await import('drizzle-orm/libsql/migrator');

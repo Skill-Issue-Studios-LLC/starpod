@@ -1,7 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { createClient, type InValue } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
@@ -11,7 +7,7 @@ import * as schema from '../src/server/db/schema';
 
 // Runs the store's own queries, and asks SQLite how it would answer each.
 const ran: { sql: string; args: InValue[] }[] = [];
-const client = createClient({ url: `file:${join(mkdtempSync(join(tmpdir(), 'starpod-indexes-')), 'test.db')}` });
+const client = createClient({ url: ':memory:' });
 const db = drizzle(client, {
   schema,
   logger: { logQuery: (sql, args) => void ran.push({ sql, args: args as InValue[] }) }

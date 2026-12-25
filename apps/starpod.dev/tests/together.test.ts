@@ -33,7 +33,7 @@ const feed = () =>
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-together-')));
-  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.TURSO_DATABASE_URL = ':memory:';
   process.env.CRON_SECRET = 'cron-secret';
   vi.stubGlobal('fetch', async () => new Response(feed()));
   const { db } = await import('../src/server/db');

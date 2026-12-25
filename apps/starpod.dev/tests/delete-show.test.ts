@@ -38,7 +38,7 @@ let whileReading: (() => Promise<unknown>) | undefined;
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-delete-')));
-  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.TURSO_DATABASE_URL = ':memory:';
   process.env.CRON_SECRET = 'cron-secret';
   const upload = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
