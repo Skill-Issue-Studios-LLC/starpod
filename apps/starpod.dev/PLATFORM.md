@@ -244,9 +244,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      pause none by hand.
   2. List the paused plans in a table of their own, which the old version
      can't change, and give them a state it knows, which also keeps their
-     sites offline. Hand the deleted shows to a staff account: only it sees
-     them then, and the old version revokes a late checkout as a former
-     owner's. Leave them alone there, and delete nothing of theirs by hand.
+     sites offline. Hand the deleted shows to an account of their own, which
+     nobody can sign in to and which never bought anything: nobody sees them
+     then, and the old version revokes any late checkout as a former owner's.
+     Delete nothing of theirs by hand, nor the account: its shows go with it.
      ```sql
      create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
      insert or replace into paused_before_rollback
@@ -254,8 +255,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      update show set plan_state = 'canceled'
      where plan_state = 'paused' and (id, json_extract(plan, '$.subscriptionId')) in
        (select show_id, subscription_id from paused_before_rollback);
-     update show set owner_id = (select id from user where email = '<staff email>')
-     where deleting_at is not null;
+     insert or ignore into user (id, name, email, created_at, updated_at)
+     values ('deleted-shows', 'Deleted shows', 'deleted-shows@starpod.invalid', 0, 0);
+     update show set owner_id = 'deleted-shows' where deleting_at is not null;
      ```
   3. Roll back at once. Then run step 2 again, and once more five minutes
      later: the newer version may still be handling a request, for five minutes

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import type { Vercel } from '@vercel/sdk';
 import type { APIContext } from 'astro';
-import { eq, isNotNull } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
@@ -12,6 +12,12 @@ import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
 // Deleting a show, on the fake platform and a scratch database.
 const migrations = resolve('drizzle');
+/** The SQL that "Rolling the app back" in PLATFORM.md has staff run before a rollback. */
+const [beforeRollback] = readFileSync('PLATFORM.md', 'utf8')
+  .split('```sql\n')
+  .slice(1)
+  .map((block) => block.split('```')[0].split(';').filter((statement) => statement.trim()))
+  .filter((statements) => statements.join().includes('deleting_at'));
 let store: typeof import('../src/server/db/store');
 let db: typeof import('../src/server/db').db;
 let t: typeof import('../src/server/db/schema');
@@ -743,13 +749,17 @@ describe('deleting a show', () => {
     });
   });
 
-  test('one handed to staff for a rollback is finished all the same, late payments included', async () => {
+  test('one put away for a rollback is finished all the same, late payments included', async () => {
     const show = await fullShow('rolledback');
     vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
     const checkout = await platform.billing.checkoutSubscription({ showId: show.id, ownerId: 'u1', email: ada.email, successUrl: '/app', cancelUrl: '/app' });
     await deletion.deleteForOwner(show);
-    // What "Rolling the app back" in PLATFORM.md has staff run.
-    await db.update(t.show).set({ ownerId: 'u2' }).where(isNotNull(t.show.deletingAt));
+    const live = await makeShow('unaffected');
+    // Once before the rollback and twice after it.
+    for (let run = 0; run < 3; run++) for (const statement of beforeRollback) await db.run(sql.raw(statement));
+    expect(await now('unaffected')).toEqual(live);
+    const [{ ownerId }] = await db.select({ ownerId: t.show.ownerId }).from(t.show).where(eq(t.show.id, show.id));
+    expect(ownerId).toBe('deleted-shows');
     // Paid while the older version ran, which kept no note of it.
     const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
     await dayLater();
