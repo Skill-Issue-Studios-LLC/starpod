@@ -2,37 +2,63 @@ import { createHash } from 'node:crypto';
 
 import { Resend } from 'resend';
 
+import { CONTACT } from '../../lib/product';
 import type { Mailer } from './types';
 
 const ATTEMPTS = 3;
+const ATTEMPT_MS = 20_000;
 
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */
 const isTransient = (status: number | null) => status === null || status === 429 || status >= 500;
 
 export function resendMailer(apiKey: string, from: string): Mailer {
   const resend = new Resend(apiKey);
+
+  /** `idempotencyKey` names the message, so a retry after a lost response can't send it twice. */
+  async function send(email: { to: string; subject: string; text: string }, idempotencyKey: string) {
+    for (let attempt = 1; ; attempt++) {
+      const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
+      if (!error) return;
+      // Resend took a message under this key, with other words: that one is on its way.
+      if (error.name === 'invalid_idempotent_request') return;
+      if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
+        throw new Error(`Resend: ${error.message}`);
+      }
+      const retryAfter = Number(headers?.['retry-after']);
+      const waitMs = retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** (attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 5000)));
+    }
+  }
+
   return {
     async sendSignInLink(email, url) {
-      // One key per link, so a retry after a lost response can't send it twice.
-      const idempotencyKey = `signin/${createHash('sha256').update(url).digest('hex')}`;
-      for (let attempt = 1; ; attempt++) {
-        const { error, headers } = await resend.emails.send(
-          {
-            from,
-            to: email,
-            subject: 'Sign in to Starpod',
-            text: `Sign in to Starpod:\n\n${url}\n\nThe link works once and expires in 30 minutes. If you did not ask for it, ignore this email.`
-          },
-          { idempotencyKey }
-        );
-        if (!error) return;
-        if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
-          throw new Error(`Resend: ${error.message}`);
-        }
-        const retryAfter = Number(headers?.['retry-after']);
-        const waitMs = retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** (attempt - 1);
-        await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 5000)));
-      }
+      await send(
+        {
+          to: email,
+          subject: 'Sign in to Starpod',
+          text: `Sign in to Starpod:\n\n${url}\n\nThe link works once and expires in 30 minutes. If you did not ask for it, ignore this email.`
+        },
+        `signin/${createHash('sha256').update(url).digest('hex')}`
+      );
+    },
+
+    async sendRebuildFailing(email, { id, show, offline, message, settingsUrl }) {
+      await send(
+        {
+          to: email,
+          // The title comes from the feed, and a header holds one line.
+          subject: `${show.replace(/\s+/g, ' ').trim()}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
+          text: [
+            offline
+              ? `Starpod tried to bring the website for ${show} back online, and the build keeps failing. The site stays offline until a build works.`
+              : `Starpod tried to update the website for ${show}, and the build keeps failing. The site stays as it was until a build works, so your newest episodes may be missing from it.`,
+            `What the build said:\n${message}`,
+            `We keep trying: ${offline ? 'every hour' : 'within the hour when a new episode comes out, and otherwise at least once a day'}. If you changed something just before this started, look it over on your settings page:\n${settingsUrl}`,
+            `If you can’t tell what is wrong, write to ${CONTACT} and we will look into it.`
+          ].join('\n\n')
+        },
+        `rebuild-failing/${id}`
+      );
     }
   };
 }

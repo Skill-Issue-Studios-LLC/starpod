@@ -129,10 +129,22 @@ const PublishesSchema = v.object({
   build: v.number(),
   settings: ShowSettingsSchema,
   siteUrl: v.string(),
-  fingerprint: v.string()
+  fingerprint: v.string(),
+  /** Builds of these settings that failed in a row before this one; see rebuilds.ts. */
+  failedBefore: v.optional(v.object({ count: v.number() }))
 });
 
-export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
+export const PublicationSchema = v.object({
+  seq: v.number(),
+  build: v.number(),
+  siteUrl: v.string(),
+  /**
+   * What the owner was told of the builds that have failed since: that the
+   * site isn't updating, or that it can't come back from being offline. The
+   * next publication starts without it.
+   */
+  told: v.optional(v.picklist(['stale', 'offline']))
+});
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 
@@ -158,7 +170,21 @@ export const DeploymentSchema = v.variant('state', [
     id: v.string(),
     target: TargetSchema,
     message: v.string(),
-    offline: v.optional(v.literal(true))
+    offline: v.optional(v.literal(true)),
+    /**
+     * For a site's production build: what it was built from, and how many
+     * builds of those settings have now failed in a row. The next build of
+     * the same episodes and address carries the count on.
+     */
+    failed: v.optional(
+      v.object({
+        seq: v.number(),
+        siteUrl: v.string(),
+        fingerprint: v.string(),
+        startedAt: v.string(),
+        count: v.number()
+      })
+    )
   })
 ]);
 /**

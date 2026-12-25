@@ -26,7 +26,7 @@ starpod.dev (this app, Astro on Vercel)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
-  Mailer    Resend (sign-in links)
+  Mailer    Resend (sign-in links, a site whose rebuilds keep failing)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
@@ -66,7 +66,7 @@ type Show = {
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
+  publication: { seq; build; siteUrl; told? } | null // the build `published` came from; told: that builds fail since
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
@@ -180,7 +180,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   on the first hourly pass that can read it.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
-  tell. Polar is
+  tell. The offline page is recorded as pending before it is sent, and tagged
+  like a build, so if Vercel's answer is lost, the hourly pass still finds
+  the page and knows the site is offline. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
@@ -202,7 +204,17 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `publishIfNewer`, one conditional write that never replaces a higher
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
-  a build that fails is retried on the next pass.
+  a build that fails is retried on the next pass, then after 2, 4, 8 and 16
+  hours and once a day (`rebuilds.ts`), but a newer episode or address is
+  always tried on the next pass and starts the waits over, and a site that
+  is offline though its plan is active is tried on every pass. Each rebuild's
+  record carries on how many failed in a row before it, and after the second
+  the owner is emailed, once until a build works, they publish or the site
+  goes offline. That they were is noted on the show's publication (`told`),
+  which no build's record touches and the next publication replaces. The
+  notice carries the publication's number as Resend's idempotency key, so one
+  that went out but wasn't noted doesn't arrive twice. It is sent beside the
+  pass (`waitUntil`), which doesn't wait for Resend.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
@@ -296,7 +308,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
-  console and land in `.data/mail.json`. The two dev routes answer only
+  console and land in `.data/mail.json`, other emails in
+  `.data/notices.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
 
 ## Settings page

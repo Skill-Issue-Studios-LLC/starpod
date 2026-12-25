@@ -114,7 +114,7 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// Publication changes only through publishIfNewer.
+// Publication changes only through publishIfNewer and saveTold.
 export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
 
 /**
@@ -181,6 +181,12 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
     db.update(t.show).set({ ownerId, claimToken: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
   ]);
   return row && toShow(row);
+}
+
+/** The account's sign-in address. */
+export async function emailOf(userId: string): Promise<string | undefined> {
+  const row = await db.query.user.findFirst({ columns: { email: true }, where: eq(t.user.id, userId) });
+  return row?.email;
 }
 
 /** Who made the show; recorded by the time it first changes hands. */
@@ -420,6 +426,17 @@ export async function publishIfNewer(
     )
     .returning({ id: t.show.id });
   return rows.length > 0;
+}
+
+/**
+ * Notes on the publication `build` made what its owner was told. One published
+ * meanwhile stays without the note: it ended the failures the owner heard of.
+ */
+export async function saveTold(showId: string, build: number, told: NonNullable<Publication['told']>): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ publication: sql`json_set(${t.show.publication}, '$.told', ${told})` })
+    .where(and(eq(t.show.id, showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
 }
 
 export async function deleteDeployment(id: string): Promise<void> {

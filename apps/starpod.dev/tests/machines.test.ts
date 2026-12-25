@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { nextDeployment, startDeployment } from '../src/server/deployment';
 import { nextDomain } from '../src/server/domain';
-import type { Domain, Plan } from '../src/server/model';
+import type { Domain, Plan, ShowSettings } from '../src/server/model';
 import { canGoLive, nextPlan, type PlanEvent } from '../src/server/plan';
 
 const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
@@ -133,5 +133,16 @@ describe('deployment', () => {
       target: 'preview',
       message: 'build failed'
     });
+  });
+
+  test('a rebuild that fails carries on the count of failures in a row', () => {
+    const publishes = { seq: 3, build: 9, settings: {} as ShowSettings, siteUrl: 'https://a.example', fingerprint: 'g:1' };
+    const failing = (failedBefore?: { count: number }) =>
+      nextDeployment(
+        { ...startDeployment('d9', 'production', new Date('2026-12-08T00:00:00Z')), publishes: { ...publishes, failedBefore } },
+        { state: 'error', message: 'm' }
+      );
+    expect(failing()).toMatchObject({ failed: { seq: 3, count: 1, startedAt: '2026-12-08T00:00:00.000Z' } });
+    expect(failing({ count: 4 })).toMatchObject({ failed: { count: 5 } });
   });
 });
