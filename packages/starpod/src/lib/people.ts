@@ -16,10 +16,10 @@ import type { Host } from '../utils/config';
 import { sameName, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
 import { whoIsWho } from './identity';
+import { once } from './once';
 import { getLoadableImage, remoteSize, type RemoteSize } from './remote-image';
 import { getAllEpisodes } from './rss';
 
-let people: Promise<Map<string, Array<CastPerson>>> | undefined;
 // The configured hosts by the ids `peopleBySlug` gives them.
 let hostById = new Map<string, Host>();
 
@@ -29,8 +29,8 @@ let hostById = new Map<string, Host>();
  * `whoIsWho` says, so one person has one id, and one photo, across both.
  * Gathered once.
  */
-export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
-  people ??= (async () => {
+export const peopleBySlug = once(
+  async (): Promise<Map<string, Array<CastPerson>>> => {
     const [cast, episodes] = await Promise.all([getCast(), getAllEpisodes()]);
     const slugOf = slugFinder(episodes);
     const personOf = new Map(cast.people.map((person) => [person.id, person]));
@@ -84,9 +84,8 @@ export function peopleBySlug(): Promise<Map<string, Array<CastPerson>>> {
       }
     }
     return bySlug;
-  })();
-  return people;
-}
+  }
+);
 
 /** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
 export async function guestNames(episodeSlug: string): Promise<Array<string>> {
