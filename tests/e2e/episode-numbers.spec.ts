@@ -28,6 +28,7 @@ test('a number leads to its episode, with its query and hash', async ({
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     sections.title
   );
+  await expect(page.getByRole('button', { name: 'Play from 1:30', exact: true })).toBeVisible();
 });
 
 test('/Bonus leads to a bonus', async ({ page }) => {

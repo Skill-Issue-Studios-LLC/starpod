@@ -872,6 +872,18 @@ const publicationLinkTag =
     </script>
 
     <script>
+      // The router runs a page's own scripts only after the browser may have
+      // laid it out, so an episode linked to at a moment is marked here
+      // (EpisodeStage.astro does it on a full load).
+      document.addEventListener('astro:after-swap', () => {
+        const stage = document.querySelector<HTMLElement>('[data-stage][data-split]');
+        if (stage && new URLSearchParams(location.search).has('t')) {
+          stage.dataset.opensLater = '';
+        }
+      });
+    </script>
+
+    <script>
       // prop-for-that: binds every `data-props-for` element and keeps up with
       // the DOM, loading each source on demand.
       import 'prop-for-that/auto';
