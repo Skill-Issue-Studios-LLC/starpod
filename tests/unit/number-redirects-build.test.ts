@@ -52,7 +52,8 @@ beforeAll(async () => {
   await writeFile(config, '{"routes":[{"handle":"filesystem"}]}');
 
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const hooks = starpod(siteConfig).hooks as Record<
+  const pages = [{ path: '43', title: 'Forty-three', sections: [] }];
+  const hooks = starpod({ ...siteConfig, pages }).hooks as Record<
     string,
     (options: unknown) => unknown
   >;
@@ -111,6 +112,6 @@ it('gives a number without a redirect its markdown', () => {
   expect(answer('/10')).toEqual([undefined, '/10.html.md']);
 });
 
-it("tells the number pages which paths are the site's own", () => {
-  expect(virtualConfig).toContain('export const sitePaths = ["42"];');
+it("tells the number pages which paths are the site's own, its config's too", () => {
+  expect(virtualConfig).toContain('export const sitePaths = ["43","42"];');
 });

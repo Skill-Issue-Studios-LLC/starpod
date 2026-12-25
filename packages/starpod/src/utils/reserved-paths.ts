@@ -9,5 +9,6 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'episodes-index',
   'for-llms',
   'index',
-  'pagefind'
+  'pagefind',
+  'transcript-index'
 ]);

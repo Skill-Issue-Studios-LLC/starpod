@@ -10,6 +10,12 @@ declare module 'virtual:starpod/config' {
   export const head: Array<import('./head').HeadEntry>;
 }
 
+declare module 'virtual:starpod/pages' {
+  /** The `pages` option's pages. */
+  const pages: Array<import('./utils/pages').CustomPage>;
+  export default pages;
+}
+
 declare module 'virtual:starpod/cast' {
   /** The cast source's name, for messages; null without one. */
   export const name: string | null;
