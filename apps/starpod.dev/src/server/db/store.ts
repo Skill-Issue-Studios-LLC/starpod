@@ -431,11 +431,12 @@ export async function publishIfNewer(
 }
 
 /**
- * Saves the hourly pass's read of the published feed. A fingerprint from
+ * Saves the hourly pass's read of the feed of the publication `build` made;
+ * one published meanwhile may be from another. A fingerprint from
  * before it covered edits becomes this read's, or none would be noticed until
  * the next build.
  */
-export async function saveFeedRead(showId: string, read: FeedRead): Promise<void> {
+export async function saveFeedRead(showId: string, read: FeedRead, build: number | undefined): Promise<void> {
   const published = sql`json_extract(${t.show.feed}, '$.fingerprint')`;
   await db
     .update(t.show)
@@ -443,7 +444,7 @@ export async function saveFeedRead(showId: string, read: FeedRead): Promise<void
       feed: sql`json_set(${t.show.feed}, '$.read', json(${JSON.stringify(read)}), '$.fingerprint',
         iif(${published} = ${episodesIn(read.fingerprint)}, ${read.fingerprint}, ${published}))`
     })
-    .where(eq(t.show.id, showId));
+    .where(and(eq(t.show.id, showId), sql`json_extract(${t.show.publication}, '$.build') is ${build ?? null}`));
 }
 
 /**

@@ -3,6 +3,7 @@ import type { APIRoute } from 'astro';
 import { publishedShows, saveFeedRead, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
 import { checkFeed, readEpisodes } from '../../../server/feed';
+import type { Show } from '../../../server/model';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
 
@@ -13,11 +14,12 @@ const FEEDS_AT_ONCE = 4;
 
 /**
  * Hourly (vercel.json): settles builds no tab watched to the end, and takes
- * offline each published show whose plan ended. Then reconcileDomains takes
- * off each project any domain Studio has no record of, puts back any
- * recorded one that is missing, and releases any never verified in a week.
- * Then it rebuilds each other published show whose feed has a new episode or
- * an edit, or whose site is still built for an old address or was offline.
+ * offline each published show whose plan ended. Then, side by side, it
+ * rebuilds each other published show whose feed has a new episode or an
+ * edit, or whose site is still built for an old address or was offline, and
+ * reconcileDomains takes off each project any domain Studio has no record
+ * of, puts back any recorded one that is missing, and releases any never
+ * verified in a week.
  * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
  * dev` answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -26,8 +28,6 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
-  // The feeds come last: hosts that don't answer can take the rest of the
-  // function's time.
   await refreshBuildingDeployments();
   const published = await publishedShows();
   const offline = await Promise.allSettled(
@@ -35,8 +35,11 @@ export const GET: APIRoute = async ({ request }) => {
       .filter((show) => !canGoLive(show.plan))
       .map(async (show) => ({ slug: show.slug, offline: Boolean(await takeOffline(show.id)) }))
   );
-  const reconciled = await Promise.allSettled(
-    (await showsToReconcile()).map(async (show) => {
+  const toReconcile = await showsToReconcile();
+  // Neither waits for the other: hosts that don't answer, or domains that
+  // take long, can take the rest of the function's time.
+  const reconciling = Promise.allSettled(
+    toReconcile.map(async (show) => {
       // One whose first Publish was never recorded isn't among the published ones above.
       // A failed takedown is retried next hour, and doesn't hold up the domains.
       if (!canGoLive(show.plan) && !show.published) {
@@ -45,28 +48,29 @@ export const GET: APIRoute = async ({ request }) => {
       return { slug: show.slug, ...(await reconcileDomains(show)) };
     })
   );
-  for (const result of reconciled) {
-    if (result.status === 'rejected') console.error('Domain check failed', result.reason);
-  }
   const inTurn = atMost(FEEDS_AT_ONCE);
   const rebuilt = await Promise.allSettled(
-    published.filter((show) => canGoLive(show.plan)).map(async (show) => {
+    startingElsewhere(published.filter((show) => canGoLive(show.plan))).map(async (show) => {
       // The feed the site was published from, which Publish may have changed.
       const url = show.published?.rssFeed ?? show.feed.url;
       const { read, episodes } = await inTurn(() => checkFeed(url, show.feed));
       // The version checked is the version built. Only a site rebuilt for
-      // another reason than its feed, or published from another feed since,
-      // needs a read of its own.
-      const deployment = await redeployIfStale(show.id, read.fingerprint, async (from) =>
-        episodes && from === url
-          ? { episodes, fingerprint: read.fingerprint }
-          : inTurn(() => readEpisodes(from))
+      // another reason than its feed needs a read of its own.
+      const deployment = await redeployIfStale(
+        show.id,
+        read.fingerprint,
+        async (from) => (episodes ? { episodes, fingerprint: read.fingerprint } : inTurn(() => readEpisodes(from))),
+        show
       );
       // After, since redeployIfStale compares it with the read before.
-      if (read !== show.feed.read) await saveFeedRead(show.id, read);
+      if (read !== show.feed.read) await saveFeedRead(show.id, read, show.publication?.build);
       return { slug: show.slug, rebuilt: Boolean(deployment) };
     })
   );
+  const reconciled = await reconciling;
+  for (const result of reconciled) {
+    if (result.status === 'rejected') console.error('Domain check failed', result.reason);
+  }
   const results = [...offline, ...rebuilt];
   const shows = results.map((result) =>
     result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
@@ -83,6 +87,12 @@ export const GET: APIRoute = async ({ request }) => {
     )
   });
 };
+
+/** The shows from another one on each hour, so feeds that use up a pass's time don't keep the same ones waiting. */
+function startingElsewhere(shows: Show[]): Show[] {
+  const first = Math.floor(Date.now() / 3_600_000) % (shows.length || 1);
+  return [...shows.slice(first), ...shows.slice(0, first)];
+}
 
 /** Runs each task given to it once fewer than `max` others are running. */
 function atMost(max: number) {

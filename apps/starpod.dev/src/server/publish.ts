@@ -399,11 +399,14 @@ const lastReadOf = ({ read }: FeedSnapshot, url: string) => (read?.url === url ?
  * or address to build or the site is offline, and the owner is told once.
  * An edit is built once two reads in a row have it: a feed that differs on
  * every read, for a reason fingerprint.ts doesn't know, never is.
- * `fingerprint` is of the pass's read, and `read` gives its episodes.
+ * `fingerprint` is of the pass's read, and `read` gives its episodes. `checked`
+ * is the show as it was before that read: one published since may be from a
+ * newer read or another feed, so it is left to the next pass.
  */
-export async function redeployIfStale(showId: string, fingerprint: string, read = readEpisodes) {
+export async function redeployIfStale(showId: string, fingerprint: string, read = readEpisodes, checked?: Show) {
   const show = await getShow(showId);
   if (!show?.published || !canGoLive(show.plan)) return null;
+  if (checked && show.publication?.build !== checked.publication?.build) return null;
   // One rebuild at a time: the next pass looks again once it settles.
   const deployments = await deploymentsOf(showId);
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;

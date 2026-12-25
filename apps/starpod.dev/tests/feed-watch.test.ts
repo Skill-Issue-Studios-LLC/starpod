@@ -32,7 +32,7 @@ let open = 0;
 let mostOpen = 0;
 
 const xmlOf = ({ title, episodes }: Feed) =>
-  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>${title}</title></item>`).join('')}</channel></rss>`;
+  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>${title}</title><enclosure url="https://cdn.example/${episodes - i}.mp3" type="audio/mpeg"/></item>`).join('')}</channel></rss>`;
 
 beforeAll(async () => {
   for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
@@ -225,9 +225,34 @@ test('a show published from another feed while its last one is read is built fro
     vi.setSystemTime(Date.now() + 60_000);
     await refreshDeployment(id);
   };
-  await hourly();
+  expect(await hourly()).toEqual([]);
   const builds = await store.deploymentsOf('switching');
   expect(builds[0]).toMatchObject({ publishes: { settings: { rssFeed: elsewhere }, fingerprint } });
+  expect((await show()).feed.read).toBeUndefined();
+});
+
+test('a read from before a Publish doesn’t replace what was published', async () => {
+  const { host, show } = await published('overtaken');
+  host.title = 'Two';
+  await hourly();
+  const { fetchFeed } = feeds;
+  const older = { ...host };
+  host.whileRead = async () => {
+    // The pass has asked; the owner publishes a later edit before it hears back.
+    delete host.whileRead;
+    host.title = 'Three';
+    const { deploy, refreshDeployment } = await import('../src/server/publish');
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    const { id } = await deploy(await show(), (await show()).draft);
+    vi.setSystemTime(Date.now() + 60_000);
+    await refreshDeployment(id);
+    host.title = older.title;
+  };
+  expect(await hourly()).toEqual([]);
+  host.title = 'Three';
+  const [latest] = await store.deploymentsOf('overtaken');
+  expect(latest).toMatchObject({ state: 'ready', publishes: { fingerprint: (await fetchFeed('https://feeds.example/overtaken.xml')).fingerprint } });
+  expect([await hourly(), await hourly()]).toEqual([[], []]);
 });
 
 test('what was read of the last feed doesn’t count for the one a show is published from now', async () => {
@@ -390,6 +415,35 @@ test('feeds that never answer don’t keep the domains from being checked', asyn
   answer!();
   await pass;
   expect(domains).not.toContain('stray.example');
+});
+
+test('a site that was offline comes back though the domains are slow to check', async () => {
+  const { plan } = await published('renewed');
+  await plan({ state: 'paused', subscriptionId: 'sub_1' });
+  await hourly();
+  await plan({ state: 'active', subscriptionId: 'sub_1' });
+  const listDomains = hosting.listDomains.bind(hosting);
+  let answer = () => {};
+  const slow = new Promise<void>((done) => (answer = done));
+  vi.spyOn(hosting, 'listDomains').mockImplementation(async (...args) => (await slow, listDomains(...args)));
+  const pass = hourly();
+  try {
+    await vi.waitFor(async () => expect((await store.deploymentsOf('renewed'))[0]).toMatchObject({ state: 'building', publishes: {} }));
+  } finally {
+    answer();
+  }
+  expect(await pass).toEqual(['renewed']);
+});
+
+test('no show is always the last to have its feed read', async () => {
+  for (let i = 0; i < 6; i++) await published(`turn${i}`);
+  const first = new Set<string>();
+  for (let hour = 0; hour < 6; hour++) {
+    reads.length = 0;
+    await hourly();
+    for (const { url } of reads.slice(0, 4)) first.add(url);
+  }
+  expect(first.size).toBe(6);
 });
 
 test('a paused show’s feed isn’t read, and an edit made meanwhile is built after it resumes', async () => {

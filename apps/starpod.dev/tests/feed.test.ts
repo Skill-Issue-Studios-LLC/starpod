@@ -141,6 +141,20 @@ test('an address without a protocol is made stable, and words in an attribute st
   }
 });
 
+const andItem = (item: string) => fingerprint('</channel>', `<item><guid>x</guid>${item}</item></channel>`);
+test.each([
+  ['a trailer', '<itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://cdn.example/t.mp3" type="audio/mpeg"/>'],
+  ['an item with no file to play', '']
+])('an edit to %s, which the site leaves out, makes no difference', (_what, rest) => {
+  expect(andItem(`<title>Soon</title>${rest}`)).toBe(andItem(`<title>Coming soon</title>${rest}`));
+});
+
+test('a long run of letters in an attribute is read quickly', () => {
+  const start = performance.now();
+  fingerprint('>Shop<', `>Shop</a><img src="data:image/png;base64,${'A'.repeat(200_000)}"/><a><`);
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
 // Another hash for the same feed rebuilds every hosted show.
 test('a feed keeps its fingerprint from one release to the next', () => {
   expect(fingerprint()).toBe('ep-1:1:9efd17b032ca3ddda8e20759d76561849c60edf09e1ec530c03b683379dfff81');

@@ -21,7 +21,7 @@ const WORDS = /^(alt|title|aria-label)$/i;
 const stableHtml = (html: unknown) =>
   typeof html === 'string'
     ? html.replace(/<[a-z][^<>]*>/gi, (tag) =>
-        tag.replace(/([\w:-]+)\s*=\s*(["'])((?:https?:)?\/\/.*?)\2/gi, (whole, name: string, quote: string, url: string) =>
+        tag.replace(/(?<![\w:-])([\w:-]+)\s*=\s*(["'])((?:https?:)?\/\/.*?)\2/gi, (whole, name: string, quote: string, url: string) =>
           WORDS.test(name) ? whole : `${name}=${quote}${stableUrl(url.replaceAll('&amp;', '&'))}${quote}`
         )
       )
@@ -39,7 +39,9 @@ const links = (value: Linked | Linked[] | undefined) =>
  */
 function contentHash(xml: string): string {
   const { title, description, image, items } = parseFeed(xml);
-  const episodes = items.map((item) => [
+  // The site leaves out trailers, and items with no file to play.
+  const shown = items.filter((item) => item.itunes_episodeType !== 'trailer' && playable(item.enclosures).length > 0);
+  const episodes = shown.map((item) => [
     item.guid ?? '',
     item.title,
     item.published,

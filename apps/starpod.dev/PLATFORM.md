@@ -30,10 +30,11 @@ starpod.dev (this app, Astro on Vercel)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
-The Vercel team (`VERCEL_TEAM_ID`) is Studio's alone. Studio finds a show's
-project by its name, `starpod-<slug>`, and the hourly pass removes any
-domain on it that Studio has no record of, so a project of another workload
-in the same team could be adopted and stripped of its domains.
+The Vercel team (`VERCEL_TEAM_ID`) can hold other projects, but give none of
+them a name that starts with `starpod-`. Studio finds a show's project by its
+name, `starpod-<slug>`, and the hourly pass removes any domain on it that
+Studio has no record of, so another project with that name could be adopted
+and stripped of its domains.
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
 needs a Vercel account), so auth is **Better Auth** with magic links, on the
@@ -233,9 +234,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the edit out until the feed changes again. While a site is built from the
   last read, the cron sends that read's `ETag` and `Last-Modified`, and a 304
   ends the check. A feed whose address redirects is read in full every time. A
-  transcript or picture replaced at the same address goes unnoticed. Feeds
-  come last in the pass, so ones that never answer can't keep a takedown or the
-  domains from their turn.
+  transcript or picture replaced at the same address goes unnoticed. Takedowns
+  come first in the pass. Then the feeds and the domains are checked side by
+  side, so neither can use up the other's time, and each hour starts from
+  another feed, so slow ones don't keep the same shows waiting. A show
+  published while its feed is read is left to the next pass.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
