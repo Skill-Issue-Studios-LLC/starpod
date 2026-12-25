@@ -225,28 +225,33 @@ const getFeed = (url: string, headers?: Record<string, string>) =>
   });
 
 /** Fetches and parses a feed, without the Apple lookup. */
-export const fetchFeed = async (url: string) => snapshotOf(await getFeed(url), url);
+export const fetchFeed = async (url: string) => snapshotOf(await xmlOf(await getFeed(url)), url);
 
 /**
- * Reads a published feed for the hourly pass. A host that says it is as it
- * was last time (304) sends no body, and `feed.read` comes back as it is.
+ * Reads a published feed for the hourly pass, with the episodes to build from
+ * if it changed. A host that says it is as it was last time (304) sends no
+ * body, and `feed.read` comes back as it is.
  * That is asked only while the site is built from that read, so a host that
  * wrongly says "unchanged" can't keep a rebuild going every hour.
  */
-export async function checkFeed(url: string, feed: FeedSnapshot): Promise<FeedRead> {
+export async function checkFeed(url: string, feed: FeedSnapshot): Promise<{ read: FeedRead; episodes?: FeedEpisode[] }> {
   const last = feed.read?.url === url && feed.read.fingerprint === feed.fingerprint ? feed.read : undefined;
   const response = await getFeed(url, {
     ...(last?.etag && { 'if-none-match': last.etag }),
     ...(last?.lastModified && { 'if-modified-since': last.lastModified })
   });
-  if (last && response.status === 304) return last;
-  const { fingerprint } = await snapshotOf(response, url);
+  if (last && response.status === 304) return { read: last };
+  const xml = await xmlOf(response);
+  const { fingerprint } = snapshotOf(xml, url);
   const etag = response.headers.get('etag');
   const lastModified = response.headers.get('last-modified');
-  return { url, fingerprint, ...(etag && { etag }), ...(lastModified && { lastModified }) };
+  return {
+    read: { url, fingerprint, ...(etag && { etag }), ...(lastModified && { lastModified }) },
+    episodes: parseEpisodes(xml)
+  };
 }
 
-async function snapshotOf(response: Response, url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+async function xmlOf(response: Response): Promise<string> {
   if (!response.ok) {
     throw new FeedError(
       response.status === 404 || response.status === 410
@@ -254,7 +259,10 @@ async function snapshotOf(response: Response, url: string): Promise<Omit<FeedSna
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  const body = await response.text();
+  return response.text();
+}
+
+function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   try {
     return parseFeed(body, url);
   } catch {

@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: finish deleting shows, rebuild shows whose feed changed, reconcile domains
+  /api/cron/feeds         hourly: finish deleting shows, reconcile domains, rebuild shows whose feed changed
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -227,9 +227,15 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   starts a failing build's waits over. A fingerprint without a hash was saved
   before edits counted: if its episodes match, the pass adds the hash and
   builds nothing. Changing what the hash covers rebuilds every show. Four
-  feeds are read at once. While a site is built from the last read, the cron
-  sends that read's `ETag` and `Last-Modified`, and a 304 ends the check. A
-  transcript or picture replaced at the same address goes unnoticed.
+  feeds are read at once, and a slot is free again while the site is sent.
+  Studio builds from the read it checked. Vercel's build then fetches the feed
+  itself, so a host that gives it an older copy than Studio read twice leaves
+  the edit out until the feed changes again. While a site is built from the
+  last read, the cron sends that read's `ETag` and `Last-Modified`, and a 304
+  ends the check. A feed whose address redirects is read in full every time. A
+  transcript or picture replaced at the same address goes unnoticed. Feeds
+  come last in the pass, so ones that never answer can't keep the deletions
+  or the domains from their turn.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

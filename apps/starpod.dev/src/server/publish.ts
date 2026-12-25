@@ -124,20 +124,21 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
 /**
  * Publishes the show: the given settings, the draft by default, or, given
  * `rebuilds` (the publication they came from, null for none recorded),
- * the published ones again for a new episode or address. It needs a plan
- * that may go live, and publishes once the build is ready: see
- * refreshDeployment.
+ * the published ones again for a new episode or address. `read` gives the
+ * episodes of their feed. It needs a plan that may go live, and publishes
+ * once the build is ready: see refreshDeployment.
  */
 export async function deploy(
   show: Show,
   settings: ShowSettings = show.draft,
-  rebuilds?: Publication | null
+  rebuilds?: Publication | null,
+  read = readEpisodes
 ): Promise<Deployment> {
   const target = 'production';
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
   if (!canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
-  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
+  const { episodes, fingerprint } = await read(settings.rssFeed);
   let url = await siteUrl(show);
   let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
 
@@ -232,10 +233,10 @@ export class Busy extends Error {}
  * Rebuilds what is published, never the unpublished draft. Null when
  * nothing is published, or a newer publish is on its way or live.
  */
-export async function rebuildPublished(show: Show): Promise<Deployment | null> {
+export async function rebuildPublished(show: Show, read = readEpisodes): Promise<Deployment | null> {
   if (!show.published) return null;
   try {
-    return await deploy(show, show.published, show.publication);
+    return await deploy(show, show.published, show.publication, read);
   } catch (error) {
     if (error instanceof Superseded) return null;
     throw error;
@@ -398,8 +399,9 @@ export async function syncWithPlan(showId: string): Promise<void> {
  * or address to build or the site is offline, and the owner is told once.
  * An edit is built once two passes in a row read it: a feed that differs on
  * every read, for a reason fingerprint.ts doesn't know, never is.
+ * `fingerprint` is of the pass's read, and `read` gives its episodes.
  */
-export async function redeployIfStale(showId: string, fingerprint: string) {
+export async function redeployIfStale(showId: string, fingerprint: string, read = readEpisodes) {
   const show = await getShow(showId);
   if (!show?.published || !canGoLive(show.plan)) return null;
   // One rebuild at a time: the next pass looks again once it settles.
@@ -409,14 +411,15 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   const { replaced, offline } = await outOfPlace(show, deployments);
   const moved = replaced || show.publication?.siteUrl !== url;
   const { feed } = show;
-  const newEpisode = episodesIn(feed.fingerprint) !== episodesIn(fingerprint);
-  const edited = !sameFingerprint(feed.fingerprint, fingerprint) && feed.read?.fingerprint === fingerprint;
-  if (!newEpisode && !edited && !moved) return null;
+  if (!moved && sameFingerprint(feed.fingerprint, fingerprint)) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
-  if (last) {
-    // Resend may take a minute to answer, and the other shows and the domains need the pass's time.
-    waitUntil(tellOwner(show, last, offline));
-    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, feed.read?.fingerprint, Date.now())) return null;
+  // Whether or not this version is built: the site is behind the feed either way.
+  // Resend may take a minute to answer, and the other shows need the pass's time.
+  if (last) waitUntil(tellOwner(show, last, offline));
+  const newEpisode = episodesIn(feed.fingerprint) !== episodesIn(fingerprint);
+  if (!moved && !newEpisode && feed.read?.fingerprint !== fingerprint) return null;
+  if (last && !offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, feed.read?.fingerprint, Date.now())) {
+    return null;
   }
-  return rebuildPublished(show);
+  return rebuildPublished(show, read);
 }

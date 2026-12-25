@@ -16,7 +16,15 @@ let feeds: typeof import('../src/server/feed');
 let hosting: typeof import('../src/server/platform').platform.hosting;
 
 type Request304 = { etag: string | null; since: string | null };
-type Feed = { title: string; episodes: number; etag?: string; lastModified?: string; alwaysSame?: boolean; whileRead?: () => Promise<unknown> };
+type Feed = {
+  title: string;
+  episodes: number;
+  etag?: string;
+  lastModified?: string;
+  alwaysSame?: boolean;
+  redirectsTo?: string;
+  whileRead?: () => Promise<unknown>;
+};
 /** Each show's feed as its host has it now, by address. */
 const hosted = new Map<string, Feed>();
 const reads: Array<{ url: string; status: number } & Request304> = [];
@@ -44,6 +52,7 @@ beforeAll(async () => {
     const same =
       (asked.etag !== null && (feed.alwaysSame || asked.etag === feed.etag)) ||
       (asked.since !== null && asked.since === feed.lastModified);
+    if (feed.redirectsTo) return new Response(null, { status: 302, headers: { location: feed.redirectsTo } });
     reads.push({ url, status: same ? 304 : 200, ...asked });
     return same
       ? new Response(null, { status: 304 })
@@ -165,6 +174,62 @@ test('builds that keep failing wait longer and tell the owner once, though the f
   status.mockRestore();
 });
 
+test('the owner of a show whose edit can’t be built hears of it, though the feed has changed again since', async () => {
+  const { host } = await published('drafting');
+  const { platform } = await import('../src/server/platform');
+  const told = vi.spyOn(platform.mailer, 'sendRebuildFailing').mockResolvedValue();
+  const status = vi.spyOn(hosting, 'deploymentStatus').mockResolvedValue({ state: 'error', message: 'exit code 1' });
+  // Visitors keep the last build that worked, and the host says so.
+  const production = vi.spyOn(hosting, 'productionDeployment').mockImplementation(async () => {
+    const ready = (await store.deploymentsOf('drafting')).find((d) => d.state === 'ready');
+    return ready ? { id: ready.id, state: 'ready' } : null;
+  });
+  host.title = 'Two';
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([[], ['drafting'], ['drafting']]);
+  // Back to what the site shows: nothing is out of date.
+  host.title = 'One';
+  await hourly();
+  expect(told).not.toHaveBeenCalled();
+  for (const title of ['Three', 'Four', 'Five']) {
+    host.title = title;
+    expect(await hourly()).toEqual([]);
+  }
+  expect(told).toHaveBeenCalledOnce();
+  status.mockRestore();
+  production.mockRestore();
+});
+
+test('the edit that is built is the one two passes read, though its host answers differently right after', async () => {
+  const { host, show } = await published('two-minds');
+  host.title = 'Two';
+  await hourly();
+  const read = (await show()).feed.read!.fingerprint;
+  host.whileRead = async () => {
+    host.whileRead = async () => void (host.title = 'Three');
+  };
+  expect(await hourly()).toEqual(['two-minds']);
+  const [build] = await store.deploymentsOf('two-minds');
+  expect(build).toMatchObject({ state: 'building', publishes: { fingerprint: read } });
+  expect(reads).toHaveLength(2);
+});
+
+test('a show published from another feed while its last one is read is built from the new one', async () => {
+  const { host, show } = await published('switching');
+  const elsewhere = 'https://feeds.example/switched.xml';
+  hosted.set(elsewhere, { title: 'Elsewhere', episodes: 3 });
+  const fingerprint = (await feeds.fetchFeed(elsewhere)).fingerprint;
+  host.title = 'Won';
+  host.whileRead = async () => {
+    const { deploy, refreshDeployment } = await import('../src/server/publish');
+    const { id } = await deploy(await show(), { ...(await show()).draft, rssFeed: elsewhere });
+    vi.setSystemTime(Date.now() + 60_000);
+    await refreshDeployment(id);
+  };
+  await hourly();
+  const builds = await store.deploymentsOf('switching');
+  expect(builds[0]).toMatchObject({ publishes: { settings: { rssFeed: elsewhere }, fingerprint } });
+});
+
 test('shows published before edits counted aren’t rebuilt for it, and their next edit is noticed', async () => {
   const old = await published('old');
   const behind = await published('behind');
@@ -235,6 +300,30 @@ test('another feed is never asked about with the last one’s tag', async () => 
   expect(reads).toEqual([{ url: elsewhere, status: 200, etag: null, since: null }]);
 });
 
+test('a site that comes back is built though its feed says it hasn’t changed', async () => {
+  const { plan } = await published('resting', { etag: '"a"' });
+  await hourly();
+  await plan({ state: 'paused', subscriptionId: 'sub_1' });
+  await hourly();
+  await plan({ state: 'active', subscriptionId: 'sub_1' });
+  reads.length = 0;
+  expect(await hourly()).toEqual(['resting']);
+  expect(reads.map((read) => read.status)).toEqual([304, 200]);
+});
+
+test('a feed that starts to redirect, or stops, is read in full', async () => {
+  const { host } = await published('redirecting', { etag: '"a"', lastModified: 'Tue, 22 Dec 2026 10:00:00 GMT' });
+  await hourly();
+  // Another file with the same validators, as a host's move can leave.
+  const target = { ...host, title: 'Won' };
+  hosted.set('https://feeds.example/target.xml', target);
+  host.redirectsTo = 'https://feeds.example/target.xml';
+  expect([await hourly(), await hourly(), await hourly()]).toEqual([[], ['redirecting'], []]);
+  host.title = 'Direct';
+  delete host.redirectsTo;
+  expect([await hourly(), await hourly()]).toEqual([[], ['redirecting']]);
+});
+
 test('no more than four feeds are read at once, and one that fails holds up no other', async () => {
   for (let i = 0; i < 12; i++) await published(`many${i}`);
   hosted.delete('https://feeds.example/many0.xml');
@@ -242,6 +331,39 @@ test('no more than four feeds are read at once, and one that fails holds up no o
   await hourly();
   expect(mostOpen).toBe(4);
   expect(reads).toHaveLength(11);
+});
+
+test('sites that are being sent hold up no feed', async () => {
+  for (let i = 0; i < 6; i++) (await published(`sending${i}`)).host.episodes = 2;
+  const deploy = hosting.deploy.bind(hosting);
+  let sending = 0;
+  let allSending = () => {};
+  const all = new Promise<void>((done) => (allSending = done));
+  vi.spyOn(hosting, 'deploy').mockImplementation(async (...args) => {
+    if (++sending === 6) allSending();
+    await Promise.race([all, new Promise((done) => setTimeout(done, 500))]);
+    expect(sending).toBe(6);
+    return deploy(...args);
+  });
+  mostOpen = 0;
+  expect(await hourly()).toHaveLength(6);
+  expect(mostOpen).toBeLessThanOrEqual(4);
+  // Each was built from the one read of its feed.
+  expect(reads).toHaveLength(6);
+});
+
+test('feeds that never answer don’t keep the domains from being checked', async () => {
+  const { host, show } = await published('silent');
+  const { projectId } = await show();
+  await hosting.addDomain(projectId!, 'stray.example');
+  let answer: (() => void) | undefined;
+  host.whileRead = () => new Promise<void>((done) => (answer = done));
+  const pass = hourly();
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  const domains = await hosting.listDomains(projectId!);
+  answer!();
+  await pass;
+  expect(domains).not.toContain('stray.example');
 });
 
 test('a paused show’s feed isn’t read, and an edit made meanwhile is built after it resumes', async () => {

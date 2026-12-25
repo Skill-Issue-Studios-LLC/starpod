@@ -85,7 +85,9 @@ const NULL_BODY = new Set([204, 205, 304]);
 
 /**
  * `fetch` for a URL from outside: the response with its whole body read,
- * at most `maxBytes` of it. Throws NotPublic for a private destination
+ * at most `maxBytes` of it. `headers` go to `input` alone, not to where it
+ * redirects, and the answer from there comes without its validators: they
+ * say nothing about `input`. Throws NotPublic for a private destination
  * (redirects included) and TooLarge past the cap; network errors and
  * timeouts throw as fetch's do.
  */
@@ -108,13 +110,16 @@ export async function fetchPublic(
       await response.body?.cancel();
       if (hop === MAX_REDIRECTS) throw new NotPublic('too many redirects');
       url = new URL(location, url);
+      headers = undefined;
       continue;
     }
     const body = await readCapped(response, maxBytes);
+    const answered = new Headers(response.headers);
+    if (hop > 0) for (const validator of ['etag', 'last-modified']) answered.delete(validator);
     return new Response(NULL_BODY.has(response.status) ? null : body, {
       status: response.status,
       statusText: response.statusText,
-      headers: response.headers
+      headers: answered
     });
   }
 }
