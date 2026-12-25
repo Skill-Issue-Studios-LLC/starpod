@@ -336,7 +336,8 @@ number.
 file, Starpod falls back to the transcript referenced by the feed's
 `<podcast:transcript>` tag. Write speakers as `[00:01:23] **Name:** text` and
 the two most frequent speakers each get their own typeface in the live
-transcript beside the player.
+transcript beside the player. A transcript that puts the name before the time
+(`**Name:** [00:01:23] text`) gets the same live transcript.
 
 ## Search
 
