@@ -263,7 +263,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
      update show set project_id = 'put-away:' || project_id
      where deleting_at is not null and project_id not like 'put-away:%';
      ```
-  3. Roll back at once. Then run step 2 again, and once more five minutes
+  3. Roll back at once, soon after an hourly pass, so that the old version's
+     first one starts after the last run of step 2. Then run step 2 again, and once more five minutes
      later: the newer version may still be handling a request, for five minutes
      at most, and save another pause or deletion.
   4. While rolled back, a subscription that resumes doesn't bring its site

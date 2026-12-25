@@ -49,9 +49,9 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ confirm: typed.trim() })
     }).catch(() => null);
-    // Gone already, from another tab, is what this asked for.
+    // A 404 may mean that someone else has the show by now, so it goes back to the list without saying it was deleted.
     if (response?.ok || response?.status === 404) {
-      location.assign('/app?deleted');
+      location.assign(response.ok ? '/app?deleted' : '/app');
       return;
     }
     const body = (await response?.json().catch(() => null)) as { error?: string } | null | undefined;

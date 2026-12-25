@@ -53,6 +53,16 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   await address.fill(slug);
   await expect(confirm).toBeEnabled();
   await shot(page, 'delete-2-confirm');
+  // Someone else's by now, or gone: nobody is told that it was deleted.
+  await page.route('**/api/shows/*', (route) => route.fulfill({ status: 404, json: { error: 'No such show.' } }), { times: 1 });
+  const left = page.waitForRequest((request) => new URL(request.url()).pathname === '/app');
+  await confirm.click();
+  expect(new URL((await left).url()).search).toBe('');
+  // The list sends an owner with one show on to it.
+  await expect(section.getByRole('button', { name: 'Delete this show…' })).toBeVisible();
+  await hydrated(page);
+  await section.getByRole('button', { name: 'Delete this show…' }).click();
+  await address.fill(slug);
   await confirm.click();
 
   // It was the only one, so the owner is back where a show is made, and told.
