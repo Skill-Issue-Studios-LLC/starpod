@@ -61,7 +61,12 @@ async function cardArt(src: string | undefined, fallback: string) {
   }
 }
 
-const everyone = once(async () => {
+/**
+ * Everyone in the archive and how many episodes they are on, most first: the
+ * With filter's choices without the card art, for the search palette. Gathered
+ * once; empty when no episode names anyone.
+ */
+export const loadPeople = once(async (): Promise<Array<ArchiveChoice>> => {
   const counted = new Map<
     string,
     CastPerson & { count: number; hosted: number }
@@ -91,16 +96,6 @@ const everyone = once(async () => {
     (a, b) => b.count - a.count || a.label.localeCompare(b.label)
   );
 });
-
-/**
- * Everyone in the archive and how many episodes they are on, most first: the
- * With filter's choices without the card art, for the search palette (every
- * page). Gathered once; empty when no episode names anyone, and for a page
- * whose load failed.
- */
-export function loadPeople(): Promise<Array<ArchiveChoice>> {
-  return everyone().catch(() => []);
-}
 
 export async function loadArchive(episodes: Array<Episode>, show: Show) {
   const people = await peopleBySlug();

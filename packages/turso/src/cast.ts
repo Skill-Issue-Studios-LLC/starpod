@@ -35,7 +35,8 @@ function reason(error: unknown): string {
 }
 
 async function readCast(url: string, authToken?: string): Promise<Cast> {
-  const db = createDb(url, authToken);
+  const giveUp = new AbortController();
+  const db = createDb(url, authToken, giveUp.signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silence = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -82,6 +83,7 @@ async function readCast(url: string, authToken?: string): Promise<Cast> {
     return { people, appearances, sponsors, sponsorships };
   } finally {
     clearTimeout(timer);
+    giveUp.abort();
     db.$client.close();
   }
 }

@@ -1,13 +1,14 @@
 // @vitest-environment node
+import { once } from 'node:events';
 import { mkdtempSync, renameSync } from 'node:fs';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { pushSQLiteSchema } from 'drizzle-kit/api';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { tursoCast } from '@starpod/turso';
 import { createDb } from '@starpod/turso/db';
@@ -48,9 +49,23 @@ async function database() {
 
 /** A server that takes connections and never answers. */
 async function listen() {
-  const server = createServer(() => {}).listen(0, '127.0.0.1');
-  await new Promise((resolve) => server.once('listening', resolve));
-  return { port: (server.address() as AddressInfo).port, server };
+  const sockets: Array<Socket> = [];
+  const asked = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.push(socket);
+    socket.on('error', () => {});
+    socket.on('data', () => asked.add(socket));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  onTestFinished(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  return {
+    port: (server.address() as AddressInfo).port,
+    server,
+    asked
+  };
 }
 
 /** Loads the cast on a clock that runs fast between looks at real I/O. */
@@ -131,11 +146,18 @@ describe('tursoCast()', () => {
   });
 
   it('gives up on a connection that never answers', async () => {
-    const { port, server } = await listen();
+    const { port, asked } = await listen();
     await expect(loadFast(`http://127.0.0.1:${port}`)).rejects.toThrow(
       /ASTRO_DB_REMOTE_URL: no answer in 15 seconds/
     );
-    server.close();
+    // No try leaves its request running.
+    await vi.waitFor(() =>
+      expect([...asked].map((socket) => socket.closed)).toEqual([
+        true,
+        true,
+        true
+      ])
+    );
   });
 
   it('gives the code of an error with no message', async () => {
