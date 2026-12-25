@@ -58,6 +58,10 @@ describe('parseMarkdownCues with the speaker before the time', () => {
     expect(parseMarkdownCues(speakerFirst)).toEqual(parseMarkdownCues(timeFirst));
   });
 
+  it('counts no blank paragraph', () => {
+    expect(parseMarkdownCues('\n\n**Ada:** [00:00] Hello.\n\n')).toHaveLength(1);
+  });
+
   // Without lines of its own, the episode plays the feed's.
   it('finds no lines when only a few of many paragraphs open that way', () => {
     const untimed = Array.from({ length: 5 }, (_, n) => `Paragraph ${n} has no time.`);
