@@ -37,6 +37,7 @@ const { configuredHost } = await import('starpod/src/lib/people');
 
 describe('configuredHost with a shared display name', () => {
   it('finds no one, rather than guess which person is the host', async () => {
-    expect(await configuredHost('Robbie Wagner')).toBeUndefined();
+    expect(await configuredHost('robbie')).toBeUndefined();
+    expect(await configuredHost('robbie-2')).toBeUndefined();
   });
 });

@@ -36,10 +36,10 @@ const { configuredHost, peopleBySlug } = await import('starpod/src/lib/people');
 describe('configuredHost', () => {
   it('finds a configured host by the cast’s name for them', async () => {
     expect((await peopleBySlug()).get('one')?.[0]?.name).toBe('Robbie Wagner');
-    expect(await configuredHost('Robbie Wagner')).toEqual(rob);
+    expect(await configuredHost('robbie')).toEqual(rob);
   });
 
   it('finds no one for a guest', async () => {
-    expect(await configuredHost('Jane Guest')).toBeUndefined();
+    expect(await configuredHost('jane')).toBeUndefined();
   });
 });

@@ -50,14 +50,15 @@ const { configuredHost } = await import('starpod/src/lib/people');
 
 describe('configuredHost for a feed host who could be two people', () => {
   it('still finds a host the cast names surely', async () => {
-    expect(await configuredHost('Adam Argyle')).toBe(argyle);
+    expect(await configuredHost('argyle')).toBe(argyle);
   });
 
   it('finds no one when the name ties between two people in the cast', async () => {
-    expect(await configuredHost('Adam')).toBeUndefined();
+    expect(await configuredHost('adam')).toBeUndefined();
   });
 
   it('finds no one when two configured hosts share the name it matches', async () => {
-    expect(await configuredHost('Robbie Wagner')).toBeUndefined();
+    expect(await configuredHost('robbie-wagner')).toBeUndefined();
+    expect(await configuredHost('rob-wagner')).toBeUndefined();
   });
 });
