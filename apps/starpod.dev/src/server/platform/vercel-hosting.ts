@@ -116,6 +116,21 @@ export function vercelHosting(
     return project.id;
   }
 
+  /**
+   * The show's project by its name, for a show with no recorded ID, and
+   * whether anything was deployed to it. Setup stopped before it saved the
+   * ID, or the name is all they share: whose deployment is newest tells which.
+   */
+  async function findUnrecorded(slug: string, showCreatedAt: Date): Promise<{ id: string; deployed: boolean } | null> {
+    const id = await findProject(projectName(slug), showCreatedAt);
+    if (!id) return null;
+    const { deployments } = await vercel.deployments.getDeployments({ projectId: id, teamId, limit: 1 }, { timeoutMs: 10_000 });
+    if (deployments.length > 0 && !deployments[0].meta?.[STUDIO_REF]) {
+      throw new Error(`Project ${projectName(slug)} was found by its name, and its newest deployment is not marked as Studio's, so it may not be the show's`);
+    }
+    return { id, deployed: deployments.length > 0 };
+  }
+
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
@@ -123,8 +138,9 @@ export function vercelHosting(
       const name = projectName(slug);
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
+      const found = await findUnrecorded(slug, createdAt);
       const projectId =
-        (await findProject(name, createdAt)) ??
+        found?.id ??
         (
           await vercel.projects.createProject({
             teamId,
@@ -135,8 +151,7 @@ export function vercelHosting(
       // target it is given. A placeholder takes that slot, so the show's first
       // build is a real preview and every address serves only this until it
       // goes live. A project with any deployment already has its first one.
-      const { deployments } = await vercel.deployments.getDeployments({ projectId, teamId, limit: 1 });
-      if (deployments.length === 0) {
+      if (!found?.deployed) {
         if (!(await mayDeploy())) throw new Error(`Setting up ${name} was taken over`);
         await vercel.deployments.createDeployment({
           teamId,
@@ -155,15 +170,8 @@ export function vercelHosting(
     },
 
     async deleteProject({ slug, projectId, createdAt }, fence) {
-      const id = await findProject(projectId ?? projectName(slug), createdAt);
+      const id = projectId ? await findProject(projectId, createdAt) : (await findUnrecorded(slug, createdAt))?.id;
       if (!id) return;
-      if (!projectId) {
-        // Setup stopped before it recorded the ID, or the name is all they share. Whose deployment is newest tells which.
-        const { deployments } = await vercel.deployments.getDeployments({ projectId: id, teamId, limit: 1 }, { timeoutMs: 10_000 });
-        if (deployments.length > 0 && !deployments[0].meta?.[STUDIO_REF]) {
-          throw new Error(`Project ${projectName(slug)} was found by its name, and its newest deployment is not marked as Studio's, so it may not be the show's`);
-        }
-      }
       await fence();
       try {
         await vercel.projects.deleteProject({ idOrName: id, teamId }, { timeoutMs: 30_000 });

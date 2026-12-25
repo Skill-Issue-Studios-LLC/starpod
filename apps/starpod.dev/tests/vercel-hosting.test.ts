@@ -133,6 +133,8 @@ describe('deleting a show’s project', () => {
     const { hosting, deleteProject } = host(found, theirs);
     await expect(hosting.deleteProject(unrecorded, fence)).rejects.toThrow('starpod-fixture');
     expect(deleteProject).not.toHaveBeenCalled();
+    // Nor is it taken for the show's, which would record its ID.
+    await expect(hosting.ensureProject(show, async () => true)).rejects.toThrow('starpod-fixture');
     // One whose ID was recorded is the show's.
     await hosting.deleteProject({ ...show, projectId: 'prj_1' }, fence);
     expect(deleteProject).toHaveBeenCalledOnce();
