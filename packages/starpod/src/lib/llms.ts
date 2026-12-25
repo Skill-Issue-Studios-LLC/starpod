@@ -4,7 +4,6 @@ import { vercel } from 'virtual:starpod/config';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
-import type { CustomPage } from '../utils/pages';
 import { truncate } from '../utils/truncate';
 
 /**
@@ -148,8 +147,7 @@ export function generateLlmsTxt(
   show: Show,
   recentEpisodes: Episode[],
   config: StarpodConfig,
-  siteUrl?: URL,
-  pages: Array<CustomPage> = []
+  siteUrl?: URL
 ): string {
   const baseUrl = siteUrl?.origin || '';
   const hostNames = config.hosts.map((h) => h.name).join(', ');
@@ -168,11 +166,7 @@ export function generateLlmsTxt(
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
-  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n`;
-  for (const { path, title, description } of pages) {
-    content += `- [${literalLine(title)}](${baseUrl}/${path}.html.md)${description ? `: ${literalLine(description)}` : ''}\n`;
-  }
-  content += `\n`;
+  content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
 
   // Machine-readable endpoints, listed by name for discoverability
   content += generateDeveloperResourcesSection(show, config, siteUrl);
@@ -478,12 +472,11 @@ export function generateLlmsFullTxt(
   config: StarpodConfig,
   transcriptSlugs: Set<string>,
   siteUrl?: URL,
-  guestsBySlug = new Map<string, Array<string>>(),
-  pages: Array<CustomPage> = []
+  guestsBySlug = new Map<string, Array<string>>()
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
-  let content = `${generateLlmsTxt(show, [], config, siteUrl, pages)}\n`;
+  let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
   for (const episode of episodes) {
     const transcript = transcriptSlugs.has(episode.episodeSlug)

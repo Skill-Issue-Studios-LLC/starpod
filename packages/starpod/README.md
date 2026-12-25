@@ -107,7 +107,7 @@ The show:
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `components`, `customCss` and
-`head`. [`pages`](#custom-pages) adds pages of your own.
+`head`.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -289,59 +289,8 @@ meant for theming.
 
 ## Custom pages
 
-Write extra pages, such as a sponsor page, in the config with `pages`. Each
-has a `path`, a `title`, an optional `intro` and `description`, and a list
-of `sections`:
-
-```ts
-export default defineStarpodConfig({
-  // …
-  links: [{ label: 'Sponsor', href: '/sponsor', icon: 'sponsor' }],
-  pages: [
-    {
-      path: 'sponsor',
-      title: 'Sponsor the show',
-      intro: 'Put your brand in front of people who **listen**.',
-      sections: [
-        {
-          type: 'packages',
-          heading: 'Packages',
-          items: [
-            {
-              name: '30-second read',
-              price: '$500',
-              period: 'per episode',
-              includes: ['Read by a host', 'Linked in the show notes'],
-              link: { label: 'Buy now', href: 'https://buy.example.com/30' }
-            }
-          ]
-        },
-        { type: 'sponsors', heading: 'Who has sponsored us' }
-      ]
-    }
-  ]
-});
-```
-
-| Section     | Shows                                                                                               |
-| ----------- | --------------------------------------------------------------------------------------------------- |
-| `text`      | `body`, in markdown                                                                                 |
-| `packages`  | `items` for sale: `name`, `price`, `includes`, and optionally `period` and a `link`, such as a Stripe or Polar payment link |
-| `stats`     | `items` with a `value`, a `label` and an optional `detail`                                          |
-| `shares`    | `items` with a `label` and a `percent`, as bars                                                     |
-| `photos`    | `items` with a `src`, `alt` and optional `caption`; `src` is an http(s) URL, or the name of an `.avif`, `.jpeg`, `.jpg`, `.png` or `.webp` file in `src/img/pages/` |
-| `quotes`    | `items` with `text`, a `name`, and an optional `detail` and `href`                                  |
-| `questions` | `items` with a `question` and an `answer` in markdown                                               |
-| `sponsors`  | everyone in your cast source who has sponsored an episode                                           |
-| `buttons`   | `items` with a `label` and an `href`; the first is solid                                            |
-
-Every section can open with a `heading` and an `intro`. Markdown here is
-markdown only: raw HTML is dropped, from the page and from its markdown twin
-at `/<path>.html.md`. Each page also gets a line in `llms.txt`. A page isn't
-in the navigation until you add it to `links`.
-
-For anything these can't express, add a normal Astro page to your own
-`src/pages/`, composed from the package's building blocks:
+Starpod injects the core routes; anything else is a normal Astro page in
+your own `src/pages/`, composed from the package's building blocks:
 
 ```astro
 ---
@@ -358,11 +307,12 @@ Supported imports for custom pages: `starpod/layout`,
 `starpod/components/AdPackageCard`, `starpod/components/PageHeader` (a
 standalone page's display heading, with an optional lede in its slot), and
 `starpod/rss` (feed data). Link custom pages from the nav via `links` in your
-config.
+config. See
+[whiskey.fm's sponsor page](https://github.com/Skill-Issue-Studios-LLC/starpod/blob/main/src/pages/sponsor.astro)
+for a full reference.
 
 A page or redirect of yours at an episode's number, such as
-`src/pages/42.astro` or a page in `pages` with the path `42`, keeps that path.
-The episode is then at its slug only.
+`src/pages/42.astro`, keeps that path. The episode is then at its slug only.
 
 ## Transcripts
 

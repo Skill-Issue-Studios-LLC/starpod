@@ -19,7 +19,6 @@ import {
 
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
-import { PagesSchema, type CustomPage } from './pages';
 
 export type Host = {
   /**
@@ -123,13 +122,6 @@ export type StarpodConfig = {
    */
   links?: Array<NavLink>;
   /**
-   * Extra pages, such as a sponsor page: each a path, a title and a list of
-   * sections (text, packages, stats, shares, photos, quotes, questions,
-   * sponsors, buttons). Give one a place in the navigation with `links`. For
-   * anything these can't express, add an Astro page to your src/pages/.
-   */
-  pages?: Array<CustomPage>;
-  /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
    * `@starpod/turso`. Without one, episodes take their people from the
@@ -161,7 +153,7 @@ export type StarpodConfig = {
  * The show's own details: what `virtual:starpod/config` exports by default.
  * The integration serves the site options as named exports instead.
  */
-export type StarpodShow = Omit<StarpodConfig, 'cast' | 'components' | 'customCss' | 'head' | 'pages'>;
+export type StarpodShow = Omit<StarpodConfig, 'cast' | 'components' | 'customCss' | 'head'>;
 
 const CAST_MESSAGE =
   "cast must be a cast source: castFile('./cast.json') from 'starpod/cast', or tursoCast() from '@starpod/turso'";
@@ -244,7 +236,6 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   ),
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
-  pages: PagesSchema,
   cast: optional(
     object(
       {
