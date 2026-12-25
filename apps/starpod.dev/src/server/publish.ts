@@ -20,7 +20,7 @@ import { nextDeployment, startDeployment } from './deployment';
 import { readEpisodes } from './feed';
 import { episodesIn, sameFingerprint } from './fingerprint';
 import { releaseLock, waitForLock } from './lock';
-import type { Deployment, Publication, Show, ShowSettings } from './model';
+import type { Deployment, FeedSnapshot, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
@@ -178,7 +178,7 @@ export async function deploy(
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
     const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
     // A new episode or address may be what fixes it, so its waits start over.
-    const same = failed && sameInputs(failed, { fingerprint, siteUrl: url }, current.feed.read?.fingerprint);
+    const same = failed && sameInputs(failed, { fingerprint, siteUrl: url }, lastReadOf(current.feed, settings.rssFeed));
     const failedBefore = failed && { count: same ? failed.count : 0 };
     const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
@@ -386,6 +386,9 @@ export async function syncWithPlan(showId: string): Promise<void> {
   else if ((await outOfPlace(show, await deploymentsOf(showId))).replaced) await rebuildPublished(show);
 }
 
+/** What the last hourly pass read at `url`: the show may have been published from another feed since. */
+const lastReadOf = ({ read }: FeedSnapshot, url: string) => (read?.url === url ? read.fingerprint : undefined);
+
 /**
  * Rebuilds a live show whose site is out of date: its published feed has a
  * new episode or an edit, its address changed since its published build (a
@@ -394,7 +397,7 @@ export async function syncWithPlan(showId: string): Promise<void> {
  * the build is ready, so a failed build is tried again on a later pass: each
  * failure in a row waits longer (retryDue), unless there is a changed feed
  * or address to build or the site is offline, and the owner is told once.
- * An edit is built once two passes in a row read it: a feed that differs on
+ * An edit is built once two reads in a row have it: a feed that differs on
  * every read, for a reason fingerprint.ts doesn't know, never is.
  * `fingerprint` is of the pass's read, and `read` gives its episodes.
  */
@@ -413,9 +416,10 @@ export async function redeployIfStale(showId: string, fingerprint: string, read 
   // Whether or not this version is built: the site is behind the feed either way.
   // Resend may take a minute to answer, and the other shows need the pass's time.
   if (last) waitUntil(tellOwner(show, last, offline));
+  const lastRead = lastReadOf(feed, show.published.rssFeed);
   const newEpisode = episodesIn(feed.fingerprint) !== episodesIn(fingerprint);
-  if (!moved && !newEpisode && feed.read?.fingerprint !== fingerprint) return null;
-  if (last && !offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, feed.read?.fingerprint, Date.now())) {
+  if (!moved && !newEpisode && lastRead !== fingerprint) return null;
+  if (last && !offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, lastRead, Date.now())) {
     return null;
   }
   return rebuildPublished(show, read);

@@ -109,6 +109,7 @@ test.each([
   ['a signed photo', 'token=a', 'token=b'],
   ['a signed stream', 'hdnts=1', 'hdnts=2'],
   ['tracking in the notes', 'utm_source=feed', 'utm_source=rss'],
+  ['a cover among the files, which the site leaves out', '</item>', '<media:thumbnail url="https://cdn.example/1.jpg"/></item>'],
   ['space between tags', /\n */g, ' ']
 ])('the fingerprint stays the same with a change to %s', (_what, from, to) => {
   expect(fingerprint(from, to)).toBe(fingerprint());
@@ -130,6 +131,14 @@ test.each([
   ['the show’s description', 'About tea.', (text: string) => text]
 ])('words in %s that look like a parameter count as words', (_what, from, to) => {
   expect(fingerprint(from, to('Debugging ?token=old'))).not.toBe(fingerprint(from, to('Debugging ?token=new')));
+});
+
+test('an address without a protocol is made stable, and words in an attribute stay', () => {
+  const notes = (html: string) => fingerprint('>Shop<', `>Shop</a><img ${html}/><a><`);
+  expect(notes('src="//cdn.example/1.jpg?Expires=1&amp;Signature=a"')).toBe(notes('src="//cdn.example/1.jpg?Expires=2&amp;Signature=b"'));
+  for (const name of ['alt', 'title', 'aria-label']) {
+    expect(notes(`${name}="https://a.example/?token=old"`)).not.toBe(notes(`${name}="https://a.example/?token=new"`));
+  }
 });
 
 // Another hash for the same feed rebuilds every hosted show.

@@ -221,11 +221,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   of the feed. The hash leaves out what hosts rewrite without an edit, such as
   `lastBuildDate`, and signature, expiry and tracking parameters in links. A
   new episode is built on the pass that finds it. An edit is built once two
-  passes in a row read the same one, so a feed that reads differently every
+  reads in a row have the same one (a failed read counts as none), so a feed that reads differently every
   time is built only for new episodes. The same rule decides whether an edit
   starts a failing build's waits over. A fingerprint without a hash was saved
   before edits counted: if its episodes match, the pass adds the hash and
-  builds nothing. Changing what the hash covers rebuilds every show. Four
+  builds nothing. Changing what the hash covers rebuilds every show, and so
+  does going back to a version that has no hash. Four
   feeds are read at once, and a slot is free again while the site is sent.
   Studio builds from the read it checked. Vercel's build then fetches the feed
   itself, so a host that gives it an older copy than Studio read twice leaves
@@ -233,8 +234,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   last read, the cron sends that read's `ETag` and `Last-Modified`, and a 304
   ends the check. A feed whose address redirects is read in full every time. A
   transcript or picture replaced at the same address goes unnoticed. Feeds
-  come last in the pass, so ones that never answer can't keep the domains from
-  their turn.
+  come last in the pass, so ones that never answer can't keep a takedown or the
+  domains from their turn.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)

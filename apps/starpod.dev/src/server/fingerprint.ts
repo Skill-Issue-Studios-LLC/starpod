@@ -1,6 +1,7 @@
 // What a feed's fingerprint covers, and when two of them mean the same feed.
 import { createHash } from 'node:crypto';
 
+import { playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed } from 'starpod/src/lib/feed.ts';
 
 /** URL parameters that change while the link stays the same: signatures, their expiry, and tracking. */
@@ -13,12 +14,15 @@ const stableUrl = (url: unknown) =>
       })
     : url;
 
+/** Attributes that hold words, which stay as they are though they look like an address. */
+const WORDS = /^(alt|title|aria-label)$/i;
+
 /** HTML with the address in each attribute made stable, and the words it shows left alone, whatever they look like. */
 const stableHtml = (html: unknown) =>
   typeof html === 'string'
     ? html.replace(/<[a-z][^<>]*>/gi, (tag) =>
-        tag.replace(/=\s*(["'])(https?:.*?)\1/gi, (_, quote: string, url: string) =>
-          `=${quote}${stableUrl(url.replaceAll('&amp;', '&'))}${quote}`
+        tag.replace(/([\w:-]+)\s*=\s*(["'])((?:https?:)?\/\/.*?)\2/gi, (whole, name: string, quote: string, url: string) =>
+          WORDS.test(name) ? whole : `${name}=${quote}${stableUrl(url.replaceAll('&amp;', '&'))}${quote}`
         )
       )
     : html;
@@ -45,7 +49,7 @@ function contentHash(xml: string): string {
     item.itunes_episode,
     item.itunes_episodeType,
     stableUrl(item.itunes_image?.href),
-    links(item.enclosures),
+    links(playable(item.enclosures)),
     links(item.podcast_transcript),
     [stableUrl(item.video?.src), item.video?.type],
     item.people?.map(({ name, role, img, href }) => [name, role, stableUrl(img), stableUrl(href)])

@@ -12,12 +12,12 @@ export const prerender = false;
 const FEEDS_AT_ONCE = 4;
 
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end. Then
- * reconcileDomains takes off each project any domain Studio has no record
- * of, puts back any recorded one that is missing, and releases any never
- * verified in a week. Then it takes offline each published show whose plan
- * ended, and rebuilds each other one whose published feed has a new episode
- * or an edit, or whose site is still built for an old address or was offline.
+ * Hourly (vercel.json): settles builds no tab watched to the end, and takes
+ * offline each published show whose plan ended. Then reconcileDomains takes
+ * off each project any domain Studio has no record of, puts back any
+ * recorded one that is missing, and releases any never verified in a week.
+ * Then it rebuilds each other published show whose feed has a new episode or
+ * an edit, or whose site is still built for an old address or was offline.
  * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
  * dev` answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -29,9 +29,15 @@ export const GET: APIRoute = async ({ request }) => {
   // The feeds come last: hosts that don't answer can take the rest of the
   // function's time.
   await refreshBuildingDeployments();
+  const published = await publishedShows();
+  const offline = await Promise.allSettled(
+    published
+      .filter((show) => !canGoLive(show.plan))
+      .map(async (show) => ({ slug: show.slug, offline: Boolean(await takeOffline(show.id)) }))
+  );
   const reconciled = await Promise.allSettled(
     (await showsToReconcile()).map(async (show) => {
-      // One whose first Publish was never recorded isn't among the published ones below.
+      // One whose first Publish was never recorded isn't among the published ones above.
       // A failed takedown is retried next hour, and doesn't hold up the domains.
       if (!canGoLive(show.plan) && !show.published) {
         await takeOffline(show.id).catch((error: unknown) => console.error(`Takedown of ${show.slug} failed`, error));
@@ -43,10 +49,8 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
   const inTurn = atMost(FEEDS_AT_ONCE);
-  const results = await Promise.allSettled(
-    (await publishedShows()).map(async (show) => {
-      // An ended plan's site goes offline whatever its feed is doing.
-      if (!canGoLive(show.plan)) return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
+  const rebuilt = await Promise.allSettled(
+    published.filter((show) => canGoLive(show.plan)).map(async (show) => {
       // The feed the site was published from, which Publish may have changed.
       const url = show.published?.rssFeed ?? show.feed.url;
       const { read, episodes } = await inTurn(() => checkFeed(url, show.feed));
@@ -63,11 +67,12 @@ export const GET: APIRoute = async ({ request }) => {
       return { slug: show.slug, rebuilt: Boolean(deployment) };
     })
   );
+  const results = [...offline, ...rebuilt];
   const shows = results.map((result) =>
     result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
   );
   for (const result of results) {
-    if (result.status === 'rejected') console.error('Feed check failed', result.reason);
+    if (result.status === 'rejected') console.error('Takedown or feed check failed', result.reason);
   }
   return Response.json({
     shows,

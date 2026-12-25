@@ -230,6 +230,21 @@ test('a show published from another feed while its last one is read is built fro
   expect(builds[0]).toMatchObject({ publishes: { settings: { rssFeed: elsewhere }, fingerprint } });
 });
 
+test('what was read of the last feed doesn’t count for the one a show is published from now', async () => {
+  const { host, show } = await published('moved');
+  const elsewhere = 'https://feeds.example/moved-to.xml';
+  const next: Feed = { title: 'One', episodes: 1 };
+  hosted.set(elsewhere, next);
+  host.title = 'Won';
+  expect(await hourly()).toEqual([]);
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { id } = await deploy(await show(), { ...(await show()).draft, rssFeed: elsewhere });
+  vi.setSystemTime(Date.now() + 60_000);
+  await refreshDeployment(id);
+  next.title = 'Won';
+  expect([await hourly(), await hourly()]).toEqual([[], ['moved']]);
+});
+
 test('shows published before edits counted aren’t rebuilt for it, and their next edit is noticed', async () => {
   const old = await published('old');
   const behind = await published('behind');
@@ -350,6 +365,17 @@ test('sites that are being sent hold up no feed', async () => {
   expect(mostOpen).toBeLessThanOrEqual(4);
   // Each was built from the one read of its feed.
   expect(reads).toHaveLength(6);
+});
+
+test('a site whose plan ended goes offline before any domain is checked', async () => {
+  const { plan } = await published('ended');
+  await plan({ state: 'canceled', subscriptionId: 'sub_1' });
+  const calls: string[] = [];
+  const { takeOffline, listDomains } = hosting;
+  vi.spyOn(hosting, 'takeOffline').mockImplementation((...args) => (calls.push('offline'), takeOffline(...args)));
+  vi.spyOn(hosting, 'listDomains').mockImplementation((...args) => (calls.push('domains'), listDomains(...args)));
+  await hourly();
+  expect(calls).toEqual(['offline', 'domains']);
 });
 
 test('feeds that never answer don’t keep the domains from being checked', async () => {
