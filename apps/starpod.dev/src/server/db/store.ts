@@ -300,19 +300,29 @@ export async function countTrialShows(createdBy: string): Promise<number> {
   return row?.n ?? 0;
 }
 
+const madeAndDeleted = (createdBy: string) => and(eq(t.show.createdBy, createdBy), isNotNull(t.show.deletingAt));
+
+/** When each show the account created was deleted, whoever deleted it, oldest first: those that still have a row. */
+export async function deletionsOf(createdBy: string): Promise<Date[]> {
+  const rows = await db.select({ at: t.show.deletingAt }).from(t.show).where(madeAndDeleted(createdBy));
+  return rows.map(({ at }) => at!).sort((a, b) => a.getTime() - b.getTime());
+}
+
 /**
- * Creates the show, if its owner has created fewer than `maxTrials` that are
- * still on a trial, and says whether it did. Counted in the write itself, so
+ * Creates the show, if its owner has created fewer than `max.trials` that are
+ * still on a trial and fewer than `max.deleted` that were deleted and still
+ * have a row, and says whether it did. Counted in the write itself, so
  * requests at once can't all pass.
  */
-export async function createShowWithin(show: Show, maxTrials: number): Promise<boolean> {
+export async function createShowWithin(show: Show, max: { trials: number; deleted: number }): Promise<boolean> {
   const { state, ...plan } = show.plan;
   const now = Date.now();
   const result = await db.run(sql`
     insert into ${t.show} (id, owner_id, created_by, slug, feed, draft, build_seq, plan_state, plan, created_at, updated_at)
     select ${show.id}, ${show.ownerId}, ${show.ownerId}, ${show.slug}, ${JSON.stringify(show.feed)},
       ${JSON.stringify(show.draft)}, 0, ${state}, ${JSON.stringify(plan)}, ${now}, ${now}
-    where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial' and ${present}) < ${maxTrials}`);
+    where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial' and ${present}) < ${max.trials}
+      and (select count(*) from ${t.show} where ${madeAndDeleted(show.ownerId)}) < ${max.deleted}`);
   return result.rowsAffected > 0;
 }
 

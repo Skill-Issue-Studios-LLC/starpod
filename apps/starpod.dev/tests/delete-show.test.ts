@@ -555,6 +555,25 @@ describe('deleting a show', () => {
     expect(await store.deploymentsOf('spent')).toEqual([]);
   });
 
+  test('an account that deleted ten is refused another for just as long as it is told', async () => {
+    for (let i = 0; i < limits.DELETED_SHOWS_PER_ACCOUNT; i++) {
+      expect(await limits.canCreateShow(ada)).toEqual({ ok: true });
+      await deletion.deleteForOwner(await makeShow(`one-of-ten-${i}`));
+      pass(10 * MINUTE);
+    }
+    const refused = await limits.canCreateShow(ada);
+    if (refused.ok) throw new Error('Not refused');
+    const room = Date.now() + refused.retryAfterSeconds * 1000;
+    let passes = 0;
+    while (!(await limits.canCreateShow(ada)).ok) {
+      pass(HOUR);
+      passes++;
+      await deletion.finishDeletions();
+    }
+    expect(passes).toBeGreaterThan(20);
+    expect(Math.abs(Date.now() - room)).toBeLessThanOrEqual(HOUR);
+  });
+
   describe('a checkout open when its show is deleted', () => {
     const open = (showId: string) =>
       platform.billing.checkoutSubscription({ showId, ownerId: 'u1', email: ada.email, successUrl: '/app', cancelUrl: '/app' });

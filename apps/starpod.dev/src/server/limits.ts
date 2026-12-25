@@ -5,13 +5,18 @@
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import { countPreviews, countTrialShows, createShowWithin, deletionsOf, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
 
 /** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;
+/**
+ * Shows one account created that are deleted but still have a row. Deleting a trial makes room for another at once,
+ * while the row costs every hourly pass work until it goes.
+ */
+export const DELETED_SHOWS_PER_ACCOUNT = 10;
 /** Preview builds of one unpaid show a day, by one account. */
 export const PREVIEWS_PER_SHOW_PER_DAY = 20;
 /** Preview builds of unpaid shows one account may start an hour: what stops a bad actor first. */
@@ -27,7 +32,19 @@ export const IMAGES_PER_SHOW = 500;
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 /** The longest window previews are counted over. */
-export const COUNTED_MS = DAY_MS;
+const COUNTED_MS = DAY_MS;
+/**
+ * How long a Polar checkout can be paid for. Nothing closes one early. A
+ * payment made in time can go through later still: that one is the webhook's.
+ */
+const CHECKOUT_MS = 24 * HOUR_MS;
+/**
+ * How long a deleted show's row stays, so that the hourly pass can remove
+ * what arrives late: an upload that was under way, or the subscription of a
+ * checkout that was open. No limit counts its previews by then either. The
+ * hour is for requests that began just before the show was deleted.
+ */
+export const DELETED_KEPT_MS = Math.max(COUNTED_MS, CHECKOUT_MS) + HOUR_MS;
 
 export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
 export type Verdict = { ok: true } | Refusal;
@@ -62,13 +79,28 @@ function inAbout(seconds: number): string {
 const TOO_MANY_SHOWS: Refusal = {
   ok: false,
   message: `You can have ${TRIAL_SHOWS_PER_ACCOUNT} trial shows. Subscribe one to add another.`,
-  // Nothing frees up with time: a show subscribes or stays.
+  // Nothing frees up with time: a show subscribes, is deleted or stays.
   retryAfterSeconds: 0
 };
 
-/** Whether `account` may create another show: asked before its feed is read. */
-export async function canCreateShow(account: Account): Promise<Verdict> {
+/**
+ * Whether `account` may create another show: asked before its feed is read.
+ * Its deleted shows first, since subscribing would not help with those.
+ */
+export async function canCreateShow(account: Account, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
+  const deletions = await deletionsOf(account.id);
+  const over = deletions.length - DELETED_SHOWS_PER_ACCOUNT;
+  if (over >= 0) {
+    // The hourly pass removes a row once its time is up. One still there an hour later is stuck, and may stay.
+    const waits = deletions.map((at) => at.getTime() + DELETED_KEPT_MS + HOUR_MS - now).filter((ms) => ms > 0);
+    const wait = Math.ceil((waits[over] ?? HOUR_MS) / 1000);
+    return {
+      ok: false,
+      message: `${deletions.length} shows you made are still being deleted. Try again ${inAbout(wait)}.`,
+      retryAfterSeconds: wait
+    };
+  }
   return (await countTrialShows(account.id)) < TRIAL_SHOWS_PER_ACCOUNT ? OK : TOO_MANY_SHOWS;
 }
 
@@ -78,7 +110,9 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
     await saveShow(show);
     return OK;
   }
-  return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
+  if (await createShowWithin(show, { trials: TRIAL_SHOWS_PER_ACCOUNT, deleted: DELETED_SHOWS_PER_ACCOUNT })) return OK;
+  const verdict = await canCreateShow(account);
+  return verdict.ok ? { ok: false, message: 'Your shows just changed. Try again.', retryAfterSeconds: 0 } : verdict;
 }
 
 /** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */

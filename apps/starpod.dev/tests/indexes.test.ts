@@ -43,6 +43,7 @@ const queries: Record<string, () => Promise<unknown>> = {
   'countPreviews, everyone’s': () => store.countPreviews({ since }),
   buildingDeploymentIds: () => store.buildingDeploymentIds(),
   countTrialShows: () => store.countTrialShows('u1'),
+  deletionsOf: () => store.deletionsOf('u1'),
   showsOf: () => store.showsOf('nobody')
 };
 

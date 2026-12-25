@@ -352,9 +352,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   is kept with the owner who pressed it, and is ignored for anyone else.
 - **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
   every cap, and only it: an account creates at most 2 shows that are still
-  on a trial (claiming one is exempt), and previews of shows that can't go
-  live at most 20 a day for each show and 10 an hour in all; all accounts
-  together get 200 an hour. Every show builds one preview at a time; one
+  on a trial (claiming one is exempt), and none while 10 it created are deleted
+  but still have a row, since each costs every hourly pass work. It builds
+  previews of shows that can't go live at most 20 a day for each show and 10
+  an hour in all; all accounts together get 200 an hour. Every show builds one preview at a time; one
   building for ten minutes counts as stuck, and the host is asked before a
   build nobody watched holds up the next. A preview whose submission
   failed unclearly stays building too, since the host may have taken it:

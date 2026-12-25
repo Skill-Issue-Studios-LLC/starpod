@@ -13,26 +13,12 @@ import {
   renewLock,
   type LockKind
 } from './db/store';
-import { COUNTED_MS } from './limits';
+import { DELETED_KEPT_MS } from './limits';
 import { releaseLock, waitForLock } from './lock';
 import type { Show } from './model';
 import { imagesOf } from './photos';
 import { platform } from './platform';
 import { loaded } from './platform/on-first-call';
-
-const HOUR_MS = 60 * 60_000;
-/**
- * How long a Polar checkout can be paid for. Nothing closes one early. A
- * payment made in time can go through later still: that one is the webhook's.
- */
-const CHECKOUT_MS = 24 * HOUR_MS;
-/**
- * How long a deleted show's row stays, so that the hourly pass can remove
- * what arrives late: an upload that was under way, or the subscription of a
- * checkout that was open. No limit counts its previews by then either. The
- * hour is for requests that began just before the show was deleted.
- */
-const KEPT_MS = Math.max(COUNTED_MS, CHECKOUT_MS) + HOUR_MS;
 
 /**
  * Removes what a show marked deleted still has: its site, its photos and
@@ -50,7 +36,7 @@ export async function deleteShow(id: string, patienceMs = 0): Promise<void> {
   ]);
   const failures = removed.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
   if (failures.length > 0) throw new AggregateError(failures, `Show ${id} is not all gone`);
-  await forgetDeletedShow(id, new Date(Date.now() - KEPT_MS));
+  await forgetDeletedShow(id, new Date(Date.now() - DELETED_KEPT_MS));
 }
 
 /**
