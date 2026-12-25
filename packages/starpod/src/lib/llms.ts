@@ -179,6 +179,11 @@ export function generateLlmsTxt(
   if (config.platforms.pocketCasts) {
     content += `- [Listen on Pocket Casts](${config.platforms.pocketCasts})\n`;
   }
+  if (show.funding) {
+    // A lone parenthesis in the address would end the link early.
+    const url = show.funding.url.replace(/[\\()]/g, '\\$&');
+    content += `- [${literalLine(show.funding.label)}](${url})\n`;
+  }
 
   return content;
 }

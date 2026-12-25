@@ -1,0 +1,28 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+import { getShowInfo } from '../lib/rss';
+import { HeartIcon } from './icons';
+
+export type Props = Pick<HTMLAttributes<'a'>, 'class'>;
+
+const { funding } = await getShowInfo();
+---
+
+{
+  funding && (
+    <a
+      class:list={[
+        'support-link box-border flex max-w-full items-center font-semibold text-muted no-underline transition-colors hover:text-ink [&>svg]:flex-none',
+        Astro.props.class
+      ]}
+      href={funding.url}
+      rel="noopener"
+      target="_blank"
+      title={funding.label}
+    >
+      <HeartIcon size={18} />
+      <span class="min-w-0 truncate">{funding.label}</span>
+    </a>
+  )
+}
