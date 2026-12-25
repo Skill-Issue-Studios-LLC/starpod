@@ -109,7 +109,10 @@ const SPEAKER_FIRST =
  * would replace the feed's complete ones.
  */
 function timeFirstParagraphs(markdown: string): Array<string> {
-  const paragraphs = markdown.replace(/\r\n?/g, '\n').split(/\n{2,}/);
+  const paragraphs = markdown
+    .replace(/\r\n?/g, '\n')
+    .split(/\n{2,}/)
+    .filter((text) => text.trim());
   const speakerFirst = paragraphs.filter((text) => SPEAKER_FIRST.test(text));
   return speakerFirst.length > paragraphs.length / 2
     ? paragraphs.map((text) => text.replace(SPEAKER_FIRST, '$2 $1'))
