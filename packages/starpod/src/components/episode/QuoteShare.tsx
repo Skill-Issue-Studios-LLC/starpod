@@ -265,6 +265,9 @@ export default function QuoteShare({ episode, root }: Props) {
       return copyText(`${quote}\n${url}`);
     };
 
+    // Words selected before this started made their event unheard.
+    later();
+
     act.current = async (from) => {
       let range = selected;
       if (from === 'line' && line) {

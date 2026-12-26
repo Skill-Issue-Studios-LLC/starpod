@@ -697,6 +697,17 @@ test('selecting outside the transcript offers nothing, and letting go puts the o
   await expect(share).toBeHidden();
 });
 
+test('words selected before the page has started are offered too', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const words = document.querySelector('.ep-turn-text')!.firstChild!;
+      getSelection()!.setBaseAndExtent(words, 0, words, words.textContent!.length);
+    });
+  });
+  await page.goto(split.path);
+  await expect(page.getByRole('button', { name: 'Share this quote' })).toBeVisible();
+});
+
 test('Escape puts the offer away, from the words and from the offer itself', async ({ page }) => {
   await page.goto(split.path);
   const share = page.getByRole('button', { name: 'Share this quote' });
