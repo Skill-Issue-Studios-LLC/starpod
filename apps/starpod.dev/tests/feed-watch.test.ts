@@ -435,6 +435,24 @@ test('a site that was offline comes back though the domains are slow to check', 
   expect(await pass).toEqual(['renewed']);
 });
 
+test('a site that was offline is read in full before the feeds still waiting', async () => {
+  const { plan } = await published('first', { etag: '"a"' });
+  await hourly();
+  await plan({ state: 'paused', subscriptionId: 'sub_1' });
+  await hourly();
+  for (let i = 0; i < 11; i++) await published(`waiting${i}`);
+  await plan({ state: 'active', subscriptionId: 'sub_1' });
+  // An hour that starts from it.
+  const shows = await store.publishedShows();
+  const at = shows.findIndex((show) => show.id === 'first');
+  while (Math.floor(Date.now() / HOUR + 1) % shows.length !== at) vi.setSystemTime(Date.now() + HOUR);
+  reads.length = 0;
+  expect(await hourly()).toEqual(['first']);
+  const full = reads.findIndex((read) => read.url.endsWith('/first.xml') && read.status === 200);
+  expect(full).toBeGreaterThan(0);
+  expect(full).toBeLessThan(11);
+});
+
 test('no show is always the last to have its feed read', async () => {
   for (let i = 0; i < 6; i++) await published(`turn${i}`);
   const first = new Set<string>();

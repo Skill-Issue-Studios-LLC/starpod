@@ -1,7 +1,7 @@
 // What a feed's fingerprint covers, and when two of them mean the same feed.
 import { createHash } from 'node:crypto';
 
-import { playable } from 'starpod/src/lib/episode-slugs.ts';
+import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed } from 'starpod/src/lib/feed.ts';
 
 /** URL parameters that change while the link stays the same: signatures, their expiry, and tracking. */
@@ -39,9 +39,10 @@ const links = (value: Linked | Linked[] | undefined) =>
  */
 function contentHash(xml: string): string {
   const { title, description, image, items } = parseFeed(xml);
-  // The site leaves out trailers, and items with no file to play.
-  const shown = items.filter((item) => item.itunes_episodeType !== 'trailer' && playable(item.enclosures).length > 0);
-  const episodes = shown.map((item) => [
+  // An item with no slug, such as a trailer, isn't on the site. It can still move another's.
+  const slugs = episodeSlugs(items.map((item) => ({ ...item, title: String(item.title ?? '') })));
+  const episodes = items.flatMap((item, index) => (slugs[index] === undefined ? [] : [[
+    slugs[index],
     item.guid ?? '',
     item.title,
     item.published,
@@ -55,7 +56,7 @@ function contentHash(xml: string): string {
     links(item.podcast_transcript),
     [stableUrl(item.video?.src), item.video?.type],
     item.people?.map(({ name, role, img, href }) => [name, role, stableUrl(img), stableUrl(href)])
-  ]);
+  ]]));
   return createHash('sha256')
     .update(JSON.stringify([title, stableHtml(description), stableUrl(image), episodes]))
     .digest('hex');

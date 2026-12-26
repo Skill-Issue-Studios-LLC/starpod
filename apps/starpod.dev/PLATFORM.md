@@ -237,7 +237,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   transcript or picture replaced at the same address goes unnoticed. Takedowns
   come first in the pass. Then the feeds and the domains are checked side by
   side, so neither can use up the other's time, and each hour starts from
-  another feed, so slow ones don't keep the same shows waiting. A show
+  another feed, so slow ones don't keep the same shows waiting. A site that needs a second
+  read, such as one that was offline, goes ahead of the feeds still waiting. A show
   published while its feed is read is left to the next pass.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback

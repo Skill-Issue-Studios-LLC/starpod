@@ -149,6 +149,24 @@ test.each([
   expect(andItem(`<title>Soon</title>${rest}`)).toBe(andItem(`<title>Coming soon</title>${rest}`));
 });
 
+test('an edit to a trailer counts when it moves an episode to another address', () => {
+  // The undated one goes by the trailer's date, so which of the two is older changes.
+  const file = '<enclosure url="https://cdn.example/2.mp3" type="audio/mpeg"/>';
+  const feed = (trailerDate: string) =>
+    fingerprint(
+      '</channel>',
+      `<item><guid>a</guid><title>Same</title><pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>${file}</item>
+      <item><guid>b</guid><title>Same</title>${file}</item>
+      <item><guid>t</guid><title>Soon</title><pubDate>${trailerDate}</pubDate><itunes:episodeType>trailer</itunes:episodeType>${file}</item></channel>`
+    );
+  expect(feed('Tue, 01 Dec 2026 10:00:00 GMT')).not.toBe(feed('Tue, 15 Dec 2026 10:00:00 GMT'));
+});
+
+test('a feed whose item has no title, or a number for one, can be read', () => {
+  expect(() => fingerprint('<title>One</title>', '')).not.toThrow();
+  expect(() => fingerprint('<title>One<', '<title>1984<')).not.toThrow();
+});
+
 test('a long run of letters in an attribute is read quickly', () => {
   const start = performance.now();
   fingerprint('>Shop<', `>Shop</a><img src="data:image/png;base64,${'A'.repeat(200_000)}"/><a><`);
@@ -157,7 +175,7 @@ test('a long run of letters in an attribute is read quickly', () => {
 
 // Another hash for the same feed rebuilds every hosted show.
 test('a feed keeps its fingerprint from one release to the next', () => {
-  expect(fingerprint()).toBe('ep-1:1:9efd17b032ca3ddda8e20759d76561849c60edf09e1ec530c03b683379dfff81');
+  expect(fingerprint()).toBe('ep-1:1:ddd7459d8ef6cbf933cae89076b2c4eb0ede90a625a4500eec07335d6335cb00');
 });
 
 test('the episode count is read from the fingerprint', () => {

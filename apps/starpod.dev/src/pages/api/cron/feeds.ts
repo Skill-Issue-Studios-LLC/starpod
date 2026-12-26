@@ -55,11 +55,12 @@ export const GET: APIRoute = async ({ request }) => {
       const url = show.published?.rssFeed ?? show.feed.url;
       const { read, episodes } = await inTurn(() => checkFeed(url, show.feed));
       // The version checked is the version built. Only a site rebuilt for
-      // another reason than its feed needs a read of its own.
+      // another reason than its feed needs a read of its own, ahead of the
+      // feeds not looked at yet: it may be offline.
       const deployment = await redeployIfStale(
         show.id,
         read.fingerprint,
-        async (from) => (episodes ? { episodes, fingerprint: read.fingerprint } : inTurn(() => readEpisodes(from))),
+        async (from) => (episodes ? { episodes, fingerprint: read.fingerprint } : inTurn(() => readEpisodes(from), true)),
         show
       );
       // After, since redeployIfStale compares it with the read before.
@@ -94,18 +95,18 @@ function startingElsewhere(shows: Show[]): Show[] {
   return [...shows.slice(first), ...shows.slice(0, first)];
 }
 
-/** Runs each task given to it once fewer than `max` others are running. */
+/** Runs each task given to it once fewer than `max` others are running: the `next` one, or in the order given. */
 function atMost(max: number) {
   let running = 0;
   const waiting: Array<() => void> = [];
-  return async <T>(task: () => Promise<T>): Promise<T> => {
+  return async <T>(task: () => Promise<T>, next = false): Promise<T> => {
     if (running < max) running++;
-    else await new Promise<void>((start) => waiting.push(start));
+    else await new Promise<void>((start) => (next ? waiting.unshift(start) : waiting.push(start)));
     try {
       return await task();
     } finally {
-      const next = waiting.shift();
-      if (next) next();
+      const start = waiting.shift();
+      if (start) start();
       else running--;
     }
   };
