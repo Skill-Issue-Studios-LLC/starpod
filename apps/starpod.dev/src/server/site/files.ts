@@ -34,7 +34,7 @@ export function siteFiles(
   settings: ShowSettings,
   episodes: readonly FeedEpisode[]
 ): SiteFile[] {
-  const { theme, analytics, people, sponsors, ...rest } = settings;
+  const { theme, analytics, people, sponsors, collections = [], ...rest } = settings;
   // The site's hosts are the show's current ones. Starpod takes a host's
   // photo only as an http(s) URL; without one it shows its default avatar.
   // Links are rendered as hrefs, so only http(s) ones go through: a website
@@ -52,7 +52,7 @@ export function siteFiles(
     url: show.url,
     dashboard: show.dashboard ?? 'https://starpod.dev',
     analytics,
-    config: validateStarpodConfig({ ...rest, hosts })
+    config: validateStarpodConfig({ ...rest, ...(collections.length > 0 && { collections }), hosts })
   };
   const cast = castFileOf(people, sponsors, episodes);
   return [

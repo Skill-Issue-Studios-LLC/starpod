@@ -4,6 +4,7 @@ import type { ShowSettings } from '../server/model';
 
 type Person = ShowSettings['people'][number];
 type Sponsor = ShowSettings['sponsors'][number];
+type Collection = NonNullable<ShowSettings['collections']>[number];
 
 const PLATFORMS = [
   ['apple', 'Apple Podcasts link'],
@@ -59,6 +60,13 @@ const sponsorEdits = (old: Sponsor, now: Sponsor) => [
   ...(same([...old.episodes].sort(), [...now.episodes].sort()) ? [] : [`${now.name}’s episodes`])
 ];
 
+const collectionEdits = (old: Collection, now: Collection) => [
+  ...(old.title !== now.title ? [`${now.title}’s name`] : []),
+  ...((old.intro ?? '') !== (now.intro ?? '') ? [`${now.title}’s intro`] : []),
+  ...(same(old.episodes, now.episodes) && same(old.match, now.match) ? [] : [`${now.title}’s episodes`])
+];
+const named = (collections: Collection[] = []) => collections.map((c) => ({ ...c, id: c.slug, name: c.title }));
+
 /** Each change from `before` to `after`, as a short label. */
 export function changes(before: ShowSettings, after: ShowSettings): string[] {
   const out: string[] = [];
@@ -71,6 +79,7 @@ export function changes(before: ShowSettings, after: ShowSettings): string[] {
   }
   out.push(...listChanges(before.people, after.people, 'person', 'people', personEdits));
   out.push(...listChanges(before.sponsors, after.sponsors, 'sponsor', 'sponsors', sponsorEdits));
+  out.push(...listChanges(named(before.collections), named(after.collections), 'collection', 'collections', collectionEdits));
   if (!same(before.links ?? [], after.links ?? [])) out.push('Navigation links');
   if (before.analytics !== after.analytics) out.push('Analytics');
   if (before.rssFeed !== after.rssFeed) out.push('Feed address');

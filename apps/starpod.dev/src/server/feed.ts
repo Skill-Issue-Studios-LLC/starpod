@@ -117,6 +117,8 @@ export type FeedEpisode = {
   published: number;
   /** The episode's own `<podcast:person>` tags. */
   people: FeedPerson[];
+  /** The episode's `<itunes:keywords>`, for hosts that send them. */
+  keywords?: string[];
 };
 
 const PlainText = v.pipe(
@@ -144,7 +146,8 @@ const Episodes = v.array(
       []
     ),
     itunes_episode: v.optional(PlainText),
-    itunes_episodeType: v.optional(PlainText)
+    itunes_episodeType: v.optional(PlainText),
+    itunes_keywords: v.optional(PlainText, '')
   })
 );
 
@@ -156,18 +159,20 @@ const Episodes = v.array(
 export function parseEpisodes(xml: string): FeedEpisode[] {
   return v
     .parse(Episodes, parseStarpodFeed(xml).items)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
       const id = guid ?? audio?.url;
       if (!id) return [];
+      const keywords = itunes_keywords.split(',').map((word) => word.trim()).filter(Boolean);
       return [
         {
           id,
           title,
           ...(itunes_episode && { number: itunes_episode }),
           published: published || 0,
-          people
+          people,
+          ...(keywords.length > 0 && { keywords })
         }
       ];
     })

@@ -12,6 +12,8 @@ import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { useAutosave } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import CollectionPage from './CollectionPage';
+import CollectionsSection from './CollectionsSection';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
@@ -49,7 +51,7 @@ export type SettingsProps = {
   look: number;
   /** The feed's episodes, oldest first, for the people and sponsor pages. */
   episodes: EpisodeOption[];
-  /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
+  /** The page within settings: `people/<id>`, `sponsors/<id>`, `collections/<slug>`, or '' for all of them. */
   view: string;
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
@@ -63,6 +65,7 @@ const SECTIONS = [
   ['listen', 'Listen'],
   ['people', 'People'],
   ['sponsors', 'Sponsors'],
+  ['collections', 'Collections'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
   ['domain', 'Domain'],
@@ -140,6 +143,7 @@ export default function Settings(props: SettingsProps) {
   const [kind, id] = view.split('/');
   const person = kind === 'people' ? draft.people.find((p) => p.id === id) : undefined;
   const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
+  const collection = kind === 'collections' ? draft.collections?.find((c) => c.slug === id) : undefined;
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   // A production build's settings are published once it is ready, so a
@@ -239,7 +243,7 @@ export default function Settings(props: SettingsProps) {
               }}
               class="min-w-0 flex-1 truncate text-[14px] text-muted hover:text-ink"
             >
-              <span aria-hidden="true">‹ </span>All {kind === 'sponsors' ? 'sponsors' : 'people'}
+              <span aria-hidden="true">‹ </span>All {kind === 'sponsors' || kind === 'collections' ? kind : 'people'}
             </a>
           ) : (
           <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
@@ -336,6 +340,18 @@ export default function Settings(props: SettingsProps) {
                 onRemoved={() => open('', '#sponsors')}
               />
             </>
+          ) : collection ? (
+            <>
+              <h2 class="display mt-8 text-2xl">{collection.title || 'Unnamed'}</h2>
+              <CollectionPage
+                key={collection.slug}
+                collection={collection}
+                episodes={props.episodes}
+                siteUrl={siteUrl}
+                update={setDraft}
+                onRemoved={() => open('', '#collections')}
+              />
+            </>
           ) : (
             <p class="py-10 text-[15px] text-muted">
               Nothing is here. It may have been removed.{' '}
@@ -351,6 +367,14 @@ export default function Settings(props: SettingsProps) {
         <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
         <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
+        <CollectionsSection
+          base={base}
+          showTitle={show.title}
+          collections={draft.collections ?? []}
+          episodes={props.episodes}
+          update={setDraft}
+          open={open}
+        />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">

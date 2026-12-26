@@ -148,7 +148,8 @@ export function parseFeed(xml: string) {
         itunes_duration: textField('itunes:duration'),
         itunes_episode: textField('itunes:episode'),
         itunes_episodeType: textField('itunes:episodeType'),
-        itunes_image: field('itunes:image')
+        itunes_image: field('itunes:image'),
+        itunes_keywords: textField('itunes:keywords')
       };
     })
   };

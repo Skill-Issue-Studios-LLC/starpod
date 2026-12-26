@@ -49,10 +49,29 @@ export const ShowSettingsSchema = v.object({
       })
     )
   ),
+  /** Starpod's own option. `slug` stays as it was made, so a renamed one keeps its links. */
+  collections: v.optional(
+    v.array(
+      v.object({
+        slug: v.pipe(v.string(), v.minLength(1)),
+        title: v.string(),
+        intro: v.optional(v.string()),
+        /** Feed ids, in the order they play. */
+        episodes: v.pipe(
+          v.array(v.pipe(v.string(), v.minLength(1))),
+          v.check((ids) => new Set(ids).size === ids.length, 'An episode is listed twice.')
+        ),
+        /** Words that add every other episode with them in its title, as they come out. */
+        match: v.optional(v.array(v.string()))
+      })
+    )
+  ),
   theme: ThemeSchema,
   analytics: v.boolean()
 });
-export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
+export type ShowCollection = NonNullable<v.InferOutput<typeof ShowSettingsSchema>['collections']>[number];
+export type ShowSettings = Omit<StarpodConfig, 'hosts' | 'collections'> & {
+  collections?: ShowCollection[];
   people: Person[];
   sponsors: Sponsor[];
   theme: Theme;

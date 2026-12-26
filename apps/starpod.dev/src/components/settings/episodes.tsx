@@ -14,7 +14,7 @@ const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', 
 export const episodeName = (episode: EpisodeOption) =>
   episode.number ? `${episode.number}. ${episode.title}` : episode.title;
 
-function EpisodeLine(props: { episode: EpisodeOption }) {
+export function EpisodeLine(props: { episode: EpisodeOption }) {
   const { episode } = props;
   return (
     <span class="flex min-w-0 flex-1 items-baseline gap-3">
@@ -39,20 +39,10 @@ export function EpisodeList(props: {
   /** Why an episode is chosen without being listed by hand, e.g. a hosting run. */
   note?: (id: EpisodeId) => string | undefined;
 }) {
-  const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
-  const searchId = useId();
   const headingId = useId();
   const newest = useMemo(() => [...props.episodes].reverse(), [props.episodes]);
   const chosen = newest.filter((episode) => props.chosen.has(episode.id));
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = words.length
-    ? newest.filter(
-        (episode) =>
-          !props.chosen.has(episode.id) &&
-          words.every((word) => `${episode.number ?? ''} ${episode.title}`.toLowerCase().includes(word))
-      )
-    : [];
   const listed = showAll ? chosen : chosen.slice(0, SHOWN);
 
   return (
@@ -92,54 +82,78 @@ export function EpisodeList(props: {
           {showAll ? 'Show fewer' : `Show all ${chosen.length}`}
         </button>
       )}
-      <div class="space-y-2">
-        <label for={searchId} class="sr-only">
-          Find episodes to add to {props.label.toLowerCase()}
-        </label>
-        <input
-          id={searchId}
-          type="search"
-          placeholder="Find an episode by title or number"
-          value={query}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-          class={inputClass}
-        />
-        {words.length > 0 &&
-          (matches.length ? (
-            <div class="rounded-xl ring-1 ring-hair">
-              <ul class="max-h-72 divide-y divide-hair overflow-y-auto">
-                {matches.map((episode) => (
-                  <li key={episode.id}>
-                    <button
-                      type="button"
-                      class="flex w-full items-center gap-3 px-3.5 py-2 text-left transition hover:bg-raised"
-                      onClick={() => props.onChange([episode.id], true)}
-                    >
-                      <EpisodeLine episode={episode} />
-                      <span class="shrink-0 text-[13px] text-aqua">Add</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {matches.length > 1 && (
-                <div class="border-t border-hair px-3.5 py-2">
+      <EpisodeSearch label={props.label} newest={newest} chosen={props.chosen} onAdd={(ids) => props.onChange(ids, true)} />
+    </div>
+  );
+}
+
+/** Finds episodes by title or number, newest first, and adds one or all of them. */
+export function EpisodeSearch(props: {
+  label: string;
+  newest: readonly EpisodeOption[];
+  /** Left out of what is found. */
+  chosen: ReadonlySet<EpisodeId>;
+  onAdd: (ids: EpisodeId[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const searchId = useId();
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = words.length
+    ? props.newest.filter(
+        (episode) =>
+          !props.chosen.has(episode.id) &&
+          words.every((word) => `${episode.number ?? ''} ${episode.title}`.toLowerCase().includes(word))
+      )
+    : [];
+
+  return (
+    <div class="space-y-2">
+      <label for={searchId} class="sr-only">
+        Find episodes to add to {props.label.toLowerCase()}
+      </label>
+      <input
+        id={searchId}
+        type="search"
+        placeholder="Find an episode by title or number"
+        value={query}
+        onInput={(event) => setQuery(event.currentTarget.value)}
+        class={inputClass}
+      />
+      {words.length > 0 &&
+        (matches.length ? (
+          <div class="rounded-xl ring-1 ring-hair">
+            <ul class="max-h-72 divide-y divide-hair overflow-y-auto">
+              {matches.map((episode) => (
+                <li key={episode.id}>
                   <button
                     type="button"
-                    class={textButton}
-                    onClick={() => {
-                      props.onChange(matches.map((episode) => episode.id), true);
-                      setQuery('');
-                    }}
+                    class="flex w-full items-center gap-3 px-3.5 py-2 text-left transition hover:bg-raised"
+                    onClick={() => props.onAdd([episode.id])}
                   >
-                    Add all {matches.length}
+                    <EpisodeLine episode={episode} />
+                    <span class="shrink-0 text-[13px] text-aqua">Add</span>
                   </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p class="text-[14px] text-muted">No other episode matches “{query.trim()}”.</p>
-          ))}
-      </div>
+                </li>
+              ))}
+            </ul>
+            {matches.length > 1 && (
+              <div class="border-t border-hair px-3.5 py-2">
+                <button
+                  type="button"
+                  class={textButton}
+                  onClick={() => {
+                    props.onAdd(matches.map((episode) => episode.id));
+                    setQuery('');
+                  }}
+                >
+                  Add all {matches.length}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p class="text-[14px] text-muted">No other episode matches “{query.trim()}”.</p>
+        ))}
     </div>
   );
 }

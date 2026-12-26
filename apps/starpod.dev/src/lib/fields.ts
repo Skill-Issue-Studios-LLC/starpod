@@ -1,6 +1,7 @@
 // What the settings page works out from what you type: an icon from a link,
 // Overcast from Apple, and which fields would stop the site building.
 import type { NavLink } from 'starpod/config';
+import { queryTerms } from 'starpod/src/components/explorer/query.ts';
 
 import { currentHosts } from '../server/cast';
 import type { ShowSettings } from '../server/model';
@@ -54,6 +55,10 @@ export function urlProblem(value: string | undefined): string | null {
     return 'Use a full web address starting with https://';
   }
 }
+
+/** Why words can't pick episodes by title, or null. Starpod's own rule: its search drops symbols. */
+export const matchProblem = (words: string): string | null =>
+  queryTerms(words).some((term) => term.length > 1 || term > '\x7f') ? null : 'Use a word of two or more letters or digits.';
 
 export type Problem = { section: string; field: string; message: string };
 
@@ -109,6 +114,13 @@ export function draftProblems(draft: ShowSettings): Problem[] {
     if (message) {
       problems.push({ section: 'sponsors', field: `sponsors.${sponsor.id}.url`, message: `${who}: ${message}` });
     }
+  }
+  for (const collection of draft.collections ?? []) {
+    const who = collection.title.trim() || 'A collection';
+    const field = `collections.${collection.slug}`;
+    if (!collection.title.trim()) problems.push({ section: 'collections', field: `${field}.title`, message: `${who} needs a name.` });
+    const message = collection.match && matchProblem(collection.match[0] ?? '');
+    if (message) problems.push({ section: 'collections', field: `${field}.match`, message: `${who}, new episodes: ${message}` });
   }
   (draft.links ?? []).forEach((link, index) => {
     if (!link.label.trim() || !link.href.trim()) {

@@ -1,0 +1,65 @@
+// Collections a show could start from: the series its titles name, and the
+// keywords its host puts on episodes. Suggested, never made by themselves: a
+// phrase that repeats can be an ad credit as well as a series.
+import type { FeedEpisode } from '../server/feed';
+
+export type Suggestion = {
+  title: string;
+  /** Feed ids, oldest first: a series is played from its start. */
+  episodes: string[];
+  /** Words its titles share, so new episodes can join; none for a keyword. */
+  match?: string;
+};
+
+/** Episodes a group needs before it is worth a page. */
+const FEWEST = 3;
+/** A phrase on more of the episodes than this is the show's name or format, not a series. */
+const LARGEST_SHARE = 0.6;
+const MOST = 6;
+
+/** "Series: topic", "Series - topic", "Series | topic", "Series, Part 2", "Series #4", "Series with a guest". */
+const AFTER_SERIES = /\s*(?::\s|\s[-–—|]\s|,?\s(?:part|pt\.?|ep\.?|episode|vol\.?)\s*\d|\s#\d|\s\d+\b|\s(?:with|w\/|ft\.?|feat\.?|featuring)\s)/i;
+/** "Topic | Series" and "Topic - Series". */
+const BEFORE_SERIES = /.*\s[-–—|]\s/;
+
+const key = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Credits and the like in brackets are never a series. */
+const withoutBrackets = (title: string) => title.replace(/\s*[([][^)\]]*[)\]]/g, '').trim();
+
+function seriesIn(title: string): string[] {
+  const text = withoutBrackets(title);
+  const end = text.search(AFTER_SERIES);
+  const first = end > 0 ? text.slice(0, end) : '';
+  const last = BEFORE_SERIES.test(text) ? text.replace(BEFORE_SERIES, '') : '';
+  return [first, last].map((name) => name.trim()).filter((name) => key(name).length > 2);
+}
+
+/**
+ * The largest groups first, leaving out any whose episodes are all in one of
+ * `existing` already.
+ */
+export function suggestCollections(
+  showTitle: string,
+  episodes: readonly FeedEpisode[],
+  existing: ReadonlyArray<{ title: string; episodes?: string[] }> = []
+): Suggestion[] {
+  const groups = new Map<string, Suggestion>();
+  const add = (kind: 'series' | 'keyword', name: string, id: string) => {
+    const at = `${kind}:${key(name)}`;
+    const group = groups.get(at) ?? { title: name, episodes: [], ...(kind === 'series' && { match: name }) };
+    if (!group.episodes.includes(id)) group.episodes.push(id);
+    groups.set(at, group);
+  };
+  for (const { id, title, keywords } of episodes) {
+    for (const name of new Set(seriesIn(title))) add('series', name, id);
+    for (const word of keywords ?? []) add('keyword', word, id);
+  }
+  const made = existing.map((collection) => ({ title: key(collection.title), episodes: new Set(collection.episodes) }));
+  const seen = new Set([key(showTitle), ...made.map(({ title }) => title)]);
+  return [...groups.values()]
+    .filter(({ episodes: ids }) => ids.length >= FEWEST && ids.length <= episodes.length * LARGEST_SHARE)
+    .filter(({ episodes: ids }) => !made.some((collection) => ids.every((id) => collection.episodes.has(id))))
+    .toSorted((a, b) => b.episodes.length - a.episodes.length)
+    .filter(({ title }) => !seen.has(key(title)) && seen.add(key(title)))
+    .slice(0, MOST);
+}
