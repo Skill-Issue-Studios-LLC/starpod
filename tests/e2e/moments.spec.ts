@@ -698,13 +698,18 @@ test('selecting outside the transcript offers nothing, and letting go puts the o
 });
 
 test('words selected before the page has started are offered too', async ({ page }) => {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const words = document.querySelector('.ep-turn-text')!.firstChild!;
-      getSelection()!.setBaseAndExtent(words, 0, words, words.textContent!.length);
-    });
+  const selected = Promise.withResolvers<void>();
+  // The transcript's script waits for the selection.
+  const script = /InteractiveTranscript[^/]*\.js/;
+  await page.route(script, async (route) => {
+    await selected.promise;
+    await route.fallback();
   });
-  await page.goto(split.path);
+  const asked = page.waitForRequest(script);
+  await page.goto(split.path, { waitUntil: 'domcontentloaded' });
+  await asked;
+  await selectWords(page, '.ep-turn-text', 'made up');
+  selected.resolve();
   await expect(page.getByRole('button', { name: 'Share this quote' })).toBeVisible();
 });
 
