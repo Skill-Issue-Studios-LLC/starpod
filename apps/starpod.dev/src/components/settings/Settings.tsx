@@ -43,6 +43,8 @@ export type SettingsProps = {
    * onboarding) or failed, so a reload keeps its message and retry.
    */
   building: Deployment | null;
+  /** `building` is of the published settings, not of a draft. */
+  updating: boolean;
   /** Back from Standard's checkout. */
   subscribed: 'paid' | 'pending' | null;
   /** Which look for a pending payment this page is, from 1. */
@@ -147,13 +149,14 @@ export default function Settings(props: SettingsProps) {
   // published when it is, so a build resumed after a reload updates it too.
   const onScreen = useRef(draft);
   onScreen.current = draft;
-  const builds = useBuilds(show.id, show.ownerId, props.building, {
+  const builds = useBuilds(show.id, show.ownerId, props.building, props.updating, {
     beforeStart: save.flush,
     current: () => onScreen.current,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
     ready: (deployment, nowPublished) => {
-      // A site updated from its feed is what's published, so it is no preview of a draft that differs.
-      if (!builds.updating || !nowPublished || sameSettings(nowPublished, onScreen.current)) {
+      // A site updated from its feed is no preview of a draft that differs.
+      const built = deployment.publishes?.settings;
+      if (!builds.updating || !built || sameSettings(built, onScreen.current)) {
         setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
       }
       // What the server published, which is this build's settings unless a

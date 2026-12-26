@@ -129,7 +129,7 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
 /**
  * Whether `account` may rebuild `show` from its feed with nothing to publish,
  * and why not. Publish has no cap, so a day's many edits never hold back a fix.
- * Requests at once can't all pass, since a rebuild yields to one under way.
+ * The route asks underUpdateCap again as the build is recorded.
  */
 export async function canUpdate(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
   // Asked of the host, since nobody may have watched the last one finish.
@@ -138,6 +138,11 @@ export async function canUpdate(account: Account, show: Show, now = Date.now()):
   if (states.some((d) => d?.state === 'building')) {
     return { ok: false, message: 'Your site is already being built. Try again once it’s done.', retryAfterSeconds: 30 };
   }
+  return underUpdateCap(account, show, now);
+}
+
+/** Whether the show has had fewer builds today than stop an update. */
+export async function underUpdateCap(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
   const { count, oldest } = await countProductionBuilds(show.id, since(now).day);
   if (count < BUILDS_BEFORE_NO_UPDATE) return OK;

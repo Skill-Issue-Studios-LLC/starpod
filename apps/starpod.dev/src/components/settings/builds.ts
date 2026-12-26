@@ -27,6 +27,8 @@ export function useBuilds(
   /** The signed-in owner, whose Publish a checkout return carries out. */
   ownerId: string,
   initial: Deployment | null,
+  /** `initial` is a build of the published settings, so trying it again is an update, not a Publish. */
+  initiallyUpdating: boolean,
   events: {
     /**
      * Before a build starts: the draft must be saved. Answers with the draft
@@ -43,7 +45,7 @@ export function useBuilds(
 ) {
   const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
   // Whether the build is of the published settings, for the feed's changes, rather than of the draft.
-  const [updating, setUpdating] = useState(false);
+  const [updating, setUpdating] = useState(initiallyUpdating);
 
   const watching = build.state === 'building' ? build : null;
   const id = watching?.id ?? null;

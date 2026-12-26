@@ -20,6 +20,10 @@ if (!owned) Astro.response.status = 404;
 const deployments = owned ? (await deploymentsOf(owned.id)).filter((d) => d.offline === undefined) : [];
 const ready = deployments.find((d) => d.state === 'ready');
 const [latest] = deployments;
+// A Publish has a settings version of its own; a rebuild has the published one.
+const version =
+  latest?.state === 'building' ? latest.publishes?.seq : latest?.state === 'error' ? latest.failed?.seq : undefined;
+const updating = version !== undefined && version === owned?.publication?.seq;
 const live = owned && canGoLive(owned.plan);
 // The people and sponsor pages pick from these; settings still work without them.
 const episodes = owned ? await fetchEpisodes(owned.draft.rssFeed).catch(() => []) : [];
@@ -43,6 +47,7 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         siteUrl={await siteUrl(owned)}
         preview={ready?.state === 'ready' ? { url: ready.url } : null}
         building={latest && latest.state !== 'ready' ? latest : null}
+        updating={updating}
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
         look={look}
         episodes={episodes}

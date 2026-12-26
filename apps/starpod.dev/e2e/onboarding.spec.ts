@@ -148,7 +148,12 @@ for (const { width, height, name } of [
       await expect(page.getByText('Updating your site from your feed…')).toBeVisible();
       await expect(updateButton).toBeDisabled();
       await shot(page, `${name}-9-updating`);
+      // Followed after a reload, it is still an update, so trying it again wouldn't publish the edit.
+      await page.reload();
+      await hydrated(page);
+      await expect(page.getByText('Updating your site from your feed…')).toBeVisible();
       await expect(updateButton).toBeEnabled({ timeout: 15_000 });
+      await expect(page.getByText('1 change not published')).toBeVisible();
       await page.getByText('1 change not published').click();
       await expect(page.getByRole('listitem').filter({ hasText: /^Tagline$/ })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();

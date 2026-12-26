@@ -242,7 +242,11 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  const body = await response.text();
+  return snapshotOf(await response.text(), url);
+}
+
+/** The feed in `body`, or a FeedError saying what is there instead. */
+function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   try {
     return parseFeed(body, url);
   } catch {
@@ -274,7 +278,11 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
       if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
       return response.text();
     })
-    .then((xml) => ({ episodes: parseEpisodes(xml), fingerprint: parseFeed(xml, url).fingerprint }));
+    .then((xml) => {
+      // First: it says in words what is wrong with a page that is no feed.
+      const { fingerprint } = snapshotOf(xml, url);
+      return { episodes: parseEpisodes(xml), fingerprint };
+    });
   read.catch(() => {
     if (episodeLists.get(url)?.read === read) episodeLists.delete(url);
   });

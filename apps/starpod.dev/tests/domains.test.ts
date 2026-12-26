@@ -34,13 +34,15 @@ let cronFeedDown = false;
 // A feed the test of failing rebuilds adds episodes to.
 const growingFeed = 'https://example.com/growing.xml';
 let episodes = 1;
+let growingPage: string | undefined;
+let onGrowingRead: (() => Promise<void>) | undefined;
 const growingXml = () =>
   `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>Episode ${episodes - i}</title></item>`).join('')}</channel></rss>`;
 // A feed that, while it's read, has the show's subscription end.
 const cancelFeed = 'https://example.com/cancel.xml';
 vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) =>
   String(input) === growingFeed
-    ? Promise.resolve(new Response(growingXml()))
+    ? Promise.resolve(onGrowingRead?.()).then(() => new Response(growingPage ?? growingXml()))
     : String(input) === cancelFeed
     ? store.updateShow('canceling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } }).then(() => new Response(feedXml))
     : String(input) === cronFeed && cronFeedDown
@@ -1036,6 +1038,13 @@ test('a rebuild of published settings gives way to a newer publish', async () =>
   status.mockRestore();
 });
 
+/** Settles the show's builds as ready. */
+const refreshAll = async (showId: string, status: { mockResolvedValue: (value: { state: 'ready'; url: string }) => unknown }) => {
+  const { refreshDeployment } = await import('../src/server/publish');
+  status.mockResolvedValue({ state: 'ready', url: 'https://updating.example' });
+  for (const d of await store.deploymentsOf(showId)) if (d.state === 'building') await refreshDeployment(d.id);
+};
+
 test('Update from feed builds the published settings from the feed as it is now, one at a time', async () => {
   const { deploy, refreshDeployment } = await import('../src/server/publish');
   const { readEpisodes } = await import('../src/server/feed');
@@ -1060,6 +1069,36 @@ test('Update from feed builds the published settings from the feed as it is now,
   });
   status.mockResolvedValue({ state: 'building' });
   expect((await update('updating')).status).toBe(429);
+
+  // A Publish that finished with nobody watching is what the update builds.
+  await refreshAll('updating', status);
+  await deploy((await store.getShow('updating'))!, { ...settings, blurb: 'newer', rssFeed: growingFeed });
+  status.mockResolvedValue({ state: 'ready', url: 'https://updating.example' });
+  const newer = await update('updating');
+  expect(newer.status).toBe(202);
+  expect(await newer.json()).toMatchObject({ publishes: { settings: { blurb: 'newer' } } });
+
+  // The feed's address answers with a web page: said in words, and nothing is built.
+  await refreshAll('updating', status);
+  const before = (await store.deploymentsOf('updating')).length;
+  growingPage = '<html><body>Moved</body></html>';
+  const refused = await update('updating');
+  growingPage = undefined;
+  expect(refused.status).toBe(422);
+  expect((await refused.json()).error).toContain('That is a web page, not a feed.');
+  expect(await store.deploymentsOf('updating')).toHaveLength(before);
+
+  // The tenth build of the day lands while an update reads the feed.
+  while ((await store.deploymentsOf('updating')).length < 9) {
+    await deploy((await store.getShow('updating'))!, { ...settings, rssFeed: growingFeed });
+    await refreshAll('updating', status);
+  }
+  onGrowingRead = async () => {
+    onGrowingRead = undefined;
+    await store.saveDeployment('updating', { state: 'ready', id: 'tenth', target: 'production', url: 'https://updating.example' });
+  };
+  expect((await update('updating')).status).toBe(429);
+  expect(await store.deploymentsOf('updating')).toHaveLength(10);
 
   expect((await update('updating', 'u2')).status).toBe(404);
   await store.saveShow(showFor('lapsed-update', { state: 'canceled', subscriptionId: 'sub_1' }));
