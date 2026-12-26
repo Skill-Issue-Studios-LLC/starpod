@@ -152,7 +152,10 @@ export default function Settings(props: SettingsProps) {
     current: () => onScreen.current,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
     ready: (deployment, nowPublished) => {
-      setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
+      // A site updated from its feed is what's published, so it is no preview of a draft that differs.
+      if (!builds.updating || !nowPublished || sameSettings(nowPublished, onScreen.current)) {
+        setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
+      }
       // What the server published, which is this build's settings unless a
       // newer publish overtook it.
       if (nowPublished !== undefined) setPublished(nowPublished);
@@ -228,6 +231,23 @@ export default function Settings(props: SettingsProps) {
           >
             {address}
           </a>
+          {published && props.canGoLive && (
+            <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                class={quietButton}
+                aria-describedby="update-hint"
+                disabled={building || builds.build.state === 'checkout'}
+                onClick={() => void builds.update()}
+              >
+                Update from feed
+              </button>
+              <p id="update-hint" class="max-w-prose min-w-0 flex-1 basis-64 text-[14px] text-muted">
+                New episodes appear on their own within about an hour. Press this after you edit an episode, or your show’s
+                name or artwork, at your podcast host.
+              </p>
+            </div>
+          )}
         </div>
         <div class="sticky top-0 z-20 -mx-6 mt-4 flex items-center gap-3 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
@@ -368,6 +388,7 @@ export default function Settings(props: SettingsProps) {
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar
             build={builds.build}
+            updating={builds.updating}
             changes={changed}
             unpublished={unpublished}
             neverPublished={!published}
@@ -376,6 +397,7 @@ export default function Settings(props: SettingsProps) {
             siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}
+            onUpdate={() => void builds.update()}
             onDismiss={builds.dismiss}
             onShowSection={(section) => open('', `#${section}`)}
           />
@@ -397,7 +419,7 @@ export default function Settings(props: SettingsProps) {
             version={preview.version}
             theme={draft.theme}
             builtTheme={builtTheme}
-            building={building}
+            building={building && !builds.updating}
             failed={builds.build.state === 'error' && builds.build.target === 'preview' ? builds.build.message : null}
             onRetry={() => builds.start('preview')}
             address={address}

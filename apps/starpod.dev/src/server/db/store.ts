@@ -307,6 +307,22 @@ export async function countPreviews(which: Counted): Promise<{ count: number; ol
   return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
 }
 
+/** The show's production builds started since `since`, whatever started them, and when the earliest did. */
+export async function countProductionBuilds(showId: string, since: Date): Promise<{ count: number; oldest: Date | null }> {
+  const [row] = await db
+    .select({ count: count(), oldest: min(t.deployment.createdAt) })
+    .from(t.deployment)
+    .where(
+      and(
+        eq(t.deployment.showId, showId),
+        gte(t.deployment.createdAt, since),
+        sql`json_extract(${t.deployment.payload}, '$.target') = 'production'`,
+        sql`json_extract(${t.deployment.payload}, '$.offline') is null`
+      )
+    );
+  return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
+}
+
 const buildingPreview = (showId: string, since: Date) =>
   and(eq(t.deployment.showId, showId), eq(t.deployment.state, 'building'), isPreview, gte(t.deployment.createdAt, since));
 

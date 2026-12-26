@@ -140,6 +140,15 @@ for (const { width, height, name } of [
 
       // An edit after going live counts as one change.
       await page.getByLabel('Tagline').fill('Five minutes of silence, most weeks.');
+      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+      // Updating from the feed builds what is live, and leaves that edit unpublished.
+      const updateButton = page.getByRole('button', { name: 'Update from feed' });
+      await updateButton.click();
+      await expect(page.getByText('Updating your site from your feed…')).toBeVisible();
+      await expect(updateButton).toBeDisabled();
+      await shot(page, `${name}-9-updating`);
+      await expect(updateButton).toBeEnabled({ timeout: 15_000 });
       await page.getByText('1 change not published').click();
       await expect(page.getByRole('listitem').filter({ hasText: /^Tagline$/ })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();

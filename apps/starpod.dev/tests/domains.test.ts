@@ -1036,6 +1036,37 @@ test('a rebuild of published settings gives way to a newer publish', async () =>
   status.mockRestore();
 });
 
+test('Update from feed builds the published settings from the feed as it is now, one at a time', async () => {
+  const { deploy, refreshDeployment } = await import('../src/server/publish');
+  const { readEpisodes } = await import('../src/server/feed');
+  const { POST } = await import('../src/pages/api/shows/[id]/update');
+  const update = (id: string, user = 'u1') =>
+    POST({ params: { id }, locals: { signedIn: { user: { id: user, email: `${user}@example.com` } } } } as never) as Promise<Response>;
+  const show = { ...showFor('updating', { state: 'active', subscriptionId: 'sub_1' }), published: null };
+  await store.saveShow(show);
+  expect((await update('updating')).status).toBe(409);
+  const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://updating.example' });
+  await refreshDeployment((await deploy(show, { ...settings, rssFeed: growingFeed })).id);
+  await store.updateShow('updating', { draft: { ...settings, blurb: 'not published' } });
+
+  // Read when the settings page opened, just before the feed changed.
+  await readEpisodes(growingFeed);
+  episodes++;
+  const response = await update('updating');
+  expect(response.status).toBe(202);
+  expect(await response.json()).toMatchObject({
+    target: 'production',
+    publishes: { settings: { blurb: 'b' }, fingerprint: `ep-${episodes}:${episodes}` }
+  });
+  status.mockResolvedValue({ state: 'building' });
+  expect((await update('updating')).status).toBe(429);
+
+  expect((await update('updating', 'u2')).status).toBe(404);
+  await store.saveShow(showFor('lapsed-update', { state: 'canceled', subscriptionId: 'sub_1' }));
+  expect((await update('lapsed-update')).status).toBe(402);
+  status.mockRestore();
+});
+
 test('a rebuild yields while a Publish is being submitted, and a Publish waits its turn', async () => {
   const { deploy, rebuildPublished } = await import('../src/server/publish');
   // Published, so its project exists.

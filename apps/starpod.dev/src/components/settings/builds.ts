@@ -42,6 +42,8 @@ export function useBuilds(
   }
 ) {
   const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
+  // Whether the build is of the published settings, for the feed's changes, rather than of the draft.
+  const [updating, setUpdating] = useState(false);
 
   const watching = build.state === 'building' ? build : null;
   const id = watching?.id ?? null;
@@ -92,6 +94,7 @@ export function useBuilds(
     // Refused below, the bar goes back to what it was following, such as
     // a preview another tab started.
     const previous = build;
+    setUpdating(false);
     setBuild({ state: 'starting', target });
     const clicked = events.current();
     const saved = await events.beforeStart();
@@ -138,7 +141,16 @@ export function useBuilds(
     return true;
   }
 
-  return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
+  /** Rebuilds what is published from the feed as it is now. The draft stays as it is, published or not. */
+  async function update(): Promise<void> {
+    setUpdating(true);
+    setBuild({ state: 'starting', target: 'production' });
+    const response = await fetch(`/api/shows/${showId}/update`, { method: 'POST' }).catch(() => null);
+    const body = response?.ok ? ((await response.clone().json().catch(() => null)) as Deployment | null) : null;
+    setBuild(body ?? { state: 'error', id: '', target: 'production', message: await errorOf(response?.ok ? null : response) });
+  }
+
+  return { build, updating, start, update, dismiss: () => setBuild({ state: 'idle' }) };
 }
 
 // What Publish was pressed on before checkout, and by whom, kept for the
