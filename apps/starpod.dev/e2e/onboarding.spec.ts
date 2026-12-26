@@ -139,8 +139,10 @@ for (const { width, height, name } of [
       await expect(page.getByText('Your site is not live yet')).toHaveCount(0);
 
       // An edit after going live counts as one change.
+      // The reload below must find it: "Saved" still shows from before the edit.
+      const stored = page.waitForResponse((r) => r.url().endsWith('/draft') && r.request().method() === 'PUT' && r.ok());
       await page.getByLabel('Tagline').fill('Five minutes of silence, most weeks.');
-      await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+      await stored;
 
       // Updating from the feed builds what is live, and leaves that edit unpublished.
       const updateButton = page.getByRole('button', { name: 'Update from feed' });

@@ -5,7 +5,7 @@
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countProductionBuilds, countTrialShows, deploymentsOf, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import { countPreviews, countTrialShows, deploymentsOf, createShowWithin, getShow, previewBuildingSince, productionBuildsSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
@@ -144,12 +144,14 @@ export async function canUpdate(account: Account, show: Show, now = Date.now()):
 /** Whether the show has had fewer builds today than stop an update. */
 export async function underUpdateCap(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
-  const { count, oldest } = await countProductionBuilds(show.id, since(now).day);
-  if (count < BUILDS_BEFORE_NO_UPDATE) return OK;
-  const wait = secondsUntil(oldest, DAY_MS, now);
+  const builds = await productionBuildsSince(show.id, since(now).day);
+  // Publish has no cap, so there can be more than the limit: the one whose end leaves room.
+  const last = builds.at(-BUILDS_BEFORE_NO_UPDATE);
+  if (!last) return OK;
+  const wait = secondsUntil(last, DAY_MS, now);
   return {
     ok: false,
-    message: `Your site has been built ${count} times today. Try again ${inAbout(wait)}. New episodes still appear on their own.`,
+    message: `Your site has been built ${builds.length} times today. Try again ${inAbout(wait)}. New episodes still appear on their own.`,
     retryAfterSeconds: wait
   };
 }

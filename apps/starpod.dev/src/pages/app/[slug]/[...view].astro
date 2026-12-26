@@ -6,6 +6,7 @@ import Plain from '../../../layouts/Plain.astro';
 import { claimUrl } from '../../../server/claim';
 import { deploymentsOf, getShowBySlug } from '../../../server/db/store';
 import { draftFromFeed, fetchEpisodes } from '../../../server/feed';
+import { previewOf } from '../../../server/deployment';
 import { canGoLive } from '../../../server/plan';
 import { SITES_DOMAIN } from '../../../server/platform';
 import { siteUrl } from '../../../server/publish';
@@ -18,7 +19,7 @@ if (!owned) Astro.response.status = 404;
 
 // Offline pages (sent when the plan ended) are no build of the owner's to show.
 const deployments = owned ? (await deploymentsOf(owned.id)).filter((d) => d.offline === undefined) : [];
-const ready = deployments.find((d) => d.state === 'ready');
+const ready = owned && previewOf(deployments, owned.draft);
 const [latest] = deployments;
 // A Publish has a settings version of its own; a rebuild has the published one.
 const version =
@@ -45,7 +46,7 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         canGoLive={Boolean(live)}
         plan={owned.plan.state}
         siteUrl={await siteUrl(owned)}
-        preview={ready?.state === 'ready' ? { url: ready.url } : null}
+        preview={ready ? { url: ready.url } : null}
         building={latest && latest.state !== 'ready' ? latest : null}
         updating={updating}
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}

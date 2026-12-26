@@ -130,6 +130,9 @@ describe('updates from the feed', () => {
       retryAfterSeconds: 60 * 60
     });
     expect(await limits.canUpdate(staff, show, NOW)).toEqual({ ok: true });
+    // Publish may go past ten: it waits until fewer than ten are left, not for the first to pass.
+    await previews('live', 2, 5, 'ready', 'production');
+    expect(await limits.canUpdate(ada, show, NOW)).toMatchObject({ ok: false, retryAfterSeconds: (24 * 60 - 5) * 60 });
     // Another show has its own.
     expect(await limits.canUpdate(ada, await makeShow('second', 'ada', paid), NOW)).toEqual({ ok: true });
   });

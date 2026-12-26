@@ -1,7 +1,7 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
 import {
@@ -307,10 +307,10 @@ export async function countPreviews(which: Counted): Promise<{ count: number; ol
   return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
 }
 
-/** The show's production builds started since `since`, whatever started them, and when the earliest did. */
-export async function countProductionBuilds(showId: string, since: Date): Promise<{ count: number; oldest: Date | null }> {
-  const [row] = await db
-    .select({ count: count(), oldest: min(t.deployment.createdAt) })
+/** When each of the show's production builds since `since` started, whatever started them, earliest first. */
+export async function productionBuildsSince(showId: string, since: Date): Promise<Date[]> {
+  const rows = await db
+    .select({ at: t.deployment.createdAt })
     .from(t.deployment)
     .where(
       and(
@@ -319,8 +319,9 @@ export async function countProductionBuilds(showId: string, since: Date): Promis
         sql`json_extract(${t.deployment.payload}, '$.target') = 'production'`,
         sql`json_extract(${t.deployment.payload}, '$.offline') is null`
       )
-    );
-  return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
+    )
+    .orderBy(asc(t.deployment.createdAt));
+  return rows.map(({ at }) => at);
 }
 
 const buildingPreview = (showId: string, since: Date) =>

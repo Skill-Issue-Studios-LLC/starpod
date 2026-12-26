@@ -95,13 +95,14 @@ export function useBuilds(
   async function start(target: Target, only?: ShowSettings): Promise<boolean> {
     // Refused below, the bar goes back to what it was following, such as
     // a preview another tab started.
-    const previous = build;
+    const previous = { build, updating };
     setUpdating(false);
     setBuild({ state: 'starting', target });
     const clicked = events.current();
     const saved = await events.beforeStart();
     if (saved && only && !sameSettings(saved, only)) {
-      setBuild(previous);
+      setBuild(previous.build);
+      setUpdating(previous.updating);
       return false;
     }
     if (!saved) {
