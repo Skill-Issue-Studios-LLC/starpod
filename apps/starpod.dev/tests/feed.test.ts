@@ -141,6 +141,15 @@ test('an address without a protocol is made stable, and words in an attribute st
   }
 });
 
+test('markup quoted in an attribute is words, not an address', () => {
+  const notes = (html: string) => fingerprint('>Shop<', `>Shop</a><img ${html}/><a><`);
+  for (const quoted of ['src="https://a.example/?token=old"', '<a href="https://a.example/?token=old">']) {
+    expect(notes(`alt='${quoted}'`)).not.toBe(notes(`alt='${quoted.replace('old', 'new')}'`));
+  }
+  const signed = (token: string) => notes(`alt='a > b' src="https://a.example/1.jpg?token=${token}"`);
+  expect(signed('old')).toBe(signed('new'));
+});
+
 const andItem = (item: string) => fingerprint('</channel>', `<item><guid>x</guid>${item}</item></channel>`);
 test.each([
   ['a trailer', '<itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://cdn.example/t.mp3" type="audio/mpeg"/>'],
@@ -149,14 +158,17 @@ test.each([
   expect(andItem(`<title>Soon</title>${rest}`)).toBe(andItem(`<title>Coming soon</title>${rest}`));
 });
 
-test('an edit to a trailer counts when it moves an episode to another address', () => {
+test.each([
+  ['one title', 'Same', 'Same'],
+  ['one title written two ways', '<![CDATA[Same &amp; Co]]>', '<![CDATA[Same & Co]]>']
+])('an edit to a trailer counts when it moves an episode of %s to another address', (_what, dated, undated) => {
   // The undated one goes by the trailer's date, so which of the two is older changes.
   const file = '<enclosure url="https://cdn.example/2.mp3" type="audio/mpeg"/>';
   const feed = (trailerDate: string) =>
     fingerprint(
       '</channel>',
-      `<item><guid>a</guid><title>Same</title><pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>${file}</item>
-      <item><guid>b</guid><title>Same</title>${file}</item>
+      `<item><guid>a</guid><title>${dated}</title><pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>${file}</item>
+      <item><guid>b</guid><title>${undated}</title>${file}</item>
       <item><guid>t</guid><title>Soon</title><pubDate>${trailerDate}</pubDate><itunes:episodeType>trailer</itunes:episodeType>${file}</item></channel>`
     );
   expect(feed('Tue, 01 Dec 2026 10:00:00 GMT')).not.toBe(feed('Tue, 15 Dec 2026 10:00:00 GMT'));
@@ -167,9 +179,14 @@ test('a feed whose item has no title, or a number for one, can be read', () => {
   expect(() => fingerprint('<title>One<', '<title>1984<')).not.toThrow();
 });
 
-test('a long run of letters in an attribute is read quickly', () => {
+test.each([
+  ['letters in an attribute', `src="data:image/png;base64,${'A'.repeat(200_000)}"`],
+  ['quotes', '""'.repeat(2_000_000)],
+  ['tags that never close', `<a "' `.repeat(200_000)],
+  ['attributes that never close', `a="b' `.repeat(200_000)]
+])('a long run of %s is read quickly', (_what, html) => {
   const start = performance.now();
-  fingerprint('>Shop<', `>Shop</a><img src="data:image/png;base64,${'A'.repeat(200_000)}"/><a><`);
+  fingerprint('>Shop<', `>Shop</a><img ${html}/><a><`);
   expect(performance.now() - start).toBeLessThan(2000);
 });
 

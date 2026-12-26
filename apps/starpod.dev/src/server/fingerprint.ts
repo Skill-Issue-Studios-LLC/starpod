@@ -1,6 +1,7 @@
 // What a feed's fingerprint covers, and when two of them mean the same feed.
 import { createHash } from 'node:crypto';
 
+import { decodeEntities } from 'starpod/src/lib/entities.ts';
 import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed } from 'starpod/src/lib/feed.ts';
 
@@ -17,12 +18,18 @@ const stableUrl = (url: unknown) =>
 /** Attributes that hold words, which stay as they are though they look like an address. */
 const WORDS = /^(alt|title|aria-label)$/i;
 
+/** A tag, and an attribute in one. Each takes a quoted value whole, so nothing inside one is read as markup. */
+const TAG = /<[a-z](?:[^<>"']+|"[^"]*"|'[^']*')*/gi;
+const ATTRIBUTE = /(?<![\w:-])([\w:-]+)\s*=\s*(["'])([^]*?)\2/g;
+
 /** HTML with the address in each attribute made stable, and the words it shows left alone, whatever they look like. */
 const stableHtml = (html: unknown) =>
   typeof html === 'string'
-    ? html.replace(/<[a-z][^<>]*>/gi, (tag) =>
-        tag.replace(/(?<![\w:-])([\w:-]+)\s*=\s*(["'])((?:https?:)?\/\/.*?)\2/gi, (whole, name: string, quote: string, url: string) =>
-          WORDS.test(name) ? whole : `${name}=${quote}${stableUrl(url.replaceAll('&amp;', '&'))}${quote}`
+    ? html.replace(TAG, (tag) =>
+        tag.replace(ATTRIBUTE, (whole, name: string, quote: string, value: string) =>
+          WORDS.test(name) || !/^(https?:)?\/\//i.test(value)
+            ? whole
+            : `${name}=${quote}${stableUrl(value.replaceAll('&amp;', '&'))}${quote}`
         )
       )
     : html;
@@ -40,7 +47,7 @@ const links = (value: Linked | Linked[] | undefined) =>
 function contentHash(xml: string): string {
   const { title, description, image, items } = parseFeed(xml);
   // An item with no slug, such as a trailer, isn't on the site. It can still move another's.
-  const slugs = episodeSlugs(items.map((item) => ({ ...item, title: String(item.title ?? '') })));
+  const slugs = episodeSlugs(items.map((item) => ({ ...item, title: decodeEntities(String(item.title ?? '')) })));
   const episodes = items.flatMap((item, index) => (slugs[index] === undefined ? [] : [[
     slugs[index],
     item.guid ?? '',
