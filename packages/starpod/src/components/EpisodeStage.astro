@@ -89,6 +89,19 @@ const cast = await Promise.all(
   data-stage
   data-variant={variant}
 >
+  {
+    variant === 'page' && (
+      <script is:inline>
+        // Before first paint: a script that opens on other lines than its
+        // first ones (LiveScript.tsx) doesn't show those first, and the way
+        // out of a link's moment (StageControls.tsx) has its place. Arriving
+        // by a link, this runs too late: Layout.astro asks instead.
+        if (document.readyState === 'loading' && new URLSearchParams(location.search).has('t')) {
+          document.currentScript.parentElement.dataset.opensLater = 'load';
+        }
+      </script>
+    )
+  }
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
   <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>

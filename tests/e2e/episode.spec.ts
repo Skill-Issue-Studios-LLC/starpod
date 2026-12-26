@@ -718,7 +718,8 @@ test.describe('episode page review fixes', () => {
         'data-clamped',
         { timeout: 100 }
       );
-    }).toPass({ timeout: 10_000 });
+      // At a steady pace: a line holds two stops, its timestamp and its link.
+    }).toPass({ intervals: [100], timeout: 10_000 });
 
     await page.goto(longTranscript.path);
     await page
