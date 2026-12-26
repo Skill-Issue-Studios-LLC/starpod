@@ -1,22 +1,27 @@
 import type { APIRoute } from 'astro';
 
-import { publishedShows, showsToReconcile } from '../../../server/db/store';
+import { publishedShows, saveFeedRead, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
-import { fetchFeed } from '../../../server/feed';
+import { checkFeed, readEpisodes } from '../../../server/feed';
+import type { Show } from '../../../server/model';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
 
 export const prerender = false;
 
+/** Feeds read at once: each may be 25 MB, in memory until it is parsed. Its episodes are a small part of that. */
+const FEEDS_AT_ONCE = 4;
+
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end, takes
- * offline each published show whose plan ended, and rebuilds each other
- * one whose published feed has a new episode or whose site is still built
- * for an old address or was offline. Then reconcileDomains takes off each
- * project any domain Studio has no record of, puts back any recorded one
- * that is missing, and releases any never verified in a week. Vercel sends
- * CRON_SECRET as a bearer token. Without one set, only `astro dev`
- * answers: a deployed dashboard never lists its shows to anyone.
+ * Hourly (vercel.json): settles builds no tab watched to the end, and takes
+ * offline each published show whose plan ended. Then, side by side, it
+ * rebuilds each other published show whose feed has a new episode or an
+ * edit, or whose site is still built for an old address or was offline, and
+ * reconcileDomains takes off each project any domain Studio has no record
+ * of, puts back any recorded one that is missing, and releases any never
+ * verified in a week.
+ * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
+ * dev` answers: a deployed dashboard never lists its shows to anyone.
  */
 export const GET: APIRoute = async ({ request }) => {
   const secret = process.env.CRON_SECRET;
@@ -24,25 +29,18 @@ export const GET: APIRoute = async ({ request }) => {
     return new Response('Unauthorized', { status: 401 });
   }
   await refreshBuildingDeployments();
-  const results = await Promise.allSettled(
-    (await publishedShows()).map(async (show) => {
-      // An ended plan's site goes offline whatever its feed is doing.
-      if (!canGoLive(show.plan)) return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
-      // The feed the site was published from, which Publish may have changed.
-      const { fingerprint } = await fetchFeed(show.published?.rssFeed ?? show.feed.url);
-      const deployment = await redeployIfStale(show.id, fingerprint);
-      return { slug: show.slug, rebuilt: Boolean(deployment) };
-    })
+  const published = await publishedShows();
+  const offline = await Promise.allSettled(
+    published
+      .filter((show) => !canGoLive(show.plan))
+      .map(async (show) => ({ slug: show.slug, offline: Boolean(await takeOffline(show.id)) }))
   );
-  const shows = results.map((result) =>
-    result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
-  );
-  for (const result of results) {
-    if (result.status === 'rejected') console.error('Feed check failed', result.reason);
-  }
-  const reconciled = await Promise.allSettled(
-    (await showsToReconcile()).map(async (show) => {
-      // One whose first Publish was never recorded isn't in the pass above.
+  const toReconcile = await showsToReconcile();
+  // Neither waits for the other: hosts that don't answer, or domains that
+  // take long, can take the rest of the function's time.
+  const reconciling = Promise.allSettled(
+    toReconcile.map(async (show) => {
+      // One whose first Publish was never recorded isn't among the published ones above.
       // A failed takedown is retried next hour, and doesn't hold up the domains.
       if (!canGoLive(show.plan) && !show.published) {
         await takeOffline(show.id).catch((error: unknown) => console.error(`Takedown of ${show.slug} failed`, error));
@@ -50,8 +48,36 @@ export const GET: APIRoute = async ({ request }) => {
       return { slug: show.slug, ...(await reconcileDomains(show)) };
     })
   );
+  const inTurn = atMost(FEEDS_AT_ONCE);
+  const rebuilt = await Promise.allSettled(
+    startingElsewhere(published.filter((show) => canGoLive(show.plan))).map(async (show) => {
+      // The feed the site was published from, which Publish may have changed.
+      const url = show.published?.rssFeed ?? show.feed.url;
+      const { read, episodes } = await inTurn(() => checkFeed(url, show.feed));
+      // The version checked is the version built. Only a site rebuilt for
+      // another reason than its feed needs a read of its own, ahead of the
+      // feeds not looked at yet: it may be offline.
+      const deployment = await redeployIfStale(
+        show.id,
+        read.fingerprint,
+        async (from) => (episodes ? { episodes, fingerprint: read.fingerprint } : inTurn(() => readEpisodes(from), true)),
+        show
+      );
+      // After, since redeployIfStale compares it with the read before.
+      if (read !== show.feed.read) await saveFeedRead(show.id, read, show.publication?.build);
+      return { slug: show.slug, rebuilt: Boolean(deployment) };
+    })
+  );
+  const reconciled = await reconciling;
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
+  }
+  const results = [...offline, ...rebuilt];
+  const shows = results.map((result) =>
+    result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
+  );
+  for (const result of results) {
+    if (result.status === 'rejected') console.error('Takedown or feed check failed', result.reason);
   }
   return Response.json({
     shows,
@@ -62,3 +88,26 @@ export const GET: APIRoute = async ({ request }) => {
     )
   });
 };
+
+/** The shows from another one on each hour, so feeds that use up a pass's time don't keep the same ones waiting. */
+function startingElsewhere(shows: Show[]): Show[] {
+  const first = Math.floor(Date.now() / 3_600_000) % (shows.length || 1);
+  return [...shows.slice(first), ...shows.slice(0, first)];
+}
+
+/** Runs each task given to it once fewer than `max` others are running: the `next` one, or in the order given. */
+function atMost(max: number) {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return async <T>(task: () => Promise<T>, next = false): Promise<T> => {
+    if (running < max) running++;
+    else await new Promise<void>((start) => (next ? waiting.unshift(start) : waiting.push(start)));
+    try {
+      return await task();
+    } finally {
+      const start = waiting.shift();
+      if (start) start();
+      else running--;
+    }
+  };
+}

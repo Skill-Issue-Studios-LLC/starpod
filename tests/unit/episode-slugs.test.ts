@@ -91,6 +91,25 @@ describe('episodeSlugs', () => {
     expect(slugs(['Mail'], ['Mail'], ['Mail', 1])).toEqual(['mail-3', 'mail-2', 'mail']);
   });
 
+  it('counts on past a number that another title has', () => {
+    expect(slugs(['Mail'], ['Mail'], ['Mail'], ['Mail 4'], ['Mail'], ['Mail'])).toEqual([
+      'mail-6',
+      'mail-5',
+      'mail-3',
+      'mail-4',
+      'mail-2',
+      'mail'
+    ]);
+  });
+
+  it('is quick with one title all through a long feed', () => {
+    const start = performance.now();
+    const all = slugs(...Array.from({ length: 20_000 }, (): [string] => ['Mail']));
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(all.at(0)).toBe('mail-20000');
+    expect(new Set(all).size).toBe(20_000);
+  });
+
   it('never moves a link when a newer title asks for it', () => {
     expect(slugs(['Contact', 17])).toEqual(['contact-17']);
     expect(slugs(['Contact 17', 18], ['Contact', 17])).toEqual(['contact-17-18', 'contact-17']);

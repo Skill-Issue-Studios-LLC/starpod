@@ -1,6 +1,7 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
 import { emailOf, saveTold } from './db/store';
+import { episodesIn, sameFingerprint } from './fingerprint';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -30,16 +31,25 @@ export function failedRebuild(newestFirst: Deployment[], seq: number): FailedReb
 
 type Inputs = { fingerprint: string; siteUrl: string };
 
-/** Whether both are builds of the same episodes for the same address. */
-export const sameInputs = (a: Inputs, b: Inputs): boolean => a.fingerprint === b.fingerprint && a.siteUrl === b.siteUrl;
+/**
+ * Whether `wanted` is the same feed for the same address as `failed` was
+ * built from. An edit counts only if the last pass read it too (`lastRead`):
+ * a feed that differs on every read would never wait.
+ */
+export function sameInputs(failed: Inputs, wanted: Inputs, lastRead: string | undefined): boolean {
+  if (failed.siteUrl !== wanted.siteUrl) return false;
+  if (wanted.fingerprint === lastRead) return sameFingerprint(failed.fingerprint, wanted.fingerprint);
+  return episodesIn(failed.fingerprint) === episodesIn(wanted.fingerprint);
+}
 
-/** Whether to build again after `failed`: at once for a newer episode or address, else after its wait. */
+/** Whether to build again after `failed`: at once for a changed feed or address, else after its wait. */
 export function retryDue(
   failed: FailedRebuild['failed'],
   wanted: Inputs,
+  lastRead: string | undefined,
   now: number
 ): boolean {
-  if (!sameInputs(failed, wanted)) return true;
+  if (!sameInputs(failed, wanted, lastRead)) return true;
   const hours = WAIT_HOURS[Math.min(failed.count, WAIT_HOURS.length) - 1];
   return now - Date.parse(failed.startedAt) >= hours * HOUR_MS - SLACK_MS;
 }

@@ -20,7 +20,7 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
-  /api/cron/feeds         hourly: rebuild shows whose feed changed, reconcile domains
+  /api/cron/feeds         hourly: reconcile domains, rebuild shows whose feed changed
         │
         │ Platform (one interface, real or fake by env)
         ▼
@@ -30,10 +30,11 @@ starpod.dev (this app, Astro on Vercel)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
-The Vercel team (`VERCEL_TEAM_ID`) is Studio's alone. Studio finds a show's
-project by its name, `starpod-<slug>`, and the hourly pass removes any
-domain on it that Studio has no record of, so a project of another workload
-in the same team could be adopted and stripped of its domains.
+The Vercel team (`VERCEL_TEAM_ID`) can hold other projects, but give none of
+them a name that starts with `starpod-`. Studio finds a show's project by its
+name, `starpod-<slug>`, and the hourly pass removes any domain on it that
+Studio has no record of, so another project with that name could be adopted
+and stripped of its domains.
 
 Vercel for Platforms has no auth for our customers ("Sign in with Vercel"
 needs a Vercel account), so auth is **Better Auth** with magic links, on the
@@ -215,6 +216,30 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   notice carries the publication's number as Resend's idempotency key, so one
   that went out but wasn't noted doesn't arrive twice. It is sent beside the
   pass (`waitUntil`), which doesn't wait for Resend.
+- **Watching feeds.** The hourly cron compares each published feed's
+  fingerprint (`fingerprint.ts`) with the one its site was built from: the
+  newest episode's guid, the episode count, and a hash of what the site shows
+  of the feed. The hash leaves out what hosts rewrite without an edit, such as
+  `lastBuildDate`, and signature, expiry and tracking parameters in links. A
+  new episode is built on the pass that finds it. An edit is built once two
+  reads in a row have the same one (a failed read counts as none), so a feed that reads differently every
+  time is built only for new episodes. The same rule decides whether an edit
+  starts a failing build's waits over. A fingerprint without a hash was saved
+  before edits counted: if its episodes match, the pass adds the hash and
+  builds nothing. Changing what the hash covers rebuilds every show, and so
+  does going back to a version that has no hash. Four
+  feeds are read at once, and a slot is free again while the site is sent.
+  Studio builds from the read it checked. Vercel's build then fetches the feed
+  itself, so a host that gives it an older copy than Studio read twice leaves
+  the edit out until the feed changes again. While a site is built from the
+  last read, the cron sends that read's `ETag` and `Last-Modified`, and a 304
+  ends the check. A feed whose address redirects is read in full every time. A
+  transcript or picture replaced at the same address goes unnoticed. Takedowns
+  come first in the pass. Then the feeds and the domains are checked side by
+  side, so neither can use up the other's time, and each hour starts from
+  another feed, so slow ones don't keep the same shows waiting. A site that needs a second
+  read, such as one that was offline, goes ahead of the feeds still waiting. A show
+  published while its feed is read is left to the next pass.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
