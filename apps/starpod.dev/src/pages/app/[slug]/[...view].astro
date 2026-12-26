@@ -24,6 +24,8 @@ const live = owned && canGoLive(owned.plan);
 // The people and sponsor pages pick from these; settings still work without them.
 const episodes = owned ? await fetchEpisodes(owned.draft.rssFeed).catch(() => []) : [];
 const view = Astro.params.view ?? '';
+// Back from checkout, `subscribed` counts the looks for the payment.
+const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribed'))) || 1);
 ---
 
 <Plain title={owned ? owned.feed.title : 'Not found'} wide>
@@ -42,11 +44,12 @@ const view = Astro.params.view ?? '';
         preview={ready?.state === 'ready' ? { url: ready.url } : null}
         building={latest && latest.state !== 'ready' ? latest : null}
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
+        look={look}
         episodes={episodes}
         view={view}
         claimUrl={owned.claimToken ? claimUrl(Astro.url.origin, owned.claimToken) : null}
       >
-        <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} />
+        <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} paused={owned.plan.state === 'paused'} />
       </Settings>
     ) : (
       <section class="mx-auto max-w-md py-24 text-center">

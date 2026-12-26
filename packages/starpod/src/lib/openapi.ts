@@ -220,6 +220,43 @@ export function generateOpenApiSpec(
           }
         }
       },
+      '/people.html.md': {
+        get: {
+          operationId: 'getPeopleMarkdown',
+          summary: 'The hosts and guests with a page of their own, as markdown',
+          responses: {
+            '200': {
+              description: 'Markdown listing of people, linking each page',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
+      '/people/{person}.html.md': {
+        get: {
+          operationId: 'getPersonMarkdown',
+          summary: 'One host or guest as markdown: bio, links and episodes',
+          parameters: [
+            {
+              name: 'person',
+              in: 'path',
+              required: true,
+              description: 'The end of their page address, as listed in /people.html.md',
+              schema: { type: 'string' }
+            }
+          ],
+          responses: {
+            '200': {
+              description: 'Who they are and every episode they are on',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            },
+            '404': {
+              description: 'Unknown person, or one without a page',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
       '/{episodeSlug}.html.md': {
         get: {
           operationId: 'getEpisodeMarkdown',

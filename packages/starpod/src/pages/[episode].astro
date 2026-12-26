@@ -28,6 +28,7 @@ import {
 import { cleanTranscript } from '../lib/llms';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
+import { personHrefs, personPages } from '../lib/person-pages';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
 import {
   episodeTitle,
@@ -36,6 +37,7 @@ import {
   seriesId
 } from '../lib/seo';
 import { episodeSponsors } from '../lib/sponsors';
+import { talkOf } from '../lib/talk';
 import {
   getRssTranscriptParagraphs,
   type TranscriptParagraph
@@ -80,14 +82,7 @@ const hasTranscript = Boolean(Transcript) || Boolean(rssTranscript?.length);
 // Who speaks, by the names the transcript gives: their voice, when they are
 // first heard, and how much of the talking is theirs.
 const cues = hasTranscript ? ((await getEpisodeCues(episode)) ?? []) : [];
-const talk = new Map<string, { chars: number; first: number; voice?: number }>();
-for (const cue of cues) {
-  if (cue.n) {
-    const said = talk.get(cue.n) ?? { chars: 0, first: cue.s, voice: cue.v };
-    said.chars += cue.t.length;
-    talk.set(cue.n, said);
-  }
-}
+const talk = talkOf(cues);
 const talked = [...talk.values()].reduce((sum, said) => sum + said.chars, 0);
 
 // Speakers in the transcript's gutter speak in the stage's voices: the two who
@@ -160,14 +155,20 @@ const cast = sortCast(
   hostsAndGuests,
   starpodConfig.hosts.map((host) => host.name)
 );
+const pages = await personPages();
+const hrefOf = await personHrefs();
+const pageOf = (id: string) =>
+  pages.has(id) ? new URL(hrefOf(id), Astro.site).href : undefined;
 const hostPeople = await Promise.all(
   cast
     .filter((person) => person.isHost)
-    .map(async (host) => personOf(host.name, await configuredHost(host.name)))
+    .map(async (host) =>
+      personOf(host.name, await configuredHost(host.id), pageOf(host.id))
+    )
 );
 const guestPeople = cast
   .filter((person) => !person.isHost)
-  .map((guest) => personOf(guest.name));
+  .map((guest) => personOf(guest.name, undefined, pageOf(guest.id)));
 // Who in the cast is which of the transcript's speakers: one each, the
 // surest first, so a guest never takes a host's lines for sharing a surname.
 const speakerOf = matchNames(
@@ -186,6 +187,7 @@ const people = await Promise.all(
     const said = speaker ? talk.get(speaker) : undefined;
     return {
       id: person.id,
+      href: hrefOf(person.id),
       name: person.name,
       guest: !person.isHost,
       src: await faceOf(person.img, 128),
@@ -543,45 +545,17 @@ const documentLinkTag =
 
 <script>
   import '../components/episode/split';
-  import { focusInto } from '../components/episode/focus';
+  import { openPreview } from '../components/episode/preview';
 
   // The clamped previews (notes, transcript) open from their button, from
   // keyboard focus landing on something they cut off, and from find in page
   // (a hidden="until-found" group's beforematch). Nothing they hide is in the
-  // tab order meanwhile, and opening from the button moves focus to the
-  // first control it reveals, or failing that the section's heading.
-  const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
-
-  function open(box: HTMLElement, moveFocus: boolean) {
-    const clamp = box.querySelector<HTMLElement>('[data-clamped]');
-    if (!clamp) {
-      return;
-    }
-    const fold = clamp.getBoundingClientRect().bottom;
-    clamp.removeAttribute('data-clamped');
-    // Only the preview's own groups: other things in it (the transcript's
-    // jump markers) keep the hidden they were given.
-    clamp
-      .querySelectorAll<HTMLElement>('[hidden="until-found"]')
-      .forEach((group) => group.removeAttribute('hidden'));
-    box.querySelector<HTMLElement>('[data-ep-expand]')?.setAttribute('hidden', '');
-    if (moveFocus) {
-      const revealed = Array.from(
-        clamp.querySelectorAll<HTMLElement>(FOCUSABLE)
-      ).find((control) => control.getBoundingClientRect().top >= fold - 1);
-      if (revealed) {
-        revealed.focus();
-      } else {
-        focusInto(box.closest('section'));
-      }
-    }
-  }
-
+  // tab order meanwhile.
   document.addEventListener('click', (event) => {
     const button = (event.target as Element).closest?.('[data-ep-expand]');
     const box = button?.closest<HTMLElement>('.ep-clamp-box');
     if (box) {
-      open(box, true);
+      openPreview(box, true);
     }
   });
   document.addEventListener('focusin', (event) => {
@@ -596,7 +570,7 @@ const documentLinkTag =
       target.matches(':focus-visible') &&
       target.getBoundingClientRect().bottom > clamp.getBoundingClientRect().bottom + 1
     ) {
-      open(box, false);
+      openPreview(box, false);
     }
   });
   document.addEventListener(
@@ -606,7 +580,7 @@ const documentLinkTag =
         '.ep-clamp-box'
       );
       if (box) {
-        open(box, false);
+        openPreview(box, false);
       }
     },
     true

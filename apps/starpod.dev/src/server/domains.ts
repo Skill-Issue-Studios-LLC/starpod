@@ -198,7 +198,8 @@ async function viewOf(
         status: domainStatus({
           state: 'live',
           name,
-          canGoLive: canGoLive(show.plan)
+          canGoLive: canGoLive(show.plan),
+          paused: show.plan.state === 'paused'
         })
       };
   }
@@ -314,6 +315,9 @@ async function barredFromNewDomains(show: Show): Promise<boolean> {
   return Boolean(show.published) || mayServe(show, await deploymentsOf(show.id));
 }
 
+const noNewDomain = (show: Show) =>
+  fail(402, `${show.plan.state === 'paused' ? 'Resume' : 'Renew'} Standard to connect a domain to your site.`);
+
 export async function connectDomain(
   show: Show,
   input: string
@@ -333,7 +337,7 @@ export async function connectDomain(
     const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
     if (existing && !unfinished) return null;
     if (await barredFromNewDomains(fresh)) {
-      return fail(402, 'Renew Standard to connect a domain to your site.');
+      return noNewDomain(fresh);
     }
     if (!existing) {
       const [current] = await domainsOf(show.id);
@@ -355,7 +359,7 @@ export async function connectDomain(
       // go of it first, keeping the row until it has.
       if (existing) await detach(projectId, name, fence);
       await deleteDomain(show.id, name, token);
-      return fail(402, 'Renew Standard to connect a domain to your site.');
+      return noNewDomain(latest ?? fresh);
     }
     try {
       await attach(projectId, name, fence);

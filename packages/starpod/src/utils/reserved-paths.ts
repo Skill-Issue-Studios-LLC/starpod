@@ -10,6 +10,7 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'for-llms',
   'index',
   'pagefind',
+  'people',
   'transcript-index'
 ]);
 

@@ -1,0 +1,55 @@
+---
+import PageHeader from '../components/PageHeader.astro';
+import PersonFace from '../components/PersonFace.astro';
+import Layout from '../layouts/Layout.astro';
+import { personFact } from '../lib/cast';
+import { faceOf } from '../lib/people';
+import { hostsAndGuests } from '../lib/person-pages';
+import { getShowInfo } from '../lib/rss';
+
+const show = await getShowInfo();
+const groups = await Promise.all(
+  (await hostsAndGuests()).map(async ({ label, people }) => ({
+    id: label.toLowerCase(),
+    label,
+    people: await Promise.all(
+      people.map(async (person) => ({
+        fact: personFact({ count: person.episodes.length, host: person.host }),
+        href: `/people/${person.slug}`,
+        name: person.name,
+        src: await faceOf(person.img, 128)
+      }))
+    )
+  }))
+);
+---
+
+<Layout description={`The hosts and guests of ${show.title}, and the episodes each is on.`} title="People">
+  <div class="relative z-10">
+    <PageHeader title="People">
+      <p class="m-0">The hosts and guests of {show.title}, and the episodes each is on.</p>
+    </PageHeader>
+    {
+      groups.map(({ id, label, people }) => (
+        <section aria-labelledby={id} class="mt-12 first-of-type:mt-0">
+          <h2 class="section-title" id={id}>
+            {label} <span class="text-md text-muted font-medium">{people.length}</span>
+          </h2>
+          <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-x-6 gap-y-2">
+            {people.map(({ fact, href, name, src }) => (
+              <li>
+                <a class="group flex items-center gap-3.5 py-1.5 no-underline" href={href}>
+                  <PersonFace size={56} src={src} />
+                  <span class="flex min-w-0 flex-col gap-0.5">
+                    <span class="text-ink group-hover:text-accent-ink leading-5 font-demibold transition-colors">{name}</span>
+                    <span class="person-fact text-sm text-muted leading-4.5 font-medium tabular-nums">{fact}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </div>
+</Layout>
