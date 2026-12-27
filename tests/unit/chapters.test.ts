@@ -139,6 +139,19 @@ describe('findNotesChapters', () => {
     expect(found.chapters).toHaveLength(3);
     expect(found.notes).toBe(notes);
   });
+
+  test('leaves a list that is all one link in the notes', () => {
+    const all = (before: string) =>
+      `${before}<a href="https://example.com">${list('00:00 One', '10:00 Two', '40:00 Three')}</a>`;
+    expect(findNotesChapters(all('<p>Hello.</p>'), HOUR)).toMatchObject({
+      chapters: { length: 3 },
+      notes: all('<p>Hello.</p>')
+    });
+    // A link that closed before the list is no part of it.
+    const before = '<p><a href="https://example.com">Hello</a>.</p>';
+    const timed = list('00:00 One', '10:00 Two', '40:00 Three');
+    expect(findNotesChapters(before + timed, HOUR).notes).toBe(before);
+  });
 });
 
 test('parseJsonChapters leaves out hidden and unusable chapters', () => {
@@ -243,16 +256,30 @@ describe('getEpisodeChapters', () => {
     }
   });
 
-  test('does not read a file far too large to be one, such as the audio', async () => {
-    const text = vi.fn(async () => '');
-    const headers = new Headers({ 'content-length': '90000000' });
-    answer(async () => ({ ok: true, headers, text }) as unknown as Response);
-    expect(await read(episode({ url: 'https://example.com/e.mp3' }, inNotes))).toEqual([
-      'One',
-      'Two',
-      'Three'
-    ]);
-    expect(text).not.toHaveBeenCalled();
+  test.each([
+    ['says its size', { 'content-length': '90000000' }, 0],
+    ['does not say its size', {}, 21]
+  ])('stops reading a file far too large to be one, which %s', async (_, headers, most) => {
+    let sent = 0;
+    const cancel = vi.fn();
+    const body = new ReadableStream(
+      {
+        pull(controller) {
+          sent += 1;
+          controller.enqueue(new Uint8Array(1_000_000));
+          if (sent === 30) {
+            controller.close();
+          }
+        },
+        cancel
+      },
+      { highWaterMark: 0 }
+    );
+    answer(async () => new Response(body, { headers }));
+    const audio = episode({ url: `https://example.com/audio-${most}.mp3` }, inNotes);
+    expect(await read(audio)).toEqual(['One', 'Two', 'Three']);
+    expect(sent).toBeLessThanOrEqual(most + 1);
+    expect(cancel).toHaveBeenCalledTimes(most ? 1 : 0);
   });
 
   test('a single chapter is no list', async () => {

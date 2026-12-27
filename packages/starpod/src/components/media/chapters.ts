@@ -5,7 +5,7 @@
 import { computed, effect, signal } from '@preact/signals';
 
 import type { Chapter } from '../../lib/chapters';
-import { currentEpisode, currentTime } from '../state';
+import { currentEpisode, currentTime, isPlaying } from '../state';
 
 const NONE: Array<Chapter> = [];
 const cache = new Map<string, Promise<Array<Chapter>>>();
@@ -46,17 +46,22 @@ export const currentChapter = computed<Chapter | undefined>(
   () => chapters.value[chapterIndexAt(chapters.value, currentTime.value)]
 );
 
+async function show(slug: string | undefined) {
+  const found = slug ? await load(slug) : NONE;
+  if (currentEpisode.peek()?.slug === slug) {
+    chapters.value = found;
+  }
+}
+
 effect(() => {
   const slug = currentEpisode.value?.slug;
   chapters.value = NONE;
-  if (!slug) {
-    return;
+  void show(slug);
+});
+
+// Play asks again for chapters that failed to load.
+effect(() => {
+  if (isPlaying.value && !chapters.peek().length) {
+    void show(currentEpisode.peek()?.slug);
   }
-  let left = false;
-  void load(slug).then((found) => {
-    if (!left) {
-      chapters.value = found;
-    }
-  });
-  return () => (left = true);
 });

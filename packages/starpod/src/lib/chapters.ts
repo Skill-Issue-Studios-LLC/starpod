@@ -202,7 +202,10 @@ function without(notes: string, from: number, to: number): string {
   // Words that stood on lines of their own may now share one.
   const joined = linesOf(rest).some(
     (line) =>
-      plain(rest.slice(line.from, head.length)) && plain(rest.slice(head.length, line.to))
+      line.from < head.length &&
+      line.to > head.length &&
+      plain(rest.slice(line.from, head.length)) &&
+      plain(rest.slice(head.length, line.to))
   );
   const gap = /<\w/.test(notes) ? '<br><br>' : '\n\n';
   return head + (joined ? gap : '') + tail;
@@ -239,10 +242,11 @@ export function findNotesChapters(
     return { chapters: [], notes };
   }
   const [{ chapters, from, to }] = found;
-  return {
-    chapters,
-    notes: LINK.test(notes.slice(from, to)) ? notes : without(notes, from, to)
-  };
+  const linked =
+    LINK.test(notes.slice(from, to)) ||
+    // Inside a link that opened before it.
+    [...notes.slice(0, from).matchAll(/<(\/?)a\b/gi)].at(-1)?.[1] === '';
+  return { chapters, notes: linked ? notes : without(notes, from, to) };
 }
 
 async function readChapters(episode: Episode): Promise<EpisodeChapters> {

@@ -49,6 +49,26 @@ const FETCH_TIMEOUT_MS = 10_000;
 const LARGEST_BYTES = 20_000_000;
 const downloads = new Map<string, Promise<{ raw: string; type: string } | null>>();
 
+/** A response's text, or null once it is too large, however large it said it was. */
+async function textWithinLimit(response: Response): Promise<string | null> {
+  if (Number(response.headers.get('content-length')) > LARGEST_BYTES) {
+    return null;
+  }
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  for (let read = await reader?.read(); read && !read.done; read = await reader!.read()) {
+    bytes += read.value.length;
+    if (bytes > LARGEST_BYTES) {
+      void reader!.cancel();
+      return null;
+    }
+    text += decoder.decode(read.value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 /**
  * Download a transcript, or a chapters file, once per build. A transcript is
  * shared by the one on the page, its `.html.md` twin, and the live
@@ -66,13 +86,10 @@ export function fetchTranscriptText(
         const response = await fetch(url, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
         });
-        if (!response.ok || Number(response.headers.get('content-length')) > LARGEST_BYTES) {
-          return null;
-        }
-        return {
-          raw: await response.text(),
-          type: response.headers.get('content-type') ?? ''
-        };
+        const raw = response.ok ? await textWithinLimit(response) : null;
+        return raw === null
+          ? null
+          : { raw, type: response.headers.get('content-type') ?? '' };
       } catch {
         return null;
       }
