@@ -66,7 +66,7 @@ describe('defineStarpodConfig', () => {
     }
   );
 
-  it.each(['//acme.example/story', 'acme.example/story', ''])(
+  it.each(['//acme.example/story', '/\\acme.example', '/\t/acme.example', 'acme.example/story', ''])(
     "refuses %j as a sponsor's second link",
     (href) => {
       const sponsor = { id: 'acme', role: 'Sponsor', link: { label: 'Story', href } };

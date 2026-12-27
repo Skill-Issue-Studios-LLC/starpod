@@ -321,7 +321,7 @@ const ShowSponsorSchema: GenericSchema<ShowSponsor> = object(
             string(),
             trim(),
             regex(
-              /^(?:https?:\/\/|\/(?!\/))/i,
+              /^(?:https?:\/\/|\/(?![/\\]))\S*$/i,
               'sponsor.link.href must be a page such as /about, or a URL with https://'
             )
           )
