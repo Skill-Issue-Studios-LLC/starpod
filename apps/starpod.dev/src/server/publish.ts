@@ -122,12 +122,14 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
  * `rebuilds` (the publication they came from, null for none recorded),
  * the published ones again for a new episode or address. It needs a plan
  * that may go live, and publishes once the build is ready: see
- * refreshDeployment.
+ * refreshDeployment. `check` runs as the last thing before a rebuild is
+ * recorded, under the submit lock, and stops it by throwing.
  */
 export async function deploy(
   show: Show,
   settings: ShowSettings = show.draft,
-  rebuilds?: Publication | null
+  rebuilds?: Publication | null,
+  check?: () => Promise<void>
 ): Promise<Deployment> {
   const target = 'production';
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
@@ -167,6 +169,7 @@ export async function deploy(
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
       if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+      await check?.();
     }
     if (nowUrl !== url) {
       url = nowUrl;
@@ -223,14 +226,21 @@ const LOOKUP_AFTER_MS = 2 * 60_000;
 /** Another production build of the show is being submitted. */
 export class Busy extends Error {}
 
+/** One of limits.ts's caps was reached while the build was being prepared. */
+export class OverLimit extends Error {
+  constructor(readonly refusal: { message: string; retryAfterSeconds: number }) {
+    super(refusal.message);
+  }
+}
+
 /**
  * Rebuilds what is published, never the unpublished draft. Null when
  * nothing is published, or a newer publish is on its way or live.
  */
-export async function rebuildPublished(show: Show): Promise<Deployment | null> {
+export async function rebuildPublished(show: Show, check?: () => Promise<void>): Promise<Deployment | null> {
   if (!show.published) return null;
   try {
-    return await deploy(show, show.published, show.publication);
+    return await deploy(show, show.published, show.publication, check);
   } catch (error) {
     if (error instanceof Superseded) return null;
     throw error;
