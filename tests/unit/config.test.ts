@@ -55,6 +55,27 @@ describe('defineStarpodConfig', () => {
     expect(() => validateStarpodConfig({ ...validConfig, sponsor })).toThrow(/needs cast too/);
   });
 
+  it.each(['/about', 'https://acme.example/story', ' HTTPS://acme.example '])(
+    "links a sponsor's second link to %j",
+    (href) => {
+      const sponsor = { id: 'acme', role: 'Sponsor', link: { label: 'Story', href } };
+      expect(
+        validateStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor }).sponsor
+          ?.link?.href
+      ).toBe(href.trim());
+    }
+  );
+
+  it.each(['//acme.example/story', 'acme.example/story', ''])(
+    "refuses %j as a sponsor's second link",
+    (href) => {
+      const sponsor = { id: 'acme', role: 'Sponsor', link: { label: 'Story', href } };
+      expect(() =>
+        validateStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor })
+      ).toThrow(/sponsor\.link\.href must be a page/);
+    }
+  );
+
   it("names what is wrong with a sponsor", () => {
     expect(() =>
       validateStarpodConfig({

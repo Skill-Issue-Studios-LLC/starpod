@@ -11,6 +11,7 @@ import {
   picklist,
   pipe,
   record,
+  regex,
   safeParse,
   string,
   trim,
@@ -316,7 +317,14 @@ const ShowSponsorSchema: GenericSchema<ShowSponsor> = object(
       object(
         {
           label: pipe(string(), nonEmpty('sponsor.link needs a label')),
-          href: pipe(string(), nonEmpty('sponsor.link needs an href'))
+          href: pipe(
+            string(),
+            trim(),
+            regex(
+              /^(?:https?:\/\/|\/(?!\/))/i,
+              'sponsor.link.href must be a page such as /about, or a URL with https://'
+            )
+          )
         },
         'sponsor.link must have a label and an href'
       )
