@@ -1529,8 +1529,7 @@
   /* In proportion to the box (as is everything on the back), so the card
      flying home is the open card made smaller, number and all. */
   font-size: 20cqi;
-  font-stretch: 72%;
-  font-weight: var(--font-weight-extrabold);
+  font-weight: var(--font-weight-semibold);
   line-height: 0.8;
   letter-spacing: -0.02em;
 }
@@ -1632,10 +1631,9 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--xp-title-size);
-  font-stretch: 78%;
-  font-weight: var(--font-weight-extrabold);
+  font-variant-numeric: proportional-nums;
+  font-weight: var(--font-weight-semibold);
   line-height: var(--leading-none);
-  text-transform: uppercase;
 }
 
 /* In a card the title is as wide as its block, as a length (not auto), so

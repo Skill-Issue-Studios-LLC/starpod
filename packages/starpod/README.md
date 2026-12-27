@@ -277,8 +277,8 @@ Write colors in OKLCH, as the built-in palette does.
 
 ### Type
 
-- **Fonts:** `--font-ui` (everything), `--font-display` (the large display
-  titles, the UI font by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
+- **Fonts:** `--font-ui` (everything), `--font-display` (the titles,
+  Afacad by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
   transcript lines).
 - **Sizes:** `--text-3xs` (10px), `--text-2xs` (11px), `--text-xs` (12px),
   `--text-sm` (13px, most UI text), `--text-md` (14px), `--text-base` (15px),

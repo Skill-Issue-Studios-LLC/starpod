@@ -1532,7 +1532,7 @@
 .sheet .rail-fly-title {
   margin: 0 0 0.6rem;
   font-weight: var(--font-weight-demibold);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
 }
 
 .sheet .host-list {

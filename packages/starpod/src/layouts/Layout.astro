@@ -158,8 +158,9 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <Font cssVariable="--astro-font-familjen" preload />
-    <Font cssVariable="--astro-font-archivo" preload />
+    <Font cssVariable="--astro-font-familjen" preload={[{ subset: 'latin' }]} />
+    <Font cssVariable="--astro-font-afacad" preload={[{ subset: 'latin' }]} />
+    <Font cssVariable="--astro-font-archivo" />
     <Font cssVariable="--astro-font-young-serif" />
 
     <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
@@ -252,7 +253,7 @@ const publicationLinkTag =
 
           <div class="rail-about lg:flex lg:w-[calc(var(--rail-open)-44px)] lg:origin-top-left lg:flex-col lg:gap-5 lg:[transition:opacity_calc(0.3s*var(--slomo))_ease_calc(0.2s*var(--slomo)),scale_calc(0.5s*var(--slomo))_var(--ease-out)_calc(0.15s*var(--slomo)),filter_calc(0.4s*var(--slomo))_ease_calc(0.15s*var(--slomo))]">
             <p
-              class="rail-title font-display text-3xl leading-tight font-bold tracking-snug text-ink"
+              class="rail-title font-display text-ink"
             >
               <a class="no-underline" href="/">{show.title}</a>
             </p>
@@ -299,7 +300,7 @@ const publicationLinkTag =
 
           <div class="rail-follow mt-auto">
             <p
-              class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted"
+              class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted"
               {...{
                 'data-⚓️-to': '--rail-platforms',
                 'data-⚓️-above': '',
@@ -356,7 +357,7 @@ const publicationLinkTag =
              the home link. The title goes home too, for a pointer; to the
              keyboard and assistive tech it's the same link, so it stays out
              of their way. */}
-        <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
+        <div class="topbar-show flex min-w-0 items-center gap-2.5 font-display text-xl font-semibold text-ink">
           <span class="w-9 flex-none"
             ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
           >
@@ -489,7 +490,7 @@ const publicationLinkTag =
       <nav aria-label="More" class="sheet-nav">
         <InfoCard />
       </nav>
-      <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted">Follow the show</p>
+      <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted">Follow the show</p>
       <Platforms />
       <Hosts />
     </div>
