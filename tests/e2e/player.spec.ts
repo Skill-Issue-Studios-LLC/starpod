@@ -409,10 +409,10 @@ async function openCard(page: Page) {
 async function brokenShelfMidway(page: Page) {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/episodes/1.json', async (route) => {
+  await page.route('**/api/shelf.json', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    for (const episode of body.episodes.data) {
+    for (const episode of body) {
       episode.title = { toString: null };
     }
     await held;
@@ -421,12 +421,12 @@ async function brokenShelfMidway(page: Page) {
   await open(page, VIDEO_EPISODE);
   await page.addStyleTag({ content: ':root { --slomo: 4 !important; }' });
   const opener = page.locator('.stage-play');
-  const asked = page.waitForRequest('**/api/episodes/1.json');
+  const asked = page.waitForRequest('**/api/shelf.json');
   await opener.click();
   await asked;
   await opener.focus();
   const broken = page.waitForEvent('pageerror');
-  const arrived = page.waitForResponse('**/api/episodes/1.json');
+  const arrived = page.waitForResponse('**/api/shelf.json');
   await page.keyboard.press('2');
   const island = page.locator('#player');
   await expect(island).toHaveAttribute('data-state', 'card');

@@ -44,6 +44,15 @@ const Item = v.object({
   'podcast:person': v.optional(v.array(v.union([Person, Text])))
 });
 
+// The first cover with an address: a feed may repeat the tag, or leave its
+// href out.
+const Cover = v.pipe(
+  v.unknown(),
+  v.transform((node) => [node].flat()),
+  v.array(v.fallback(v.object({ '@href': v.optional(v.string()) }), {})),
+  v.transform((covers) => covers.find((cover) => cover['@href'])?.['@href'])
+);
+
 const Feed = v.object({
   rss: v.object({
     channel: v.object({
@@ -51,7 +60,7 @@ const Feed = v.object({
       description: v.optional(Text),
       'itunes:summary': v.optional(Text),
       'itunes:author': v.optional(Text),
-      'itunes:image': v.optional(v.object({ '@href': v.string() })),
+      'itunes:image': v.optional(Cover),
       image: v.optional(v.object({ url: v.optional(Text) })),
       'podcast:person': v.optional(v.array(v.union([Person, Text]))),
       item: v.optional(v.array(Item), [])
@@ -86,7 +95,7 @@ export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId
   const [latest] = channel.item;
   // People listed on the show, else the ones on its newest episode.
   const people = toPeople(channel['podcast:person']);
-  const artwork = channel['itunes:image']?.['@href'] ?? channel.image?.url;
+  const artwork = channel['itunes:image'] ?? channel.image?.url;
   const author = channel['itunes:author'];
   return {
     url,
@@ -233,7 +242,11 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  const body = await response.text();
+  return snapshotOf(await response.text(), url);
+}
+
+/** The feed in `body`, or a FeedError saying what is there instead. */
+function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   try {
     return parseFeed(body, url);
   } catch {
@@ -256,17 +269,23 @@ export function forgetStale(cache: Map<string, { at: number }>, maxAgeMs: number
 /** A feed's episodes, and the fingerprint of the same read. */
 export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
 
-/** The feed's episodes, read at most every five minutes per feed. */
-export function readEpisodes(url: string): Promise<EpisodeRead> {
+/** The feed's episodes, from a read at most `maxAgeMs` old: five minutes, unless told. */
+export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<EpisodeRead> {
   const cached = episodeLists.get(url);
-  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.read;
+  if (cached && Date.now() - cached.at < maxAgeMs) return cached.read;
   const read = getFeed(url)
     .then((response) => {
       if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
       return response.text();
     })
-    .then((xml) => ({ episodes: parseEpisodes(xml), fingerprint: parseFeed(xml, url).fingerprint }));
-  read.catch(() => episodeLists.delete(url));
+    .then((xml) => {
+      // First: it says in words what is wrong with a page that is no feed.
+      const { fingerprint } = snapshotOf(xml, url);
+      return { episodes: parseEpisodes(xml), fingerprint };
+    });
+  read.catch(() => {
+    if (episodeLists.get(url)?.read === read) episodeLists.delete(url);
+  });
   forgetStale(episodeLists, 5 * 60_000);
   episodeLists.set(url, { at: Date.now(), read });
   return read;

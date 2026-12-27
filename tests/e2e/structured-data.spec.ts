@@ -104,8 +104,18 @@ test('an episode names its guests and links its transcript', async ({
 
   expect(episode.contributor).toEqual(
     expect.arrayContaining([
-      { '@type': 'Person', name: guests.casey.name },
-      { '@type': 'Person', name: guests.devon.name }
+      {
+        '@type': 'Person',
+        '@id': `${SITE}/people/${guests.casey.id}#person`,
+        name: guests.casey.name,
+        url: `${SITE}/people/${guests.casey.id}`
+      },
+      {
+        '@type': 'Person',
+        '@id': `${SITE}/people/${guests.devon.id}#person`,
+        name: guests.devon.name,
+        url: `${SITE}/people/${guests.devon.id}`
+      }
     ])
   );
   expect(transcript.about).toEqual({ '@id': episode['@id'] });

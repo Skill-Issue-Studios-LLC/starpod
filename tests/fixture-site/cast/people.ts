@@ -12,8 +12,19 @@ const photos: Record<string, string> = {
   [guests.devon.id]: `${ORIGINS.art}/devon-ray.svg`
 };
 
+/** What a cast can say about a person besides their name and photo. */
+export const casey = {
+  bio: 'Casey keeps an archive of made-up podcasts.',
+  url: 'https://example.com/casey'
+};
+
 export const people = [...Object.values(hosts), ...Object.values(guests)].map(
-  ({ id, name }) => ({ id, name, img: photos[id] })
+  ({ id, name }) => ({
+    id,
+    name,
+    img: photos[id],
+    ...(id === guests.casey.id && casey)
+  })
 );
 
 export default people;

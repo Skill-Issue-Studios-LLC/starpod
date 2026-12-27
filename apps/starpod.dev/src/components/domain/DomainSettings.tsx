@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { goesLive } from '../../lib/product';
 import { domainsApi, type DomainView, SITE_URL_EVENT } from './api';
 import ConnectForm from './ConnectForm';
 import CopyButton from './CopyButton';
@@ -15,8 +16,9 @@ export default function DomainSettings(props: {
   slug: string;
   sitesDomain: string;
   canGoLive: boolean;
+  paused: boolean;
 }) {
-  const { showId, slug, sitesDomain, canGoLive } = props;
+  const { showId, slug, sitesDomain, canGoLive, paused } = props;
   const api = useMemo(() => domainsApi(showId), [showId]);
   const freeAddress = `${slug}.${sitesDomain}`;
 
@@ -93,6 +95,7 @@ export default function DomainSettings(props: {
           api={api}
           freeAddress={freeAddress}
           canGoLive={canGoLive}
+          paused={paused}
           onChange={(view) => setDomains((all) => (all ?? []).map((d) => (d.name === view.name ? view : d)))}
           onRemoved={() => setDomains((all) => (all ?? []).filter((d) => d.name !== current.name))}
         />
@@ -107,7 +110,7 @@ export default function DomainSettings(props: {
               own: you buy and renew it with any registrar, and we show you
               the exact records to add, then check them for you until it
               works and HTTPS is on.
-              {!canGoLive && ' Your site moves to it when you start Standard.'}
+              {!canGoLive && ` Your site moves to it ${goesLive(paused)}.`}
             </p>
           </div>
           <ConnectForm

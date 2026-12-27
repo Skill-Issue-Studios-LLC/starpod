@@ -25,6 +25,7 @@
     "@libsql/client": "^0.17.3",
     "@polar-sh/sdk": "^1.6.0",
     "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^3.12.1",
     "@vercel/sdk": "^1.28.73",
     "astro": "7.4.14",
     "better-auth": "^1.7.30",

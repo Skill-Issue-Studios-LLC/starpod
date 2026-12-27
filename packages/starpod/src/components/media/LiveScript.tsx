@@ -5,6 +5,7 @@ import type { TranscriptCue } from '../../lib/cues';
 import { formatClock } from '../../utils/playable';
 import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from '../state';
 import { cueIndexAt, loadCues } from './cue-cache';
+import { offered } from './linked';
 
 type Props = {
   episode: PlayableEpisode;
@@ -135,10 +136,14 @@ export default function LiveScript({ episode, opening }: Props) {
 
   const list = useRef<HTMLOListElement>(null);
   // Only the playing episode's stage reads the clock, and it re-renders only
-  // when the live line moves.
+  // when the live line moves. Under a link, Play starts somewhere else.
   const live = useComputed(() => {
     const lines = loaded.value;
-    if (!lines?.length || currentEpisode.value?.id !== episode.id) {
+    if (
+      !lines?.length ||
+      currentEpisode.value?.id !== episode.id ||
+      offered.value?.id === episode.id
+    ) {
       return -1;
     }
     return cueIndexAt(lines, currentTime.value + 0.25);
@@ -151,17 +156,25 @@ export default function LiveScript({ episode, opening }: Props) {
     [cues]
   );
 
-  // Idle (not this episode, or not started): the opening line already holds
-  // the stage at full voice, with what follows waiting below it.
+  // Idle (not this episode, or not started): the line it will start on (the
+  // opening one, or a link's) already holds the stage at full voice, with
+  // what follows waiting below it.
+  const first = useComputed(() => {
+    const moment = offered.value;
+    // A link's time is its line's, rounded down to the second.
+    return moment?.id === episode.id && loaded.value?.length
+      ? cueIndexAt(loaded.value, moment.start + 0.9)
+      : 0;
+  }).value;
   const idle = live === -1;
-  const anchor = idle ? 0 : live;
+  const anchor = idle ? first : live;
   useFlip(list, idle ? -1 : anchor, cues);
 
   if (cues.length === 0) {
     return <div class="script" data-state="empty" />;
   }
 
-  const start = idle ? 0 : Math.max(0, anchor - BEFORE);
+  const start = idle ? anchor : Math.max(0, anchor - BEFORE);
   const end = Math.min(cues.length, anchor + (idle ? OPENING : AFTER + 1));
   const visible = cues.slice(start, end);
 
@@ -169,6 +182,7 @@ export default function LiveScript({ episode, opening }: Props) {
     <ol
       aria-label="Live transcript"
       class="script"
+      data-loaded={loaded.value ? '' : undefined}
       data-state={idle ? 'preview' : 'live'}
       data-voices={speakers}
       ref={list}

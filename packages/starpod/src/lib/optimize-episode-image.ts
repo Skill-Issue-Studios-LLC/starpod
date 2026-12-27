@@ -6,10 +6,6 @@ export async function optimizeImage(
 }
 
 /**
- * The image at `width`, plus a srcset at `widths` when they are given; the
- * image's own URL, with no srcset, when it couldn't be optimized.
- */
-/**
  * The `sizes` for episode art on the home hero and the episode stage: the
  * widest of the hero, the split stage and the full-width stage (no timed
  * transcript, art up to 408px) at every width, so both pick the same file and
@@ -18,6 +14,10 @@ export async function optimizeImage(
 export const ART_SIZES =
   '(min-width: 1860px) 22vw, (min-width: 1464px) 410px, (min-width: 1024px) 28vw, 42vw';
 
+/**
+ * The image at `width`, plus a srcset at `widths` when they are given; the
+ * image's own URL, with no srcset, when it couldn't be optimized.
+ */
 export async function optimizeImageSet(
   image?: string,
   options?: { height?: number; width?: number; widths?: Array<number> }

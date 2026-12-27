@@ -89,6 +89,7 @@ const url = await siteUrl(show);
       slug={show.slug}
       sitesDomain={SITES_DOMAIN}
       canGoLive={canGoLive(show.plan)}
+      paused={show.plan.state === 'paused'}
     />
     <aside
       class="border-hair text-faint space-y-2 border-t pt-6 font-mono text-[13px]"

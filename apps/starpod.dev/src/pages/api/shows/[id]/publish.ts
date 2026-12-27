@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro';
 
+import { CONTACT } from '../../../../lib/product';
 import { sameSettings } from '../../../../lib/same-settings';
 import { getShow } from '../../../../server/db/store';
-import { build, ownedShow, parseBody } from '../../../../server/http';
+import { build, ownedShow, parseBody, problem } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
 import { deploy } from '../../../../server/publish';
 import { canGoLive } from '../../../../server/plan';
@@ -17,6 +18,10 @@ export const prerender = false;
 export const POST: APIRoute = async ({ params, request, locals, url }) => {
   const show = await ownedShow(locals, params.id);
   if (show instanceof Response) return show;
+  // Its subscription bills again once it resumes, so a second one would charge twice.
+  if (show.plan.state === 'paused') {
+    return problem(`Your subscription is paused. Resume it in the billing portal, or write to ${CONTACT}, then publish.`, 409);
+  }
   if (!canGoLive(show.plan)) {
     const page = `${url.origin}/app/${show.slug}`;
     const checkout = await platform.billing.checkoutSubscription({

@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { goesLive } from '../../lib/product';
 import { ApiError, isGone, type DomainsApi, type DomainView } from './api';
 import RecordsTable from './RecordsTable';
 import StatusLine from './StatusLine';
@@ -82,6 +83,7 @@ export default function DomainCard({
   api,
   freeAddress,
   canGoLive,
+  paused,
   onChange,
   onRemoved
 }: {
@@ -89,6 +91,7 @@ export default function DomainCard({
   api: DomainsApi;
   freeAddress: string;
   canGoLive: boolean;
+  paused: boolean;
   onChange: (view: DomainView) => void;
   onRemoved: () => void;
 }) {
@@ -253,7 +256,7 @@ export default function DomainCard({
           )}
           {!canGoLive && (
             <p class="text-faint text-[13px]">
-              Once it connects, your site moves here when you start Standard.
+              Once it connects, your site moves here {goesLive(paused)}.
             </p>
           )}
         </div>

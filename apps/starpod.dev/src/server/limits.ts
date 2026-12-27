@@ -1,11 +1,11 @@
-// Every cap on what trial accounts may build, so bots can't run up the
+// Every cap on what accounts may build, so bots can't run up the
 // hosting bill. Routes ask here before a preview build or a new show; the
 // numbers live nowhere else. A show and a preview are each recorded by a
 // write that checks the counts itself, before anything is built, so requests
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
+import { countPreviews, countTrialShows, deploymentsOf, createShowWithin, getShow, previewBuildingSince, productionBuildsSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
@@ -18,6 +18,8 @@ export const PREVIEWS_PER_SHOW_PER_DAY = 20;
 export const TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR = 10;
 /** Preview builds an hour across every unpaid show: the circuit breaker. */
 export const TRIAL_PREVIEWS_PER_HOUR = 200;
+/** Production builds a show may have had in a day, Publishes and hourly rebuilds included, before Update from feed is refused. */
+export const BUILDS_BEFORE_NO_UPDATE = 10;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
@@ -122,6 +124,36 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
 
   const site = await countPreviews({ since: hour });
   return site.count >= TRIAL_PREVIEWS_PER_HOUR ? BUSY : OK;
+}
+
+/**
+ * Whether `account` may rebuild `show` from its feed with nothing to publish,
+ * and why not. Publish has no cap, so a day's many edits never hold back a fix.
+ * The route asks underUpdateCap again as the build is recorded.
+ */
+export async function canUpdate(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
+  // Asked of the host, since nobody may have watched the last one finish.
+  const building = (await deploymentsOf(show.id)).filter((d) => d.target === 'production' && d.state === 'building');
+  const states = await Promise.all(building.map(({ id }) => refreshDeployment(id)));
+  if (states.some((d) => d?.state === 'building')) {
+    return { ok: false, message: 'Your site is already being built. Try again once it’s done.', retryAfterSeconds: 30 };
+  }
+  return underUpdateCap(account, show, now);
+}
+
+/** Whether the show has had fewer builds today than stop an update. */
+export async function underUpdateCap(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
+  if (isStaff(account)) return OK;
+  const builds = await productionBuildsSince(show.id, since(now).day);
+  // Publish has no cap, so there can be more than the limit: the one whose end leaves room.
+  const last = builds.at(-BUILDS_BEFORE_NO_UPDATE);
+  if (!last) return OK;
+  const wait = secondsUntil(last, DAY_MS, now);
+  return {
+    ok: false,
+    message: `Your site has been built ${builds.length} times today. Try again ${inAbout(wait)}. New episodes still appear on their own.`,
+    retryAfterSeconds: wait
+  };
 }
 
 const BUSY: Refusal = {

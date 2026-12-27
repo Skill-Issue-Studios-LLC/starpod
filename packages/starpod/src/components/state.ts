@@ -166,7 +166,19 @@ export const activeMedium = computed<Medium>(() =>
 // Live playback readouts, written by the media engine.
 export const currentTime = signal(0);
 export const mediaDuration = signal(0);
-export const playbackRate = signal(1);
+
+const RATE_KEY = 'starpod:rate';
+const storedRate = readStored<unknown>(RATE_KEY, 1);
+/** The speed, remembered across visits (rememberRate). */
+export const playbackRate = signal(
+  typeof storedRate === 'number' && storedRate >= 0.5 && storedRate <= 4 ? storedRate : 1
+);
+export const rememberRate = (rate: number) => store(RATE_KEY, rate);
+
+/** How long an episode is: its file's own length once that is known, else the feed's. */
+export const lengthOf = ({ duration, id }: PlayableEpisode) =>
+  (currentEpisode.peek()?.id === id && mediaDuration.peek()) || duration;
+
 export const isBuffering = signal(false);
 
 // Where the one media element currently lives: inside an episode stage on the

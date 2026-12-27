@@ -1,0 +1,149 @@
+---
+import type { ProfilePage, WithContext } from 'schema-dts';
+
+import '../../styles/episode.css';
+import '../../styles/explorer.css';
+import { loadArchive } from '../../components/explorer/archive';
+import Card from '../../components/explorer/Card.astro';
+import { ArrowOutIcon, GithubIcon, LinkIcon, XIcon } from '../../components/icons';
+import JsonLd from '../../components/JsonLd.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import PersonFace from '../../components/PersonFace.astro';
+import Layout from '../../layouts/Layout.astro';
+import { prefetchFeedTranscripts } from '../../lib/episode-cues';
+import { faceOf, photoOf } from '../../lib/people';
+import {
+  factLine,
+  firstHeard,
+  introduction,
+  personPages,
+  type PersonPage
+} from '../../lib/person-pages';
+import { getAllEpisodes, getShowInfo } from '../../lib/rss';
+import { chipLabel } from '../../lib/seek-chip.mjs';
+
+export async function getStaticPaths() {
+  void prefetchFeedTranscripts(await getAllEpisodes());
+  return [...(await personPages()).values()].map((person) => ({
+    params: { person: person.slug },
+    props: { person }
+  }));
+}
+
+interface Props {
+  person: PersonPage;
+}
+
+// A host or a regular guest would otherwise have much of the archive listed
+// here, at 3 KB a row. The explorer already does that better.
+const MOST_ROWS = 12;
+
+const { person } = Astro.props;
+const { bio, episodes, links, name } = person;
+const capped = episodes.length > MOST_ROWS;
+const show = await getShowInfo();
+const { cards } = await loadArchive(episodes.slice(0, MOST_ROWS), show);
+const rows = await Promise.all(
+  cards.map(async (card) => ({ card, heard: await firstHeard(person, card.episode) }))
+);
+
+const face = await faceOf(person.img, 480);
+const photo = await photoOf(person.img);
+// Link previews don't draw SVGs, the avatar included.
+const image = photo && photo.format !== 'svg' ? face : undefined;
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const title = `${name} on ${show.title}`;
+const profile: WithContext<ProfilePage> = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  '@id': url,
+  url,
+  name: title,
+  mainEntity: {
+    '@type': 'Person',
+    '@id': `${url}#person`,
+    name,
+    url,
+    ...(image && { image: new URL(image, Astro.site).href }),
+    ...(bio && { description: bio }),
+    ...(links.length > 0 && { sameAs: links.map(({ href }) => href) })
+  }
+};
+const icons: Record<string, typeof LinkIcon> = { GitHub: GithubIcon, Twitter: XIcon };
+---
+
+<Layout
+  crumb={name}
+  description={bio ?? introduction(person, show.title)}
+  imageUrl={image}
+  title={title}
+>
+  <JsonLd item={profile} slot="head" />
+  <div class="relative z-10">
+    <div class="flex flex-col gap-x-8 gap-y-5 sm:min-h-50 sm:flex-row">
+      <PersonFace loading="eager" size={144} src={face} />
+      <PageHeader title={name}>
+        <p class="person-fact text-md text-muted m-0 font-medium tabular-nums">{factLine(person)}</p>
+        {bio && <p class="m-0 mt-3">{bio}</p>}
+        {
+          links.length > 0 && (
+            <ul class="mt-5 flex flex-wrap gap-2">
+              {links.map(({ href, label }) => {
+                const Icon = icons[label] ?? LinkIcon;
+                return (
+                  <li>
+                    <a class="ep-pill ms-0!" href={href} rel="noopener" target="_blank">
+                      <Icon size={16} />
+                      {label}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        }
+      </PageHeader>
+    </div>
+
+    <section aria-labelledby="episodes-heading" class="xp" data-episode-rows>
+      <h2 class="section-title" id="episodes-heading">
+        {capped ? 'Latest episodes' : 'Episodes'}
+        {!capped && <span class="text-md text-muted font-medium">{rows.length}</span>}
+      </h2>
+      <div class="xp-stage">
+        <ol aria-label="Episodes" class="xp-list" data-view="list">
+          {
+            rows.map(({ card, heard }) => (
+              <Card card={card} opens={false} show={show}>
+                {heard !== undefined && (
+                  // No space before the button: the facts line would indent it
+                  // when it wraps to a line of its own.
+                  <span slot="fact"><button
+                    aria-label={`First speaks ${chipLabel(heard)}, play from there`}
+                    class="text-accent-ink font-demibold relative cursor-pointer underline-offset-2 after:absolute after:-inset-x-2 after:-top-5.5 after:-bottom-1.25 hover:underline"
+                    data-seek={heard}
+                    type="button"
+                  >First speaks {chipLabel(heard)}</button></span>
+                )}
+              </Card>
+            ))
+          }
+        </ol>
+      </div>
+      {
+        capped && (
+          <a class="ep-pill ms-0! mt-6" href={`/#guest=${encodeURIComponent(person.id)}`}>
+            All {episodes.length} episodes with {name}
+            <ArrowOutIcon size={14} />
+          </a>
+        )
+      }
+    </section>
+  </div>
+</Layout>
+
+<script>
+  import { startEpisodeRows } from '../../components/episode-rows';
+
+  document.addEventListener('astro:page-load', startEpisodeRows);
+</script>

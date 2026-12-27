@@ -2,6 +2,7 @@
 import { matchNames, sortCast, voiceFor, type CastPerson } from '../lib/cast';
 import { getEpisodeCues } from '../lib/episode-cues';
 import { faceOf } from '../lib/people';
+import { personHrefs } from '../lib/person-pages';
 import { ART_SIZES, optimizeImage, optimizeImageSet } from '../lib/optimize-episode-image';
 import type { Episode, Show } from '../lib/rss';
 import { dasherize } from '../utils/dasherize';
@@ -63,6 +64,7 @@ const names = people.map((person) => person.name);
 const speakerOf = matchNames(names, [...new Set(cues?.flatMap((cue) => (cue.n ? [cue.n] : [])))], {
   surnames: true
 });
+const hrefOf = await personHrefs();
 const cast = await Promise.all(
   sortCast(people, starpodConfig.hosts.map((host) => host.name)).map(async (person) => {
     return {
@@ -77,8 +79,8 @@ const cast = await Promise.all(
 );
 ---
 
-<!-- Islands that are direct stage children take part in its grid
-     ([&>astro-island]:contents). -->
+{/* Islands that are direct stage children take part in its grid
+     ([&>astro-island]:contents). */}
 <section
   aria-labelledby={titleId}
   class="stage mb-[clamp(40px,6vw,80px)] grid grid-cols-[minmax(0,1fr)] gap-5 [grid-template-areas:'frame'_'meta'_'script'] [&>astro-island]:contents"
@@ -87,6 +89,19 @@ const cast = await Promise.all(
   data-stage
   data-variant={variant}
 >
+  {
+    variant === 'page' && (
+      <script is:inline>
+        // Before first paint: a script that opens on other lines than its
+        // first ones (LiveScript.tsx) doesn't show those first, and the way
+        // out of a link's moment (StageControls.tsx) has its place. Arriving
+        // by a link, this runs too late: Layout.astro asks instead.
+        if (document.readyState === 'loading' && new URLSearchParams(location.search).has('t')) {
+          document.currentScript.parentElement.dataset.opensLater = 'load';
+        }
+      </script>
+    )
+  }
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
   <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>
@@ -99,8 +114,8 @@ const cast = await Promise.all(
     ></canvas>
   </div>
   <div class="stage-frame PropFLIP relative isolate aspect-video overflow-hidden bg-media-ground shadow-soft" data-stage-frame>
-    <!-- The artwork, at home on its own color field: the fallback stage for
-         audio-only episodes and for anyone choosing to listen. -->
+    {/* The artwork, at home on its own color field: the fallback stage for
+         audio-only episodes and for anyone choosing to listen. */}
     <div
       aria-hidden="true"
       class="absolute inset-[-12%] bg-(image:--art) bg-cover bg-center [filter:blur(48px)_saturate(1.35)_brightness(0.55)] [transform:scale(1.1)]"
@@ -154,7 +169,7 @@ const cast = await Promise.all(
             >
               <a
                 class="group flex items-center gap-2.5 no-underline"
-                href={`/#guest=${encodeURIComponent(person.id)}`}
+                href={hrefOf(person.id)}
               >
                 <PersonFace src={person.src} />
                 <span class="flex flex-col leading-snug">
