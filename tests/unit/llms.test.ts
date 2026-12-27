@@ -235,6 +235,14 @@ describe('LLM Utilities', () => {
       );
     });
 
+    it('keeps a support link whose query would read as an entity', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join?a=1&b=2&copy;=3' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join?a=1&b=2\\&copy;=3)\n'
+      );
+    });
+
     it('uses site URL when provided', () => {
       const siteUrl = new URL('https://podcast.example.com');
       const result = generateLlmsTxt(

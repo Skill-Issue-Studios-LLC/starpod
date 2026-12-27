@@ -189,8 +189,9 @@ export function generateLlmsTxt(
 
   content += platformList(config, { verbs: true });
   if (show.funding) {
-    // A lone parenthesis in the address would end the link early.
-    const url = show.funding.url.replace(/[\\()]/g, '\\$&');
+    // A lone parenthesis would end the link early, and `&copy;` would turn
+    // into a character. Any other `&` stays, for readers of the plain text.
+    const url = show.funding.url.replace(/[\\()]|&(?=#?\w+;)/g, '\\$&');
     content += `- [${literalLine(show.funding.label)}](${url})\n`;
   }
 
