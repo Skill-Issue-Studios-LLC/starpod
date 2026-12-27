@@ -697,6 +697,22 @@ test('selecting outside the transcript offers nothing, and letting go puts the o
   await expect(share).toBeHidden();
 });
 
+test('words selected before the page has started are offered too', async ({ page }) => {
+  const selected = Promise.withResolvers<void>();
+  // The transcript's script waits for the selection.
+  const script = /InteractiveTranscript[^/]*\.js/;
+  await page.route(script, async (route) => {
+    await selected.promise;
+    await route.fallback();
+  });
+  const asked = page.waitForRequest(script);
+  await page.goto(split.path, { waitUntil: 'domcontentloaded' });
+  await asked;
+  await selectWords(page, '.ep-turn-text', 'made up');
+  selected.resolve();
+  await expect(page.getByRole('button', { name: 'Share this quote' })).toBeVisible();
+});
+
 test('Escape puts the offer away, from the words and from the offer itself', async ({ page }) => {
   await page.goto(split.path);
   const share = page.getByRole('button', { name: 'Share this quote' });
