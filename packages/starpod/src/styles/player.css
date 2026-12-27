@@ -1102,10 +1102,6 @@
       left: calc(var(--pip-gap) + env(safe-area-inset-left));
       right: auto;
     }
-
-    :root[data-phone] .island-more-pop {
-      right: calc(24px + env(safe-area-inset-right));
-    }
   }
 }
 
@@ -1365,24 +1361,6 @@
   display: block;
 }
 
-@supports (anchor-name: --a) {
-  .island-more-pop {
-    position-anchor: --island-more;
-    inset: auto;
-    right: anchor(right);
-    bottom: anchor(top);
-    margin: 0 -6px 12px 0;
-    position-try-fallbacks: --island-more-below;
-    container-type: anchored;
-  }
-}
-
-@position-try --island-more-below {
-  bottom: auto;
-  top: anchor(bottom);
-  margin: 12px -6px 0 0;
-}
-
 /* The caret points at the button, and turns when the popover flips below. */
 .island-more-in::after {
   content: '';
@@ -1396,12 +1374,10 @@
   border-radius: 0 0 2px;
 }
 
-@container anchored(fallback: --island-more-below) {
-  .island-more-in::after {
-    top: -5px;
-    bottom: auto;
-    border-radius: 2px 0 0;
-  }
+[data-below] > .island-more-in::after {
+  top: -5px;
+  bottom: auto;
+  border-radius: 2px 0 0;
 }
 
 /* The popover's own radio group is not one of the island's parts: it is

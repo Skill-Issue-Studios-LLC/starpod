@@ -150,6 +150,28 @@ test('the picture leaves its stage for a corner, comes back, moves, expands and 
   await expectPlaying(page);
 });
 
+test("the dock's menu opens over its button on a scrolled page", async ({ page }) => {
+  // Placed by CSS anchors, WebKit put it as far off as the page was scrolled.
+  await open(page, AUDIO_EPISODE);
+  await page.getByRole('button', { name: playEpisode(audioEpisode) }).first().click();
+  await expect(page.locator('#player')).toHaveAttribute('data-state', 'dock');
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+
+  const button = page.locator('.island-more-button');
+  const menu = page.locator('#island-more');
+  await button.click();
+  await expect(menu).toBeVisible();
+  const [over, under] = [(await menu.boundingBox())!, (await button.boundingBox())!];
+  const gap = under.y - (over.y + over.height);
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(30);
+  expect(Math.abs(over.x + over.width - (under.x + under.width))).toBeLessThan(12);
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
 test('an audio episode docks its artwork in the player and plays Up next when it ends', async ({
   page,
   browserName
