@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { extractGuids } from 'starpod/src/lib/feed-media.ts';
+import { parseFeed } from 'starpod/src/lib/feed.ts';
 import { expect, test } from 'vitest';
 
 import type { Person, Sponsor } from '../src/server/cast';
@@ -13,7 +13,7 @@ test('episodes are keyed as Starpod keys them, oldest first, without trailers', 
   const episodes = parseEpisodes(fixtureXml);
   expect(episodes).toHaveLength(70);
   // Starpod's id: the guid, else the audio's URL (one fixture item has no guid).
-  const guids = new Set(extractGuids(fixtureXml));
+  const guids = new Set(parseFeed(fixtureXml).items.map(({ guid }) => guid));
   expect(episodes.filter((episode) => !guids.has(episode.id)).map((e) => e.id)).toEqual([
     'https://media.fixture.example/quiet-5min.mp3?item=34'
   ]);
@@ -30,6 +30,19 @@ test('an episode with no guid is keyed by its audio', () => {
     <item><title>None at all</title></item>
   </channel></rss>`;
   expect(parseEpisodes(xml).map((episode) => episode.id)).toEqual(['https://cdn.example/old.mp3']);
+});
+
+test('attributes, numbers and odd media tags in one episode do not cost the show its list', () => {
+  const xml = `<rss><channel><title>T</title>
+    <item><guid>b</guid><title/><itunes:episodeType>1</itunes:episodeType><media:thumbnail>x</media:thumbnail></item>
+    <item><guid>a</guid><title xml:lang="en">Old</title><pubDate xml:lang="en">Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
+      <itunes:episode xml:lang="en">0</itunes:episode><itunes:episodeType xml:lang="en">full</itunes:episodeType></item>
+    <item><guid>t</guid><title>Soon</title><itunes:episodeType xml:lang="en">Trailer</itunes:episodeType></item>
+  </channel></rss>`;
+  expect(parseEpisodes(xml)).toEqual([
+    { id: 'b', title: '', published: 0, people: [] },
+    { id: 'a', title: 'Old', number: '0', published: 1704067200000, people: [] }
+  ]);
 });
 
 const person = (id: string, name: string, more: Partial<Person> = {}): Person => ({

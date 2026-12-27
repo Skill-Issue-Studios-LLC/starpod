@@ -291,19 +291,13 @@ jobs:
       # build needs no network beyond package installs and fonts.
       - name: Build the scaffolded project
         working-directory: /tmp/scaffold-smoke
-        shell: bash
-        run: NODE_OPTIONS="--import $GITHUB_WORKSPACE/tests/fixture-site/feed/msw.mjs" pnpm exec astro build 2>&1 | tee build.log
+        run: NODE_OPTIONS="--import $GITHUB_WORKSPACE/tests/fixture-site/feed/msw.mjs" pnpm exec astro build
         env:
           ASTRO_TELEMETRY_DISABLED: 1
       - name: Verify the cast came from the database
         if: matrix.database
         working-directory: /tmp/scaffold-smoke
-        run: |
-          if grep -q '\[starpod\].*Turso' build.log; then
-            echo "::error::the build could not read the Turso cast"
-            exit 1
-          fi
-          grep -q 'Ada Guest' dist/client/color-bars-and-other-quiet-pictures/index.html
+        run: grep -q 'Ada Guest' dist/client/color-bars-and-other-quiet-pictures/index.html
       - name: Verify the Vercel output
         if: matrix.adapter == 'vercel'
         run: |

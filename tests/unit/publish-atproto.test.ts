@@ -2,6 +2,7 @@ import { parse } from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 
 import { parseFeed } from 'starpod/src/lib/feed';
+import type { StarpodConfig } from 'starpod/src/utils/config';
 
 vi.mock('@bryanguffey/astro-standard-site', () => ({
   StandardSitePublisher: class {}
@@ -11,7 +12,9 @@ vi.mock('../../starpod.config', () => ({ default: {} }));
 vi.stubEnv('ATPROTO_HANDLE', '');
 vi.spyOn(console, 'log').mockImplementation(() => {});
 
-const { FeedSchema } = await import('../../scripts/publish-atproto-episodes');
+const { FeedSchema, readEpisodes } = await import(
+  '../../scripts/publish-atproto-episodes'
+);
 
 const feed = (pubDate: string) => `<?xml version="1.0"?>
 <rss version="2.0"><channel><title>Show</title>
@@ -45,5 +48,24 @@ describe('the ATProto publisher’s feed', () => {
       parseFeed(feed('<pubDate>not a date</pubDate>'))
     );
     expect(items[0].published).toBeNaN();
+  });
+
+  it('links each episode to the page the site has for it', async () => {
+    const item = (title: string, day: number, rest = '<enclosure url="https://show.example/1.mp3"/>') =>
+      `<item><title>${title}</title><description>Notes</description>
+      <pubDate>0${day} Jan 2024 00:00:00 GMT</pubDate><itunes:episode>${day}</itunes:episode>${rest}</item>`;
+    const xml = `<rss version="2.0"><channel><title>Show</title>
+      ${item('Mail', 8)}${item('Contact', 7)}${item('A note', 6, '')}${item('1984', 5)}
+      ${item('Raw &amp;amp;lt; stays', 4)}${item('Q&amp;amp;A', 3)}${item('Mail', 2)}
+      ${item('Mail', 1, '<itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://show.example/0.mp3"/>')}
+    </channel></rss>`;
+    vi.stubGlobal('fetch', async () => new Response(xml));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { getAllEpisodes } = await import('starpod/src/lib/rss');
+    const site = await getAllEpisodes({ rssFeed: 'https://show.example/feed' } as StarpodConfig);
+
+    const paths = readEpisodes(xml).map(({ path }) => path);
+    expect(paths).toEqual(site.map(({ episodeSlug }) => `/${episodeSlug}`));
+    expect(paths).toEqual(['/mail-8', '/contact-7', '/1984', '/raw-lt-stays', '/qa', '/mail']);
   });
 });

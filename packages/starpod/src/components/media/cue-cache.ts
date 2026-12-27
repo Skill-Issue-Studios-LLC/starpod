@@ -3,6 +3,25 @@ import type { TranscriptCue } from '../../lib/cues';
 const cache = new Map<string, Promise<Array<TranscriptCue>>>();
 
 /**
+ * Timed transcript lines for an episode, in order of time. The endpoint
+ * answers every episode, with [] when it has no transcript, so a failure is
+ * the network's or the server's; it throws.
+ */
+export async function fetchCues(
+  slug: string,
+  signal?: AbortSignal
+): Promise<Array<TranscriptCue>> {
+  const response = await fetch(`/api/cues/${slug}.json`, { signal });
+  if (!response.ok) {
+    throw new Error(`cues: ${response.status}`);
+  }
+  const cues = (await response.json()) as Array<TranscriptCue>;
+  // cueIndexAt() searches by start time: not every transcript source lists
+  // its lines in order.
+  return Array.isArray(cues) ? [...cues].sort((a, b) => a.s - b.s) : [];
+}
+
+/**
  * Timed transcript lines for an episode, fetched once per visit and shared by
  * everything that reads them (the live script, the scrubber preview).
  * Resolves to an empty list when the episode has no transcript.
@@ -10,27 +29,13 @@ const cache = new Map<string, Promise<Array<TranscriptCue>>>();
 export function loadCues(slug: string): Promise<Array<TranscriptCue>> {
   let request = cache.get(slug);
   if (!request) {
-    // The endpoint answers every episode, with [] when it has no transcript,
-    // so a failure is the network's or the server's: forget it, and the next
-    // reader asks again.
-    const attempt: Promise<Array<TranscriptCue>> = fetch(`/api/cues/${slug}.json`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`cues: ${response.status}`);
-        }
-        return response.json();
-      })
-      // cueIndexAt() searches by start time: not every transcript source
-      // lists its lines in order.
-      .then((cues: Array<TranscriptCue>) =>
-        Array.isArray(cues) ? [...cues].sort((a, b) => a.s - b.s) : []
-      )
-      .catch(() => {
-        if (cache.get(slug) === attempt) {
-          cache.delete(slug);
-        }
-        return [];
-      });
+    // A failure is forgotten, and the next reader asks again.
+    const attempt = fetchCues(slug).catch((): Array<TranscriptCue> => {
+      if (cache.get(slug) === attempt) {
+        cache.delete(slug);
+      }
+      return [];
+    });
     request = attempt;
     cache.set(slug, request);
   }

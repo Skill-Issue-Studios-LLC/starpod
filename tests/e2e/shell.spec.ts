@@ -1,7 +1,11 @@
 import { type Page } from '@playwright/test';
 
-import { hosts as showHosts } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import {
+  featured,
+  guests,
+  hosts as showHosts
+} from '../fixture-site/feed/episodes';
+import { expect, rendered, test } from './fixture';
 
 const [firstHost, secondHost] = [showHosts.ada.name, showHosts.grace.name];
 
@@ -23,12 +27,7 @@ const hydrated = (page: Page) =>
 // rail's own transitions: scroll-driven animations elsewhere always run.)
 // A click or a release settles in the next frame, so wait two first.
 const settled = async (page: Page) => {
-  await page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done))
-      )
-  );
+  await rendered(page);
   await page.waitForFunction(() =>
     document
       .querySelector('.rail')!
@@ -912,6 +911,7 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
     main.append(link);
     link.focus();
   });
+  await rendered(page);
   const below = await page.evaluate(
     () =>
       document.querySelector('#player')!.getBoundingClientRect().top -
@@ -923,10 +923,10 @@ test('a control the keyboard reaches scrolls clear of the player', async ({ page
 test.describe('search palette', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('loads its episodes only once it opens', async ({ page }) => {
+  test('loads its people and episodes only once it opens', async ({ page }) => {
     const asked: Array<string> = [];
     page.on('request', (request) => {
-      if (/\/api\/(palette|episodes\/search)\.json/.test(request.url())) {
+      if (/\/api\/(palette(-people)?|episodes\/search)\.json/.test(request.url())) {
         asked.push(new URL(request.url()).pathname);
       }
     });
@@ -942,7 +942,32 @@ test.describe('search palette', () => {
     const input = page.getByPlaceholder('Search episodes');
     await input.fill('css');
     await expect(page.getByRole('option').first()).toContainText(/css/i);
-    expect(asked).toEqual(['/api/palette.json']);
+    expect(asked.sort()).toEqual([
+      '/api/palette-people.json',
+      '/api/palette.json'
+    ]);
+  });
+
+  test('finds a person and an episode after a fresh load', async ({ page }) => {
+    await page.goto(featured.split.path);
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    // Before anything is typed: the people most on the show, hosts first.
+    await expect(
+      page.getByRole('group', { name: 'People' }).getByRole('option').first()
+    ).toContainText(firstHost);
+
+    const input = page.getByPlaceholder('Search episodes');
+    await input.fill(guests.robin.name);
+    await expect(page.getByRole('option').first()).toHaveAttribute(
+      'href',
+      `/#guest=${guests.robin.id}`
+    );
+
+    await input.fill(featured.sections.title);
+    await expect(
+      page.getByRole('option', { name: featured.sections.title })
+    ).toHaveAttribute('href', featured.sections.path);
   });
 
   test('opens with ⌘K pressed before it has hydrated', async ({ page }) => {

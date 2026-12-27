@@ -8,6 +8,7 @@ import config from 'virtual:starpod/config';
 
 import type { ShowSponsor } from '../utils/config';
 import { getCast } from './cast-source';
+import { once } from './once';
 import { fitWidth, getLoadableImage, remoteSize } from './remote-image';
 
 export interface SponsorImage {
@@ -89,8 +90,8 @@ export async function resolveShowSponsor(
   const { sponsors } = await getCast();
   const sponsor = sponsors.find(({ id }) => id === chosen.id);
   if (!sponsor) {
-    // tursoCast() gives an empty cast when its database is out of reach, and
-    // the site still builds.
+    // tursoCast() gives an empty cast when no database is set, and the site
+    // still builds.
     if (!sponsors.length) {
       console.warn(`[starpod] The cast has no sponsors, so ${chosen.id} isn't shown.`);
       return undefined;
@@ -122,10 +123,5 @@ export async function resolveShowSponsor(
   };
 }
 
-let showSponsor: Promise<SponsorOnShow | undefined> | undefined;
-
 /** The show's sponsor while its sponsorship runs. Gathered once. */
-export function getShowSponsor(): Promise<SponsorOnShow | undefined> {
-  showSponsor ??= resolveShowSponsor(config.sponsor);
-  return showSponsor;
-}
+export const getShowSponsor = once(() => resolveShowSponsor(config.sponsor));

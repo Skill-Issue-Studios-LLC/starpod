@@ -105,6 +105,18 @@ test('a host’s photo in the feed becomes their photo', () => {
   expect(draftFromFeed(feed).people[0].photo).toBe('https://example.com/mo.jpg');
 });
 
+const cover = '<itunes:image href="https://example.com/art.jpg"/>';
+test.each([
+  ['two covers', `${cover}<itunes:image href="https://example.com/second.jpg"/>`, 'https://example.com/art.jpg'],
+  ['an empty cover before a real one', `<itunes:image/>${cover}`, 'https://example.com/art.jpg'],
+  ['a cover with no address', '<itunes:image/>', undefined],
+  ['a cover with only other attributes', '<itunes:image alt="Tea"/>', undefined],
+  ['a cover written as text', '<itunes:image>https://example.com/art.jpg</itunes:image>', undefined],
+  ['no address, but an RSS image', '<itunes:image/><image><url>https://example.com/rss.jpg</url></image>', 'https://example.com/rss.jpg']
+])('a feed is read with %s', (_what, tags, artwork) => {
+  expect(parseFeed(channelXml.replace(cover, tags), 'u').artwork).toBe(artwork);
+});
+
 test('episode reads name a private address in words the owner can act on, as the feed check does', async () => {
   const { FeedError, readEpisodes } = await import('../src/server/feed');
   const read = readEpisodes('http://10.0.0.1/feed.xml');

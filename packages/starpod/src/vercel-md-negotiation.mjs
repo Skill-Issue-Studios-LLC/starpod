@@ -68,7 +68,8 @@ export function pagesToMarkdownPaths(pathnames) {
     .sort();
 }
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const chunk = (items, size) => {
   const chunks = [];
@@ -146,13 +147,14 @@ const canonical = (value) => {
 
 const routeKey = (route) => JSON.stringify(canonical(route));
 
-export function patchConfig(config, mdPaths) {
+export function patchConfig(config, mdPaths, redirects = []) {
   if (!Array.isArray(config.routes)) {
     throw new Error('config.json has no routes array');
   }
 
-  const negotiationRoutes = buildNegotiationRoutes(mdPaths);
-  if (negotiationRoutes.length === 0) {
+  // Redirects first: a redirected path has no variants to negotiate.
+  const newRoutes = [...redirects, ...buildNegotiationRoutes(mdPaths)];
+  if (newRoutes.length === 0) {
     return { config, inserted: 0 };
   }
 
@@ -160,7 +162,7 @@ export function patchConfig(config, mdPaths) {
   // exactly. A user-added conditional markdown route must not suppress the
   // generated set.
   const existingRoutes = new Set(config.routes.map(routeKey));
-  const alreadyPatched = negotiationRoutes.every((route) =>
+  const alreadyPatched = newRoutes.every((route) =>
     existingRoutes.has(routeKey(route))
   );
   if (alreadyPatched) {
@@ -178,14 +180,18 @@ export function patchConfig(config, mdPaths) {
 
   const routes = [
     ...config.routes.slice(0, filesystemIndex),
-    ...negotiationRoutes,
+    ...newRoutes,
     ...config.routes.slice(filesystemIndex)
   ];
 
-  return { config: { ...config, routes }, inserted: negotiationRoutes.length };
+  return { config: { ...config, routes }, inserted: newRoutes.length };
 }
 
-export function main(outputDir = '.vercel/output', mdPaths = null) {
+export function main(
+  outputDir = '.vercel/output',
+  mdPaths = null,
+  redirects = []
+) {
   const configPath = join(outputDir, 'config.json');
   const staticDir = join(outputDir, 'static');
 
@@ -200,7 +206,11 @@ export function main(outputDir = '.vercel/output', mdPaths = null) {
   if (mdPaths === null) {
     mdPaths = collectMarkdownPaths(staticDir);
   }
-  const { config: patched, inserted } = patchConfig(config, mdPaths);
+  const { config: patched, inserted } = patchConfig(
+    config,
+    mdPaths,
+    redirects
+  );
 
   if (inserted === 0) {
     console.log('[md-negotiation] Nothing to patch');
@@ -209,7 +219,7 @@ export function main(outputDir = '.vercel/output', mdPaths = null) {
 
   writeFileSync(configPath, JSON.stringify(patched, null, 2));
   console.log(
-    `[md-negotiation] Added ${inserted} routes negotiating markdown for ${mdPaths.length} pages`
+    `[md-negotiation] Added ${inserted} routes: ${redirects.length} redirects, and markdown negotiation for ${mdPaths.length} pages`
   );
 }
 

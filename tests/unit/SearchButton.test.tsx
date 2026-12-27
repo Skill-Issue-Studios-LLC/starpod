@@ -1,11 +1,39 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchButton from 'starpod/src/components/SearchButton';
 import { isSearchOpen } from 'starpod/src/components/state';
 
 describe('SearchButton', () => {
   beforeEach(() => {
     isSearchOpen.value = false;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['pointed at', fireEvent.pointerEnter],
+    ['focused', fireEvent.focus]
+  ])("fetches the palette's people and episodes once %s", async (_, intent) => {
+    // A fresh module graph, so nothing has loaded them yet.
+    vi.resetModules();
+    const { default: FreshButton } =
+      await import('starpod/src/components/SearchButton');
+    const fetchMock = vi.fn(async (_url: string) => ({
+      ok: true,
+      json: async () => []
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<FreshButton />);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    intent(screen.getByRole('button'));
+    intent(screen.getByRole('button'));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/palette-people.json',
+      '/api/palette.json'
+    ]);
   });
 
   it('renders the rail search with its shortcut', () => {

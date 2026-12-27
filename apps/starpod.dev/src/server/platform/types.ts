@@ -46,8 +46,8 @@ export interface Hosting {
   productionDeployment(
     projectId: string
   ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
-  /** Sends production a page saying the site is offline; earlier builds stay. */
-  takeOffline(projectId: string): Promise<{ id: string }>;
+  /** Sends production a page saying the site is offline, tagged with `ref` as `deploy` does; earlier builds stay. */
+  takeOffline(projectId: string, ref: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
   removeDomain(projectId: string, name: string): Promise<void>;
@@ -69,10 +69,13 @@ export type BillingEvent = {
   ownerId?: string;
   /** The subscription the event is about. */
   subscriptionId: string;
-  /** Who bought the subscription `changes` make the plan's, where its checkout recorded it. */
+  /** Who bought the show's current subscription as Polar has it, the last in `changes`, where its checkout recorded it. */
   boughtBy?: string;
   changes: PlanEvent[];
 };
+
+/** The request is not signed by the billing provider: whoever sent it, it is not an event. */
+export class BadSignature extends Error {}
 
 export interface Billing {
   checkoutSubscription(input: {
@@ -85,7 +88,8 @@ export interface Billing {
   }): Promise<Checkout>;
   /**
    * The event a webhook request carries, or null for ones we ignore. Throws
-   * when the request is not signed by the billing provider.
+   * BadSignature when the billing provider didn't sign it; any other error
+   * is ours or the provider's, and the event is still to be handled.
    */
   parseWebhook(request: Request): Promise<BillingEvent | null>;
   /**
@@ -105,8 +109,21 @@ export interface Dns {
   nameservers(apex: string): Promise<string[]>;
 }
 
+export type RebuildFailing = {
+  /** Names the notice: sent again under the same name, it arrives once. */
+  id: string;
+  show: string;
+  /** Visitors get the offline page, not an older build. */
+  offline: boolean;
+  /** What the build said. */
+  message: string;
+  settingsUrl: string;
+};
+
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
+  /** The show's site isn't updating. */
+  sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
 }
 
 export interface Storage {

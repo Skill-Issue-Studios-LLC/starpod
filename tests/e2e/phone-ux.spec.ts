@@ -1,19 +1,20 @@
 import { featured, guests } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
-const { sections } = featured;
+const { firstTimer, sections } = featured;
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('a guest link from an episode opens on the results, not the hero', async ({
   page
 }) => {
-  await page.goto(sections.path);
+  // On one episode only, so there is no page of theirs to go to instead.
+  await page.goto(firstTimer.path);
   await page
     .locator('.stage .cast')
-    .getByRole('link', { name: guests.casey.name })
+    .getByRole('link', { name: guests.priya.name })
     .click();
-  await page.waitForURL(`**/#guest=${guests.casey.id}`);
+  await page.waitForURL(`**/#guest=${guests.priya.id}`);
   await expect(page.locator('[data-xp-bar]')).toBeInViewport();
   await expect(
     page.locator('.xp [data-episode-row]:visible').first()
@@ -43,6 +44,27 @@ test("the filter's placeholder isn't cut off by the count", async ({
   await box.fill('');
   await page.goto(`/#guest=${guests.casey.id}`);
   await expect(count).toBeVisible();
+});
+
+test("an episode's section links scroll under the tab bar", async ({ page }) => {
+  await page.goto(sections.path);
+  const tabs = page.locator('.tabbar');
+  const links = page.locator('[data-ep-nav]');
+  await links.evaluate((nav) => {
+    const { bottom } = nav.getBoundingClientRect();
+    scrollBy({ top: bottom - innerHeight + 8, behavior: 'instant' });
+  });
+  const box = (await links.boundingBox())!;
+  const bar = (await tabs.boundingBox())!;
+  expect(box.y).toBeGreaterThan(bar.y - box.height);
+  expect(
+    await tabs.evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].map((share) =>
+        el.contains(document.elementFromPoint(share * innerWidth, top + height / 2))
+      );
+    })
+  ).toEqual([true, true, true]);
 });
 
 test('the chip row fades at the edge it scrolls toward', async ({ page }) => {

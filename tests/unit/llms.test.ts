@@ -446,6 +446,18 @@ describe('LLM Utilities', () => {
 
       expect(result).toContain('# Bonus episode: Test Episode');
     });
+
+    it('gives an unnumbered episode its title and no number', () => {
+      const result = generateEpisodeMarkdown(
+        { ...mockEpisode, episodeNumber: undefined },
+        mockShow,
+        mockConfig
+      );
+
+      expect(result).toMatch(/^# Test Episode\n/);
+      expect(result).toContain('**Duration**: 1:01:01\n\n## Hosts');
+      expect(result).not.toContain('Episode Number');
+    });
   });
 
   describe('generateEpisodesIndex', () => {

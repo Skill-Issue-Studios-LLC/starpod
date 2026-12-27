@@ -4,7 +4,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
-import { extractGuids, extractPeopleByGuid } from 'starpod/src/lib/feed-media.ts';
+import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
@@ -14,7 +14,7 @@ const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@',
   htmlEntities: true,
-  isArray: (name) => name === 'item' || name === 'podcast:person' || name === 'enclosure'
+  isArray: (name) => name === 'item' || name === 'podcast:person'
 });
 
 // fast-xml-parser gives a plain string for a bare element, or an object
@@ -41,15 +41,17 @@ const Person = v.object({
 const Item = v.object({
   guid: v.optional(Text),
   title: v.optional(Text),
-  pubDate: v.optional(Text),
-  'itunes:episode': v.optional(Text),
-  'itunes:episodeType': v.optional(Text),
-  enclosure: v.optional(
-    v.array(v.object({ '@url': v.optional(v.string()), '@type': v.optional(v.string()) })),
-    []
-  ),
   'podcast:person': v.optional(v.array(v.union([Person, Text])))
 });
+
+// The first cover with an address: a feed may repeat the tag, or leave its
+// href out.
+const Cover = v.pipe(
+  v.unknown(),
+  v.transform((node) => [node].flat()),
+  v.array(v.fallback(v.object({ '@href': v.optional(v.string()) }), {})),
+  v.transform((covers) => covers.find((cover) => cover['@href'])?.['@href'])
+);
 
 const Feed = v.object({
   rss: v.object({
@@ -58,7 +60,7 @@ const Feed = v.object({
       description: v.optional(Text),
       'itunes:summary': v.optional(Text),
       'itunes:author': v.optional(Text),
-      'itunes:image': v.optional(v.object({ '@href': v.string() })),
+      'itunes:image': v.optional(Cover),
       image: v.optional(v.object({ url: v.optional(Text) })),
       'podcast:person': v.optional(v.array(v.union([Person, Text]))),
       item: v.optional(v.array(Item), [])
@@ -93,7 +95,7 @@ export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId
   const [latest] = channel.item;
   // People listed on the show, else the ones on its newest episode.
   const people = toPeople(channel['podcast:person']);
-  const artwork = channel['itunes:image']?.['@href'] ?? channel.image?.url;
+  const artwork = channel['itunes:image'] ?? channel.image?.url;
   const author = channel['itunes:author'];
   return {
     url,
@@ -117,30 +119,55 @@ export type FeedEpisode = {
   people: FeedPerson[];
 };
 
+const PlainText = v.pipe(
+  v.union([v.string(), v.number()]),
+  v.transform((text) => String(text).trim())
+);
+
+/** What the episode list reads of the items Starpod's own parser gives. */
+const Episodes = v.array(
+  v.object({
+    guid: v.optional(v.string()),
+    title: v.optional(PlainText, ''),
+    /** NaN when the feed's date doesn't parse. */
+    published: v.optional(v.union([v.number(), v.nan()])),
+    enclosures: v.array(v.object({ url: v.optional(v.string()), type: v.optional(v.string()) })),
+    people: v.optional(
+      v.array(
+        v.object({
+          name: v.string(),
+          role: v.string(),
+          img: v.optional(v.string()),
+          href: v.optional(v.string())
+        })
+      ),
+      []
+    ),
+    itunes_episode: v.optional(PlainText),
+    itunes_episodeType: v.optional(PlainText)
+  })
+);
+
 /**
  * Every episode, oldest first, keyed exactly as Starpod keys them: the
  * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
  * left out, as Starpod leaves them off the site.
  */
 export function parseEpisodes(xml: string): FeedEpisode[] {
-  const { channel } = v.parse(Feed, parser.parse(xml)).rss;
-  const guids = extractGuids(xml);
-  const peopleOf = extractPeopleByGuid(xml);
-  return channel.item
-    .flatMap((item, index) => {
-      if (item['itunes:episodeType']?.toLowerCase() === 'trailer') return [];
-      const guid = guids[index];
-      const audio = item.enclosure.find((e) => e['@type']?.toLowerCase().startsWith('audio/')) ?? item.enclosure[0];
-      const id = guid ?? audio?.['@url'];
+  return v
+    .parse(Episodes, parseStarpodFeed(xml).items)
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+      if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
+      const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
+      const id = guid ?? audio?.url;
       if (!id) return [];
-      const published = Date.parse(item.pubDate ?? '');
       return [
         {
           id,
-          title: item.title ?? '',
-          ...(item['itunes:episode'] && { number: item['itunes:episode'] }),
-          published: Number.isNaN(published) ? 0 : published,
-          people: (guid && peopleOf.get(guid)) || []
+          title,
+          ...(itunes_episode && { number: itunes_episode }),
+          published: published || 0,
+          people
         }
       ];
     })
@@ -215,7 +242,11 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  const body = await response.text();
+  return snapshotOf(await response.text(), url);
+}
+
+/** The feed in `body`, or a FeedError saying what is there instead. */
+function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   try {
     return parseFeed(body, url);
   } catch {
@@ -238,17 +269,23 @@ export function forgetStale(cache: Map<string, { at: number }>, maxAgeMs: number
 /** A feed's episodes, and the fingerprint of the same read. */
 export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
 
-/** The feed's episodes, read at most every five minutes per feed. */
-export function readEpisodes(url: string): Promise<EpisodeRead> {
+/** The feed's episodes, from a read at most `maxAgeMs` old: five minutes, unless told. */
+export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<EpisodeRead> {
   const cached = episodeLists.get(url);
-  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.read;
+  if (cached && Date.now() - cached.at < maxAgeMs) return cached.read;
   const read = getFeed(url)
     .then((response) => {
       if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
       return response.text();
     })
-    .then((xml) => ({ episodes: parseEpisodes(xml), fingerprint: parseFeed(xml, url).fingerprint }));
-  read.catch(() => episodeLists.delete(url));
+    .then((xml) => {
+      // First: it says in words what is wrong with a page that is no feed.
+      const { fingerprint } = snapshotOf(xml, url);
+      return { episodes: parseEpisodes(xml), fingerprint };
+    });
+  read.catch(() => {
+    if (episodeLists.get(url)?.read === read) episodeLists.delete(url);
+  });
   forgetStale(episodeLists, 5 * 60_000);
   episodeLists.set(url, { at: Date.now(), read });
   return read;

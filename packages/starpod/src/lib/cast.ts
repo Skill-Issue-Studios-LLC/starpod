@@ -1,3 +1,4 @@
+import { dasherize } from '../utils/dasherize';
 import type { TranscriptCue } from './cues';
 
 /** A person on an episode, as the cast or the feed records them. */
@@ -6,6 +7,9 @@ export interface CastPerson {
   img: string | null;
   isHost: boolean;
   name: string;
+  bio?: string | null;
+  /** Their site or profile, unchecked. */
+  url?: string | null;
 }
 
 /**
@@ -43,11 +47,21 @@ export function sortCast(
 
 const tokens = (name: string) =>
   name
+    .normalize()
     .toLowerCase()
     .split(/[\s.]+/)
     // Letters and digits in any script, so non-Latin names survive.
     .map((token) => token.replace(/[^\p{L}\p{N}]/gu, ''))
     .filter(Boolean);
+
+/** A name as a slug, or as it is when that leaves nothing ("!!!"). */
+export const nameSlug = (name: string) => dasherize(name).normalize() || name;
+
+/** Whether two names are one name, case and punctuation aside. */
+export const sameName = (a: string, b: string) => {
+  const words = tokens(a).join(' ');
+  return nameSlug(a) === nameSlug(b) || (words !== '' && words === tokens(b).join(' '));
+};
 
 const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv']);
 
@@ -90,13 +104,13 @@ function shareSurname(aRest: Array<string>, bRest: Array<string>, firsts = false
  * match.
  */
 function likeness(a: string, b: string, surnames: boolean) {
+  if (sameName(a, b)) {
+    return 4;
+  }
   const [aFirst = '', ...aRest] = tokens(a);
   const [bFirst = '', ...bRest] = tokens(b);
   if (!aFirst || !bFirst) {
     return 0;
-  }
-  if ([aFirst, ...aRest].join(' ') === [bFirst, ...bRest].join(' ')) {
-    return 4;
   }
   const firsts =
     aFirst.length >= 3 &&
@@ -177,24 +191,17 @@ export function matchNames(
 }
 
 /**
- * Each of `names` with its surest candidate, as `matchNames` scores them, but
- * a candidate can go to any number of names: every spelling of one person
- * finds their record. A name whose surest candidates tie stays unmatched.
+ * Whoever among `people` a name is most surely, as `matchNames` scores them:
+ * no one, one person, or several it could equally be. Any number of names can
+ * be the same person's.
  */
-export function matchEach(names: Array<string>, candidates: Array<string>) {
-  return new Map(
-    [...new Set(names)].flatMap((name) => [
-      ...pair([name], candidates, (one, candidate) =>
-        likeness(one, candidate, false)
-      )
-    ])
-  );
-}
-
-/** Whether any of `candidates` could be `name`, as `matchEach` scores them,
- * sure or not. */
-export function couldBeAny(name: string, candidates: Array<string>) {
-  return candidates.some((candidate) => likeness(name, candidate, false) > 0);
+export function closest<Person extends { name: string }>(
+  name: string,
+  people: Array<Person>
+): Array<Person> {
+  const scores = people.map((person) => likeness(name, person.name, false));
+  const best = Math.max(1, ...scores);
+  return people.filter((_, index) => scores[index] === best);
 }
 
 /**

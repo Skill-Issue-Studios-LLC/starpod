@@ -10,6 +10,8 @@ export interface Props {
   episode: PlayableEpisode;
   people: Array<{
     id: string;
+    /** Their page, or the archive filtered to them (`personHrefs`). */
+    href: string;
     name: string;
     guest: boolean;
     src: string;
@@ -28,7 +30,7 @@ export interface Props {
     /** Their share of the talking, 0–1. */
     share?: number;
     /** Their latest other episodes. */
-    others: Array<{ href: string; number: string; title: string; art: string }>;
+    others: Array<{ href: string; number?: string; title: string; art: string }>;
   }>;
 }
 
@@ -49,7 +51,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
   {
     cards.map((person) => {
       const panel = `ep-person-${person.id}`;
-      // Only a guest with other episodes opens; nobody else is a dead button.
+      // Only a guest with other episodes opens; anyone else's name links on.
       const opens = person.guest && person.others.length > 0;
       const who = (
         <>
@@ -93,7 +95,12 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
                 {who}
               </button>
             ) : (
-              <div class="ep-person-who flex min-w-0 items-center gap-3.5 text-start">{who}</div>
+              <a
+                class="ep-person-who flex min-w-0 items-center gap-3.5 text-start no-underline outline-none"
+                href={person.href}
+              >
+                {who}
+              </a>
             )}
             {/* A trailing stat: a seek chip to someone's first line, or
                 their tally (hidden on phones when the fact line above
@@ -153,7 +160,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
               />
               <a
                 class="ep-pill"
-                href={`/#guest=${encodeURIComponent(person.id)}`}
+                href={person.href}
               >
                 All {person.count} episodes with {person.name}
                 <ArrowOutIcon size={14} />
@@ -175,7 +182,7 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
           class="person-chip inline-flex items-center gap-2 pointer-coarse:min-h-11 text-md leading-4.5 font-semibold text-ink no-underline"
           data-speaks-as={host.speaksAs}
           data-voice={host.voice}
-          href={`/#guest=${encodeURIComponent(host.id)}`}
+          href={host.href}
         >
           <PersonFace size={32} src={host.src} />
           {host.name}

@@ -12,13 +12,17 @@ const numberOf = ({ episodeNumber }: Episode) =>
   episodeNumber && episodeNumber !== 'Bonus' ? episodeNumber : undefined;
 
 /** The transcript named by an episode's slug, directly in the transcripts
- * folder (not in a subfolder), by its file name without the extension. */
+ * folder (not in a subfolder), by its file name without the extension. The
+ * two may spell an accent differently. */
 const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
   slug
     ? entries.find(
         (entry) =>
           !entry.id.includes('/') &&
-          entry.filePath?.replace(/^.*\//, '').replace(/\.mdx?$/, '') === slug
+          entry.filePath
+            ?.replace(/^.*\//, '')
+            .replace(/\.mdx?$/, '')
+            .normalize() === slug.normalize()
       )
     : undefined;
 

@@ -23,6 +23,11 @@ vi.mock('astro:content', () => ({
       filePath: 'src/content/transcripts/old/nested-bonus.md',
       body: '[00:00:03] **Bo:** In a subfolder.'
     },
+    {
+      id: 'cafe',
+      filePath: 'src/content/transcripts/cafe\u0301.md',
+      body: '[00:00:03] **Bo:** Named in decomposed letters.'
+    },
     { id: '20', body: 'Twenty, with no times.' },
     {
       id: 'twenty',
@@ -138,6 +143,18 @@ describe('getEpisodeCues', () => {
       expect.objectContaining({ n: 'Bo', s: 3 })
     ]);
   });
+
+  it.each(['caf\u00e9', 'cafe\u0301'])(
+    'finds a transcript whose file name writes an accent the other way (%j)',
+    async (episodeSlug) => {
+      vi.stubGlobal('fetch', vi.fn());
+      const episode = { episodeNumber: 'Bonus', episodeSlug } as unknown as Episode;
+
+      expect(await getEpisodeCues(episode)).toEqual([
+        expect.objectContaining({ n: 'Bo', s: 3 })
+      ]);
+    }
+  );
 
   it("gives the feed's lines when the markdown transcript has only timestamps", async () => {
     vi.mocked(getCollection).mockResolvedValueOnce([

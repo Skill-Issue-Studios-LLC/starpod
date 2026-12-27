@@ -5,7 +5,8 @@ import PersonFace from '../PersonFace.astro';
 
 interface Card {
   href: string;
-  number: string;
+  /** "Ep 42", when the feed numbers it. */
+  number?: string;
   title: string;
   art: string;
   duration: number;
@@ -56,7 +57,7 @@ const pager = [
           />
           <span class="flex min-w-0 flex-1 flex-col gap-1 px-1">
             <span class="text-sm leading-4.5 font-medium text-muted tabular-nums">
-              {card.label} · {card.number}
+              {[card.label, card.number].filter(Boolean).join(' · ')}
             </span>
             <span class="ep-card-title font-display text-2xl leading-none font-extrabold font-stretch-[78%] text-balance text-ink uppercase">{card.title}</span>
           </span>
@@ -95,7 +96,7 @@ const pager = [
                 width="320"
               />
               <span class="mx-1 text-sm leading-4.5 font-medium text-muted tabular-nums">
-                {card.number} · {formatDuration(card.duration)}
+                {[card.number, formatDuration(card.duration)].filter(Boolean).join(' · ')}
               </span>
               <span class="ep-card-title mx-1 font-display text-2xl leading-none font-extrabold font-stretch-[78%] text-balance text-ink uppercase">{card.title}</span>
               {card.reason && (
@@ -147,8 +148,8 @@ const pager = [
   let leaving = '';
 
   document.addEventListener('astro:before-preparation', (event) => {
-    // The canonical path, so an episode reached by its number (/123) still
-    // finds its card, which links to its slug.
+    // The canonical path: the episode's slug, as its card links to it,
+    // whatever address reached the page.
     leaving = new URL(
       document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ??
         event.from.href

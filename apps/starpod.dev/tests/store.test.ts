@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
@@ -224,4 +224,20 @@ test('a cache forgets entries past their age', async () => {
   ]);
   forgetStale(cache, 5 * 60_000);
   expect([...cache.keys()]).toEqual(['new']);
+});
+
+test('a show saved in a state this version can’t read holds up no other in the hourly pass', async () => {
+  const site = { published: show.draft, projectId: 'prj' };
+  await store.saveShow({ ...show, ...site, id: 'readable', slug: 'readable' });
+  await store.saveShow({ ...show, ...site, id: 'from-later', slug: 'from-later' });
+  const { db } = await import('../src/server/db');
+  await db.run("update show set plan_state = 'from a later version' where id = 'from-later'");
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  for (const walked of [store.publishedShows, store.showsToReconcile]) {
+    const ids = (await walked()).map((s) => s.id);
+    expect(ids).toContain('readable');
+    expect(ids).not.toContain('from-later');
+  }
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining('from-later'), expect.anything());
+  logged.mockRestore();
 });

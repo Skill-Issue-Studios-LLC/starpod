@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  episodeLabel,
   isoDuration,
   metaDescription,
   pageTitle,
@@ -49,16 +48,6 @@ describe('metaDescription', () => {
 
     expect(result.length).toBeLessThanOrEqual(158);
     expect(result).toMatch(/ word\.\.\.$/);
-  });
-});
-
-describe('episodeLabel', () => {
-  it('numbers an episode', () => {
-    expect(episodeLabel('42')).toBe('Episode 42');
-  });
-
-  it('calls a bonus a bonus episode', () => {
-    expect(episodeLabel('Bonus')).toBe('Bonus episode');
   });
 });
 

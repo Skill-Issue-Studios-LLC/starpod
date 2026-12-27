@@ -3,6 +3,7 @@ import { useRef } from 'preact/hooks';
 
 import { currentEpisode, seekToEpisode } from '../state';
 import LiveTurn from './LiveTurn';
+import QuoteShare from './QuoteShare';
 import SpeakerCard, { type Speaker } from './SpeakerCard';
 
 type Props = {
@@ -51,6 +52,7 @@ export default function InteractiveTranscript({
     >
       {children}
       <LiveTurn episode={episode} root={root} />
+      <QuoteShare episode={episode} root={root} />
       {Object.keys(speakers).length > 0 && (
         <SpeakerCard root={root} speakers={speakers} />
       )}

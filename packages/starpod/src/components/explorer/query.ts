@@ -247,10 +247,8 @@ function compoundParts(raw: string): string[] {
 }
 
 /** Pagefind indexes a compound part of two or more bytes of UTF-8. */
-const longEnough = (part: string) =>
+export const longEnough = (part: string) =>
   part.length > 1 || part.charCodeAt(0) > 0x7f;
-
-const wordsCache = new Map<string, string[]>();
 
 /**
  * The words Pagefind 1.6 would index for a text, before stemming: each
@@ -258,14 +256,9 @@ const wordsCache = new Map<string, string[]>();
  * dropped ("Next.js" → "nextjs", "don't" → "dont"), and, for a word with
  * punctuation or a capital after its first letter, its parts of two or
  * more characters too ("Next.js" → "next", "js"; "EmberConf" → "ember",
- * "conf"; "vue3" → "vue"). All lowercased, diacritics folded. Remembered
- * per text, so the palette does not split every episode on every keystroke.
+ * "conf"; "vue3" → "vue"). All lowercased, diacritics folded.
  */
-export function searchWords(text: string): string[] {
-  const cached = wordsCache.get(text);
-  if (cached) {
-    return cached;
-  }
+export function splitWords(text: string): string[] {
   const words = new Set<string>();
   for (const raw of text.split(WHITESPACE)) {
     const whole = foldDiacritics(
@@ -285,12 +278,23 @@ export function searchWords(text: string): string[] {
       }
     }
   }
-  const result = [...words];
-  if (wordsCache.size > 5000) {
-    wordsCache.clear();
+  return [...words];
+}
+
+const wordsCache = new Map<string, string[]>();
+
+/** `splitWords`, remembered per text, so the palette does not split every
+ * episode on every keystroke. */
+export function searchWords(text: string): string[] {
+  let words = wordsCache.get(text);
+  if (!words) {
+    words = splitWords(text);
+    if (wordsCache.size > 5000) {
+      wordsCache.clear();
+    }
+    wordsCache.set(text, words);
   }
-  wordsCache.set(text, result);
-  return result;
+  return words;
 }
 
 /**

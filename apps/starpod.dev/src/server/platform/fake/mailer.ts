@@ -2,8 +2,9 @@ import type { Mailer } from '../types';
 import { updateJson } from './files';
 
 export const MAIL_FILE = '.data/mail.json';
+export const NOTICES_FILE = '.data/notices.json';
 
-/** Logs each link and keeps the latest per address in .data/mail.json. */
+/** Logs each email. Keeps the latest link per address in .data/mail.json, and every notice in .data/notices.json. */
 export const fakeMailer: Mailer = {
   async sendSignInLink(email, url) {
     console.log(`[fake mailer] sign-in link for ${email}: ${url}`);
@@ -11,5 +12,11 @@ export const fakeMailer: Mailer = {
       ...mail,
       [email]: url
     }));
+  },
+  async sendRebuildFailing(email, notice) {
+    console.log(`[fake mailer] ${notice.show} is not updating, for ${email}: ${notice.message}`);
+    updateJson<{ id: string }[]>(NOTICES_FILE, [], (notices) =>
+      notices.some(({ id }) => id === notice.id) ? notices : [...notices, { email, ...notice }]
+    );
   }
 };

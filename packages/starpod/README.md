@@ -122,6 +122,26 @@ remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
 
+## Links to a moment
+
+Any episode page opens at a time named in its link:
+
+- `/<episode>?t=754` is ready to play from 12:34. `754`, `754s`, `12m34s`,
+  `1h2m3s` and `12:34` all work.
+- `/<episode>?t=754&end=790` is a clip. It plays to 13:10 and pauses, with a
+  button to keep playing.
+- `/<episode>?t=754&end=790#transcript` also opens the transcript with the
+  lines said in that time highlighted.
+
+Nothing plays until the visitor presses play, and the place they left the
+episode at last time stays saved until then. The page's canonical link never
+carries the time.
+
+Visitors make these links from the Share button beside the play button, by
+selecting words in the transcript, or from the link button on each
+transcript line. A quote's times come from the transcript, so an episode
+whose transcript has no timestamps offers no quotes.
+
 ## Site options
 
 They go in the same object as the show's details:
@@ -313,6 +333,9 @@ config. See
 [whiskey.fm's sponsor page](https://github.com/Skill-Issue-Studios-LLC/starpod/blob/main/src/pages/sponsor.astro)
 for a full reference.
 
+A page or redirect of yours at an episode's number, such as
+`src/pages/42.astro`, keeps that path. The episode is then at its slug only.
+
 ## Transcripts
 
 Drop `<episode-number>.md` files into `src/content/transcripts/` and add a
@@ -339,7 +362,7 @@ transcript beside the player.
 
 ## Search
 
-The search palette (⌘K) answers from two places:
+The search palette (⌘K) answers from three places:
 
 - **Instantly**, as you type: episode titles, numbers, descriptions and
   people, matched in the browser.
@@ -348,16 +371,31 @@ The search palette (⌘K) answers from two places:
   come from a [Pagefind](https://pagefind.app) index that `astro build`
   writes to `pagefind/` in the build output. It holds each episode's title,
   people and show notes, and never its transcript.
+- **Said in episodes**: up to five moments from the transcripts, each with
+  the line, who says it if the transcript names speakers, and the time.
+  Choosing one opens the episode at `/<slug>?t=<seconds>`. All the words must
+  be said in one line.
 
-Both match a word you type where it starts a word: "ember" finds "Ember"
+All three match a word you type where it starts a word: "ember" finds "Ember"
 and "EmberConf", not "remember", and "12" finds episode 12 and 120 to 129.
 Words split the way Pagefind splits them, so "next", "js" and "next.js" all
 find "Next.js". Pagefind also stems words ("episodes" finds "episode"), so
-the show-notes results can find a little more than the instant ones.
+the show-notes results can find a little more than the others.
+
+For the transcripts, `astro build` writes `transcript-index/`: the words
+said, and which eighths of which episodes say them, but no text. For 265
+hour-long episodes it is 46 files, 0.7 MB (0.5 MB gzipped). A search loads
+the manifest and the files that cover its words, then reads the lines from at
+most eight episodes' `/api/cues/<slug>.json`, about 180 KB gzipped in all for
+a typical search of that archive. It starts once typing pauses, and stops if
+the query changes. When most episodes say a word, the palette lists none
+of them and asks for another word. Only the eight likeliest episodes are
+read, so it finds distinctive phrases well and often misses ordinary ones,
+whose words many episodes say, but rarely in one line.
 
 `astro dev` builds no index, so there the palette searches titles, numbers,
 descriptions and people only. Run `astro build` and `astro preview` to try
-show-notes search (the Vercel adapter has no preview: serve
+show-notes and transcript search (the Vercel adapter has no preview: serve
 `.vercel/output/static` with any static server instead). The home page's
 episode filter searches instantly only.
 
@@ -421,9 +459,10 @@ sponsor: {
   product stands beside the name; without one, the logo does.
 - `band` is a large feature at the end of each page. With a `photo`, a wide
   one with the subject right of center (the text sits on the left), it fills
-  the band, and on phones sits above the text, cropped to 3:2; without one, the logo and name are set large. The home page
-  shows the band, under the latest episode, only when `sidebar` is off, so
-  with both, a phone's home page has the sponsor only in the More sheet.
+  the band, and on phones sits above the text, cropped to 3:2; without one,
+  the logo and name are set large. The home page shows the band, under the
+  latest episode, only when `sidebar` is off, so with both, a phone's home
+  page has the sponsor only in the More sheet.
 
 Only `id` and `role` are required. `photo` and `cutout` are filenames in
 `src/img/sponsors/` or URLs. `role` always shows beside the name, and every
@@ -431,6 +470,43 @@ outside link here carries `rel="sponsored"`. `url` replaces the cast's link
 here, and `until` is the last day (UTC) it shows. The site checks that date
 when it builds, so the sponsor goes with the first build after it. Pages
 rendered on demand, such as the 404, leave the sponsor out.
+
+### People pages
+
+Everyone the show says something about has a page at `/people/<id>`: their
+photo, bio, links and episodes, and on each episode when a guest first
+speaks, if its transcript has times and names them. It stops at their latest
+12 and links to the archive for the rest. `/people` lists them all, and both
+have markdown twins. An episode's names link there.
+
+- **Who has one.** Anyone on two or more episodes, or with a photo, link or
+  bio. A guest known only by name on a single episode has none; their name
+  links to the archive filtered to them.
+- **Where it comes from.** The cast's `bio` and `url`, the feed tag's `img`
+  and `href`, and for a host the config. `tursoCast()` has no column for a bio
+  or link.
+- **Who is who.** A person is their cast `id`, or for the feed's people their
+  name as a slug, so an address changes only when the id does. A slug that is
+  someone else's cast `id` gets a `~`. Characters that don't belong in a URL
+  are replaced, with a short hash added (`j-doe~d50cd4b1`) to keep two such ids
+  apart. The feed can't tell two people of one name apart: give them ids in the
+  cast. A name with two links in the feed gets a build warning, and its page
+  shows neither.
+- **Moving a guest from the feed to the cast.** Give them their name's slug as
+  their cast `id` ("Jane Guest" is `jane-guest`), or the address of their page
+  changes.
+- **Two spellings.** A name in the feed or the config that is close to a cast
+  name ("Jen Lee" and "Jennifer Lee"), and to no other, counts as that person,
+  with a build warning that names both. So does a feed host's that is close to
+  a configured host's. Their page takes no link from the feed's spelling. When
+  both spellings have links and none agree they are two people, unless both are
+  hosts, whom feeds often link to the network's site. To part two people
+  yourself, add both to the cast.
+
+`/people` is one of Starpod's own pages, so an episode titled exactly "People"
+has its number in its address (`/people-18`), as one titled "About" or
+"Contact" does. A transcript file or cast entry named after its old slug needs
+the new one.
 
 ### Cast file
 
@@ -450,7 +526,15 @@ The path is resolved from the project root when the site builds:
 
 ```json
 {
-  "people": [{ "id": "ada", "name": "Ada Host", "img": "https://example.com/ada.jpg" }],
+  "people": [
+    {
+      "id": "ada",
+      "name": "Ada Host",
+      "img": "https://example.com/ada.jpg",
+      "bio": "Ada hosts the show.",
+      "url": "https://example.com/ada"
+    }
+  ],
   "appearances": [{ "episode": "episode-guid-42", "personId": "ada", "isHost": true }],
   "sponsors": [{ "id": "acme", "name": "Acme", "url": "https://acme.com", "img": null }],
   "sponsorships": [
@@ -460,8 +544,8 @@ The path is resolved from the project root when the site builds:
 ```
 
 The schema is `CastSchema` in [`src/cast/index.ts`](./src/cast/index.ts);
-a sponsorship's `url` is optional. A file that's missing or doesn't match
-the schema fails the build.
+a person's `bio` and `url` and a sponsorship's `url` are optional. A file
+that's missing or doesn't match the schema fails the build.
 
 ### Turso database
 
@@ -477,8 +561,10 @@ export default defineStarpodConfig({
 Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
 `ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
 [README](../turso/README.md) has the schema, the seed and the upgrade notes.
-When the database is out of reach, the build warns and episodes fall back
-to the feed's people and the hosts.
+When the URL isn't set, the build warns and episodes fall back to the feed's
+people and the hosts. When it is set and the database can't be read in
+three tries, the build fails, so an outage can't publish your site without its guests and
+sponsors.
 
 ### Your own source
 
@@ -510,6 +596,32 @@ Each `episode` in the cast is tried as a feed id (the item's `<guid>`, else
 its audio URL), then as a slug. A source whose keys are always slugs, like
 `tursoCast()`, sets `keys: 'slug'`, so a feed id that happens to equal
 another episode's slug can't claim that episode's guests and sponsors.
+
+## Keeping old links
+
+An episode's address is its title: "Edge Rendering, Part 2" is at
+`/edge-rendering-part-2`. After a move from another host, or a new title, send
+the old address on with Astro's own
+[`redirects`](https://docs.astro.build/en/reference/configuration-reference/#redirects),
+beside `integrations` in `astro.config.mjs`:
+
+```js
+redirects: {
+  // Every episode, when the last part of its old address is the same.
+  '/episodes/[episode]': '/[episode]',
+  // One episode: a new title, or an old address with an id in it.
+  '/old-title': '/new-title',
+  '/1234567-edge-rendering-part-2': '/edge-rendering-part-2',
+  // The feed, still at your podcast host.
+  '/feed': 'https://feeds.example.com/your-show.xml'
+}
+```
+
+The Node and Vercel adapters answer these with a permanent redirect (301). A
+pattern has to use the same `[names]` on both sides, so an address with an
+extra id needs a line of its own. This covers old addresses on your own domain;
+a page on your host's domain (`your-show.example-host.com`) can only be sent on
+from there.
 
 ## Environment variables
 
@@ -717,7 +829,7 @@ are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
 read the changes it proposes before you accept them. For a database that
 predates `SponsorForEpisode.url`, it should only add that column; decline
 anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
-so it logs a warning and the site builds without its guests and sponsors.
+so the build fails.
 If your seed doesn't write `SponsorForEpisode.url` either, see
 [Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
 
@@ -767,10 +879,10 @@ places it can be, then run `pnpm install`:
 
 ### What else changed
 
-- **Turso failures warn.** When the database is out of reach or
-  `ASTRO_DB_REMOTE_URL` isn't set, the build warns and the site builds
-  without its guests and sponsors. In 2.x a sponsors query that failed
-  failed the build.
+- **Turso failures.** When `ASTRO_DB_REMOTE_URL` isn't set, the build warns
+  and the site builds without its guests and sponsors. When it is set and
+  the database can't be read, the build fails; `@starpod/turso` 1.0.0 warned
+  then too.
 - **Sponsor counts.** The number of episodes shown for each sponsor counts
   only episodes in the feed. With Turso it used to count every
   `SponsorForEpisode` row.

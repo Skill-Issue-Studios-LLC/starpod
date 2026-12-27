@@ -77,7 +77,8 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
     for (const record of data.records) {
       const path = record.value.path;
       const rkey = record.uri.split('/').pop();
-      if (path && rkey) map.set(path, rkey);
+      // Slugs are NFC; a record from before they were may not be.
+      if (path && rkey) map.set(path.normalize(), rkey);
     }
 
     cursor = data.cursor;

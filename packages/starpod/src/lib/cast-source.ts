@@ -6,6 +6,7 @@ import { safeParse } from 'valibot';
 import loadCast, { keys, name } from 'virtual:starpod/cast';
 
 import { CastSchema, type Cast } from '../cast';
+import { once } from './once';
 import type { Episode } from './rss';
 
 const EMPTY: Cast = {
@@ -15,15 +16,13 @@ const EMPTY: Cast = {
   sponsorships: []
 };
 
-let cast: Promise<Cast> | undefined;
-
 /**
  * The cast source's cast, checked; empty without a source. Loaded once. A
  * source that returns something other than a cast, null included, fails the
  * build.
  */
-export function getCast(): Promise<Cast> {
-  cast ??= (async () => {
+export const getCast = once(
+  async (): Promise<Cast> => {
     if (name === null) {
       return EMPTY;
     }
@@ -40,9 +39,8 @@ export function getCast(): Promise<Cast> {
       );
     }
     return result.output;
-  })();
-  return cast;
-}
+  }
+);
 
 /**
  * The slug of the episode a cast's `episode` names: by feed id first, then
@@ -54,6 +52,9 @@ export function slugFinder(episodes: Array<Episode>, onlySlugs = keys === 'slug'
     onlySlugs ? [] : episodes.map((episode) => [episode.id, episode.episodeSlug])
   );
   const slugs = new Set(episodes.map((episode) => episode.episodeSlug));
-  return (episode: string) =>
-    byId.get(episode) ?? (slugs.has(episode) ? episode : undefined);
+  return (episode: string) => {
+    // Slugs are NFC; one kept from before they were may not be.
+    const slug = episode.normalize();
+    return byId.get(episode) ?? (slugs.has(slug) ? slug : undefined);
+  };
 }

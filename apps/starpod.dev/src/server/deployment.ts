@@ -1,4 +1,5 @@
-import type { Deployment, Target } from './model';
+import { sameSettings } from '../lib/same-settings';
+import type { Deployment, ShowSettings, Target } from './model';
 import type { DeploymentStatus } from './platform/types';
 
 export const startDeployment = (
@@ -17,14 +18,31 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
   if (deployment.state !== 'building') {
     return deployment;
   }
-  const { id, target, publishes, offline } = deployment;
+  const { id, target, publishes, offline, startedAt } = deployment;
   const kept = offline ? { offline } : {};
   switch (status.state) {
     case 'building':
       return deployment;
     case 'ready':
       return { state: 'ready', id, target, url: status.url, ...(publishes && { publishes }), ...kept };
-    case 'error':
-      return { state: 'error', id, target, message: status.message, ...kept };
+    case 'error': {
+      if (!publishes) return { state: 'error', id, target, message: status.message, ...kept };
+      const { seq, siteUrl, fingerprint, failedBefore } = publishes;
+      const failed = { seq, siteUrl, fingerprint, startedAt, count: (failedBefore?.count ?? 0) + 1 };
+      return { state: 'error', id, target, message: status.message, ...kept, failed };
+    }
   }
+}
+
+type Ready = Extract<Deployment, { state: 'ready' }>;
+
+/**
+ * The build that shows the draft best, of `deployments`, newest first: the
+ * newest, unless it only rebuilt published settings the draft has moved on
+ * from and the owner has made a preview since publishing them.
+ */
+export function previewOf(deployments: readonly Deployment[], draft: ShowSettings): Ready | undefined {
+  const ready = deployments.filter((d): d is Ready => d.state === 'ready');
+  const own = ready.find(({ publishes: p }) => !p || p.seq === p.build || sameSettings(p.settings, draft));
+  return own?.target === 'preview' ? own : ready[0];
 }

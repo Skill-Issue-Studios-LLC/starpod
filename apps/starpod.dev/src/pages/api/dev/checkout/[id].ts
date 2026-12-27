@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { handleBillingEvent } from '../../../../server/billing';
+import { handleBillingEvent, syncAfterBilling } from '../../../../server/billing';
 import { fakeControls } from '../../../../server/platform';
 
 export const prerender = false;
@@ -12,5 +12,6 @@ export const GET: APIRoute = async ({ params, redirect }) => {
     return new Response('Not found', { status: 404 });
   }
   await handleBillingEvent(session.event);
+  await syncAfterBilling(session.event.showId);
   return redirect(session.successUrl, 303);
 };
