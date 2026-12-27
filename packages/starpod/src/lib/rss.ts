@@ -14,7 +14,7 @@ import {
 
 import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
 import { decodeEntities } from './entities';
-import { parseFeed, type FeedPerson, type FeedVideo } from './feed';
+import { parseFeed, type FeedChapters, type FeedPerson, type FeedVideo } from './feed';
 import { supportLink } from './funding';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
@@ -96,6 +96,8 @@ export interface Episode {
   // The episode's hosts and guests from its `<podcast:person>` tags, when the
   // feed names them (src/lib/people.ts prefers the cast source's).
   people?: Array<FeedPerson>;
+  // The chapters the feed gives, for src/lib/chapters.ts to read.
+  chapters?: FeedChapters;
   // A transcript referenced by the feed's `<podcast:transcript>` tag, if any.
   // Used as a fallback when no explicit markdown transcript is provided for the
   // episode.
@@ -188,6 +190,20 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             })
           )
         ),
+        chapters: optional(
+          object({
+            url: optional(string()),
+            inline: optional(
+              array(
+                object({
+                  start: number(),
+                  title: string(),
+                  url: optional(string())
+                })
+              )
+            )
+          })
+        ),
         title: pipe(Text, transform(decodeEntities)),
         // Absent without a pubDate, NaN when it doesn't parse.
         published: optional(union([number(), nan()])),
@@ -241,6 +257,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           guid,
           video,
           people,
+          chapters,
           title,
           enclosures,
           episodeSlug,
@@ -281,7 +298,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
               type: audioEnclosure.type ?? 'audio/mpeg'
             },
             video,
-            people
+            people,
+            chapters
           };
         }
       )

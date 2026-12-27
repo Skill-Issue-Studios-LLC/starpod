@@ -48,10 +48,11 @@ import {
 import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
+import { currentChapter } from './chapters';
 import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine } from './engine';
 import MediumSwitch from './MediumSwitch';
 import PlayToggle from './PlayToggle';
-import Scrubber from './Scrubber';
+import Scrubber, { ChapterTicks } from './Scrubber';
 import { isTyping } from './shortcuts';
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
@@ -862,7 +863,10 @@ export default function Island() {
         {episode.title}
       </b>
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {[shortEpisodeLabel(episode.episodeNumber), watching ? 'Watching' : 'Listening']
+        {[
+          shortEpisodeLabel(episode.episodeNumber),
+          currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+        ]
           .filter(Boolean)
           .join(' · ')}
       </span>
@@ -992,6 +996,7 @@ export default function Island() {
           </span>
           <span class="island-track relative block min-w-0 flex-1">
             <LiveScrubber episode={episode} />
+            <ChapterTicks episode={episode} />
           </span>
           <span class="dock-time block w-[6.5ch] flex-none text-center text-xs tabular-nums text-muted">
             <span class="block h-lh whitespace-nowrap contain-strict">{remaining}</span>

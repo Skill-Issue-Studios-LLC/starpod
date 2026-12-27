@@ -44,6 +44,7 @@ import {
   type Medium,
   type PlayableEpisode
 } from '../state';
+import { chapters } from './chapters';
 import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment, taken } from './linked';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
@@ -450,7 +451,11 @@ function setMediaSession(episode: PlayableEpisode) {
     artist: document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ?? '',
     artwork: episode.image
       ? [{ src: new URL(episode.image, location.href).href, sizes: '512x512' }]
-      : []
+      : [],
+    // Not in TypeScript's DOM types yet; browsers without it ignore it.
+    ...{
+      chapterInfo: chapters.peek().map(({ start, title }) => ({ startTime: start, title }))
+    }
   });
   const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
     ['play', () => (isPlaying.value = true)],
@@ -832,6 +837,14 @@ export function startEngine() {
         medium,
         failed ? { at: startAt, resume: isPlaying.peek() } : undefined
       );
+    }
+  });
+
+  // An episode's chapters arrive after its metadata was set.
+  effect(() => {
+    const episode = currentEpisode.peek();
+    if (chapters.value.length && episode) {
+      setMediaSession(episode);
     }
   });
 
