@@ -7,7 +7,7 @@
 export const SEEK_CHIP_CLASS = [
   'seek-chip',
   'mr-2.5 inline-block cursor-pointer rounded-md px-1.5 py-px align-baseline',
-  'text-[0.8125rem] font-semibold tabular-nums text-accent-ink',
+  'text-sm font-semibold tabular-nums text-accent-ink',
   // Solid chip: the fill fades into the Iris/Aqua gradient on hover/focus.
   'bg-linear-to-r from-accent-soft to-accent-soft',
   'transition-[--tw-gradient-from,--tw-gradient-to,color] duration-300 ease-(--ease-out)',

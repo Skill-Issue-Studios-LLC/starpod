@@ -40,39 +40,34 @@ colors:
   hairline-night: "oklch(97.65% 0.005 274.97 / 0.1)"
 typography:
   display:
-    fontFamily: "Archivo, Familjen Grotesk, ui-sans-serif, sans-serif"
-    fontSize: "clamp(2rem, 1.2rem + 3vw, 4rem)"
-    fontWeight: 800
-    lineHeight: 0.95
+    fontFamily: "Afacad, Familjen Grotesk, ui-sans-serif, sans-serif"
+    fontSize: "clamp(2.1rem, 1.25rem + 2.75vw, 3.8rem)"
+    fontWeight: 600
+    lineHeight: 1
     letterSpacing: "-0.01em"
-    fontVariation: "'wdth' 72"
   page-title:
-    fontFamily: "Archivo, Familjen Grotesk, ui-sans-serif, sans-serif"
-    fontSize: "clamp(2.25rem, 1.4rem + 3vw, 4rem)"
-    fontWeight: 800
-    lineHeight: 0.95
+    fontFamily: "Afacad, Familjen Grotesk, ui-sans-serif, sans-serif"
+    fontSize: "clamp(2.4rem, 1.5rem + 3.2vw, 4.25rem)"
+    fontWeight: 600
+    lineHeight: 1
     letterSpacing: "-0.01em"
-    fontVariation: "'wdth' 72"
   rail-title:
-    fontFamily: "Archivo, Familjen Grotesk, ui-sans-serif, sans-serif"
-    fontSize: "2.6rem"
-    fontWeight: 900
-    lineHeight: 0.86
-    letterSpacing: "-0.005em"
-    fontVariation: "'wdth' 62"
-  headline:
-    fontFamily: "Archivo, Familjen Grotesk, ui-sans-serif, sans-serif"
-    fontSize: "clamp(1.35rem, 1.1rem + 0.8vw, 1.75rem)"
-    fontWeight: 800
-    lineHeight: 1.15
+    fontFamily: "Afacad, Familjen Grotesk, ui-sans-serif, sans-serif"
+    fontSize: "2.3rem"
+    fontWeight: 600
+    lineHeight: 1
     letterSpacing: "-0.01em"
-    fontVariation: "'wdth' 72"
+  headline:
+    fontFamily: "Afacad, Familjen Grotesk, ui-sans-serif, sans-serif"
+    fontSize: "clamp(1.45rem, 1.15rem + 0.85vw, 1.85rem)"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.01em"
   row-title:
-    fontFamily: "Archivo, Familjen Grotesk, ui-sans-serif, sans-serif"
+    fontFamily: "Afacad, Familjen Grotesk, ui-sans-serif, sans-serif"
     fontSize: "clamp(1rem, 0.92rem + 0.35vw, 1.2rem)"
-    fontWeight: 800
-    lineHeight: 1.02
-    fontVariation: "'wdth' 78"
+    fontWeight: 600
+    lineHeight: 1
   body:
     fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1rem"
@@ -83,12 +78,28 @@ typography:
     fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 400
-    lineHeight: 1.625
+    lineHeight: 1.75
   body-prose:
     fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.0625rem"
     fontWeight: 400
-    lineHeight: 1.7
+    lineHeight: 1.75
+  notes-heading:
+    fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.3125rem"
+    fontWeight: 700
+    lineHeight: 1.3
+  subheading:
+    fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 700
+    lineHeight: 1.3
+  figure:
+    fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "3rem"
+    fontWeight: 700
+    lineHeight: 1
+    fontFeature: "'tnum'"
   label:
     fontFamily: "Familjen Grotesk, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
@@ -229,7 +240,7 @@ The system is generic by construction. Show artwork and cast photos supply the o
 - Light is computed, not painted: the scrubber, the dock edge, and the stage light all take their position or color from real playback.
 - Iris by day, Aqua by night. The accent marks interaction, current state, and playback, nothing else.
 - Three hover behaviors, never mixed: a gradient ring on outlined controls, a gradient fill on solid ones, a gradient icon on bare icons.
-- Condensed uppercase Archivo for every title; Familjen Grotesk for everything you read or operate.
+- Afacad at 600, in the title's own capitals, for every title; Familjen Grotesk for everything you read or operate.
 - Fixed navigation keeps play, follow, and navigation on screen at every size.
 
 ## Colors
@@ -265,20 +276,23 @@ Cool violet-gray neutrals carrying two rationed accents: Iris (violet) owns the 
 
 ## Typography
 
-**Display Font:** Archivo variable, with weight and width axes (falls back to Familjen Grotesk)
+**Display Font:** Afacad variable (falls back to Familjen Grotesk)
 **UI / Body Font:** Familjen Grotesk (with ui-sans-serif, system-ui)
+**Voice 0:** Archivo variable, with weight and width axes (falls back to Familjen Grotesk)
 **Voice 1:** Young Serif (with ui-serif, Georgia)
 
-**Character:** Archivo, condensed to 72–78% width and set uppercase at 800, is the loud stage voice for every title. Familjen Grotesk is the calm voice for reading and operating. Young Serif answers Archivo as the second speaker in the script. All numerals are tabular.
+**Character:** Afacad, a narrow, warm geometric sans, sets every title at 600 in its own capitals: some character, quietly. Familjen Grotesk is the calm voice for reading and operating. In the script, condensed Archivo is the first speaker and Young Serif answers it. Numerals are tabular, except in titles.
 
 ### Hierarchy
-- **Display** (800, 72% width, uppercase, `display`): the episode title on the stage, max 18ch.
-- **Page title** (800, 72% width, uppercase, `page-title`): the `PageHeader` on About, Contact, and other standalone pages, max 18ch, balanced. The 404 heading uses the same face one step smaller.
-- **Rail title** (900, 62% width, `rail-title`): the show name in the desktop rail.
-- **Headline** (800, 72% width, uppercase, `headline`): section titles ("Show notes", "Listen on", "Meet the hosts").
-- **Row title** (800, 78% width, uppercase, `row-title`): episode titles in the list; the current episode's title takes the voice-0 color.
-- **Lede** (1.125rem/1.625, max 62ch, Text): the paragraph under a page title.
-- **Body** (400, 1rem/1.55): UI text. Stage descriptions are 1.0625rem, max 62ch. Show notes and transcripts use `body-prose` via Tailwind `prose` (max ~70–76ch).
+- **Display** (600, `display`): the episode title on the stage and in the home page's hero, max 18ch. On the split stage it sets to its side: clamp(1.75rem, 8cqi, 4rem).
+- **Page title** (600, `page-title`): the `PageHeader` on About, Contact, and other standalone pages, max 18ch, balanced. The 404 heading uses `display`, one step smaller.
+- **Rail title** (600, `rail-title`): the show name in the desktop rail. The phone's top bar sets it at 1.0625rem.
+- **Headline** (600, `headline`): section titles ("Show notes", "Listen on", "Meet the hosts").
+- **Row title** (600, `row-title`): episode titles in the list; the current episode's title takes the voice-0 color.
+- **Lede** (1.125rem/1.75, max 56ch, Text): the paragraph under a page title.
+- **Body** (400, 1rem/1.55): UI text. Stage descriptions are 1.0625rem, max 56ch. Show notes and transcripts both use `body-prose`.
+- **Notes headings** (700, `notes-heading` for h2, `subheading` for h3): the headings a feed puts in its show notes, in Familjen, under the section's own Headline. `subheading` also titles the parts of a section on standalone pages.
+- **Figure** (700, `figure`): a number that stands alone, such as a listener count. A price is one step down, at 2.25rem.
 - **Label** (650, 0.75rem, 0.04em tracking): rail group labels ("Hosted by", "Follow the show"), "Presented by", Host/Guest tags (uppercase), and field labels at 0.875rem 600.
 - **Script**: the live line (`data-d="0"`) sets at `script-live-*` in its voice's face. One and two lines back step down to 1.4rem and 1.15rem; three to five back drop to 0.9rem with a 0.4px blur; upcoming lines sit at 0.95rem. Long live lines cap at clamp(1.75rem, 1rem + 1.9vw, 2.75rem).
 
@@ -286,6 +300,10 @@ Cool violet-gray neutrals carrying two rationed accents: Iris (violet) owns the 
 **The One Face Per Voice Rule.** In the script and the cast, voice 0 is condensed Archivo in the voice-0 color, voice 1 is Young Serif in the voice-1 color and right-aligned, and further voices or unattributed captions are Familjen in ink. A voice face always identifies a speaker.
 
 **The Volume Rule.** Size, width, and opacity carry distance from the live line. They are set by the engine's `data-d` attribute and never by hand.
+
+**The Wide Zero Rule.** Measures are set in `ch`, the width of a zero, and Familjen's zero is wide: a line holds about 1.33 characters per `ch`. 56ch is the longest measure for prose, about 75 characters. The transcript's 74ch takes in its 8rem gutter.
+
+**The Named Step Rule.** Type sizes are steps in `tailwind.css` (`text-sm`, `text-headline`, `text-display`, `text-title`), never arbitrary values in markup.
 
 **The Upright Time Rule.** Every timestamp is upright, tabular, and in `HH:MM:SS` on seek chips.
 
@@ -463,6 +481,6 @@ On first detecting the spread, each page swings open once from the hinge (rotate
 - **Don't** reshape an element on focus or put a ring on a control that already fills or has no outline.
 - **Don't** add a new elevation shadow for resting surfaces, or a hover lift.
 - **Don't** desaturate or duotone show art or cast photos; show imagery in full color.
-- **Don't** use a voice face (Archivo condensed as a speaker, Young Serif) for anything other than a speaker or their name; Archivo as a title face is fine.
+- **Don't** use a voice face (Archivo, Young Serif) for anything other than a speaker or their name.
 - **Don't** hide play, follow, or navigation behind scroll.
 - **Don't** add show-specific copy, color, or imagery to the package. Show artwork and the site's own data are the only imagery and content sources.
