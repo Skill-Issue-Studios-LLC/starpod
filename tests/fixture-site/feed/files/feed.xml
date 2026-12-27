@@ -6,6 +6,7 @@
 <description>The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.</description>
 <language>en</language>
 <itunes:image href="https://art.fixture.example/show.jpg"/>
+<podcast:funding url="https://example.com/support?from=feed&amp;tier=1">Support The Fixture Show</podcast:funding>
 <image><url>https://art.fixture.example/show.jpg</url><title>The Fixture Show</title><link>https://fixture.starpod.dev</link></image>
 <item>
   <title>Will the Robots Write Our CSS? The Quiet Picture</title>

@@ -104,6 +104,12 @@ The show:
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+- `funding` (optional) — the "Support the show" link that sits with the
+  follow links and in `llms.txt`. It comes from your feed's
+  `<podcast:funding>` tag, its text and its URL, with nothing to set up. Set
+  `{ url: 'https://example.com/support', label: 'Become a member' }` to use
+  another (without a `label` it reads "Support the show"), or `false` to
+  hide it. Only `http(s)` URLs are linked.
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `components`, `customCss` and

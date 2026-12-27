@@ -47,6 +47,18 @@ describe('defineStarpodConfig', () => {
     ).toThrow(/link icon must be one of/);
   });
 
+  it('takes a funding link, or false to hide the one in the feed', () => {
+    const url = 'https://example.com/support';
+    for (const funding of [{ url }, { url, label: 'Join' }, false] as const) {
+      expect(validateStarpodConfig({ ...validConfig, funding }).funding).toEqual(
+        funding
+      );
+    }
+    expect(() =>
+      validateStarpodConfig({ ...validConfig, funding: { url: 'javascript:alert(1)' } })
+    ).toThrow(/funding.*must be an http\(s\) URL/);
+  });
+
   it('rejects a non-URL rssFeed and names the field', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, rssFeed: 'not a url' })

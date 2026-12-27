@@ -123,6 +123,7 @@ export function feedXml(): string {
 <description>${escape(show.description)}</description>
 <language>en</language>
 <itunes:image href="${show.art}"/>
+<podcast:funding url="${escape(show.funding.url)}">${escape(show.funding.label)}</podcast:funding>
 <image><url>${show.art}</url><title>${escape(show.title)}</title><link>${show.link}</link></image>
 ${feedItems.map(item).join('\n')}
 </channel>

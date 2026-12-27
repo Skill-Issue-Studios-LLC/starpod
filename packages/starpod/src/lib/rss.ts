@@ -15,9 +15,10 @@ import {
 import { episodeNumber, episodeSlugs, playable } from './episode-slugs';
 import { decodeEntities } from './entities';
 import { parseFeed, type FeedPerson, type FeedVideo } from './feed';
+import { supportLink } from './funding';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
-import type { StarpodConfig } from '../utils/config';
+import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
 import { truncate } from '../utils/truncate';
 
 // The deadline covers the whole request, body included, so a server that
@@ -54,12 +55,8 @@ const readFeed = once(async (url: string) => parseFeed(await fetchFeedXml(url)))
 // virtual module. Standalone scripts (e.g. `db/seed.ts` under tsx) have no
 // Vite, so they must pass their config explicitly and the dynamic import is
 // never reached.
-async function resolveRssFeed(config?: StarpodConfig): Promise<string> {
-  if (config) {
-    return config.rssFeed;
-  }
-  const { default: starpodConfig } = await import('virtual:starpod/config');
-  return starpodConfig.rssFeed;
+async function resolveConfig(config?: StarpodConfig): Promise<StarpodShow> {
+  return config ?? (await import('virtual:starpod/config')).default;
 }
 
 export interface Show {
@@ -69,6 +66,8 @@ export interface Show {
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
+  /** Where listeners can support the show (src/lib/funding.ts). */
+  funding?: Required<Funding>;
 }
 
 export interface Episode {
@@ -152,10 +151,10 @@ const Text = pipe(
 
 /** The show as the feed has it, its artwork not optimized. */
 export async function readShow(config?: StarpodConfig): Promise<Show> {
-  const { title, description, image, link } = (await readFeed(
-    await resolveRssFeed(config)
-  )) as Show;
-  return { title, description, image, link };
+  const { funding, rssFeed } = await resolveConfig(config);
+  const feed = await readFeed(rssFeed);
+  const { title, description, image, link } = feed;
+  return { title, description, image, link, funding: supportLink(feed.funding, funding) };
 }
 
 export const getShowInfo = once(async (config?: StarpodConfig) => {
@@ -217,8 +216,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
     )
   });
 
-  const feedUrl = await resolveRssFeed(config);
-  const { items } = parse(FeedSchema, await readFeed(feedUrl));
+  const { rssFeed } = await resolveConfig(config);
+  const { items } = parse(FeedSchema, await readFeed(rssFeed));
 
   const slugs = episodeSlugs(items);
   for (const { enclosures, itunes_episodeType, title } of items) {

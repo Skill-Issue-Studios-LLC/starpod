@@ -3,7 +3,8 @@ import { type Page } from '@playwright/test';
 import {
   featured,
   guests,
-  hosts as showHosts
+  hosts as showHosts,
+  show
 } from '../fixture-site/feed/episodes';
 import { expect, rendered, test } from './fixture';
 
@@ -586,6 +587,36 @@ test.describe('desktop rail', () => {
     await expect(posters).toHaveCount(2);
     await posters.last().scrollIntoViewIfNeeded();
     await expect.poll(() => photos(posters)).toEqual(expected);
+  });
+
+  test("links to the feed's funding page beside the follow marks", async ({
+    page
+  }) => {
+    await page.goto('/');
+    await settled(page);
+    const link = page
+      .locator('.rail-follow')
+      .getByRole('link', { name: show.funding.label });
+    await expect(link).toHaveAttribute('href', show.funding.url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    // It's a piece of the rail, never a reason for it to scroll.
+    expect(
+      await rail(page).evaluate((el) => [
+        el.scrollWidth - el.clientWidth,
+        el.scrollHeight - el.clientHeight
+      ])
+    ).toEqual([0, 0]);
+
+    // The icon rail leaves it to the flyout.
+    await toggle(page).click();
+    await settled(page);
+    await expect(link).toBeHidden();
+    await page.getByRole('button', { name: 'Follow the show' }).click();
+    await expect(
+      page
+        .locator('#rail-follow-fly')
+        .getByRole('link', { name: show.funding.label })
+    ).toBeVisible();
   });
 
   test('keeps its groups whole whatever the components render', async ({
@@ -1280,6 +1311,9 @@ test.describe('phone shell', () => {
     await page.locator('.tabbar').getByRole('button', { name: 'More' }).click();
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: 'About' })
+    ).toBeVisible();
+    await expect(
+      page.locator('#more-sheet').getByRole('link', { name: show.funding.label })
     ).toBeVisible();
   });
 

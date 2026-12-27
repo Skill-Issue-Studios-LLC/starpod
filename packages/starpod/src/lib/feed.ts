@@ -16,7 +16,7 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
 
 // Text even when it reads as a number: a guid must stay as the feed writes
 // it ("007", 22 digits), since listeners' saved positions are kept under it.
-const TEXT_ONLY = new Set(['guid', 'podcast:person']);
+const TEXT_ONLY = new Set(['guid', 'podcast:funding', 'podcast:person']);
 
 const parser = new XMLParser({
   attributeNamePrefix: '',
@@ -112,6 +112,10 @@ export function parseFeed(xml: string) {
     description: channel.description ?? '',
     link: channel.link?.href ?? channel.link,
     image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    funding: list(channel['podcast:funding']).map((tag) => ({
+      label: textIn(tag),
+      url: tag?.url
+    })),
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];

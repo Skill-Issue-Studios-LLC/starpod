@@ -385,6 +385,11 @@
       margin-top: 0;
     }
 
+    /* The follow flyout carries it here. */
+    .rail .support-link {
+      display: none;
+    }
+
     .rail .platforms > .platform-item {
       width: calc(34px - 2px * var(--sib, sibling-index()));
       height: calc(34px - 2px * var(--sib, sibling-index()));
