@@ -162,11 +162,22 @@ test("the dock's menu opens over its button on a scrolled page", async ({ page }
   const menu = page.locator('#island-more');
   await button.click();
   await expect(menu).toBeVisible();
-  const [over, under] = [(await menu.boundingBox())!, (await button.boundingBox())!];
-  const gap = under.y - (over.y + over.height);
-  expect(gap).toBeGreaterThan(0);
-  expect(gap).toBeLessThan(30);
-  expect(Math.abs(over.x + over.width - (under.x + under.width))).toBeLessThan(12);
+  const expectOverButton = () =>
+    expect(async () => {
+      const [over, under] = [(await menu.boundingBox())!, (await button.boundingBox())!];
+      const gap = under.y - (over.y + over.height);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(30);
+      expect(Math.abs(over.x + over.width - (under.x + under.width))).toBeLessThan(12);
+    }).toPass({ timeout: 5000 });
+  await expectOverButton();
+
+  // It follows the button when the dock moves under it, and goes when it goes.
+  const before = (await button.boundingBox())!.x;
+  await page.keyboard.press('[');
+  await expect.poll(async () => Math.abs((await button.boundingBox())!.x - before)).toBeGreaterThan(20);
+  await expect(menu).toBeVisible();
+  await expectOverButton();
 
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

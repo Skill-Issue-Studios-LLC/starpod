@@ -583,7 +583,8 @@ const MoveIcon = (p: IconProps) => (
  * What a narrow dock does not show, one button away: the home control
  * ("Move player"), and as the dock narrows, speed and mute, the switch and
  * the picture button, the times and Play next. Hung from its button, it opens
- * above the dock, or below where there is more room, its caret turning with it. Which rows show follows the dock's form (data-fit).
+ * above the dock, or below where there is more room, its caret turning with
+ * it. Which rows show follows the dock's form (data-fit).
  */
 function More({ docked, episode, following }: { docked: boolean; episode: PlayableEpisode; following?: PlayableEpisode }) {
   const next = skipLabel(following);
