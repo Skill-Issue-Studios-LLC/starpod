@@ -426,11 +426,14 @@ export default function SearchDialog() {
       if (!dialog.open) {
         dialog.showModal();
       }
+      // Before the flip puts the panel on its trigger. On a phone that is the
+      // tab bar, where the keyboard is about to be: iOS would scroll the page
+      // to a field focused there, and leave the open panel off the top.
+      inputRef.current?.focus({ preventScroll: true });
       if (first) {
         flipFrom(box, first);
       }
       dialog.dataset.state = 'open';
-      inputRef.current?.focus();
       return;
     }
     dialog.dataset.state = 'closing';
