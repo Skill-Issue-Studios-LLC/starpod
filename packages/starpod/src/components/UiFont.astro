@@ -1,0 +1,9 @@
+---
+import { centerUiFont } from '../lib/ui-font';
+
+// Astro's font options cannot override a font's metrics, so this rewrites
+// the faces that the <Font> in its slot prints.
+const html = centerUiFont(await Astro.slots.render('default'));
+---
+
+<Fragment set:html={html} />

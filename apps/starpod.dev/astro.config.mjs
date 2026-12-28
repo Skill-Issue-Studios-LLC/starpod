@@ -18,7 +18,7 @@ export default defineConfig({
   // whole sites, up to two minutes apiece. A function cut off midway keeps the
   // show's lock and its pending build until those lapse.
   adapter: vercel({ maxDuration: 300 }),
-  site: 'https://starpod.dev',
+  site: 'https://starpod.studio',
   // One address per page, as the canonical links and sitemap name it; the
   // adapter has Vercel redirect the slashed form.
   trailingSlash: 'never',

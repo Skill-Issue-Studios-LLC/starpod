@@ -105,7 +105,7 @@ const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan 
 /** A plan change: one that leaves trial spends any claim link, so the link ends with the trial. */
 const planChange = (plan: Plan) => ({ ...planColumns(plan), ...(plan.state === 'trial' ? {} : { claimToken: null }) });
 
-/** Writes the whole show, uncounted: for staff's, and fixtures. Changes go through updateShow. */
+/** Writes the whole show, uncounted: for staff's, and fixtures. */
 export async function saveShow(show: Show): Promise<void> {
   const row = { ...show, ...planColumns(show.plan) };
   await db
@@ -114,20 +114,16 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// Publication changes only through publishIfNewer and saveTold.
-export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
+// The plan, the draft and the publication have guarded writes of their own.
+export type ShowChange = Partial<Pick<Show, 'feed' | 'projectId'>>;
 
 /**
- * Writes only the given fields. Billing, publishing, the feed cron and the
- * draft each hold a show across slow calls, so a whole-row write from one
- * would undo what another saved meanwhile, such as a canceled plan.
+ * Writes only the given fields. Billing, publishing and the feed cron each
+ * hold a show across slow calls, so a whole-row write from one would undo
+ * what another saved meanwhile, such as a canceled plan.
  */
 export async function updateShow(id: string, change: ShowChange): Promise<void> {
-  const { plan, ...fields } = change;
-  await db
-    .update(t.show)
-    .set({ ...fields, ...(plan && planChange(plan)) })
-    .where(eq(t.show.id, id));
+  await db.update(t.show).set(change).where(eq(t.show.id, id));
 }
 
 /**
@@ -219,16 +215,27 @@ export async function changePlan(id: string, change: (plan: Plan) => Plan, owner
   }
 }
 
+/** Records a new build, and throws if it is already recorded. */
 export async function saveDeployment(
   showId: string,
   deployment: Deployment
 ): Promise<void> {
   const { state, ...payload } = deployment;
-  const row = { id: deployment.id, showId, state, payload };
-  await db
-    .insert(t.deployment)
-    .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
+  await db.insert(t.deployment).values({ id: deployment.id, showId, state, payload });
+}
+
+/**
+ * Saves `next` only if the build is still in state `from`, and says whether
+ * it did. False means that it settled first, or that its row is gone:
+ * deleted, or replaced by the host's (recordSubmitted).
+ */
+export async function moveDeployment(id: string, from: Deployment['state'], next: Deployment): Promise<boolean> {
+  const { state, ...payload } = next;
+  const result = await db
+    .update(t.deployment)
+    .set({ state, payload: keepingOrigin(payload) })
+    .where(and(eq(t.deployment.id, id), eq(t.deployment.state, from)));
+  return result.rowsAffected > 0;
 }
 
 /**
@@ -285,6 +292,28 @@ export async function createShowWithin(show: Show, maxTrials: number): Promise<b
       ${JSON.stringify(show.draft)}, 0, ${state}, ${JSON.stringify(plan)}, ${now}, ${now}
     where (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId} and ${t.show.planState} = 'trial') < ${maxTrials}`);
   return result.rowsAffected > 0;
+}
+
+/**
+ * Counts one use of `key` in its current window, and says how many that
+ * makes and when the window ends. In Better Auth's rate limit table, under
+ * our own keys: it deletes rows whose last_request is old, and ours hold the
+ * window's end there, so none goes early.
+ */
+export async function countUse(key: string, windowMs: number, now: number): Promise<{ count: number; endsAt: number }> {
+  const { count: uses, lastRequest: endsAt } = t.rateLimit;
+  const [row] = await db
+    .insert(t.rateLimit)
+    .values({ id: crypto.randomUUID(), key, count: 1, lastRequest: now + windowMs })
+    .onConflictDoUpdate({
+      target: t.rateLimit.key,
+      set: {
+        count: sql`case when ${endsAt} <= ${now} then 1 else ${uses} + 1 end`,
+        lastRequest: sql`case when ${endsAt} <= ${now} then ${now + windowMs} else ${endsAt} end`
+      }
+    })
+    .returning({ count: uses, endsAt });
+  return row;
 }
 
 const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'preview'`;

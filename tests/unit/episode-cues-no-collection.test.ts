@@ -2,8 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import {
   getEpisodeCues,
-  getEpisodeTranscriptText,
-  getTranscriptEntry,
+  getEpisodeTranscript,
   prefetchFeedTranscripts
 } from 'starpod/src/lib/episode-cues';
 import type { Episode } from 'starpod/src/lib/rss';
@@ -41,11 +40,13 @@ it("uses the feed's transcripts on a site with no transcripts collection", async
   } as Episode;
 
   await prefetchFeedTranscripts([episode]);
-  expect(await getTranscriptEntry(episode)).toBeUndefined();
   expect(await getEpisodeCues(episode)).toEqual([
     expect.objectContaining({ s: 1 })
   ]);
-  expect(await getEpisodeTranscriptText(episode)).toContain('From the feed.');
+  expect(await getEpisodeTranscript(episode)).toMatchObject({
+    from: 'feed',
+    text: 'From the feed.'
+  });
   // Astro warns on every read of a missing collection; a build reads it once.
   expect(warn).toHaveBeenCalledOnce();
 });

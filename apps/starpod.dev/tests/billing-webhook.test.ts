@@ -36,7 +36,7 @@ beforeEach(() => {
 
 const deliver = async () => {
   const { POST } = await import('../src/pages/api/billing/webhook');
-  const request = new Request('https://starpod.dev/api/billing/webhook', { method: 'POST', body: '{}' });
+  const request = new Request('https://starpod.studio/api/billing/webhook', { method: 'POST', body: '{}' });
   return (POST as (context: { request: Request }) => Promise<Response>)({ request });
 };
 

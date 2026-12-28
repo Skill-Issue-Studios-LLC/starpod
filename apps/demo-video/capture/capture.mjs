@@ -113,11 +113,13 @@ const scenes = {
     await rec.hold(1600);
     await smoothScroll(page, 0, 1400);
     await rec.hold(3500);
-    await rec.click(page.locator('.ep-presets [data-preset="watch"]'), 900);
+    // A click picks the divider up and focuses it; the keys glide it.
+    await rec.click(page.locator('.ep-split'), 900);
+    await rec.key('End');
     await rec.hold(2200);
-    await rec.click(page.locator('.ep-presets [data-preset="read"]'), 700);
+    await rec.key('Home');
     await rec.hold(2600);
-    await rec.click(page.locator('.ep-presets [data-preset="balanced"]'), 700);
+    await rec.key('ArrowRight');
     await rec.hold(1500);
     await rec.stop();
     await page.context().close();

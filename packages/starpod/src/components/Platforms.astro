@@ -1,6 +1,7 @@
 ---
 import starpodConfig from 'virtual:starpod/config';
 import { getShowInfo } from '../lib/rss';
+import PlatformIcon, { type Platform } from './PlatformIcon.astro';
 
 export interface Props {
   /**
@@ -25,7 +26,7 @@ const entries = [
     href: platforms.pocketCasts,
     label: 'Pocket Casts'
   }
-].filter(Boolean) as Array<{ key: string; href: string; label: string }>;
+].filter(Boolean) as Array<{ key: Platform; href: string; label: string }>;
 ---
 
 <ul
@@ -47,7 +48,7 @@ const entries = [
           title={entry.label}
           {...{ 'data-⚓️-to': slot, 'data-⚓️-fill': on }}
         >
-          <span aria-hidden="true" class={`platform-icon ${entry.key}`} />
+          <PlatformIcon platform={entry.key} />
           <span class="platform-name">{entry.label}</span>
         </a>
       </li>
@@ -66,29 +67,8 @@ const entries = [
       title="RSS feed"
       {...{ 'data-⚓️-to': slot, 'data-⚓️-fill': on }}
     >
-      <span aria-hidden="true" class="platform-icon rss" />
+      <PlatformIcon platform="rss" />
       <span class="platform-name">RSS</span>
     </a>
   </li>
 </ul>
-
-<style>
-  .apple {
-    mask-image: url('../assets/apple.svg');
-  }
-  .overcast {
-    mask-image: url('../assets/overcast.svg');
-  }
-  .pocket-casts {
-    mask-image: url('../assets/pocket-casts.svg');
-  }
-  .spotify {
-    mask-image: url('../assets/spotify.svg');
-  }
-  .youtube {
-    mask-image: url('../assets/youtube.svg');
-  }
-  .rss {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10.5a9.5 9.5 0 0 1 9.5 9.5H11a7 7 0 0 0-7-7zM4 4a16 16 0 0 1 16 16h-2.5A13.5 13.5 0 0 0 4 6.5z'/%3E%3Ccircle cx='5.6' cy='18.4' r='2'/%3E%3C/svg%3E");
-  }
-</style>

@@ -1,6 +1,5 @@
 ---
 import UFOIllustration from '../components/illustrations/UFOIllustration.astro';
-import { ArrowOutIcon, CloseIcon, QueueIcon } from './icons';
 import type { Episode, Show } from '../lib/rss';
 import type { ArchiveCard, ArchiveChoice } from './explorer/archive';
 import Card from './explorer/Card.astro';
@@ -52,63 +51,12 @@ const { cards, episodes, people, show, years } = Astro.props;
       </h2>
       <Toolbar people={people} total={episodes.length} years={years} />
       <div class="xp-stage">
-        {/* The Close-Up: two skeletons, one change. Opening a card re-targets
-            its artwork, facts line and title to these slots, and the archive
-            folds into a filmstrip beside it. The slots are empty boxes; the
-            two text slots hold an invisible copy, so they take the size the
-            traveling part will have when it lands. */}
-        {/* Only boxes: what shows in it belongs to the open card, so it is
-            no landmark of its own. */}
-        <div aria-hidden="true" class="xp-closeup" data-xp-closeup>
-          <span
-            aria-hidden="true"
-            class="xp-cu-glow pointer-events-none -z-1 aspect-square scale-125 self-center bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--live-img-accent,transparent)_var(--xp-glow,40%),transparent),transparent)] [grid-area:art]"
-          />
-          <span aria-hidden="true" class="xp-cu-art" />
-          <div class="xp-cu-col">
-            <p aria-hidden="true" class="xp-cu-facts" data-xp-ghost="facts" />
-            <p aria-hidden="true" class="xp-cu-title" data-xp-ghost="title" />
-            <span aria-hidden="true" class="xp-cu-detail" />
-          </div>
-        </div>
         <ol aria-label="Episodes" class="xp-list" data-view="grid">
           {cards.map((card) => (
             <Card card={card} show={show} />
           ))}
         </ol>
       </div>
-      {/* The open card's detail, after its description: where to resume and
-          what to do. One copy for the archive, moved into the card that
-          opens (explorer.ts). */}
-      <template data-xp-actions>
-        <p
-          class="xp-resume text-accent-ink text-md font-demibold m-0 mb-4 hidden"
-          hidden
-        />
-        <div class="xp-actions hidden flex-wrap items-center gap-2.5 pb-1.5">
-          <span aria-hidden="true" class="xp-play-slot" />
-          <button
-            aria-pressed="false"
-            class="button-secondary xp-queue [&>svg]:flex-none"
-            type="button"
-          >
-            <QueueIcon size={18} />
-            <span>
-              <span class="xp-long">Add to </span>Up next
-            </span>
-          </button>
-          <a class="button-secondary xp-open">
-            <span>
-              Open<span class="xp-long"> episode</span>
-            </span>
-            <ArrowOutIcon size={16} />
-          </a>
-          <button class="icon-button xp-close ml-auto" type="button">
-            <CloseIcon />
-            <span class="sr-only">Close the episode</span>
-          </button>
-        </div>
-      </template>
       <div
         class="xp-empty text-text flex flex-col items-center gap-4 pt-4 pb-12 text-center"
         data-xp-empty
@@ -132,6 +80,15 @@ const { cards, episodes, people, show, years } = Astro.props;
 <script>
   import { startExplorer } from './explorer/explorer';
 
+  // Where this script loads with the page it starts the archive at once: the
+  // router announces a first page only once its every image and font is in,
+  // seconds later on a phone, and nothing here answered until then. A reload
+  // or a return waits for that: starting early there loses the scroll
+  // position the browser is about to restore (seen in WebKit).
+  const [visit] = performance.getEntriesByType('navigation');
+  if ((visit as PerformanceNavigationTiming | undefined)?.type === 'navigate') {
+    startExplorer();
+  }
   document.addEventListener('astro:page-load', startExplorer);
 
   /*
@@ -159,12 +116,7 @@ const { cards, episodes, people, show, years } = Astro.props;
     // can't be captured, so the named card always renders.
     row.style.contentVisibility = 'visible';
     row.setAttribute(NAMED, '');
-    // In the close-up the artwork has turned over: its back is the face
-    // that shows, so that is the one that morphs.
-    const art =
-      (row.dataset.on !== undefined &&
-        row.querySelector<HTMLElement>('.xp-back [data-vt-art]')) ||
-      row.querySelector<HTMLElement>('[data-vt-art]');
+    const art = row.querySelector<HTMLElement>('[data-vt-art]');
     const title = row.querySelector<HTMLElement>('[data-vt-title]');
     for (const [el, value] of [
       [art, `vt-art-${slug}`],
@@ -223,10 +175,6 @@ const { cards, episodes, people, show, years } = Astro.props;
     // arrives at its results.
     if (row?.matches('li') || location.hash) {
       startExplorer();
-      // Come back to in the close-up, it shows its other face.
-      if (row?.dataset.on !== undefined) {
-        name(row);
-      }
     }
   });
 </script>

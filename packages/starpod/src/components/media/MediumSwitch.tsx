@@ -1,5 +1,5 @@
 import { HeadphonesIcon, VideoIcon } from '../icons';
-import { type Medium, preferredMedium, setMedium } from '../state';
+import { type Medium, preferredMedium, setMedium, useStored } from '../state';
 
 type Props = { compact?: boolean; shortcut?: boolean };
 
@@ -9,7 +9,7 @@ type Props = { compact?: boolean; shortcut?: boolean };
  * have video.
  */
 export default function MediumSwitch({ compact = false, shortcut = false }: Props) {
-  const medium = preferredMedium.value;
+  const medium = useStored(preferredMedium, 'watch');
 
   // A radio group's keys: an arrow moves the choice (and focus) to the other
   // option; only the chosen one is a tab stop.

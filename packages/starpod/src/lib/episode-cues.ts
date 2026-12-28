@@ -3,7 +3,12 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
 import { cleanTranscript } from './llms';
 import type { Episode } from './rss';
-import { getRssTranscriptText, prefetchTranscripts } from './transcript';
+import {
+  getRssTranscriptParagraphs,
+  getRssTranscriptText,
+  prefetchTranscripts,
+  type TranscriptParagraph
+} from './transcript';
 
 type TranscriptEntry = CollectionEntry<'transcripts'>;
 
@@ -50,13 +55,43 @@ const loadTranscripts = () =>
  * the file named by its episode number (`42.md`), else the one named by its
  * URL slug (`my-bonus-episode.md`). A bonus episode only has the slug: the
  * number a feed gives one is often that of the episode it goes with.
- * Undefined when there is none, or the site has no such collection.
- * Server-only.
+ * Undefined when there is none, or it has no words, only timestamps, so the
+ * feed's stands in.
  */
-export async function getTranscriptEntry(
+const siteTranscript = (entries: Array<TranscriptEntry>, episode: Episode) => {
+  const entry = pick(entries, episode);
+  const text = entry?.body && cleanTranscript(entry.body);
+  return entry && text ? { entry, text } : undefined;
+};
+
+/**
+ * An episode's transcript, from the site's markdown or else the feed, with
+ * its `text` as plain markdown without timestamps.
+ */
+export type EpisodeTranscript = { text: string } & (
+  | { from: 'site'; entry: TranscriptEntry }
+  | { from: 'feed'; paragraphs: Array<TranscriptParagraph> }
+);
+
+/**
+ * Null when neither source has a usable transcript. Pages read it from
+ * `episodeRecord` (./episode-record.ts). Server-only.
+ */
+export async function getEpisodeTranscript(
   episode: Episode
-): Promise<TranscriptEntry | undefined> {
-  return pick(await loadTranscripts(), episode);
+): Promise<EpisodeTranscript | null> {
+  const site = siteTranscript(await loadTranscripts(), episode);
+  if (site) {
+    return { from: 'site', ...site };
+  }
+  // A build keeps this answer for all its pages, so it retries a failed
+  // download before it settles for none. In dev, a reload is the retry.
+  let paragraphs = await getRssTranscriptParagraphs(episode);
+  for (let retries = import.meta.env.DEV ? 0 : 2; !paragraphs && retries; retries--) {
+    paragraphs = await getRssTranscriptParagraphs(episode);
+  }
+  const text = paragraphs && (await getRssTranscriptText(episode));
+  return paragraphs && text ? { from: 'feed', paragraphs, text } : null;
 }
 
 /**
@@ -66,44 +101,12 @@ export async function getTranscriptEntry(
 export async function getEpisodeCues(
   episode: Episode
 ): Promise<Array<TranscriptCue> | null> {
-  const cues = markdownCues(await getTranscriptEntry(episode));
+  const cues = siteCues(await loadTranscripts(), episode);
   return cues.length ? cues : getRssCues(episode);
 }
 
-/** A markdown transcript's timed lines; none when it has no words, only
- * timestamps, so the feed's stand in as they do for the page. */
-const markdownCues = (entry: TranscriptEntry | undefined) =>
-  entry?.body && cleanTranscript(entry.body)
-    ? parseMarkdownCues(entry.body)
-    : [];
-
-// Each episode's transcript text, once per build, so the episode's markdown
-// twin and /llms-full.txt agree on it even when a feed download fails for one
-// and not the other. In dev each request reads afresh.
-const transcriptTexts = new Map<string, Promise<string>>();
-
-/**
- * An episode's transcript as plain markdown: the site's markdown transcript
- * without its timestamps, else the feed's transcript when it parses. Empty
- * when neither is usable. Server-only.
- */
-export function getEpisodeTranscriptText(episode: Episode): Promise<string> {
-  if (import.meta.env.DEV) {
-    return readTranscriptText(episode);
-  }
-  let text = transcriptTexts.get(episode.episodeSlug);
-  if (!text) {
-    text = readTranscriptText(episode);
-    transcriptTexts.set(episode.episodeSlug, text);
-  }
-  return text;
-}
-
-async function readTranscriptText(episode: Episode): Promise<string> {
-  const transcript = await getTranscriptEntry(episode);
-  const cleaned = transcript?.body ? cleanTranscript(transcript.body) : '';
-  return cleaned || (await getRssTranscriptText(episode)) || '';
-}
+const siteCues = (entries: Array<TranscriptEntry>, episode: Episode) =>
+  parseMarkdownCues(siteTranscript(entries, episode)?.entry.body ?? '');
 
 /**
  * Start downloading the feed transcripts the build will read: those of the
@@ -119,6 +122,6 @@ export async function prefetchFeedTranscripts(
     return;
   }
   prefetchTranscripts(
-    episodes.filter((episode) => !markdownCues(pick(entries, episode)).length)
+    episodes.filter((episode) => !siteCues(entries, episode).length)
   );
 }

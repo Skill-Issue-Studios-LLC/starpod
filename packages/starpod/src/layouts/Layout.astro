@@ -17,6 +17,7 @@ import SearchDialog from '../components/SearchDialog';
 import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
 import SponsorBand from '../components/sponsor/SponsorBand.astro';
 import SupportLink from '../components/SupportLink.astro';
+import UiFont from '../components/UiFont.astro';
 import {
   CloseIcon,
   FollowIcon,
@@ -165,7 +166,9 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <Font cssVariable="--astro-font-familjen" preload={[{ subset: 'latin' }]} />
+    <UiFont>
+      <Font cssVariable="--astro-font-familjen" preload={[{ subset: 'latin' }]} />
+    </UiFont>
     <Font cssVariable="--astro-font-afacad" preload={[{ subset: 'latin' }]} />
     <Font cssVariable="--astro-font-archivo" />
     <Font cssVariable="--astro-font-young-serif" />

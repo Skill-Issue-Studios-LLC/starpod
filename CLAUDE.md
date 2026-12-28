@@ -40,8 +40,9 @@ spoken.
 - **E2E tests only:** `pnpm test:e2e` (Playwright; builds and serves the
   fixture site in `tests/fixture-site`, see Testing). `E2E_DEV=1` serves it
   with the dev server instead, for iterating.
-- **E2E on another port:** `E2E_PORT=4340 pnpm test:e2e` (default 4400, where
-  outside CI Playwright reuses whatever server is running; use a free port in a worktree)
+- **E2E ports:** each checkout has its own default port, so worktrees can run
+  the suite at once. A run stops if its port is taken; `E2E_PORT` picks another.
+  `E2E_REUSE=1` tests the server already running on the port, whoever's it is.
 - **whiskey.fm preview:** a pull request that changes `packages/` gets a
   Vercel preview of the real whiskey.fm site (the `www-starpod` repo) built
   with its packages, linked in a comment
@@ -96,17 +97,20 @@ lists the episode, else from the feed's `<podcast:person>` tags, else the
 config's `hosts` (`src/lib/people.ts`); its sponsors come from the cast
 source alone (`src/lib/sponsors.ts`). The show's own sponsor, on every page,
 is the config's `sponsor`, one of the cast's sponsors by id
-(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). A cast source (`src/cast/index.ts`,
-the `cast` option) names an entrypoint module whose default export loads a
-`Cast`; the integration serves it as `virtual:starpod/cast`, and
-`src/lib/cast-source.ts` loads it once and validates it. A cast names each
-episode by feed id (guid, else audio URL) or slug, feed id first.
-`castFile(path)` (`src/cast/file.ts`, from `starpod/cast`) reads a JSON
-file; `tursoCast()` (`packages/turso`) reads Turso. whiskey.fm uses Turso:
-its guest/sponsor data lives in `db/data/` as TypeScript files and is seeded
-via `db/seed.ts`. The schema is in `packages/turso/src/schema.ts` (Drizzle
-ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
-`createDb` is in `packages/turso/src/db.ts`.
+(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). An episode's page,
+its markdown twin and `/llms-full.txt` take its people and transcript from one
+`episodeRecord()` (`src/lib/episode-record.ts`). A cast source
+(`src/cast/index.ts`, the `cast` option) names an entrypoint module whose
+default export loads a `Cast`; the integration serves it as
+`virtual:starpod/cast`, and `src/lib/cast-source.ts` loads it once and
+validates it. A cast names each episode by feed id (guid, else audio URL) or
+slug, feed id first. `castFile(path)` (`src/cast/file.ts`, from
+`starpod/cast`) reads a JSON file; `tursoCast()` (`packages/turso`) reads
+Turso. whiskey.fm uses Turso: its guest/sponsor data lives in `db/data/` as
+TypeScript files and is seeded via `db/seed.ts`. The schema is in
+`packages/turso/src/schema.ts` (Drizzle ORM) with tables: Episode, Person,
+HostOrGuest, Sponsor, SponsorForEpisode; `createDb` is in
+`packages/turso/src/db.ts`.
 
 ### Source Structure
 
@@ -170,7 +174,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
   video type), and people from its `<podcast:person>` tags;
-  `src/lib/feed.ts` parses the feed with `fast-xml-parser`.
+  `src/lib/feed.ts` parses the feed with `fast-xml-parser`, for starpod.dev
+  too (`starpod/feed`).
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content

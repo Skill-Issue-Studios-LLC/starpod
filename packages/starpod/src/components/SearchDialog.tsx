@@ -31,6 +31,8 @@ import { formatClock } from '../utils/playable';
 export interface PalettePerson {
   value: string;
   label: string;
+  /** Their page, or the archive filtered to them (`personHrefs`). */
+  href: string;
   count: number;
   avatar?: string;
   host?: boolean;
@@ -153,7 +155,8 @@ function findTrigger() {
  * The command palette. A modal <dialog> whose panel grows out of the search
  * trigger and flies back into it (PropFLIP: a start that was never in the
  * layout). Its contents are un-squished, so they are revealed rather than
- * scaled. Results glide to their new places as the list re-filters, and the
+ * scaled. From the phone's tab bar it rises and fades in instead: the tab is
+ * a whole screen away. Results glide to their new places as the list re-filters, and the
  * selection is an anchored highlight that slides from row to row.
  */
 export default function SearchDialog() {
@@ -423,14 +426,24 @@ export default function SearchDialog() {
         dialog.dataset.state === 'closing'
           ? box.getBoundingClientRect()
           : trigger?.getBoundingClientRect();
-      if (!dialog.open) {
+      const opening = !dialog.open;
+      if (opening) {
         dialog.showModal();
       }
-      if (first) {
+      // Before the panel moves to where it opens from: iOS would scroll the
+      // page to a field focused low on the screen, where the keyboard is
+      // about to be, and leave the open panel off the top.
+      inputRef.current?.focus({ preventScroll: true });
+      if (opening && trigger?.closest('.tabbar') && !reducedMotion()) {
+        // Put it at the start of its rise (rail.css) without a transition.
+        box.style.transition = 'none';
+        dialog.dataset.rise = '';
+        void box.offsetHeight;
+        box.style.transition = '';
+      } else if (first && dialog.dataset.rise === undefined) {
         flipFrom(box, first);
       }
       dialog.dataset.state = 'open';
-      inputRef.current?.focus();
       return;
     }
     dialog.dataset.state = 'closing';
@@ -445,14 +458,16 @@ export default function SearchDialog() {
       done();
       return;
     }
-    const last = layoutRect(box);
-    const to = trigger.getBoundingClientRect();
-    flyTo(box, {
-      tx: to.left - last.left,
-      ty: to.top - last.top,
-      sx: to.width / last.width,
-      sy: to.height / last.height
-    });
+    if (dialog.dataset.rise === undefined) {
+      const last = layoutRect(box);
+      const to = trigger.getBoundingClientRect();
+      flyTo(box, {
+        tx: to.left - last.left,
+        ty: to.top - last.top,
+        sx: to.width / last.width,
+        sy: to.height / last.height
+      });
+    }
     Promise.all(
       box.getAnimations().map((animation) => animation.finished)
     ).then(
@@ -495,11 +510,11 @@ export default function SearchDialog() {
     setSelectedKey(undefined);
   };
 
-  // Leaving for an episode, or for a person's episodes in the explorer:
-  // close at once, the page is changing anyway.
+  // Leaving for an episode or a person: close at once, the page is changing
+  // anyway.
   const hrefFor = (item: Item) =>
     item.kind === 'person'
-      ? `/#guest=${encodeURIComponent(item.person.value)}`
+      ? item.person.href
       : item.kind === 'spoken'
         ? `/${item.episode.episodeSlug}?t=${item.hit.seconds}`
         : `/${item.episode.episodeSlug}`;
