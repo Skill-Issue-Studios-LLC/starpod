@@ -21,6 +21,7 @@ const LOGO = `${ART}/episode-plum.png`;
 const PHOTO = `${ART}/grace-host.jpg`;
 
 test('a generated site builds, themed, with the preview bridge', { timeout: 600_000 }, () => {
+  // Ada, on every other episode, was taken off 50, which leaves no one on it.
   // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70
   // with a logo uploaded to storage, which the build gets as a URL.
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
@@ -31,7 +32,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',
       people: [
-        { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: PHOTO, hosting: {}, exceptions: {} },
+        { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: PHOTO, hosting: {}, exceptions: { [idOf('50')]: 'absent' } },
         {
           id: 'grace-byte',
           name: 'Grace Byte',
@@ -97,6 +98,8 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   expect(page('70')).toContain('Jane Guest');
   expect(page('70')).toContain('Acme Hosting');
   expect(page('70')).toContain(`src="${LOGO}"`);
+  expect(page('49')).toContain('aria-label="Creators and guests"');
+  expect(page('50')).not.toContain('aria-label="Creators and guests"');
   expect(page('20')).toContain('Grace Byte');
   expect(page('20')).not.toContain('Acme Hosting');
   expect(page('40')).not.toContain('Grace Byte');

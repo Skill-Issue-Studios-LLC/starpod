@@ -113,3 +113,13 @@ test('sponsors list against the episodes the feed still has', () => {
   expect(file.sponsors).toEqual([{ id: 'acme', name: 'Acme', url: 'https://acme.example', img: null }]);
   expect(file.sponsorships).toEqual([{ episode: 'e2', sponsorId: 'acme' }]);
 });
+
+test('an episode everyone was taken off is still the cast’s, so the site adds no one back', () => {
+  const file = castFileOf(
+    [person('robbie', 'Robbie', { hosting: {}, exceptions: { e1: 'absent' } })],
+    [],
+    [episode('e1', [{ name: 'Robbie', role: 'host' }]), episode('e2')]
+  );
+  expect(file.appearances).toEqual([{ episode: 'e2', personId: 'robbie', isHost: true }]);
+  expect(file.episodes).toEqual(['e1', 'e2']);
+});
