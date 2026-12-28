@@ -1,24 +1,29 @@
-// /app/new: paste a feed, see your show come back, pick an address, go.
+// /app/new: name your show, see it come back, pick an address, go.
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { deadListing } from '../../lib/dead-listing';
 import { slugProblem } from '../../lib/slug';
+import type { Match } from '../../server/find-show';
 import { CheckIcon, inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
 
 type Found = {
   url: string;
+  appleId?: string;
   title: string;
   artwork: string | null;
   author: string | null;
   episodes: number;
   hosts: string[];
-  apple: boolean;
   slug: string;
 };
 
 type Step =
-  | { kind: 'paste'; error?: string }
-  | { kind: 'reading' }
+  | { kind: 'ask'; error?: string }
+  | { kind: 'looking'; picked?: Match }
   | { kind: 'found'; feed: Found; creating: boolean; error?: string };
+
+/** What /api/feed answers: the show's feed, or shows to pick from. */
+type Answer = { feed: Found } | { matches: Match[] };
 
 type SlugCheck =
   | { state: 'checking' }
@@ -29,61 +34,73 @@ type SlugCheck =
 const list = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
+const UNREACHED = 'We could not reach Starpod. Check your connection and try again.';
+
 const errorOf = async (response: Response) =>
   ((await response.json().catch(() => ({}))) as { error?: string }).error ??
   'Something went wrong on our side. Try again.';
 
 export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
-  const [step, setStep] = useState<Step>({ kind: 'paste' });
-  const [feedUrl, setFeedUrl] = useState('');
+  const [step, setStep] = useState<Step>({ kind: 'ask' });
+  const [typed, setTyped] = useState('');
+  // Kept while one is read, so a feed that fails or the wrong show leads back to them.
+  const [matches, setMatches] = useState<Match[]>([]);
+  const looking = step.kind === 'looking';
+  const picked = step.kind === 'looking' ? step.picked : undefined;
 
-  async function read(event: SubmitEvent) {
-    event.preventDefault();
-    // Read from the form, not state: what was typed before the page hydrated counts too.
-    const typed = String(new FormData(event.currentTarget as HTMLFormElement).get('feed') ?? '');
-    setFeedUrl(typed);
-    if (!typed.trim()) {
-      setStep({ kind: 'paste', error: 'Paste your feed’s address first.' });
+  const field = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLHeadingElement>(null);
+  // An answer moves focus to where the next step is: the field, whose note
+  // says what went wrong, or the shows to pick from.
+  useEffect(() => {
+    if (step.kind === 'ask') field.current?.focus();
+  }, [step]);
+  useEffect(() => {
+    if (matches.length) results.current?.focus();
+  }, [matches]);
+
+  async function find(show: string, picked?: Match) {
+    if (looking) return;
+    if (!show.trim()) {
+      setStep({ kind: 'ask', error: 'Type your show’s name, or paste a link to it.' });
       return;
     }
-    setStep({ kind: 'reading' });
+    setStep({ kind: 'looking', picked });
+    if (!picked) setMatches([]);
     const response = await fetch('/api/feed', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: typed })
+      body: JSON.stringify({ show, appleId: picked?.appleId })
     }).catch(() => null);
-    if (!response) {
-      setStep({ kind: 'paste', error: 'We could not reach Starpod. Check your connection and try again.' });
-      return;
-    }
-    if (!response.ok) {
-      setStep({ kind: 'paste', error: await errorOf(response) });
-      return;
-    }
     // The body can still fail to arrive after good headers; let them try again.
-    const feed = (await response.json().catch(() => null)) as Found | null;
-    if (!feed) {
-      setStep({ kind: 'paste', error: 'We could not reach Starpod. Check your connection and try again.' });
-      return;
+    const answer = response?.ok ? ((await response.json().catch(() => null)) as Answer | null) : null;
+    if (!answer) {
+      const reason = response && !response.ok ? await errorOf(response) : UNREACHED;
+      const refused = picked && response?.status === 422;
+      setStep({ kind: 'ask', error: refused ? deadListing(picked.title, reason) : reason });
+    } else if ('matches' in answer) {
+      setStep({ kind: 'ask' });
+      setMatches(answer.matches);
+    } else {
+      setStep({ kind: 'found', feed: answer.feed, creating: false });
     }
-    setStep({ kind: 'found', feed, creating: false });
   }
 
-  return (
-    <div class="mx-auto w-full max-w-xl pt-10 pb-24 md:pt-20">
-      {step.kind === 'found' ? (
+  if (step.kind === 'found') {
+    return (
+      <div class={page}>
         <Confirm
           feed={step.feed}
           sitesDomain={sitesDomain}
           creating={step.creating}
           error={step.error}
-          onBack={() => setStep({ kind: 'paste' })}
+          onBack={() => setStep({ kind: 'ask' })}
           onCreate={async (slug) => {
             setStep({ ...step, creating: true, error: undefined });
             const response = await fetch('/api/shows', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ url: step.feed.url, slug })
+              body: JSON.stringify({ url: step.feed.url, appleId: step.feed.appleId, slug })
             }).catch(() => null);
             if (response?.ok) {
               location.assign(`/app/${slug}`);
@@ -96,54 +113,106 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
             });
           }}
         />
-      ) : (
-        <form onSubmit={read} class="space-y-6" noValidate>
-          <div class="space-y-3">
-            <label for="feed" class="display block text-4xl md:text-5xl">
-              Paste your podcast’s RSS feed
-            </label>
-            <p class="text-lede text-soft">
-              Starpod builds your site from it. Nothing changes at your podcast host.
-            </p>
-          </div>
-          <input
-            id="feed"
-            name="feed"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellcheck={false}
-            autoFocus
-            defaultValue={feedUrl}
-            disabled={step.kind === 'reading'}
-            aria-invalid={Boolean(step.kind === 'paste' && step.error)}
-            aria-describedby="feed-note"
-            placeholder="https://feeds.yourhost.com/your-show.xml"
-            class={`${inputClass} px-4 py-3.5 font-mono text-[15px]`}
-          />
-          <p id="feed-note" class="min-h-5 text-[15px]" aria-live="polite">
-            {step.kind === 'paste' && step.error ? (
-              <span class="text-iris">{step.error}</span>
-            ) : (
-              <span class="text-muted">
-                Your host shows it in your show’s settings, often labeled “RSS feed”.
-              </span>
-            )}
+      </div>
+    );
+  }
+
+  const error = step.kind === 'ask' ? step.error : undefined;
+  return (
+    <div class={page}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          // Read from the form, not state: what was typed before the page hydrated counts too.
+          const show = String(new FormData(event.currentTarget).get('show') ?? '');
+          setTyped(show);
+          void find(show);
+        }}
+        class="space-y-6"
+        noValidate
+      >
+        <div class="space-y-3">
+          <label for="show" class="display block text-4xl md:text-5xl">
+            Your show’s name or link
+          </label>
+          <p class="text-lede text-soft">
+            Starpod builds your site from the feed you already publish. Nothing changes at your podcast host.
           </p>
-          <button type="submit" class={`${primaryButton} w-full py-3`} disabled={step.kind === 'reading'}>
-            {step.kind === 'reading' ? (
-              <>
-                <Spinner /> Reading your feed…
-              </>
-            ) : (
-              'Find my show'
-            )}
-          </button>
-        </form>
+        </div>
+        <input
+          ref={field}
+          id="show"
+          name="show"
+          type="text"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellcheck={false}
+          autoFocus
+          defaultValue={typed}
+          readOnly={looking}
+          aria-invalid={Boolean(error)}
+          aria-describedby="show-note"
+          class={`${inputClass} px-4 py-3.5 text-[17px] read-only:text-muted`}
+        />
+        <p id="show-note" class="min-h-5 text-[15px] break-words" aria-live="polite">
+          {error ? (
+            <span class="text-iris">{error}</span>
+          ) : (
+            <span class="text-muted">An Apple Podcasts link, your website or your RSS feed works too.</span>
+          )}
+        </p>
+        <button type="submit" class={`${primaryButton} w-full py-3`} disabled={looking}>
+          {looking && !picked ? (
+            <>
+              <Spinner /> Looking for your show…
+            </>
+          ) : (
+            'Find my show'
+          )}
+        </button>
+      </form>
+      {matches.length > 0 && (
+        <section aria-labelledby="matches" class="mt-12 space-y-4">
+          <h2 ref={results} id="matches" tabIndex={-1} class="display scroll-mt-6 text-2xl outline-none">
+            {matches.length === 1 ? '1 show found. Is it yours?' : `${matches.length} shows found. Which is yours?`}
+          </h2>
+          <ul class="space-y-2">
+            {matches.map((match) => (
+              <li key={match.feedUrl}>
+                <button
+                  type="button"
+                  aria-disabled={looking}
+                  onClick={() => void find(match.feedUrl, match)}
+                  class="flex w-full items-center gap-4 rounded-2xl bg-panel p-3 text-left ring-1 ring-hair-strong transition hover:bg-raised hover:ring-aqua aria-disabled:cursor-default aria-disabled:hover:bg-panel aria-disabled:hover:ring-hair-strong"
+                >
+                  <span class="size-14 shrink-0 overflow-hidden rounded-lg bg-raised">
+                    {match.artwork && <img src={match.artwork} alt="" width={56} height={56} class="size-full object-cover" />}
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-medium break-words text-ink">{match.title}</span>
+                    {match.author && <span class="block text-[14px] break-words text-muted">{match.author}</span>}
+                  </span>
+                  {picked === match && (
+                    <span class="flex shrink-0 text-aqua" role="status">
+                      <Spinner />
+                      <span class="sr-only">Reading its feed…</span>
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p class="text-[15px] text-muted">
+            Not here? Paste your RSS feed’s address above. Your podcast host shows it in your show’s settings.
+          </p>
+        </section>
       )}
     </div>
   );
 }
+
+const page = 'mx-auto w-full max-w-xl pt-10 pb-24 md:pt-20';
 
 function Confirm(props: {
   feed: Found;
@@ -161,6 +230,8 @@ function Confirm(props: {
   // Bumped by "Check again" after a check that could not finish.
   const [attempt, setAttempt] = useState(0);
   const [artworkFailed, setArtworkFailed] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
 
   useEffect(() => {
     if (first.current) {
@@ -224,7 +295,7 @@ function Confirm(props: {
           <p class="flex items-center gap-1.5 text-[15px] text-aqua">
             <CheckIcon /> Found your show
           </p>
-          <h1 class="display text-4xl md:text-5xl">{feed.title}</h1>
+          <h1 ref={heading} tabIndex={-1} class="display text-4xl outline-none md:text-5xl">{feed.title}</h1>
           <p class="text-lede text-soft">{facts.join(' · ')}</p>
         </div>
       </div>
@@ -286,7 +357,7 @@ function Confirm(props: {
           )}
         </button>
         <button type="button" class={`${textButton} disabled:opacity-45`} disabled={props.creating} onClick={props.onBack}>
-          Not your show? Use a different feed
+          Not your show? Look again
         </button>
       </div>
     </form>

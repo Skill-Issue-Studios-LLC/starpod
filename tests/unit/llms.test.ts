@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  formatDuration,
   formatDate,
   cleanTranscript,
-  truncateDescription,
   htmlToMarkdown,
   generateLlmsTxt,
   generateEpisodeMarkdown,
@@ -18,7 +16,9 @@ import {
 } from 'starpod/src/lib/llms';
 import type { EpisodeRecord } from 'starpod/src/lib/episode-record';
 import type { Episode, Show } from 'starpod/src/lib/rss';
+import { formatClock } from 'starpod/src/lib/seek-chip.mjs';
 import type { StarpodConfig } from 'starpod/src/utils/config';
+import { truncate } from 'starpod/src/utils/truncate';
 
 const host = vi.hoisted(() => ({ vercel: false }));
 vi.mock('virtual:starpod/config', () => ({
@@ -35,22 +35,22 @@ const transcriptOf = (text: string): EpisodeRecord['transcript'] => ({
 });
 
 describe('LLM Utilities', () => {
-  describe('formatDuration', () => {
+  describe('formatClock', () => {
     it('formats seconds to MM:SS when less than an hour', () => {
-      expect(formatDuration(125)).toBe('2:05');
-      expect(formatDuration(60)).toBe('1:00');
-      expect(formatDuration(0)).toBe('0:00');
+      expect(formatClock(125)).toBe('2:05');
+      expect(formatClock(60)).toBe('1:00');
+      expect(formatClock(0)).toBe('0:00');
     });
 
     it('formats seconds to HH:MM:SS when an hour or more', () => {
-      expect(formatDuration(3661)).toBe('1:01:01');
-      expect(formatDuration(3600)).toBe('1:00:00');
-      expect(formatDuration(7384)).toBe('2:03:04');
+      expect(formatClock(3661)).toBe('1:01:01');
+      expect(formatClock(3600)).toBe('1:00:00');
+      expect(formatClock(7384)).toBe('2:03:04');
     });
 
     it('handles edge cases', () => {
-      expect(formatDuration(59)).toBe('0:59');
-      expect(formatDuration(3599)).toBe('59:59');
+      expect(formatClock(59)).toBe('0:59');
+      expect(formatClock(3599)).toBe('59:59');
     });
   });
 
@@ -110,28 +110,28 @@ describe('LLM Utilities', () => {
     });
   });
 
-  describe('truncateDescription', () => {
+  describe('truncate', () => {
     it('truncates text longer than specified length', () => {
       const text = 'This is a long description that needs to be truncated';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result.length).toBeLessThanOrEqual(23); // 20 + '...'
       expect(result).toContain('...');
     });
 
     it('cuts at a word boundary, on one line', () => {
       const text = 'This is a long\ndescription that needs to be truncated';
-      expect(truncateDescription(text, 20)).toBe('This is a long...');
+      expect(truncate(text, 20)).toBe('This is a long...');
     });
 
     it('returns original text if shorter than length', () => {
       const text = 'Short text';
-      const result = truncateDescription(text, 50);
+      const result = truncate(text, 50);
       expect(result).toBe(text);
     });
 
     it('removes HTML tags before truncating', () => {
       const text = '<p>This is <strong>HTML</strong> content</p>';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result).not.toContain('<p>');
       expect(result).not.toContain('<strong>');
     });

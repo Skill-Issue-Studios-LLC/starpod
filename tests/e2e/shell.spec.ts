@@ -992,7 +992,7 @@ test.describe('search palette', () => {
     await input.fill(guests.robin.name);
     await expect(page.getByRole('option').first()).toHaveAttribute(
       'href',
-      `/#guest=${guests.robin.id}`
+      `/people/${guests.robin.id}`
     );
 
     await input.fill(featured.sections.title);
@@ -1137,9 +1137,9 @@ test.describe('search palette', () => {
         return hit?.closest('[role="option"]') === row;
       })
     ).toBe(true);
-    // Chosen: the explorer shows the person's episodes.
+    // Chosen: the person's page.
     await first.click();
-    await expect(page).toHaveURL(/\/#guest=[^&]+$/);
+    await expect(page).toHaveURL(/\/people\/[^/]+$/);
   });
 
   test('opens from the collapsed rail with ⌘K and goes to the chosen episode', async ({

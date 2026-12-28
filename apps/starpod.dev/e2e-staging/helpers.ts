@@ -79,7 +79,7 @@ export async function createShow(page: Page, label: string) {
   await expect(page).toHaveURL(/\/app\/new$/);
   // Typing before the island hydrates is lost when it does: Astro drops `ssr` once hydrated.
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(staging.feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(staging.feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await expect(page.getByLabel('Your site’s address')).toBeVisible({ timeout: 60_000 });
   await page.getByLabel('Your site’s address').fill(slug);

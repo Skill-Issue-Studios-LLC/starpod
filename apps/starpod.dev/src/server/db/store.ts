@@ -287,6 +287,28 @@ export async function createShowWithin(show: Show, maxTrials: number): Promise<b
   return result.rowsAffected > 0;
 }
 
+/**
+ * Counts one use of `key` in its current window, and says how many that
+ * makes and when the window ends. In Better Auth's rate limit table, under
+ * our own keys: it deletes rows whose last_request is old, and ours hold the
+ * window's end there, so none goes early.
+ */
+export async function countUse(key: string, windowMs: number, now: number): Promise<{ count: number; endsAt: number }> {
+  const { count: uses, lastRequest: endsAt } = t.rateLimit;
+  const [row] = await db
+    .insert(t.rateLimit)
+    .values({ id: crypto.randomUUID(), key, count: 1, lastRequest: now + windowMs })
+    .onConflictDoUpdate({
+      target: t.rateLimit.key,
+      set: {
+        count: sql`case when ${endsAt} <= ${now} then 1 else ${uses} + 1 end`,
+        lastRequest: sql`case when ${endsAt} <= ${now} then ${now + windowMs} else ${endsAt} end`
+      }
+    })
+    .returning({ count: uses, endsAt });
+  return row;
+}
+
 const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'preview'`;
 
 /** Which counted previews: an account's, one show's of those, or everyone's. */

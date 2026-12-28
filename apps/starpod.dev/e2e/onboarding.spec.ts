@@ -25,14 +25,14 @@ for (const { width, height, name } of [
       await expect(page).toHaveURL(/\/app\/new$/);
       await hydrated(page);
       await shot(page, `${name}-1-paste`);
-      await page.getByLabel('Paste your podcast’s RSS feed').fill('not a feed');
+      await page.getByLabel('Your show’s name or link').fill('https://not a feed');
       await page.getByRole('button', { name: 'Find my show' }).click();
       await expect(page.getByText('That does not look like a web address.')).toBeVisible();
-      await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl.replace('show.xml', 'gone.xml'));
+      await page.getByLabel('Your show’s name or link').fill(feedUrl.replace('show.xml', 'gone.xml'));
       await page.getByRole('button', { name: 'Find my show' }).click();
       await expect(page.getByText('Nothing is at that address (404).')).toBeVisible();
 
-      await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+      await page.getByLabel('Your show’s name or link').fill(feedUrl);
       await page.getByRole('button', { name: 'Find my show' }).click();
       await expect(page.getByRole('heading', { name: 'The Fixture Show' })).toBeVisible();
       await expect(page.getByText('71 episodes · Hosted by AdaTheHost and Grace Byte')).toBeVisible();
@@ -176,7 +176,7 @@ test('another account’s show is not found', async ({ page, feedUrl }) => {
   const slug = `fixture-owner-${Date.now()}`;
   await signIn(page, `owner-${Date.now()}@example.com`);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
