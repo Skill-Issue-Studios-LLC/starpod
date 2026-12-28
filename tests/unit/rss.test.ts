@@ -251,6 +251,43 @@ describe('the feed', () => {
       expect(episodes[1].episodeNumber).toBeUndefined();
     });
 
+    it('takes an episode number that is not one, and tags without an address', async () => {
+      const episodes = await episodesOf(
+        item('odd', (xml) =>
+          xml
+            .replace(/<itunes:episode>.*<\/itunes:episode>/, '<itunes:episode>S01E02</itunes:episode>')
+            .replace(
+              '</item>',
+              `<podcast:transcript type="application/json"/>
+              <podcast:transcript url="https://show.example/odd.vtt" type="text/vtt"/>
+              <itunes:image/><itunes:image href="https://show.example/odd.jpg"/></item>`
+            )
+        ),
+        item('bare', (xml) => xml.replace('</item>', '<podcast:transcript/></item>'))
+      );
+
+      expect(
+        episodes
+          .slice(1)
+          .map(({ episodeImage, episodeNumber, transcriptUrl }) => [
+            episodeNumber,
+            transcriptUrl,
+            episodeImage
+          ])
+      ).toEqual([
+        [undefined, 'https://show.example/odd.vtt', 'https://show.example/odd.jpg'],
+        ['2', undefined, undefined]
+      ]);
+    });
+
+    it('knows a bonus and a trailer however their type is capitalized', async () => {
+      const typed = (type: string) =>
+        item(type, (xml) => xml.replace('>full<', `>${type}<`));
+      const episodes = await episodesOf(typed('Bonus'), typed('Trailer'));
+
+      expect(episodes.map(({ episodeNumber }) => episodeNumber)).toEqual(['1', 'Bonus']);
+    });
+
     it('falls back to itunes:summary when an item has no description', async () => {
       const episodes = await episodesOf(
         item('summary-only', (xml) =>
