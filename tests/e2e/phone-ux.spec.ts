@@ -90,6 +90,86 @@ test('the chip row fades at the edge it scrolls toward', async ({ page }) => {
   await expect.poll(() => fade('::before')).toBe(1);
 });
 
+// The panel grows out of the tab at the bottom of the screen, where the
+// keyboard opens. iOS scrolls the page to a field focused down there, which
+// leaves the open panel off the top. No engine here has a keyboard to show
+// that, so this checks where the field is each time it is focused.
+test('search focuses its field in its open place, not on the tab', async ({
+  page
+}) => {
+  await page.goto('/');
+  await page.waitForSelector(
+    'astro-island[component-url*="SearchDialog"]:not([ssr])',
+    { state: 'attached' }
+  );
+  await page.evaluate(() => {
+    const seen = window as Window & { focusedAt?: number[] };
+    seen.focusedAt = [];
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (this.matches('.sp-box input')) {
+        seen.focusedAt!.push(this.getBoundingClientRect().top);
+      }
+      focus.call(this, options);
+    };
+  });
+  await page.locator('.tabbar [data-search-trigger]').click();
+  const field = page.getByPlaceholder('Search episodes');
+  await expect(field).toBeFocused();
+  await page
+    .locator('.sp-box')
+    .evaluate((box) =>
+      Promise.all(box.getAnimations().map((animation) => animation.finished))
+    );
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const { top, focusedAt } = await field.evaluate((input) => ({
+    top: input.getBoundingClientRect().top,
+    focusedAt: (window as Window & { focusedAt?: number[] }).focusedAt!
+  }));
+  expect(focusedAt.length).toBeGreaterThan(0);
+  for (const at of focusedAt) expect(Math.abs(at - top)).toBeLessThan(1);
+});
+
+test('search rises straight up from the tab bar, and fades away', async ({
+  page
+}) => {
+  await page.goto('/');
+  await page.waitForSelector(
+    'astro-island[component-url*="SearchDialog"]:not([ssr])',
+    { state: 'attached' }
+  );
+  const boxes = await page.evaluate(async () => {
+    document
+      .querySelector<HTMLElement>('.tabbar [data-search-trigger]')!
+      .click();
+    const seen: Array<{ left: number; top: number; width: number }> = [];
+    const start = performance.now();
+    while (performance.now() - start < 800) {
+      await new Promise(requestAnimationFrame);
+      const box = document.querySelector('.sp-box');
+      if (box) {
+        const { left, top, width } = box.getBoundingClientRect();
+        seen.push({ left, top, width });
+      }
+    }
+    return seen;
+  });
+  const rest = boxes.at(-1)!;
+  for (const { left, top, width } of boxes) {
+    expect(left).toBeCloseTo(rest.left, 0);
+    expect(width).toBeCloseTo(rest.width, 0);
+    expect(top - rest.top).toBeGreaterThan(-1);
+    expect(top - rest.top).toBeLessThan(17);
+  }
+  await expect(page.locator('.sp-box')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sp-pal')).toHaveCount(0);
+  // And it opens again.
+  await page.locator('.tabbar [data-search-trigger]').click();
+  await expect(page.getByPlaceholder('Search episodes')).toBeFocused();
+  await expect(page.locator('.sp-box')).toHaveCSS('opacity', '1');
+});
+
 test.describe('on a touch screen', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('about:blank');

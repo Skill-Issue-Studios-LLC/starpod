@@ -93,7 +93,7 @@ test.describe('what a page loads on landing', () => {
     ).toBe(160);
   });
 
-  test("the show's art waits its turn, at its slot's size; both faces are preloaded", async ({
+  test("the show's art waits its turn, at its slot's size; the title and text faces are preloaded", async ({
     page
   }) => {
     await page.goto('/');
@@ -124,7 +124,7 @@ test.describe('what a page loads on landing', () => {
       })
     );
     expect(preloaded.map(({ family }) => family).sort()).toEqual([
-      'Archivo',
+      'Afacad',
       'Familjen Grotesk'
     ]);
     expect(new Set(preloaded.map(({ href }) => href)).size).toBe(2);

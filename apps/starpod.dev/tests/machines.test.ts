@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
-import { nextDeployment, startDeployment } from '../src/server/deployment';
+import { nextDeployment, previewOf, startDeployment } from '../src/server/deployment';
 import { nextDomain } from '../src/server/domain';
-import type { Domain, Plan, ShowSettings } from '../src/server/model';
+import type { Deployment, Domain, Plan, ShowSettings } from '../src/server/model';
 import { canGoLive, nextPlan, type PlanEvent } from '../src/server/plan';
 
 const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
@@ -144,5 +144,31 @@ describe('deployment', () => {
       );
     expect(failing()).toMatchObject({ failed: { seq: 3, count: 1, startedAt: '2026-12-08T00:00:00.000Z' } });
     expect(failing({ count: 4 })).toMatchObject({ failed: { count: 5 } });
+  });
+});
+
+describe('the preview shown on opening the settings', () => {
+  const draft = { blurb: 'New' } as ShowSettings;
+  const published = { blurb: 'Old' } as ShowSettings;
+  const ready = (id: string, build?: number, settings = published): Deployment => ({
+    state: 'ready',
+    id,
+    url: `https://${id}.example`,
+    ...(build
+      ? { target: 'production', publishes: { seq: 1, build, settings, siteUrl: 'https://a.example', fingerprint: '' } }
+      : { target: 'preview' })
+  });
+  const shown = (...deployments: Deployment[]) => previewOf(deployments, draft)?.id;
+
+  test('a site updated from its feed doesn’t replace the owner’s own newer preview', () => {
+    expect(shown(ready('update', 2), ready('mine'), ready('publish', 1))).toBe('mine');
+    expect(shown(ready('update', 2, draft), ready('mine'), ready('publish', 1))).toBe('update');
+  });
+
+  test('without one, it is the newest build, never an older site', () => {
+    expect(shown(ready('update', 2), ready('publish', 1), ready('before'))).toBe('update');
+    expect(shown(ready('publish', 1), ready('before'))).toBe('publish');
+    expect(shown(ready('update', 2))).toBe('update');
+    expect(shown()).toBeUndefined();
   });
 });

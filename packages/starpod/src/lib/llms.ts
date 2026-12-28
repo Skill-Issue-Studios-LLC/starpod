@@ -198,6 +198,12 @@ export function generateLlmsTxt(
   content += `- [RSS Feed](${config.rssFeed}): Direct access to podcast RSS\n`;
 
   content += platformList(config, { verbs: true });
+  if (show.funding) {
+    // A lone parenthesis would end the link early, and `&copy;` would turn
+    // into a character. Any other `&` stays, for readers of the plain text.
+    const url = show.funding.url.replace(/[\\()]|&(?=#?\w+;)/g, '\\$&');
+    content += `- [${literalLine(show.funding.label)}](${url})\n`;
+  }
 
   return content;
 }

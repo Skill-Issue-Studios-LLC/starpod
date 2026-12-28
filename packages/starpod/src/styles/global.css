@@ -105,16 +105,3 @@
 .input:focus {
   border-color: var(--accent);
 }
-
-@utility section-heading {
-  font-size: var(--text-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-@utility section-heading-underlined {
-  @apply section-heading;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 1rem;
-}

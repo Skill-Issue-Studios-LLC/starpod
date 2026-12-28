@@ -3,6 +3,7 @@ import {
   check,
   custom,
   instance,
+  literal,
   minLength,
   nonEmpty,
   object,
@@ -20,6 +21,7 @@ import {
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
 import { CollectionsSchema, type Collection } from './collections';
+import { isHttpUrl } from './http-url';
 
 export type Host = {
   /**
@@ -69,6 +71,17 @@ export type NavLink = {
    * URLs and `link` for local pages.
    */
   icon?: NavLinkIcon;
+};
+
+export type Funding = {
+  /**
+   * An http(s) address: a Patreon or membership page, a tip jar.
+   */
+  url: string;
+  /**
+   * Link text. Defaults to "Support the show".
+   */
+  label?: string;
 };
 
 /** Built-in components a site may replace through `components`. */
@@ -129,6 +142,12 @@ export type StarpodConfig = {
    * or both.
    */
   collections?: Array<Collection>;
+  /**
+   * The link beside the follow links to where listeners can support the
+   * show. Left out, it comes from the feed's `<podcast:funding>` tag, if it
+   * has one; `false` hides it.
+   */
+  funding?: Funding | false;
   /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
@@ -221,6 +240,17 @@ const NavLinkSchema: GenericSchema<NavLink> = object({
   )
 });
 
+const FundingSchema: GenericSchema<Funding> = object(
+  {
+    url: pipe(
+      string('funding.url must be a string'),
+      check(isHttpUrl, 'funding.url must be an http(s) URL')
+    ),
+    label: optional(string('funding.label must be a string'))
+  },
+  'funding must be { url, label } or false'
+);
+
 const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   blurb: pipe(
     string('blurb must be a string'),
@@ -248,6 +278,9 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = object({
   rssFeed: urlField('rssFeed'),
   links: optional(array(NavLinkSchema, 'links must be an array')),
   collections: CollectionsSchema,
+  funding: optional(
+    union([literal(false), FundingSchema], 'funding must be { url, label } or false')
+  ),
   cast: optional(
     object(
       {
