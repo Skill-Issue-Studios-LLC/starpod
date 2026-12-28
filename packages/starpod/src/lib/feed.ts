@@ -29,7 +29,6 @@ const parser = new XMLParser({
   textNodeName: '$text'
 });
 
-// Parsed XML has any shape.
 type Node = any;
 
 const list = (value: Node): Array<Node> =>

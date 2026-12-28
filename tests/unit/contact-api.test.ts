@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CONTACT_TIMEOUTS_MS } from 'starpod/src/lib/contact';
 import { ALL, POST } from 'starpod/src/pages/api/contact';
 
 type ApiContext = Parameters<typeof POST>[0];
@@ -163,11 +162,6 @@ describe('contact API', () => {
     const body = await response.json();
     expect(body.error.code).toBe('delivery_unconfirmed');
     expect(body.message).toBe('Your message may not have been delivered');
-  });
-
-  it('gives up on Discord well before the form gives up on it', () => {
-    const { delivery, form } = CONTACT_TIMEOUTS_MS;
-    expect(form).toBeGreaterThanOrEqual(delivery + 10_000);
   });
 
   it('returns JSON success when delivery works', async () => {

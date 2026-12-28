@@ -10,7 +10,6 @@ type Status =
   | { state: 'error'; title: string; message: string };
 
 const NOT_SENT = 'Message not sent';
-// It may have been delivered, so this doesn't say it wasn't.
 const TIMED_OUT: Status = {
   state: 'error',
   title: 'Sending timed out',
@@ -60,14 +59,13 @@ export default function ContactForm() {
     setStatus({ state: 'sending' });
 
     const formData = new FormData(e.target as HTMLFormElement);
-    const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.form);
+    const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.formForServer);
     try {
       const response = await fetch('/api/contact', {
         method: 'POST',
         body: formData,
         signal
       });
-      // The server's wait for the delivery ran out, or the host's for the server.
       if (response.status === 504) {
         setStatus(TIMED_OUT);
         return;

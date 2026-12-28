@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
-/** The repo's own config on `code`, as if it were the file at `filePath`. */
 async function lint(filePath: string, code: string) {
   const [result] = await eslint.lintText(code, { filePath });
   return result!.messages.map(({ ruleId, message }) => ({ ruleId, message }));
@@ -13,7 +12,6 @@ async function lint(filePath: string, code: string) {
 const PAGE = 'packages/starpod/src/pages/planted';
 const COMPONENT = 'packages/starpod/src/components/planted';
 
-/** `code` in each place shipped code is written. */
 const everywhere = (
   code: string
 ): Array<[place: string, file: string, source: string]> => [

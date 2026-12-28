@@ -65,7 +65,7 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.delivery);
+  const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.serverForDiscord);
   try {
     const webhookResponse = await fetch(import.meta.env.DISCORD_WEBHOOK, {
       method: 'POST',

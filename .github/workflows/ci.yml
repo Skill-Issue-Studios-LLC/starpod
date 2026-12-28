@@ -26,8 +26,6 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies
         run: pnpm install
-      # Lint, then type-check the root and starpod.dev, whose content
-      # collections aren't the root site's.
       - name: Lint and check types
         run: pnpm check
 

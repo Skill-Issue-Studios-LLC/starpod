@@ -22,10 +22,6 @@ const givesSignal = (options) =>
       !isNothing(unwrap(value))
   );
 
-/**
- * Whether a call passes a signal is all this can see. One that only cancels,
- * when the page is left say, still lets a request wait forever.
- */
 export default {
   meta: {
     type: 'problem',

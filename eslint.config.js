@@ -6,6 +6,20 @@ import globals from 'globals';
 import starpod from './eslint-rules/index.js';
 
 const TYPESCRIPT = ['**/*.ts', '**/*.tsx', '**/*.mts'];
+const NOT_SHIPPED = [
+  'tests/**',
+  'apps/starpod.dev/{tests,e2e,e2e-staging}/**',
+  'apps/demo-video/**'
+];
+// Debt from before the rule: a stalled request here leaves its button waiting
+// for as long as the browser does.
+const REQUESTS_WITHOUT_DEADLINES = [
+  'apps/starpod.dev/src/components/domain/api.ts',
+  'apps/starpod.dev/src/components/onboarding/Onboarding.tsx',
+  'apps/starpod.dev/src/components/settings/PlanSection.tsx',
+  'apps/starpod.dev/src/components/settings/autosave.ts',
+  'apps/starpod.dev/src/components/settings/builds.ts'
+];
 
 export default [
   {
@@ -48,14 +62,8 @@ export default [
     languageOptions: { parser: tsParser }
   },
   {
-    // What ships. Tests take the parts one at a time, and have their own
-    // time limits.
     files: ['**/*.{js,mjs,ts,tsx,mts,astro}'],
-    ignores: [
-      'tests/**',
-      'apps/starpod.dev/{tests,e2e,e2e-staging}/**',
-      'apps/demo-video/**'
-    ],
+    ignores: NOT_SHIPPED,
     plugins: { starpod },
     rules: {
       'starpod/fetch-signal': 'error',
@@ -63,15 +71,7 @@ export default [
     }
   },
   {
-    // Their requests still wait as long as the browser lets them. Take a file
-    // off this list once its requests have deadlines.
-    files: [
-      'apps/starpod.dev/src/components/domain/api.ts',
-      'apps/starpod.dev/src/components/onboarding/Onboarding.tsx',
-      'apps/starpod.dev/src/components/settings/PlanSection.tsx',
-      'apps/starpod.dev/src/components/settings/autosave.ts',
-      'apps/starpod.dev/src/components/settings/builds.ts'
-    ],
+    files: REQUESTS_WITHOUT_DEADLINES,
     rules: { 'starpod/fetch-signal': 'off' }
   }
 ];

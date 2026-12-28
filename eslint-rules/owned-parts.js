@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { calledName, textOf } from './ast.js';
+import { calledName, staticTextOf } from './ast.js';
 
 const SRC = 'packages/starpod/src';
 
@@ -15,14 +15,9 @@ const WORDS = {
 };
 const LOAD_FILE = `loadFile() from ${SRC}/components/load-file.ts`;
 
-/**
- * What a shared answer is made of. Only `owner` may import the `names` of
- * `module` (all of it, when it lists none), so there is no second answer to
- * disagree with. Everyone else calls `use`.
- */
 const PARTS = [
-  { module: 'fast-xml-parser', ...FEED },
-  { module: 'rss-to-json', ...FEED },
+  { module: 'fast-xml-parser', names: 'all', ...FEED },
+  { module: 'rss-to-json', names: 'all', ...FEED },
   {
     module: `${SRC}/lib/transcript`,
     names: ['getRssTranscriptParagraphs', 'getRssTranscriptText'],
@@ -56,8 +51,7 @@ const PARTS = [
 
 const COLLECTION_READERS = ['getCollection', 'getEntry'];
 
-/** A module's path without its extension, or a package's name. */
-const resolve = (source, filename) =>
+const moduleIdOf = (source, filename) =>
   (source.startsWith('.')
     ? path.resolve(path.dirname(filename), source)
     : source.replace(/^starpod\/src\//, `/${SRC}/`)
@@ -88,22 +82,23 @@ export default {
       }
     };
 
-    /** `names` as the module exports them; undefined for all of them. */
     const check = (node, source, names) => {
       if (typeof source !== 'string') {
         return;
       }
-      const resolved = resolve(source, filename);
+      const resolved = moduleIdOf(source, filename);
       for (const part of PARTS) {
         if (!isModule(resolved, part.module)) {
           continue;
         }
-        const taken = part.names?.filter(
-          (name) => !names || names.includes(name)
-        );
-        if (!taken) {
+        if (part.names === 'all') {
           report(node, part.module, part);
-        } else if (taken.length) {
+          continue;
+        }
+        const taken = part.names.filter(
+          (name) => names === 'all' || names.includes(name)
+        );
+        if (taken.length) {
           report(node, taken.map((name) => `${name}()`).join(' and '), part);
         }
       }
@@ -115,11 +110,7 @@ export default {
         const values = node.specifiers.filter((one) => one[kind] !== 'type');
         if (values.length || !node.specifiers.length) {
           const names = values.map(imported);
-          check(
-            node,
-            node.source.value,
-            names.includes('*') ? undefined : names
-          );
+          check(node, node.source.value, names.includes('*') ? 'all' : names);
         }
       }
     };
@@ -137,10 +128,10 @@ export default {
         checkSpecifiers(node, 'exportKind', (one) => nameOf(one.local)),
       ExportAllDeclaration: (node) => {
         if (node.exportKind !== 'type') {
-          check(node, node.source.value);
+          check(node, node.source.value, 'all');
         }
       },
-      ImportExpression: (node) => check(node, node.source.value),
+      ImportExpression: (node) => check(node, node.source.value, 'all'),
       CallExpression(node) {
         const name = calledName(node);
         const [argument] = node.arguments;
@@ -150,7 +141,7 @@ export default {
         ) {
           report(node, `${name}('transcripts')`, WORDS);
         } else if (name === 'fetch') {
-          const url = textOf(argument, context.sourceCode.getScope(node));
+          const url = staticTextOf(argument, context.sourceCode.getScope(node));
           if (/\/api\/.*\.json/.test(url)) {
             report(node, "Reading one of the site's JSON files", {
               owner: `${SRC}/components/load-file.ts`,

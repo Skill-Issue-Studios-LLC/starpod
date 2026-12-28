@@ -15,8 +15,6 @@
 
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
-// Each request's, body included. A build does without the records rather than
-// wait for a server that stalls.
 const REQUEST_TIMEOUT_MS = 10_000;
 
 const get = (url: string | URL) =>
