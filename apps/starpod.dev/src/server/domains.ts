@@ -35,6 +35,7 @@ import { platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
 import type { DomainStatus } from './platform/types';
 import { releaseLock, waitForLock } from './lock';
+import { NO_SUCH_SHOW } from './owner';
 import { Busy, mayServe, projectOf, rebuildPublished } from './publish';
 
 /** One domain as the domain section shows it. */
@@ -328,7 +329,7 @@ export async function connectDomain(
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
     // A claim takes this lock too, so the owner can't change while it's held.
     const fresh = await getShow(show.id);
-    if (fresh?.ownerId !== show.ownerId) return fail(404, 'No such show.');
+    if (fresh?.ownerId !== show.ownerId) return fail(404, NO_SUCH_SHOW);
     const existing = await getDomain(name);
     if (existing && existing.showId !== show.id) {
       return fail(409, `${name} is already connected to another Starpod show.`);
@@ -401,7 +402,7 @@ export async function removeDomain(
     // domain too, and a plan that ended since may not put a pending one back.
     // A claim takes this lock too, so the owner can't change while it's held.
     const current = await getShow(show.id);
-    if (current?.ownerId !== show.ownerId) return fail(404, 'No such show.');
+    if (current?.ownerId !== show.ownerId) return fail(404, NO_SUCH_SHOW);
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
     if (since !== undefined && entry.since.toISOString() !== since) {
