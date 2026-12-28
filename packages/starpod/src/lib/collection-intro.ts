@@ -21,6 +21,12 @@ const isSafeHref = (href: string) => SAFE_HREF.test(href);
  * the site. Links to other sites open a tab, so the player plays on.
  */
 function plainMarkdown() {
+  // The ids the headings had before the prefix.
+  let headings: Set<unknown>;
+  const idsIn = (node: Node): Array<unknown> => [
+    ...(/^h[1-6]$/.test(node.tagName ?? '') ? [node.properties?.id] : []),
+    ...(node.children ?? []).flatMap(idsIn)
+  ];
   const clean = (node: Node) => {
     node.children = node.children?.filter((child) => child.type !== 'raw');
     const properties = node.properties ?? {};
@@ -40,15 +46,21 @@ function plainMarkdown() {
       if (node.tagName === 'h1') node.tagName = 'h2';
       if (properties.id && properties.id !== 'footnote-label') properties.id = `user-content-${properties.id}`;
     }
-    if (typeof properties.href === 'string') {
-      properties.href = properties.href.replace(/^#(?!user-content-|$)/, '#user-content-');
+    const fragment = String(properties.href ?? '').match(/^#(.+)/)?.[1];
+    // A link with the prefix already is to the final id, unless a heading had
+    // that id to begin with ("User content player").
+    if (fragment && (headings.has(fragment) || !fragment.startsWith('user-content-'))) {
+      properties.href = `#user-content-${fragment}`;
     }
     if (node.tagName === 'a' && /^https?:/i.test(String(properties.href))) {
       Object.assign(properties, { rel: 'noopener', target: '_blank' });
     }
     node.children?.forEach(clean);
   };
-  return clean;
+  return (tree: Node) => {
+    headings = new Set(idsIn(tree));
+    clean(tree);
+  };
 }
 
 const processor = createMarkdownProcessor({
@@ -100,7 +112,9 @@ export async function introSource(markdown: string): Promise<string> {
   const { metadata } = await (await sourceProcessor).render(markdown);
   const source = String(metadata.frontmatter.source);
   // The text on either side of a cut can join into a new tag.
-  return source === markdown ? source.trim() : introSource(source);
+  // Blank lines go from the start, but not the first line's indent, which can
+  // make it code.
+  return source === markdown ? source.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd() : introSource(source);
 }
 
 /** The text alone, for a meta description. */

@@ -37,6 +37,16 @@ describe('a collection’s intro', () => {
     expect(html).not.toMatch(/<h1|id="player"/);
   });
 
+  it('points a link at a heading whose own id starts with the prefix', async () => {
+    const html = await introHtml('## User content player\n\n[go](#user-content-player)');
+    expect(html).toContain('<h2 id="user-content-user-content-player">');
+    expect(html).toContain('href="#user-content-user-content-player"');
+  });
+
+  it('keeps code that opens the intro as code in the twin', async () => {
+    expect(await introSource('\n    <script>alert(1)</script>\n')).toBe('    <script>alert(1)</script>');
+  });
+
   it('leaves out of the twin what the page leaves out, and nothing else', async () => {
     const intro = [
       '<!-- Ask for more in spring. -->',
