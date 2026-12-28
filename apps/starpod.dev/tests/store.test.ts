@@ -60,7 +60,7 @@ test('a show comes back as it went in', async () => {
 test('an update writes only its own fields', async () => {
   await store.saveShow(show);
   // Billing cancels while a deploy holds the older, active show.
-  await store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('s1', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   await store.updateShow('s1', { projectId: 'prj_1' });
   expect(await store.getShow('s1')).toEqual({
     ...show,
@@ -94,7 +94,7 @@ test('a plan change starts again when another lands first', async () => {
   await store.changePlan('s1', (plan) => {
     seen.push(plan.state);
     // Another webhook cancels between this one's read and its write.
-    meanwhile ??= store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    meanwhile ??= store.saveShow({ ...show, plan: { state: 'canceled', subscriptionId: 'sub_1' } });
     return plan.state === 'active' ? { ...plan, state: 'past_due' } : plan;
   });
   await meanwhile;
@@ -109,15 +109,19 @@ test('deployments and domains come back as their unions', async () => {
     target: 'preview',
     startedAt: '2026-12-08T00:00:00.000Z'
   });
-  await store.saveDeployment('s1', {
-    state: 'ready',
-    id: 'd1',
-    target: 'preview',
-    url: 'https://d1.example'
-  });
+  const ready = { state: 'ready', id: 'd1', target: 'preview', url: 'https://d1.example' } as const;
+  expect(await store.moveDeployment('d1', 'building', ready)).toBe(true);
   expect(await store.deploymentsOf('s1')).toEqual([
     { state: 'ready', id: 'd1', target: 'preview', url: 'https://d1.example' }
   ]);
+
+  // It has settled, so nothing decided while it was building still lands.
+  const failed = { state: 'error', id: 'd1', target: 'preview', message: 'm' } as const;
+  expect(await store.moveDeployment('d1', 'building', failed)).toBe(false);
+  await expect(store.saveDeployment('s1', failed)).rejects.toThrow();
+  expect(await store.deploymentsOf('s1')).toEqual([ready]);
+  expect(await store.moveDeployment('gone', 'building', { ...failed, id: 'gone' })).toBe(false);
+  expect(await store.getDeployment('gone')).toBeUndefined();
 
   const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
   await store.addDomain('s1', 'fixture.fm', { state: 'awaiting_dns', records });

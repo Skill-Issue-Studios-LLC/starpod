@@ -114,20 +114,16 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// Publication changes only through publishIfNewer and saveTold.
-export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
+// The rest have writes of their own: changePlan, saveDraft, publishIfNewer and saveTold.
+export type ShowChange = Partial<Pick<Show, 'feed' | 'projectId'>>;
 
 /**
- * Writes only the given fields. Billing, publishing, the feed cron and the
- * draft each hold a show across slow calls, so a whole-row write from one
- * would undo what another saved meanwhile, such as a canceled plan.
+ * Writes only the given fields. Billing, publishing and the feed cron each
+ * hold a show across slow calls, so a whole-row write from one would undo
+ * what another saved meanwhile, such as a canceled plan.
  */
 export async function updateShow(id: string, change: ShowChange): Promise<void> {
-  const { plan, ...fields } = change;
-  await db
-    .update(t.show)
-    .set({ ...fields, ...(plan && planChange(plan)) })
-    .where(eq(t.show.id, id));
+  await db.update(t.show).set(change).where(eq(t.show.id, id));
 }
 
 /**
@@ -219,16 +215,27 @@ export async function changePlan(id: string, change: (plan: Plan) => Plan, owner
   }
 }
 
+/** Records a new build. One already recorded changes only through moveDeployment. */
 export async function saveDeployment(
   showId: string,
   deployment: Deployment
 ): Promise<void> {
   const { state, ...payload } = deployment;
-  const row = { id: deployment.id, showId, state, payload };
-  await db
-    .insert(t.deployment)
-    .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
+  await db.insert(t.deployment).values({ id: deployment.id, showId, state, payload });
+}
+
+/**
+ * Saves `next` only if the build is still in state `from`, and says whether
+ * it did. False means that it settled first, or that its row is gone:
+ * deleted, or replaced by the host's (recordSubmitted).
+ */
+export async function moveDeployment(id: string, from: Deployment['state'], next: Deployment): Promise<boolean> {
+  const { state, ...payload } = next;
+  const result = await db
+    .update(t.deployment)
+    .set({ state, payload: keepingOrigin(payload) })
+    .where(and(eq(t.deployment.id, id), eq(t.deployment.state, from)));
+  return result.rowsAffected > 0;
 }
 
 /**

@@ -6,7 +6,7 @@
 // reads. Remove once settings ships.
 import DomainSettings from '../../components/domain/DomainSettings';
 import Plain from '../../layouts/Plain.astro';
-import { deploymentsOf, getShow, nextBuildSeq, publishIfNewer, saveShow, showsOf, updateShow } from '../../server/db/store';
+import { changePlan, deploymentsOf, getShow, nextBuildSeq, publishIfNewer, saveShow, showsOf } from '../../server/db/store';
 import { hue, type Show } from '../../server/model';
 import { canGoLive } from '../../server/plan';
 import { fakeControls, SITES_DOMAIN } from '../../server/platform';
@@ -62,9 +62,9 @@ if (!show) {
 }
 const plan = Astro.url.searchParams.get('plan');
 if (plan === 'active' || plan === 'trial') {
-  await updateShow(show.id, {
-    plan: plan === 'active' ? { state: 'active', subscriptionId: 'sub_dev' } : { state: 'trial' }
-  });
+  await changePlan(show.id, () =>
+    plan === 'active' ? { state: 'active', subscriptionId: 'sub_dev' } : { state: 'trial' }
+  );
   if (plan === 'active' && !show.published) {
     const build = await nextBuildSeq(show.id);
     await publishIfNewer(show.id, {

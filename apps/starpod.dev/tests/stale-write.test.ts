@@ -1,0 +1,138 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+
+import { hue, type Deployment } from '../src/server/model';
+
+// Checks of one build that overlap: the host answers one of them late, after
+// another has already recorded what became of the build.
+const migrations = resolve('drizzle');
+let store: typeof import('../src/server/db/store');
+let publish: typeof import('../src/server/publish');
+let platform: (typeof import('../src/server/platform'))['platform'];
+
+const left: Promise<unknown>[] = [];
+vi.mock('@vercel/functions', () => ({ waitUntil: (work: Promise<unknown>) => void left.push(work) }));
+
+beforeAll(async () => {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
+  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-stale-')));
+  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  const { db } = await import('../src/server/db');
+  await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
+  const { user } = await import('../src/server/db/schema');
+  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  store = await import('../src/server/db/store');
+  publish = await import('../src/server/publish');
+  ({ platform } = await import('../src/server/platform'));
+});
+afterEach(() => vi.restoreAllMocks());
+
+const settings = {
+  blurb: 'b',
+  description: 'd',
+  people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
+  sponsors: [],
+  platforms: {},
+  rssFeed: 'https://example.com/feed.xml',
+  theme: { accent: hue(292), mode: 'system' as const },
+  analytics: true
+};
+const publishes = { seq: 1, build: 2, settings, siteUrl: 'https://x.example', fingerprint: 'g:2' };
+
+/** A published show with a rebuild sent eleven minutes ago, whose answer was lost. */
+async function lostAnswer(id: string, rebuild: Partial<typeof publishes & { failedBefore: { count: number } }> = {}) {
+  await store.saveShow({
+    id,
+    ownerId: 'u1',
+    slug: id,
+    feed: { url: settings.rssFeed, title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
+    draft: settings,
+    published: settings,
+    publication: { seq: 1, build: 1, siteUrl: publishes.siteUrl },
+    projectId: `prj_${id}`,
+    claimToken: null,
+    plan: { state: 'active', subscriptionId: 'sub_1' }
+  });
+  const pending: Deployment = {
+    state: 'building',
+    id: `pending:${id}`,
+    target: 'production',
+    startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+    publishes: { ...publishes, ...rebuild }
+  };
+  await store.saveDeployment(id, pending);
+  return pending;
+}
+
+/** Has the host look for the build and find nothing, but say so only after `meanwhile`. */
+const lateAnswer = (meanwhile: () => Promise<unknown>) =>
+  vi.spyOn(platform.hosting, 'findDeployment').mockImplementationOnce(async () => {
+    await meanwhile();
+    return null;
+  });
+
+const rows = async (id: string) => (await store.deploymentsOf(id)).map((d) => `${d.id} ${d.state}`);
+
+test('a check that hears late answers with the build another check found', async () => {
+  const pending = await lostAnswer('found');
+  const find = lateAnswer(() => publish.refreshDeployment(pending.id)).mockResolvedValue({ id: 'dpl_found' });
+  const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
+  expect(await publish.refreshDeployment(pending.id)).toMatchObject({ id: 'dpl_found', state: 'building' });
+  expect(await rows('found')).toEqual(['dpl_found building']);
+  expect(find).toHaveBeenCalledTimes(2);
+
+  status.mockResolvedValue({ state: 'ready', url: 'https://x.example' });
+  expect(await publish.refreshDeployment('dpl_found')).toMatchObject({ state: 'ready' });
+  expect(await rows('found')).toEqual(['dpl_found ready']);
+});
+
+test('a check that hears late leaves a build another check settled as it is', async () => {
+  await lostAnswer('settled');
+  await store.recordSubmitted('settled', 'pending:settled', { state: 'building', id: 'dpl_settled', target: 'production', startedAt: new Date().toISOString(), publishes });
+  const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://x.example' });
+  status.mockImplementationOnce(async () => {
+    await publish.refreshDeployment('dpl_settled');
+    return { state: 'error', message: 'No such deployment' };
+  });
+  expect(await publish.refreshDeployment('dpl_settled')).toMatchObject({ state: 'ready' });
+  expect(await rows('settled')).toEqual(['dpl_settled ready']);
+});
+
+test('a check that hears late doesn’t bring back a build that was deleted', async () => {
+  const pending = await lostAnswer('deleted');
+  lateAnswer(() => store.deleteDeployment(pending.id));
+  expect(await publish.refreshDeployment(pending.id)).toBeUndefined();
+  expect(await rows('deleted')).toEqual([]);
+});
+
+test('an owner whose rebuild worked isn’t told that it failed', async () => {
+  const pending = await lostAnswer('worked', { failedBefore: { count: 1 } });
+  lateAnswer(() => publish.refreshDeployment(pending.id)).mockResolvedValue({ id: 'dpl_worked' });
+  vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://x.example' });
+  vi.spyOn(platform.hosting, 'productionDeployment').mockResolvedValue({ id: 'dpl_worked', state: 'ready' });
+  vi.spyOn(await import('../src/server/feed'), 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'g:3' } as never);
+  const mail = vi.spyOn(platform.mailer, 'sendRebuildFailing');
+  await publish.refreshDeployment(pending.id);
+
+  // The next hourly pass, with another episode out.
+  expect(await publish.redeployIfStale('worked', 'g:3')).toMatchObject({ state: 'building' });
+  await Promise.all(left.splice(0));
+  expect(mail).not.toHaveBeenCalled();
+});
+
+test('a preview the host turned down isn’t brought back once it was deleted', async () => {
+  await lostAnswer('refused');
+  const reserved = 'pending:preview';
+  await store.saveDeployment('refused', { state: 'building', id: reserved, target: 'preview', startedAt: new Date().toISOString() });
+  vi.spyOn(await import('../src/server/feed'), 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: 'g:1' } as never);
+  vi.spyOn(platform.hosting, 'deploy').mockImplementation(async () => {
+    await store.deleteDeployment(reserved);
+    throw Object.assign(new Error('bad files'), { statusCode: 400 });
+  });
+  const show = (await store.getShow('refused'))!;
+  await expect(publish.deployPreview(show, settings, reserved)).rejects.toThrow('bad files');
+  expect(await rows('refused')).toEqual(['pending:refused building']);
+});
