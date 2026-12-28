@@ -217,7 +217,7 @@ export default function Settings(props: SettingsProps) {
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   // Every field, labeled or not (such as the Apple ID behind the site's app banner).
   const unpublished = published ? !sameSettings(published, draft) : false;
-  const problems = useMemo(() => draftProblems(draft), [draft]);
+  const problems = useMemo(() => draftProblems(draft, props.episodes), [draft, props.episodes]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
 
@@ -265,12 +265,13 @@ export default function Settings(props: SettingsProps) {
               <span aria-hidden="true">‹ </span>All {kind === 'sponsors' ? 'sponsors' : 'people'}
             </a>
           ) : (
-          <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+          // Fades at the edge, so a section cut off there shows there is more; the padding lets the last one clear it.
+          <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto mask-r-from-[calc(100%-2.5rem)] pr-10 [scrollbar-width:none] lg:gap-0">
             {SECTIONS.map(([id, label]) => (
               <a
                 key={id}
                 href={`#${id}`}
-                class="shrink-0 rounded-full px-3 py-1 text-[14px] whitespace-nowrap text-muted transition hover:bg-raised hover:text-ink"
+                class="shrink-0 rounded-full px-3 py-1 text-[14px] whitespace-nowrap text-muted transition hover:bg-raised hover:text-ink lg:px-2"
               >
                 {label}
               </a>

@@ -1,5 +1,5 @@
 import { featured, guests } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const { firstTimer, sections } = featured;
 
@@ -65,6 +65,29 @@ test("an episode's section links scroll under the tab bar", async ({ page }) => 
       );
     })
   ).toEqual([true, true, true]);
+});
+
+test("a long turn's timestamp never covers its words", async ({ page }) => {
+  await page.goto(sections.path);
+  const turn = page.locator('.transcript .ep-turn').first();
+  // The fixture's turns are short: make one as long as a monologue.
+  await turn.evaluate((el) => {
+    el.dataset.long = '';
+    el.querySelector('.ep-turn-text')!.textContent = 'Words upon words. '.repeat(60);
+    scrollBy({
+      top: el.getBoundingClientRect().top - innerHeight / 4,
+      behavior: 'instant'
+    });
+  });
+  for (let step = 0; step < 8; step++) {
+    const [head, words] = await Promise.all([
+      turn.locator('.ep-turn-head').boundingBox(),
+      turn.locator('.ep-turn-text').boundingBox()
+    ]);
+    expect(head!.y + head!.height).toBeLessThanOrEqual(words!.y);
+    await page.evaluate(() => scrollBy({ top: 40, behavior: 'instant' }));
+    await rendered(page);
+  }
 });
 
 test('the chip row fades at the edge it scrolls toward', async ({ page }) => {

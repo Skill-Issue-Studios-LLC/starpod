@@ -2,7 +2,8 @@
  * The app suite's `test`, with no internet in it:
  *
  * - `feedUrl`: the fixture show's feed (tests/fixture-site), served from a
- *   local port so the app's server can read it.
+ *   local port so the app's server can read it. The page at that port's
+ *   root is the show's website, which links to the feed.
  * - Browser requests to the fixture show's hosts (its artwork) are answered
  *   from tests/fixture-site/feed/routes.mjs.
  * - The fake host's deployment URL (FAKE_SITE_URL, whiskey.fm by default)
@@ -57,6 +58,10 @@ export const test = base.extend<{ feedUrl: string }>({
   // eslint-disable-next-line no-empty-pattern
   feedUrl: async ({}, use) => {
     const server = createServer((request, response) => {
+      if (request.url === '/') {
+        response.writeHead(200, { 'content-type': 'text/html' });
+        return response.end('<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="/show.xml"></head></html>');
+      }
       const answer = request.url === '/show.xml' ? respond('https://feed.fixture.example/show.xml', undefined) : undefined;
       response.writeHead(answer?.status ?? 404, answer?.headers ?? {});
       response.end(answer?.body ?? '');

@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  formatDuration,
   formatDate,
   cleanTranscript,
-  truncateDescription,
   htmlToMarkdown,
   generateLlmsTxt,
   generateEpisodeMarkdown,
@@ -17,7 +15,9 @@ import {
   generateLlmsFullTxt
 } from 'starpod/src/lib/llms';
 import type { Episode, Show } from 'starpod/src/lib/rss';
+import { formatClock } from 'starpod/src/lib/seek-chip.mjs';
 import type { StarpodConfig } from 'starpod/src/utils/config';
+import { truncate } from 'starpod/src/utils/truncate';
 
 const host = vi.hoisted(() => ({ vercel: false }));
 vi.mock('virtual:starpod/config', () => ({
@@ -27,22 +27,22 @@ vi.mock('virtual:starpod/config', () => ({
 }));
 
 describe('LLM Utilities', () => {
-  describe('formatDuration', () => {
+  describe('formatClock', () => {
     it('formats seconds to MM:SS when less than an hour', () => {
-      expect(formatDuration(125)).toBe('2:05');
-      expect(formatDuration(60)).toBe('1:00');
-      expect(formatDuration(0)).toBe('0:00');
+      expect(formatClock(125)).toBe('2:05');
+      expect(formatClock(60)).toBe('1:00');
+      expect(formatClock(0)).toBe('0:00');
     });
 
     it('formats seconds to HH:MM:SS when an hour or more', () => {
-      expect(formatDuration(3661)).toBe('1:01:01');
-      expect(formatDuration(3600)).toBe('1:00:00');
-      expect(formatDuration(7384)).toBe('2:03:04');
+      expect(formatClock(3661)).toBe('1:01:01');
+      expect(formatClock(3600)).toBe('1:00:00');
+      expect(formatClock(7384)).toBe('2:03:04');
     });
 
     it('handles edge cases', () => {
-      expect(formatDuration(59)).toBe('0:59');
-      expect(formatDuration(3599)).toBe('59:59');
+      expect(formatClock(59)).toBe('0:59');
+      expect(formatClock(3599)).toBe('59:59');
     });
   });
 
@@ -102,28 +102,28 @@ describe('LLM Utilities', () => {
     });
   });
 
-  describe('truncateDescription', () => {
+  describe('truncate', () => {
     it('truncates text longer than specified length', () => {
       const text = 'This is a long description that needs to be truncated';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result.length).toBeLessThanOrEqual(23); // 20 + '...'
       expect(result).toContain('...');
     });
 
     it('cuts at a word boundary, on one line', () => {
       const text = 'This is a long\ndescription that needs to be truncated';
-      expect(truncateDescription(text, 20)).toBe('This is a long...');
+      expect(truncate(text, 20)).toBe('This is a long...');
     });
 
     it('returns original text if shorter than length', () => {
       const text = 'Short text';
-      const result = truncateDescription(text, 50);
+      const result = truncate(text, 50);
       expect(result).toBe(text);
     });
 
     it('removes HTML tags before truncating', () => {
       const text = '<p>This is <strong>HTML</strong> content</p>';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result).not.toContain('<p>');
       expect(result).not.toContain('<strong>');
     });
@@ -353,16 +353,14 @@ describe('LLM Utilities', () => {
       link: 'https://example.com'
     };
 
-    const mockConfig: StarpodConfig = {
-      blurb: 'Test blurb',
-      description: 'Test description',
-      hosts: [
-        { name: 'Host One', bio: 'Bio', img: 'host.jpg' },
-        { name: 'Host Two', bio: 'Bio 2', img: 'host2.jpg' }
-      ],
-      platforms: {},
-      rssFeed: 'https://example.com/rss.xml'
-    };
+    const people = [
+      { name: 'Host One', isHost: true },
+      { name: 'Host Two', isHost: true }
+    ];
+    const withGuests = (...names: Array<string>) => [
+      ...people,
+      ...names.map((name) => ({ name, isHost: false }))
+    ];
 
     const mockEpisode: Episode = {
       id: 'ep1',
@@ -377,7 +375,7 @@ describe('LLM Utilities', () => {
     };
 
     it('generates episode markdown with all metadata', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).toContain('# Episode 42: Test Episode');
       expect(result).toContain('**Show**: Test Podcast');
@@ -388,14 +386,22 @@ describe('LLM Utilities', () => {
     });
 
     it('includes host names', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).toContain('## Hosts');
       expect(result).toContain('Host One, Host Two');
     });
 
+    it('has no hosts section when the episode names none', () => {
+      const guest = [{ name: 'Casey Archer', isHost: false }];
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, guest);
+
+      expect(result).not.toContain('## Hosts');
+      expect(result).toContain('**Episode Number**: 42\n\n## Guests\n\n- Casey Archer\n');
+    });
+
     it('converts HTML content to markdown', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).toContain('## Description');
       expect(result).not.toContain('<p>');
@@ -403,7 +409,7 @@ describe('LLM Utilities', () => {
     });
 
     it('includes audio link', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).toContain('## Audio');
       expect(result).toContain('https://example.com/ep.mp3');
@@ -414,7 +420,7 @@ describe('LLM Utilities', () => {
       const result = generateEpisodeMarkdown(
         mockEpisode,
         mockShow,
-        mockConfig,
+        people,
         transcript
       );
 
@@ -423,7 +429,7 @@ describe('LLM Utilities', () => {
     });
 
     it('shows not available message when no transcript', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).toContain('## Transcript');
       expect(result).toContain('Transcript not available');
@@ -433,9 +439,7 @@ describe('LLM Utilities', () => {
       const result = generateEpisodeMarkdown(
         mockEpisode,
         mockShow,
-        mockConfig,
-        undefined,
-        ['Casey Archer', 'Devon\n  Ray']
+        withGuests('Casey Archer', 'Devon\n  Ray')
       );
 
       expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');
@@ -445,9 +449,7 @@ describe('LLM Utilities', () => {
       const result = generateEpisodeMarkdown(
         mockEpisode,
         mockShow,
-        mockConfig,
-        undefined,
-        ['# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>']
+        withGuests('# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>')
       );
 
       expect(result).toContain(
@@ -456,7 +458,7 @@ describe('LLM Utilities', () => {
     });
 
     it('has no guests section without guests', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(mockEpisode, mockShow, people);
 
       expect(result).not.toContain('## Guests');
     });
@@ -465,7 +467,7 @@ describe('LLM Utilities', () => {
       const result = generateEpisodeMarkdown(
         { ...mockEpisode, episodeNumber: 'Bonus' },
         mockShow,
-        mockConfig
+        people
       );
 
       expect(result).toContain('# Bonus episode: Test Episode');
@@ -475,7 +477,7 @@ describe('LLM Utilities', () => {
       const result = generateEpisodeMarkdown(
         { ...mockEpisode, episodeNumber: undefined },
         mockShow,
-        mockConfig
+        people
       );
 
       expect(result).toMatch(/^# Test Episode\n/);
@@ -632,6 +634,22 @@ describe('LLM Utilities', () => {
 
       expect(result).toContain('**Total Episodes**: 1');
       expect(result).toContain('**Average Episode Duration**:');
+    });
+
+    it('gives a publishing frequency only where the dates have one', () => {
+      const frequency = (...days: Array<string>) =>
+        generateForLlmsMarkdown(
+          mockShow,
+          days.map((day) => ({ ...mockEpisodes[0]!, published: Date.parse(day) })),
+          mockConfig
+        ).match(/Frequency\*\*: (.*)/)?.[1];
+
+      expect(frequency('2024-01-01', '2024-01-01')).toBeUndefined();
+      expect(frequency('2024-01-15', '2024-01-08', '2024-01-01')).toBe(
+        'Approximately 1.5 episodes per week'
+      );
+      // Some feeds list the oldest first.
+      expect(frequency('2024-01-01', '2024-01-15')).toBe('Approximately 1.0 episodes per week');
     });
   });
 
@@ -831,7 +849,7 @@ describe('LLM Utilities', () => {
 
     it('includes every episode markdown twin in the order given', () => {
       for (const ep of episodes) {
-        const twin = generateEpisodeMarkdown(ep, show, config);
+        const twin = generateEpisodeMarkdown(ep, show, []);
         expect(result).toContain(
           twin.slice(0, twin.lastIndexOf('## Transcript'))
         );
@@ -842,26 +860,24 @@ describe('LLM Utilities', () => {
       expect(result).toContain('Show notes 1');
     });
 
-    it('names each episode\'s guests, as its markdown twin does', () => {
-      const withGuests = generateLlmsFullTxt(
+    it('names each episode\'s own people, as its markdown twin does', () => {
+      const people = [
+        { name: 'Guest Host', isHost: true },
+        { name: 'Grace Hopper', isHost: false }
+      ];
+      const withPeople = generateLlmsFullTxt(
         show,
         episodes,
         config,
         new Set(),
         site,
-        new Map([['episode-2', ['Grace Hopper']]])
+        new Map([['episode-2', people]])
       );
-      const twin = generateEpisodeMarkdown(
-        episodes[0],
-        show,
-        config,
-        undefined,
-        ['Grace Hopper']
-      );
-      expect(withGuests).toContain(
+      const twin = generateEpisodeMarkdown(episodes[0], show, people);
+      expect(withPeople).toContain(
         twin.slice(0, twin.lastIndexOf('## Transcript'))
       );
-      expect(withGuests).toContain('Grace Hopper');
+      expect(withPeople).toContain('## Hosts\n\nGuest Host\n\n## Guests\n\n- Grace Hopper\n');
     });
 
     it('links transcripts instead of including them', () => {
