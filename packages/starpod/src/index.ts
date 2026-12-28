@@ -29,6 +29,7 @@ import {
   type OverridableComponent,
   type StarpodConfig
 } from './utils/config';
+import { reason } from './utils/reason';
 import {
   main as applyVercelMarkdownNegotiation,
   pagesToMarkdownPaths
@@ -263,17 +264,17 @@ async function writeSearchIndex(
   records: Array<SearchRecord>,
   logger: AstroIntegrationLogger
 ) {
-  const fail = (step: string, errors: string[]) => {
+  const check = (step: string, errors: string[]) => {
     if (errors.length) {
-      throw new Error(`[starpod] Pagefind ${step}: ${errors.join('; ')}`);
+      throw new Error(`${step} failed: ${errors.join('; ')}`);
     }
   };
-  const { errors, index } = await pagefind.createIndex();
-  fail('createIndex', errors);
-  if (!index) {
-    throw new Error('[starpod] Pagefind createIndex returned no index');
-  }
   try {
+    const { errors, index } = await pagefind.createIndex();
+    check('starting the index', errors);
+    if (!index) {
+      throw new Error('starting the index gave nothing back');
+    }
     for (const { url, slug, title, content } of records) {
       const added = await index.addCustomRecord({
         url,
@@ -283,12 +284,17 @@ async function writeSearchIndex(
         // So the palette can leave out the episodes it already shows.
         filters: { slug: [slug] }
       });
-      fail(`addCustomRecord ${url}`, added.errors);
+      check(`adding ${url}`, added.errors);
     }
     const written = await index.writeFiles({
       outputPath: fileURLToPath(new URL('pagefind', dir))
     });
-    fail('writeFiles', written.errors);
+    check('writing the files', written.errors);
+  } catch (error) {
+    throw new Error(
+      `[starpod] Could not build the search of your show notes with Pagefind: ${reason(error)}\nReinstall your dependencies and build again. If it still fails, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.`,
+      { cause: error }
+    );
   } finally {
     await pagefind.close();
   }
