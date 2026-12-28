@@ -1,74 +1,15 @@
-// Reads a podcast's RSS feed at the boundary: the XML is parsed with
-// valibot into a FeedSnapshot, and the snapshot is the only shape the rest
-// of the app sees.
-import { XMLParser } from 'fast-xml-parser';
+// Reads a podcast's RSS feed at the boundary: Starpod's own reader parses the
+// XML, so the Studio and the site agree about a show, and a FeedSnapshot and
+// FeedEpisodes are the only shapes the rest of the app sees.
 import * as v from 'valibot';
 
+import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 import { playable } from 'starpod/src/lib/episode-slugs.ts';
-import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
 import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@',
-  htmlEntities: true,
-  isArray: (name) => name === 'item' || name === 'podcast:person'
-});
-
-// fast-xml-parser gives a plain string for a bare element, or an object
-// with #text when the element also has attributes.
-const Text = v.pipe(
-  v.union([
-    v.string(),
-    v.number(),
-    v.pipe(
-      v.object({ '#text': v.optional(v.union([v.string(), v.number()])) }),
-      v.transform((node) => node['#text'] ?? '')
-    )
-  ]),
-  v.transform((text) => String(text).trim())
-);
-
-const Person = v.object({
-  '#text': v.optional(Text),
-  '@role': v.optional(v.string()),
-  '@img': v.optional(v.string()),
-  '@href': v.optional(v.string())
-});
-
-const Item = v.object({
-  guid: v.optional(Text),
-  title: v.optional(Text),
-  'podcast:person': v.optional(v.array(v.union([Person, Text])))
-});
-
-// The first cover with an address: a feed may repeat the tag, or leave its
-// href out.
-const Cover = v.pipe(
-  v.unknown(),
-  v.transform((node) => [node].flat()),
-  v.array(v.fallback(v.object({ '@href': v.optional(v.string()) }), {})),
-  v.transform((covers) => covers.find((cover) => cover['@href'])?.['@href'])
-);
-
-const Feed = v.object({
-  rss: v.object({
-    channel: v.object({
-      title: Text,
-      description: v.optional(Text),
-      'itunes:summary': v.optional(Text),
-      'itunes:author': v.optional(Text),
-      'itunes:image': v.optional(Cover),
-      image: v.optional(v.object({ url: v.optional(Text) })),
-      'podcast:person': v.optional(v.array(v.union([Person, Text]))),
-      item: v.optional(v.array(Item), [])
-    })
-  })
-});
 
 const stripHtml = (html: string) =>
   html
@@ -77,36 +18,26 @@ const stripHtml = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function toPeople(people: Array<v.InferOutput<typeof Person> | string> = []): FeedPerson[] {
-  return people.map((person) =>
-    typeof person === 'string'
-      ? { name: person, role: 'host' }
-      : {
-          name: person['#text'] ?? '',
-          // The podcast namespace's default role.
-          role: (person['@role'] ?? 'host').toLowerCase(),
-          ...(person['@img'] && { img: person['@img'] }),
-          ...(person['@href'] && { href: person['@href'] })
-        }
-  ).filter((person) => person.name);
-}
+/**
+ * Saved fingerprints spell a numeric id as fast-xml-parser 4 read it: `007`
+ * is `7` and `3.10` is `3.1`. Another spelling rebuilds that show's site.
+ */
+const inFingerprint = (id: string) => (id && Math.abs(Number(id)) < 1e15 ? String(Number(id)) : id);
 
 /** Parses feed XML. Throws when it is not an RSS feed with a channel title. */
 export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId'> {
-  const { channel } = v.parse(Feed, parser.parse(xml)).rss;
-  const [latest] = channel.item;
-  // People listed on the show, else the ones on its newest episode.
-  const people = toPeople(channel['podcast:person']);
-  const artwork = channel['itunes:image'] ?? channel.image?.url;
-  const author = channel['itunes:author'];
+  const { format, title, description, image, author, people, items } = parseStarpodFeed(xml);
+  if (format !== 'rss' || !title) throw new Error('Not an RSS feed with a channel title.');
+  const [latest] = items;
   return {
     url,
-    title: channel.title,
-    description: stripHtml(channel.description || channel['itunes:summary'] || ''),
-    ...(artwork && { artwork }),
+    title,
+    description: stripHtml(description),
+    ...(image && { artwork: image }),
     ...(author && { author }),
-    people: people.length ? people : toPeople(latest?.['podcast:person']),
-    fingerprint: `${latest?.guid || latest?.title || ''}:${channel.item.length}`
+    // People listed on the show, else the ones on its newest episode.
+    people: people ?? latest?.people ?? [],
+    fingerprint: `${inFingerprint(latest?.guid ?? latest?.title?.trim() ?? '')}:${items.length}`
   };
 }
 

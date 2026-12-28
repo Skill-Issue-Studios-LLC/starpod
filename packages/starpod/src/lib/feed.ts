@@ -108,9 +108,9 @@ function videoOf(item: Node): FeedVideo | undefined {
     .find(({ src, type }) => src && isVideoType(type));
 }
 
-/** An item's `<podcast:person>` tags that give a name. */
-function peopleOf(item: Node): Array<FeedPerson> | undefined {
-  const people = list(item['podcast:person']).flatMap((person) => {
+/** The `<podcast:person>` tags of the show or an item that give a name. */
+function peopleOf(node: Node): Array<FeedPerson> | undefined {
+  const people = list(node['podcast:person']).flatMap((person) => {
     const name = textIn(person)?.trim();
     return name
       ? [
@@ -147,8 +147,11 @@ export function parseFeed(xml: string) {
   const channel = list(root)[0] ?? {};
 
   return {
+    format: parsed.rss?.channel === undefined ? 'atom' : 'rss',
     title: textIn(channel.title) ?? '',
-    description: textIn(channel.description) ?? '',
+    description: textIn(channel.description) ?? textIn(channel['itunes:summary']) ?? '',
+    author: textIn(channel['itunes:author']),
+    people: peopleOf(channel),
     // RSS gives the address as the tag's text, Atom as its href.
     link:
       list(channel.link)

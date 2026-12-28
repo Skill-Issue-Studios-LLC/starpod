@@ -200,6 +200,26 @@ describe('the show', () => {
     expect([title, description]).toEqual(['Tea', 'About tea']);
   });
 
+  it('has the summary as its description when it gives no other', () => {
+    const summary = '<itunes:summary>In short</itunes:summary>';
+    expect(show(summary).description).toBe('In short');
+    expect(show(`<description/>${summary}`).description).toBe('In short');
+    expect(show(`${summary}<description>About tea</description>`).description).toBe('About tea');
+  });
+
+  it('has its author and its own people', () => {
+    const { author, people } = show(
+      '<itunes:author>Tea Co</itunes:author><podcast:person role="Guest">Pat</podcast:person>'
+    );
+    expect(author).toBe('Tea Co');
+    expect(people).toEqual([{ name: 'Pat', role: 'guest' }]);
+  });
+
+  it('says whether it is RSS or Atom', () => {
+    expect(show('').format).toBe('rss');
+    expect(parseFeed('<feed><title>Tea</title></feed>').format).toBe('atom');
+  });
+
   it('has the first artwork with an address', () => {
     const itunes = '<itunes:image href="https://x.test/a.jpg"/><itunes:image href="https://x.test/b.jpg"/>';
     expect(show(itunes).image).toBe('https://x.test/a.jpg');
