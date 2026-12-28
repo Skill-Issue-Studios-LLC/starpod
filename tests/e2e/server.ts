@@ -8,6 +8,11 @@ const freePort = fileURLToPath(new URL('./free-port.mjs', import.meta.url));
 export function e2eServer(dir: string, command: (port: number) => string) {
   const hash = createHash('sha1').update(dir).digest().readUInt32BE();
   const port = Number(process.env.E2E_PORT || 20000 + (hash % 10000));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(
+      `E2E_PORT must be a whole number from 1 to 65535, not "${process.env.E2E_PORT}".`
+    );
+  }
   const baseURL = `http://localhost:${port}`;
   const webServer = process.env.E2E_REUSE
     ? { command: command(port), url: baseURL, reuseExistingServer: true }
