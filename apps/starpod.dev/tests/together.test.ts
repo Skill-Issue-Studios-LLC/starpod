@@ -9,18 +9,20 @@ import { afterEach, beforeAll, beforeEach, expect, onTestFailed, test, vi } from
 import { FeedError } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
 import { canGoLive } from '../src/server/plan';
-import { dice, HOUR, Lost, MINUTE, simulatedHost, simulatedPolar, type PolarEvent, type Weather } from './simulated';
+import { dice, HOUR, Lost, MINUTE, simulatedVercel, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
-// Random shows go through payment, pausing, feed checks, builds and lost
-// answers in random orders, by way of the routes that the owner, Polar and
-// the cron call. Then the store has to agree with the host and with Polar.
-//
-//   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts   300 shows
-//   TOGETHER_SEED=26 pnpm --filter starpod.dev test tests/together.test.ts     show 26 again
+// On demand:
+//   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
+//   TOGETHER_SEED=17 pnpm --filter starpod.dev test tests/together.test.ts
 const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 100);
 const ONE = process.env.TOGETHER_SEED;
 const seeds = ONE ? [Number(ONE)] : Array.from({ length: SEEDS }, (_, i) => i + 1);
 const STEPS = 40;
+const PAST_LOCK_LEASE = 3 * MINUTE;
+const LONGEST_RETRY_WAIT = 24 * HOUR;
+
+/** One per show: the server caches what it read by address. */
+const feedUrlOf = (id: string) => `https://feeds.example/${id}.xml`;
 
 const settings = (id: string): Show['draft'] => ({
   blurb: 'b',
@@ -28,17 +30,15 @@ const settings = (id: string): Show['draft'] => ({
   people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
   sponsors: [],
   platforms: {},
-  // Its own, since the server keeps what it read of a feed for a while.
-  rssFeed: `https://feeds.example/${id}.xml`,
+  rssFeed: feedUrlOf(id),
   theme: { accent: hue(292), mode: 'system' },
   analytics: true
 });
 
-/** A request in progress: what it leaves running, and what ends it at its time limit. */
-type Running = { left: Promise<unknown>[]; cutOff: () => void };
+type Running = { background: Promise<unknown>[]; cutOff: () => void };
 const running = new AsyncLocalStorage<Running>();
 vi.mock('@vercel/functions', () => ({
-  waitUntil: (work: Promise<unknown>) => void running.getStore()!.left.push(work)
+  waitUntil: (work: Promise<unknown>) => void running.getStore()!.background.push(work)
 }));
 
 let store: typeof import('../src/server/db/store');
@@ -91,7 +91,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   let weather: Weather = 'rough';
   let episodes = 1;
   const world = { dice: random, weather: () => weather, pass };
-  const host = simulatedHost(world, () => episodes, () => running.getStore()!.cutOff());
+  const host = simulatedVercel(world, () => episodes, () => running.getStore()!.cutOff());
   const polar = simulatedPolar(world, { showId: id, ownerId: 'u1' });
   const show = async () => (await store.getShow(id))!;
 
@@ -113,26 +113,24 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     return new Response(`<rss><channel><title>Fixture</title>${items.join('')}</channel></rss>`);
   });
 
-  /** Runs a request, and what it leaves running, to the end or to its time limit. */
-  const run = async (route: APIRoute, request: Request, params = {}) => {
+  const runToEndOrLimit = async (route: APIRoute, request: Request, params = {}) => {
     let cutOff = () => {};
     const limit = new Promise<undefined>((done) => {
       cutOff = () => done(undefined);
     });
-    const left: Promise<unknown>[] = [];
+    const background: Promise<unknown>[] = [];
     const locals = { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } };
     const context = { request, params, locals, url: new URL(request.url) } as unknown as APIContext;
     let ended = false;
-    const response = await Promise.race([running.run({ left, cutOff }, async () => route(context)), limit]);
+    const response = await Promise.race([running.run({ background, cutOff }, async () => route(context)), limit]);
     const rest = async () => {
-      while (left.length > 0) await left.shift();
+      while (background.length > 0) await background.shift();
       ended = true;
     };
     if (response) await Promise.race([rest(), limit]);
     if (!ended) {
       did.push('(cut off)');
-      // Past the lease of any lock it left behind.
-      pass(3 * MINUTE);
+      pass(PAST_LOCK_LEASE);
     }
     return response;
   };
@@ -142,7 +140,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   const onTheirWay: PolarEvent[] = [];
   const unsaved = new Set<PolarEvent>();
   const deliver = async (event: PolarEvent) => {
-    const response = await run(routes.webhook, polar.request(event));
+    const response = await runToEndOrLimit(routes.webhook, polar.request(event));
     if (response?.status !== 204) return void did.push(`(${event.type} refused)`);
     unsaved.delete(event);
     did.push(`(${event.type} of ${event.data.id} saved)`);
@@ -157,9 +155,14 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     else await deliver(event);
   };
   const change = async (status: Parameters<typeof polar.change>[1]) => {
-    // An ended one changes no more.
-    const going = polar.going();
-    if (going.length > 0) await happens(polar.change(pick(going).id, status));
+    const notEnded = polar.notEnded();
+    if (notEnded.length > 0) await happens(polar.change(pick(notEnded).id, status));
+  };
+
+  const maybeOvertakenByAnotherChange = async () => {
+    if (weather !== 'rough' || !chance(0.3)) return;
+    pass(1000);
+    await change(pick(['active', 'paused', 'canceled']));
   };
 
   for (const [name, method] of Object.entries(host.hosting)) {
@@ -168,11 +171,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   vi.spyOn(platform.billing, 'checkoutSubscription').mockResolvedValue({ id: 'cs_1', url: 'https://polar.example/cs_1' });
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
     const event = await polar.parseWebhook(request);
-    // Another change is made and handled while this one waits to be saved.
-    if (weather === 'rough' && chance(0.3)) {
-      pass(1000);
-      await change(pick(['active', 'paused', 'canceled']));
-    }
+    await maybeOvertakenByAnotherChange();
     return event;
   });
 
@@ -188,14 +187,14 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
       if (last?.worked === email.worked) wrong.push('a second email in one run of failures');
     }
     if (weather !== 'rough') return;
-    // Polar sends something again while the email goes out, so the site is looked at again.
-    if (chance(0.5)) await deliver(pick(sent));
+    const polarSendsOneAgainMeanwhile = chance(0.5);
+    if (polarSendsOneAgainMeanwhile) await deliver(pick(sent));
     if (chance(0.1)) throw new Lost('The mailer’s answer was lost');
   });
 
   const publish = async () => {
     const request = at(`shows/${id}/publish`, { method: 'POST', body: JSON.stringify(draft) });
-    const response = await run(routes.publish, request, { id }).catch((error: unknown) => {
+    const response = await runToEndOrLimit(routes.publish, request, { id }).catch((error: unknown) => {
       if (!(error instanceof Lost)) throw error;
     });
     if (response?.status !== 200) return;
@@ -204,16 +203,15 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   };
   const hour = async () => {
     pass(HOUR);
-    const response = await run(routes.cron, at('cron/feeds', { headers: { authorization: 'Bearer cron-secret' } }));
+    const response = await runToEndOrLimit(routes.cron, at('cron/feeds', { headers: { authorization: 'Bearer cron-secret' } }));
     if (response) expect(response.status).toBe(200);
   };
   const actions = {
     hour,
     publish,
-    // The settings page asks how the last build is doing.
-    look: async () => {
+    'settings page polls': async () => {
       const [last] = await store.deploymentsOf(id);
-      if (last) await run(routes.build, at(`shows/${id}/deployments/${last.id}`), { id, deploymentId: last.id });
+      if (last) await runToEndOrLimit(routes.build, at(`shows/${id}/deployments/${last.id}`), { id, deploymentId: last.id });
     },
     episode: async () => void (episodes += 1),
     pause: () => change('paused'),
@@ -225,23 +223,23 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     }
   };
   const likely: (keyof typeof actions)[] = [
-    ...['hour', 'hour', 'hour', 'hour', 'hour', 'hour', 'publish', 'publish', 'publish', 'look', 'look', 'episode', 'episode'] as const,
+    ...['hour', 'hour', 'hour', 'hour', 'hour', 'hour', 'publish', 'publish', 'publish', 'settings page polls', 'settings page polls', 'episode', 'episode'] as const,
     ...['pause', 'resume', 'late payment', 'end', 'late event', 'late event'] as const
   ];
 
-  /** Once Polar's changes have all been saved, in whatever order, the plan is as Polar has it. */
-  const followsPolar = async () => {
+  const planFollowsPolar = async () => {
     if (unsaved.size > 0) return;
     const { plan } = await show();
-    const going = polar.going();
-    const paid = going.some((s) => s.status !== 'paused');
+    const notEnded = polar.notEnded();
+    const paid = notEnded.some((s) => s.status !== 'paused');
     expect(canGoLive(plan), 'the show may go live while a subscription is paid for').toBe(paid);
-    // Of several, the plan may name an older one until its next event.
-    if (going.length === 1) {
-      const [{ id: subscriptionId, status: state }] = going;
+    if (notEnded.length === 0) {
+      expect(plan.state, 'nothing is left of the plan').toBe(polar.everSold() ? 'canceled' : 'trial');
+    } else if (notEnded.length === 1) {
+      const [{ id: subscriptionId, status: state }] = notEnded;
       expect(plan, 'the plan is the one subscription that Polar has').toMatchObject({ state, subscriptionId });
-    } else if (going.length === 0) {
-      expect(plan.state, 'nothing is left of the plan').toBe(polar.sold() ? 'canceled' : 'trial');
+    } else {
+      expect(notEnded.map((s) => s.id), 'the plan is one of those that Polar has').toContain('subscriptionId' in plan && plan.subscriptionId);
     }
   };
 
@@ -264,16 +262,15 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     const action = pick(likely);
     did.push(action);
     await actions[action]();
-    await followsPolar();
+    await planFollowsPolar();
     expect(wrong.join('\n')).toBe('');
   }
 
   did.push('calm');
   weather = 'calm';
   while (onTheirWay.length > 0) await deliver(pick(onTheirWay));
-  await followsPolar();
-  // A rebuild that kept failing waits up to a day.
-  pass(24 * HOUR);
+  await planFollowsPolar();
+  pass(LONGEST_RETRY_WAIT);
   for (let i = 0; i < 5; i++) await hour();
   expect(wrong.join('\n')).toBe('');
 

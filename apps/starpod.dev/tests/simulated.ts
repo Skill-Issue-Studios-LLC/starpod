@@ -5,7 +5,6 @@ import { delivery, secret } from './polar-webhook';
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 
-/** Repeatable random choices: the same seed always makes the same ones. */
 export function dice(seed: number) {
   const roll = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -21,7 +20,6 @@ export function dice(seed: number) {
 }
 export type Dice = ReturnType<typeof dice>;
 
-/** The service couldn't be reached, or its answer never came. */
 export class Lost extends Error {}
 
 /** `rough`: anything can fail. `calm`: nothing does. `failing`: every build fails, and nothing else. */
@@ -43,12 +41,7 @@ type Build = {
   settlesAt: number;
 };
 
-/**
- * Vercel, for one show. Each production build that turns ready takes over
- * the site, so one that is slow can replace a newer one. `cutOff` ends the
- * request that sent a build, which the host has by then.
- */
-export function simulatedHost({ dice, weather, pass }: World, episodes: () => number, cutOff: () => void) {
+export function simulatedVercel({ dice, weather, pass }: World, episodes: () => number, cutOff: () => void) {
   const builds: Build[] = [];
   let served: Build | undefined;
   let worked = 0;
@@ -110,9 +103,7 @@ export function simulatedHost({ dice, weather, pass }: World, episodes: () => nu
   return {
     hosting,
     builds,
-    /** What visitors get. */
     served: () => (settle(), served),
-    /** How many production builds have worked so far. */
     worked: () => (settle(), worked)
   };
 }
@@ -121,11 +112,7 @@ type Status = 'active' | 'past_due' | 'paused' | 'canceled';
 const EVENT = { active: 'active', past_due: 'past_due', paused: 'paused', canceled: 'revoked' } as const;
 export type PolarEvent = { type: string; data: { id: string } };
 
-/**
- * Polar, for one show. Each change of a subscription makes an event with a
- * copy of it. Its lookups come from a replica, which may still answer with
- * how things were before the last change, or not at all.
- */
+/** Polar answers lookups from a replica, which may not have the last change yet. */
 export function simulatedPolar({ dice, weather }: World, metadata: { showId: string; ownerId: string }) {
   const at = () => new Date(Date.now()).toISOString();
   type Subscription = Awaited<ReturnType<Subscriptions['get']>> & { status: Status };
@@ -148,10 +135,8 @@ export function simulatedPolar({ dice, weather }: World, metadata: { showId: str
   return {
     parseWebhook,
     request: (event: PolarEvent) => delivery(event),
-    /** The subscriptions that haven't ended, oldest first. */
-    going: () => now.filter((s) => s.status !== 'canceled'),
-    /** Whether the show ever had one. */
-    sold: () => now.length > 0,
+    notEnded: () => now.filter((s) => s.status !== 'canceled'),
+    everSold: () => now.length > 0,
     buy(): PolarEvent {
       before = now;
       const id = `sub_${now.length + 1}`;
