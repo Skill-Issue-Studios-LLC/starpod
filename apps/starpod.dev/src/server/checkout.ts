@@ -1,11 +1,9 @@
-// Standard's checkout, one at a time for each show.
 import { changePlan, getShow } from './db/store';
 import type { Plan, Show } from './model';
 import { canGoLive, endedOf } from './plan';
 import { platform } from './platform';
 
-/** Paid for, or paused, which bills again once it resumes. */
-const started = (plan: Plan) => canGoLive(plan) || plan.state === 'paused';
+const subscribed = (plan: Plan) => canGoLive(plan) || plan.state === 'paused';
 
 /**
  * Where to send the owner to subscribe: the checkout already open for the
@@ -30,9 +28,9 @@ export async function checkoutUrl(show: Show, email: string, page: string): Prom
   const opened = await platform.billing.checkoutSubscription({ showId: show.id, ownerId, email, successUrl: paid, cancelUrl: page });
   await changePlan(
     show.id,
-    (plan) => (started(plan) || mine(plan)?.id !== saved?.id ? plan : { ...plan, checkout: { ...opened, ownerId } }),
+    (plan) => (subscribed(plan) || mine(plan)?.id !== saved?.id ? plan : { ...plan, checkout: { ...opened, ownerId } }),
     ownerId
   );
   const now = await getShow(show.id);
-  return now && !started(now.plan) ? (mine(now.plan)?.url ?? null) : null;
+  return now && !subscribed(now.plan) ? (mine(now.plan)?.url ?? null) : null;
 }

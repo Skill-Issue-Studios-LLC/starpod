@@ -61,7 +61,7 @@ export const fakeBilling: Billing = {
     return Object.values(sessions).flatMap(({ event: { subscriptionId: id, ownerId, changes }, paidAt }) => {
       if (!paidAt || !ids.includes(id)) return [];
       const ended = revoked.includes(id) || changes.some((c) => c.type === 'ended');
-      return [{ id, ownerId, boughtAt: paidAt, goesOn: !ended, onlyOne: true, changes: ended ? [{ type: 'ended' as const, subscriptionId: id }] : changes }];
+      return [{ id, ownerId, boughtAt: paidAt, willBill: !ended, revocableAsSecond: true, changes: ended ? [{ type: 'ended' as const, subscriptionId: id }] : changes }];
     });
   },
   async revokeSubscription(subscriptionId) {

@@ -62,7 +62,6 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
 
 const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
 
-/** What the subscription, as it stands, makes of the plan. */
 function changesOf(s: PolarSubscription): PlanEvent[] {
   const seen = { subscriptionId: s.id, at: changed(s) };
   if (s.status === 'paused') return [{ type: 'paused', ...seen }];
@@ -205,8 +204,8 @@ export function polarBilling(options: {
         id: s.id,
         ownerId: typeof s.metadata?.ownerId === 'string' ? s.metadata.ownerId : undefined,
         boughtAt: Date.parse(s.created_at),
-        goesOn: (isLive(s.status) || s.status === 'paused') && !s.cancel_at_period_end,
-        onlyOne: s.metadata?.onlyOne === ONLY_ONE.onlyOne,
+        willBill: (isLive(s.status) || s.status === 'paused') && !s.cancel_at_period_end,
+        revocableAsSecond: s.metadata?.onlyOne === ONLY_ONE.onlyOne,
         changes: changesOf(s)
       }));
     },

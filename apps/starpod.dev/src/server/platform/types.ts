@@ -72,25 +72,20 @@ export type BillingEvent = {
   changes: PlanEvent[];
 };
 
-/** A subscription as Polar has it, for telling which of a show's came first. */
 export type HeldSubscription = {
   id: string;
   /** Who bought it, where its checkout recorded it. */
   ownerId?: string;
-  /** When it was bought, in ms; this never changes. */
+  /** In ms; this never changes. */
   boughtAt: number;
-  /** It bills again by itself, or can start to: it has not ended, and isn't set to end with its period. */
-  goesOn: boolean;
-  /** Its checkout was opened as the show's only one, so it may be canceled if another came first. */
-  onlyOne: boolean;
-  /** What it makes of the plan as it stands. */
+  /** Now, or once it resumes: it has not ended, and isn't set to end with its period. */
+  willBill: boolean;
+  /** Its checkout was opened as the show's only one. One sold before shows had that is never revoked. */
+  revocableAsSecond: boolean;
   changes: PlanEvent[];
 };
 
-/**
- * Where a checkout stands. `payable` includes one whose payment is under way,
- * since its page shows that and lets the customer try again. `over` can't be paid any more.
- */
+/** `payable` includes one whose payment is under way: Polar's page shows that, and lets the customer try again. */
 export type CheckoutState = { state: 'payable' | 'over' } | { state: 'paid'; subscriptionId: string | null };
 
 /** The request is not signed by the billing provider: whoever sent it, it is not an event. */

@@ -143,8 +143,7 @@ const plan = async () => (await store.getShow(id))!.plan;
 
 const checkoutId = (url?: string) => url!.split('/').pop()!;
 const u1 = () => ({ showId: id, ownerId: 'u1' });
-/** What a checkout opened now puts on the subscription it sells. */
-const marked = async () => (await press(), polar.opened.at(-1)!.metadata);
+const checkoutMetadata = async () => (await press(), polar.opened.at(-1)!.metadata);
 
 test('pressing Publish twice and paying each time leaves one paid subscription', async () => {
   const checkouts = [await press(), await press()].map(({ checkout }) => checkoutId(checkout));
@@ -235,7 +234,7 @@ test('whoever cancels can subscribe again once the first has ended', async () =>
 describe('a second payment that still gets through', () => {
   /** sub_1 and then sub_2, bought by the same owner; their events are not delivered yet. */
   const twoSold = async () => {
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     return [polar.sell('sub_1', metadata), polar.sell('sub_2', metadata)];
   };
   const kept = async () => {
@@ -278,7 +277,7 @@ describe('a second payment that still gets through', () => {
 
   test('is canceled beside a first one saved before plans kept times', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     polar.sell('sub_1', { showId: id });
     await store.updateShow(id, { plan: { state: 'active', subscriptionId: 'sub_1' } });
     await deliver(polar.sell('sub_2', metadata));
@@ -299,7 +298,7 @@ describe('a second payment that still gets through', () => {
     ['past_due', { status: 'past_due' }, 'past_due']
   ])('is canceled though the first is %s', async (type, change, state) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
     await deliver(polar.change('sub_1', type, change));
     expect(await deliver(polar.sell('sub_2', metadata))).toBe(204);
@@ -308,7 +307,7 @@ describe('a second payment that still gets through', () => {
   });
 
   test('stays when the first is set to end with its period, and is the plan once it has', async () => {
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
     polar.change('sub_1', 'canceled', { cancel_at_period_end: true });
     await deliver(polar.sell('sub_2', metadata));
@@ -318,7 +317,7 @@ describe('a second payment that still gets through', () => {
   });
 
   test('stays when the first has ended, though the lookup still has it', async () => {
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
     polar.lag();
     await deliver(polar.change('sub_1', 'revoked', { status: 'canceled' }));
@@ -330,7 +329,7 @@ describe('a second payment that still gets through', () => {
   });
 
   test('stays when the first ends while the delivery waits for the lock', async () => {
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
     const second = polar.sell('sub_2', metadata);
     await store.takeLock('domain', id, 'someone');
@@ -344,7 +343,7 @@ describe('a second payment that still gets through', () => {
 
   test('waits for Polar’s next try while the show’s lock is held, a lookup is behind, or Polar fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
     const second = polar.sell('sub_2', metadata);
     await store.takeLock('domain', id, 'someone');
@@ -369,7 +368,7 @@ describe('a second payment that still gets through', () => {
 
   test('stays when it was sold before a show had one checkout, as does the first', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const metadata = await marked();
+    const metadata = await checkoutMetadata();
     const old = [polar.sell('sub_1', u1()), polar.sell('sub_2', u1())];
     for (const event of [...old, ...old]) expect(await deliver(event)).toBe(204);
     await deliver(polar.change('sub_1', 'past_due', { status: 'past_due' }));

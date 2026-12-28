@@ -18,9 +18,6 @@ import { syncWithPlan } from './publish';
  * Polar read the current owner's own subscription as the show's. The first
  * payment was taken by then: the log names it, to refund by hand in Polar.
  * A checkout with no owner recorded counts as the show's creator's.
- *
- * The owner's own second subscription is revoked and logged the same way
- * (keepFirst).
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, subscriptionId } = event;
@@ -78,13 +75,13 @@ async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: s
  * event again.
  */
 async function keepFirst(showId: string): Promise<void> {
-  if (await secondOf(showId)) {
+  if (await firstAndSecond(showId)) {
     const token = crypto.randomUUID();
     if (!(await waitForLock('domain', showId, token, 2_000))) {
       throw new Error(`${showId} is being changed: not revoking its second subscription yet`);
     }
     try {
-      for (let found = await secondOf(showId); found; found = await secondOf(showId)) {
+      for (let found = await firstAndSecond(showId); found; found = await firstAndSecond(showId)) {
         const { first, second, ownerId } = found;
         console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
         await platform.billing.revokeSubscription(second.id);
@@ -94,7 +91,7 @@ async function keepFirst(showId: string): Promise<void> {
       await releaseLock('domain', showId, token);
     }
   }
-  await resumeOther(showId);
+  await takeOneThatIsLeft(showId);
 }
 
 const apply = (showId: string, changes: PlanEvent[], ownerId: string) =>
@@ -105,10 +102,10 @@ const apply = (showId: string, changes: PlanEvent[], ownerId: string) =>
  * as Polar has it now: the event that ended the plan may have been read before
  * the other one changed.
  */
-async function resumeOther(showId: string): Promise<void> {
+async function takeOneThatIsLeft(showId: string): Promise<void> {
   const show = await getShow(showId);
   if (show?.plan.state !== 'canceled' || !show.plan.seen) return;
-  const others = await heldBy(show);
+  const others = await ownersSubscriptions(show);
   await apply(showId, others.flatMap((s) => s.changes), show.ownerId);
   const left = others.filter((s) => s.changes.some((c) => c.type !== 'ended'));
   if (left.length > 0 && (await getShow(showId))?.plan.state === 'canceled') {
@@ -116,8 +113,7 @@ async function resumeOther(showId: string): Promise<void> {
   }
 }
 
-/** The subscriptions the show's plan knows of that its owner bought and that had not ended, as Polar has them now. */
-async function heldBy({ id, ownerId, plan }: Show): Promise<HeldSubscription[]> {
+async function ownersSubscriptions({ id, ownerId, plan }: Show): Promise<HeldSubscription[]> {
   const [held, creator = ownerId] = await Promise.all([
     platform.billing.readSubscriptions(Object.keys(seenBy(plan))),
     creatorOf(id)
@@ -131,17 +127,17 @@ async function heldBy({ id, ownerId, plan }: Show): Promise<HeldSubscription[]> 
  * neither: whoever cancels may subscribe again. Nor can one be a second that
  * was sold before a show had one checkout at a time.
  */
-async function secondOf(
+async function firstAndSecond(
   showId: string
 ): Promise<{ first: HeldSubscription; second: HeldSubscription; ownerId: string } | undefined> {
   const show = await getShow(showId);
   if (!show) return undefined;
   const seen = seenBy(show.plan);
   if (Object.keys(seen).length < 2) return undefined;
-  const [first, ...later] = (await heldBy(show))
-    .filter((s) => s.goesOn)
+  const [first, ...later] = (await ownersSubscriptions(show))
+    .filter((s) => s.willBill)
     .sort((a, b) => a.boughtAt - b.boughtAt || (a.id < b.id ? -1 : 1));
-  const second = later.find((s) => s.onlyOne);
+  const second = later.find((s) => s.revocableAsSecond);
   if (!second) return undefined;
   if ([first, second].some((s) => s.changes.some((c) => c.type !== 'ended' && c.at < seen[s.id]))) {
     throw new Error(`Polar’s lookup is behind its events: not revoking ${second.id} yet`);
