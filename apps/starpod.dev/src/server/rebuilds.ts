@@ -63,7 +63,6 @@ export async function tellOwner(show: Show, last: FailedRebuild, offline: boolea
       id: `${show.id}/${publication.build}/${news}`,
       show: show.feed.title,
       offline,
-      message: last.message,
       settingsUrl: `${DASHBOARD_ORIGIN}/app/${show.slug}`
     });
     await saveTold(show.id, publication.build, news);

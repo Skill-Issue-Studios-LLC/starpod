@@ -692,7 +692,7 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     episodes = 2;
     expect(await passes(1, 60)).toEqual([1, 2, 4, 8, 16, 32, 56]);
     expect(mail).toHaveBeenCalledTimes(1);
-    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture', message: 'exit code 1' }));
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture' }));
 
     // A new episode doesn't wait, starts the waits over, and is no new failure to write about.
     episodes = 3;
@@ -841,7 +841,7 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
 
 test('the fake mailer, like Resend, delivers a notice once', async () => {
   const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
-  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.studio/app/fixture' };
+  const notice = { show: 'Fixture', offline: false, settingsUrl: 'https://starpod.studio/app/fixture' };
   for (const id of ['once', 'once', 'other']) await fakeMailer.sendRebuildFailing('ada@example.com', { id, ...notice });
   const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { id: string }[];
   expect(notices.map((n) => n.id).filter((id) => /once|other/.test(id))).toEqual(['once', 'other']);

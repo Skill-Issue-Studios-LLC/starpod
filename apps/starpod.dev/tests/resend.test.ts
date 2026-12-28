@@ -47,7 +47,7 @@ test('a request Resend never answers is given up, and tried again with the same 
 test('the notice that a site is not updating is one message under its name, with a one-line subject', async () => {
   const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
   vi.stubGlobal('fetch', fetch);
-  const notice = { id: 'show/3/stale', show: 'The Show\nBcc: x', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.studio/app/show' };
+  const notice = { id: 'show/3/stale', show: 'The Show\nBcc: x', offline: false, settingsUrl: 'https://starpod.studio/app/show' };
 
   await mailer.sendRebuildFailing('host@example.com', notice);
   await mailer.sendRebuildFailing('host@example.com', notice);
@@ -58,14 +58,13 @@ test('the notice that a site is not updating is one message under its name, with
   expect(key(second)).toBe(key(first));
   const sent = JSON.parse(first.body as string);
   expect(sent.subject).toBe('The Show Bcc: x: your website isn’t updating');
-  expect(sent.text).toContain('exit code 1');
   expect(sent.text).toContain('https://starpod.studio/app/show');
 });
 
 test('the notice for an offline site says it is offline, not that it stays as it was', async () => {
   const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
   vi.stubGlobal('fetch', fetch);
-  const notice = { id: 'show/3/stale', show: 'The Show', message: 'exit code 1', settingsUrl: 'https://starpod.studio/app/show' };
+  const notice = { id: 'show/3/stale', show: 'The Show', settingsUrl: 'https://starpod.studio/app/show' };
 
   await mailer.sendRebuildFailing('host@example.com', { ...notice, offline: true });
   await mailer.sendRebuildFailing('host@example.com', { ...notice, offline: false });
@@ -77,11 +76,11 @@ test('the notice for an offline site says it is offline, not that it stays as it
   expect(live.text).toContain('stays as it was');
 });
 
-test('a notice Resend already took, for an earlier build with another message, counts as sent', async () => {
+test('a notice Resend already took, in other words, counts as sent', async () => {
   const fetch = vi.fn().mockResolvedValue(respond(409, { statusCode: 409, name: 'invalid_idempotent_request', message: 'key used with another payload' }));
   vi.stubGlobal('fetch', fetch);
 
-  await mailer.sendRebuildFailing('host@example.com', { id: 'show/3/stale', show: 'The Show', offline: false, message: 'exit code 2', settingsUrl: 'https://starpod.studio/app/show' });
+  await mailer.sendRebuildFailing('host@example.com', { id: 'show/3/stale', show: 'The Show', offline: false, settingsUrl: 'https://starpod.studio/app/show' });
 
   expect(fetch).toHaveBeenCalledTimes(1);
 });
