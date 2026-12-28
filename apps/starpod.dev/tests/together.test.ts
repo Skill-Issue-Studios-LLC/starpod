@@ -23,6 +23,10 @@ const LONGEST_RETRY_WAIT = 24 * HOUR;
 
 /** One per show: the server caches what it read by address. */
 const feedUrlOf = (id: string) => `https://feeds.example/${id}.xml`;
+/** Where the show was imported from, before its feed moved. No new episode appears there. */
+const oldFeedUrlOf = (id: string) => `https://old-feeds.example/${id}.xml`;
+
+const CHECKOUT = { id: 'cs_1', url: 'https://polar.example/cs_1' };
 
 const settings = (id: string): Show['draft'] => ({
   blurb: 'b',
@@ -91,7 +95,12 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   let weather: Weather = 'rough';
   let episodes = 1;
   const world = { dice: random, weather: () => weather, pass };
-  const host = simulatedVercel(world, () => episodes, () => running.getStore()!.cutOff());
+  const episodesIn = (feedUrl: string) => {
+    if (feedUrl === feedUrlOf(id)) return episodes;
+    if (feedUrl === oldFeedUrlOf(id)) return 1;
+    throw new Error(`No feed is at ${feedUrl}`);
+  };
+  const host = simulatedVercel(world, episodesIn, () => running.getStore()!.cutOff());
   const polar = simulatedPolar(world, { showId: id, ownerId: 'u1' });
   const show = async () => (await store.getShow(id))!;
 
@@ -107,9 +116,14 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     if (!(error instanceof Lost || error instanceof FeedError)) wrong.push(`logged: ${said.join(' ')}`);
   });
 
-  vi.stubGlobal('fetch', async () => {
-    if (weather === 'rough' && chance(0.1)) return new Response('', { status: 503 });
-    const items = Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>One</title></item>`);
+  let feedFailures = 0;
+  vi.stubGlobal('fetch', async (feedUrl: URL) => {
+    if (weather === 'rough' && chance(0.1)) {
+      feedFailures += 1;
+      return new Response('', { status: 503 });
+    }
+    const count = episodesIn(feedUrl.href);
+    const items = Array.from({ length: count }, (_, i) => `<item><guid>ep-${count - i}</guid><title>One</title></item>`);
     return new Response(`<rss><channel><title>Fixture</title>${items.join('')}</channel></rss>`);
   });
 
@@ -168,7 +182,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const [name, method] of Object.entries(host.hosting)) {
     vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-  vi.spyOn(platform.billing, 'checkoutSubscription').mockResolvedValue({ id: 'cs_1', url: 'https://polar.example/cs_1' });
+  vi.spyOn(platform.billing, 'checkoutSubscription').mockResolvedValue(CHECKOUT);
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
     const event = await polar.parseWebhook(request);
     await maybeOvertakenByAnotherChange();
@@ -193,13 +207,26 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   });
 
   const publish = async () => {
+    const { plan } = await show();
+    const feedFailuresBefore = feedFailures;
     const request = at(`shows/${id}/publish`, { method: 'POST', body: JSON.stringify(draft) });
     const response = await runToEndOrLimit(routes.publish, request, { id }).catch((error: unknown) => {
       if (!(error instanceof Lost)) throw error;
     });
-    if (response?.status !== 200) return;
-    did.push('(paid)');
-    await happens(polar.buy());
+    if (plan.state === 'paused') {
+      expect(response?.status, 'a paused subscription is not sold again').toBe(409);
+      return;
+    }
+    if (!canGoLive(plan)) {
+      expect(response?.status, 'a show that is not paid for gets a checkout').toBe(200);
+      expect(await response!.json()).toEqual({ checkout: CHECKOUT.url });
+      did.push('(paid)');
+      await happens(polar.buy());
+      return;
+    }
+    const hostGaveNoAnswer = !response;
+    if (hostGaveNoAnswer) return;
+    expect(response.status, 'a paid show builds, unless its feed fails').toBe(feedFailures > feedFailuresBefore ? 422 : 202);
   };
   const hour = async () => {
     pass(HOUR);
@@ -247,7 +274,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     id,
     ownerId: 'u1',
     slug: id,
-    feed: { url: draft.rssFeed, title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
+    feed: { url: oldFeedUrlOf(id), title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
     draft,
     published: null,
     publication: null,

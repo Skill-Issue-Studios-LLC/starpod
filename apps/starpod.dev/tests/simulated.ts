@@ -1,4 +1,4 @@
-import type { Hosting } from '../src/server/platform/types';
+import type { Hosting, SiteFile } from '../src/server/platform/types';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
 import { delivery, secret } from './polar-webhook';
 
@@ -41,7 +41,13 @@ type Build = {
   settlesAt: number;
 };
 
-export function simulatedVercel({ dice, weather, pass }: World, episodes: () => number, cutOff: () => void) {
+const feedOf = (files: SiteFile[]): string => {
+  const site = files.find(({ file }) => file === 'starpod.json');
+  return JSON.parse(String(site?.data)).config.rssFeed;
+};
+
+/** `episodesIn`: how many episodes the feed at an address has. It throws if no feed is there. */
+export function simulatedVercel({ dice, weather, pass }: World, episodesIn: (feedUrl: string) => number, cutOff: () => void) {
   const builds: Build[] = [];
   let served: Build | undefined;
   let worked = 0;
@@ -56,7 +62,7 @@ export function simulatedVercel({ dice, weather, pass }: World, episodes: () => 
     }
   };
 
-  const send = async (offline: boolean, ref?: string) => {
+  const send = async (offline: boolean, episodes: number, ref?: string) => {
     pass(1000);
     const rough = weather() === 'rough';
     const answer = rough ? dice.pick(['comes', 'comes', 'comes', 'comes', 'comes', 'comes', 'lost', 'never', 'unsent']) : 'comes';
@@ -65,7 +71,7 @@ export function simulatedVercel({ dice, weather, pass }: World, episodes: () => 
       id: `dpl_${builds.length + 1}`,
       ref,
       offline,
-      episodes: episodes(),
+      episodes,
       state: 'building',
       works: rough ? dice.chance(0.3) : weather() === 'calm',
       settlesAt: Date.now() + (rough ? dice.pick([MINUTE / 2, MINUTE, 5 * MINUTE]) : MINUTE)
@@ -81,8 +87,8 @@ export function simulatedVercel({ dice, weather, pass }: World, episodes: () => 
 
   const hosting = {
     ensureProject: async (slug) => `prj_${slug}`,
-    deploy: (_project, _files, _target, ref) => send(false, ref),
-    takeOffline: (_project, ref) => send(true, ref),
+    deploy: async (_project, files, _target, ref) => send(false, episodesIn(feedOf(files)), ref),
+    takeOffline: (_project, ref) => send(true, 0, ref),
     findDeployment: async (_project, ref) => builds.find((b) => b.ref === ref) ?? null,
     async deploymentStatus(id) {
       settle();
