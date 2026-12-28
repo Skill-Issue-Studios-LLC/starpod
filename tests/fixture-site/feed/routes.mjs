@@ -7,7 +7,7 @@ import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ORIGINS = {
-  /** The feed and its transcripts. */
+  /** The feed, its transcripts and its chapters. */
   feed: 'https://feed.fixture.example',
   /** Audio and video. */
   media: 'https://media.fixture.example',
@@ -124,7 +124,9 @@ export function respond(url, range) {
       if (path.startsWith('transcripts/mislabeled/')) {
         return file(path.replace('mislabeled/', ''), range, 'text/plain');
       }
-      return path.startsWith('transcripts/') ? file(path, range) : notFound;
+      return /^(?:chapters|transcripts)\//.test(path)
+        ? file(path, range)
+        : notFound;
 
     case new URL(ORIGINS.media).host:
       return file(`media/${path}`, range);

@@ -466,6 +466,17 @@
   mask: var(--rocket) center / contain no-repeat;
 }
 
+/* The slider paints its own thumb, under these: they part around it. */
+.chapter-ticks {
+  --at: calc(var(--live-progress, 0) * 100%);
+  mask: linear-gradient(
+    to right,
+    oklch(0% 0 0) calc(var(--at) - var(--ship) / 2),
+    transparent 0 calc(var(--at) + var(--ship) / 2),
+    oklch(0% 0 0) 0
+  );
+}
+
 /* The thumb's travel, moved along by the progress: its left edge is the
    thumb's center, and the sparks start just behind the tail. */
 .ship-particles {

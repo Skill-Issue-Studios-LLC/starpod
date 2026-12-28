@@ -31,12 +31,7 @@ it("uses the feed's transcripts on a site with no transcripts collection", async
   vi.stubEnv('DEV', false);
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({
-      ok: true,
-      text: async () =>
-        'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n',
-      headers: { get: () => 'text/vtt' }
-    }))
+    vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n', { headers: { 'content-type': 'text/vtt' } }))
   );
   const episode = {
     episodeNumber: '1',

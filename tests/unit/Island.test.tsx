@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Island from 'starpod/src/components/media/Island';
+import { chapters } from 'starpod/src/components/media/chapters';
 import MediumSwitch from 'starpod/src/components/media/MediumSwitch';
 import {
   activeMedium,
@@ -66,6 +67,24 @@ describe('Island', () => {
     expect(screen.getByText(/Listening/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(isPlaying.value).toBe(true);
+  });
+
+  it('names the chapter being heard', () => {
+    currentEpisode.value = audioOnly;
+    currentTime.value = 70;
+    const { container } = render(<Island />);
+    act(() => {
+      chapters.value = [
+        { start: 0, title: 'Opening' },
+        { start: 60, title: 'Middle' }
+      ];
+    });
+    expect(container.querySelector('.island-name')).toHaveTextContent('Middle');
+    expect(container.querySelector('.island-name')).not.toHaveTextContent('Listening');
+    act(() => {
+      chapters.value = [];
+      currentTime.value = 0;
+    });
   });
 
   it('offers Watch/Listen only for episodes with video', () => {
