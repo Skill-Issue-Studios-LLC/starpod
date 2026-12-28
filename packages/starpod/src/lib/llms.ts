@@ -1,6 +1,8 @@
 import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
+import type { CastPerson } from './cast';
+import { episodesPerWeek } from './episodes-per-week';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
@@ -215,14 +217,19 @@ export function literalLine(text: string) {
 const labeledTitle = ({ episodeNumber, title }: Episode) =>
   [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
 
+/** Someone on an episode, as `creditsOf` (src/lib/people.ts) orders them. */
+type Credit = Pick<CastPerson, 'isHost' | 'name'>;
+
 /** A single episode's markdown up to its transcript. */
 function episodeIntro(
   episode: Episode,
   show: Show,
-  config: StarpodConfig,
-  guests: Array<string> = []
+  people: Array<Credit>
 ): string {
-  const hostNames = config.hosts.map((h) => h.name).join(', ');
+  const namesOf = (hosts: boolean) =>
+    people.filter(({ isHost }) => isHost === hosts).map(({ name }) => literalLine(name));
+  const hosts = namesOf(true);
+  const guests = namesOf(false);
   const episodeContent = htmlToMarkdown(episode.content);
 
   let markdown = `# ${labeledTitle(episode)}\n\n`;
@@ -233,10 +240,14 @@ function episodeIntro(
     markdown += `**Episode Number**: ${episode.episodeNumber}\n`;
   }
 
-  markdown += `\n## Hosts\n\n${hostNames}\n\n`;
+  markdown += '\n';
+
+  if (hosts.length) {
+    markdown += `## Hosts\n\n${hosts.join(', ')}\n\n`;
+  }
 
   if (guests.length) {
-    markdown += `## Guests\n\n${guests.map((name) => `- ${literalLine(name)}`).join('\n')}\n\n`;
+    markdown += `## Guests\n\n${guests.map((name) => `- ${name}`).join('\n')}\n\n`;
   }
 
   markdown += `## Description\n\n${episodeContent}\n\n`;
@@ -254,11 +265,10 @@ const NO_TRANSCRIPT = 'Transcript not available for this episode.';
 export function generateEpisodeMarkdown(
   episode: Episode,
   show: Show,
-  config: StarpodConfig,
-  transcriptContent?: string,
-  guests?: Array<string>
+  people: Array<Credit>,
+  transcriptContent?: string
 ): string {
-  return `${episodeIntro(episode, show, config, guests)}## Transcript\n\n${transcriptContent || NO_TRANSCRIPT}\n`;
+  return `${episodeIntro(episode, show, people)}## Transcript\n\n${transcriptContent || NO_TRANSCRIPT}\n`;
 }
 
 /**
@@ -328,13 +338,9 @@ export function generateForLlmsMarkdown(
     const avgDuration = totalDuration / episodes.length;
     markdown += `- **Average Episode Duration**: ${formatDuration(avgDuration)}\n`;
 
-    // Calculate publishing frequency
-    if (episodes.length > 1) {
-      const newest = episodes[0].published;
-      const oldest = episodes[episodes.length - 1].published;
-      const daysBetween = (newest - oldest) / (1000 * 60 * 60 * 24);
-      const episodesPerWeek = (episodes.length / daysBetween) * 7;
-      markdown += `- **Publishing Frequency**: Approximately ${episodesPerWeek.toFixed(1)} episodes per week\n`;
+    const perWeek = episodesPerWeek(episodes);
+    if (perWeek) {
+      markdown += `- **Publishing Frequency**: Approximately ${perWeek} episodes per week\n`;
     }
   }
 
@@ -480,7 +486,7 @@ export function generateLlmsFullTxt(
   config: StarpodConfig,
   transcriptSlugs: Set<string>,
   siteUrl?: URL,
-  guestsBySlug = new Map<string, Array<string>>()
+  creditsBySlug = new Map<string, Array<Credit>>()
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
@@ -490,7 +496,7 @@ export function generateLlmsFullTxt(
     const transcript = transcriptSlugs.has(episode.episodeSlug)
       ? `[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)`
       : NO_TRANSCRIPT;
-    content += `---\n\n${episodeIntro(episode, show, config, guestsBySlug.get(episode.episodeSlug))}`;
+    content += `---\n\n${episodeIntro(episode, show, creditsBySlug.get(episode.episodeSlug) ?? [])}`;
     content += `## Transcript\n\n${transcript}\n\n`;
   }
 

@@ -6,26 +6,19 @@ import SectionBar from '../components/episode/SectionBar.astro';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import { formatDate, formatDuration } from '../lib/llms';
 import { episodeLabel } from '../utils/episode-label';
+import { episodesPerWeek } from '../lib/episodes-per-week';
 import starpodConfig from 'virtual:starpod/config';
 
 const show = await getShowInfo();
 const episodes = await getAllEpisodes();
 const recentEpisodes = episodes.slice(0, 10);
 
-// Calculate average duration and frequency
+const perWeek = episodesPerWeek(episodes);
 let avgDuration = 0;
-let episodesPerWeek = 0;
 
 if (episodes.length > 0) {
   const totalDuration = episodes.reduce((sum, ep) => sum + ep.duration, 0);
   avgDuration = totalDuration / episodes.length;
-
-  if (episodes.length > 1) {
-    const newest = episodes[0].published;
-    const oldest = episodes[episodes.length - 1].published;
-    const daysBetween = (newest - oldest) / (1000 * 60 * 60 * 24);
-    episodesPerWeek = (episodes.length / daysBetween) * 7;
-  }
 }
 
 const sections = [
@@ -125,10 +118,10 @@ const sections = [
           )
         }
         {
-          episodesPerWeek > 0 && (
+          perWeek && (
             <li>
               <strong>Publishing Frequency:</strong> Approximately{' '}
-              {episodesPerWeek.toFixed(1)} episodes per week
+              {perWeek} episodes per week
             </li>
           )
         }
