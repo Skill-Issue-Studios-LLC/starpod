@@ -117,9 +117,9 @@ const withoutCors = new Set<string>();
  * The source failed (the element's error, or a fatal hls.js error): reload
  * it once where it stopped, playing again if it was playing. A second
  * failure, inside the retry window or before anything was ready, gives up on
- * it (giveUp) rather than looping, so nothing waits on a spinner. The same failure reported twice (hls.js and the element both) is handled once:
- * the reload moves on to a new source, and a report for the old one is
- * dropped.
+ * it (giveUp) rather than looping, so nothing waits on a spinner. The same
+ * failure reported twice (hls.js and the element both) is handled once: the
+ * reload moves on to a new source, and a report for the old one is dropped.
  */
 function recover(source = load) {
   const video = element;
@@ -540,6 +540,19 @@ export function seek(seconds: number) {
   waitAt(seconds);
 }
 
+/** Goes where a link to the current episode says to, if one is waiting. */
+export function followLink(id: string): boolean {
+  const moment = takeMoment(id);
+  if (moment === undefined) {
+    return false;
+  }
+  if (load) {
+    load.linkedStart = moment;
+  }
+  seek(moment);
+  return true;
+}
+
 /** Is the media element (or its container) showing fullscreen right now? */
 function isFullscreen() {
   return Boolean(element) && document.fullscreenElement === element;
@@ -921,11 +934,8 @@ export function startEngine() {
           clip.value = null;
         }
         if (source.id === episode.id) {
-          const moment = takeMoment(episode.id);
-          source.linkedStart = moment ?? source.linkedStart;
-          const at = moment ?? (spent ? resumePoint(episode.id) : undefined);
-          if (at !== undefined) {
-            seek(at);
+          if (!followLink(episode.id) && spent) {
+            seek(resumePoint(episode.id));
           }
         }
         // Mid-swap, begin() plays the new source once it is ready.

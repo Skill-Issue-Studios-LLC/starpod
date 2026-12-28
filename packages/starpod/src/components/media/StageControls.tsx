@@ -22,8 +22,8 @@ import {
 } from '../state';
 import { spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatClock, formatMoment, readMoment } from '../../lib/moment';
-import { seek, startEngine, watchStage } from './engine';
-import { clip, offered, offerMoment, takeMoment } from './linked';
+import { followLink, seek, startEngine, watchStage } from './engine';
+import { clip, offered, offerMoment } from './linked';
 import { resumePoint } from './position';
 import MediumSwitch from './MediumSwitch';
 import ShareMenu from './ShareMenu';
@@ -76,7 +76,7 @@ export default function StageControls({ episode, part }: Props) {
     }
     const withdraw = offerMoment(episode.id, moment);
     if (withdraw && isPlaying.peek() && currentEpisode.peek()?.id === episode.id) {
-      seek(takeMoment(episode.id)!);
+      followLink(episode.id);
     }
     return withdraw;
   }, [episode.id, episode.duration, part]);

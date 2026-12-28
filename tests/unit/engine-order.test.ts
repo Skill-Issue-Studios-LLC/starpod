@@ -342,14 +342,23 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       state.enqueue(EPISODES[step.id]);
     },
     link({ id: to, link }) {
-      const knownBugLinkPastTheEndOfALoadedFile = id === to && link.start >= EPISODES[to].length;
-      if ((playing && id === to) || knownBugLinkPastTheEndOfALoadedFile) {
+      const knownBugLinkPastTheEndOfALoadedFile =
+        id === to && ready() && link.start >= EPISODES[to].length;
+      if (knownBugLinkPastTheEndOfALoadedFile) {
         return false;
       }
       withdraw?.();
       history.pushState({}, '', `/${to}?t=${link.start}${link.end ? `&end=${link.end}` : ''}`);
       withdraw = offerMoment(to, link);
       offer = { id: to, ...link };
+      // As StageControls does, on the page of the episode that is playing.
+      if (playing && id === to) {
+        engine.followLink(to);
+        takeLink();
+        if (ready()) {
+          beHere();
+        }
+      }
     },
     async follow(step) {
       if ((await act.link(step)) === false) {

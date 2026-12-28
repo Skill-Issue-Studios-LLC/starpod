@@ -12,18 +12,19 @@ const episode = {
   video: { src: 'https://cdn.example/stream.m3u8', type: 'application/x-mpegURL' }
 };
 
-async function listen() {
+async function listen(length = LENGTH) {
   localStorage.clear();
   vi.resetModules();
-  const media = new FakeMedia(() => LENGTH);
+  const media = new FakeMedia(() => length);
   const hls = new FakeHlsModule(media);
   vi.doMock('../../packages/starpod/node_modules/hls.js/dist/hls.mjs', () => ({ default: hls.default }));
-  const { startEngine } = await import('starpod/src/components/media/engine');
+  const engine = await import('starpod/src/components/media/engine');
+  const linked = await import('starpod/src/components/media/linked');
   const state = await import('starpod/src/components/state');
-  await media.within(() => startEngine());
+  await media.within(() => engine.startEngine());
   state.setMedium('listen');
   state.playEpisode(episode);
-  return { hls, media, state };
+  return { engine, hls, linked, media, state };
 }
 
 let player: Awaited<ReturnType<typeof listen>>;
@@ -83,6 +84,24 @@ describe('choosing Watch, while hls.js is still on its way', () => {
 
     await videoArrives();
     expect(media.paused).toBe(false);
+  });
+});
+
+describe('following a link in an episode that plays but is still loading', () => {
+  it.each([
+    { start: 200, plays: 200 },
+    { start: 500, plays: 120 }
+  ])('goes to $plays for a link to $start in a file of 300 seconds', async ({ start, plays: from }) => {
+    player = await listen(300);
+    localStorage.setItem('starpod:pos:stream', '120');
+
+    player.linked.offerMoment(episode.id, { start });
+    player.engine.followLink(episode.id);
+    await loads();
+    await plays(1);
+
+    expect(player.state.isPlaying.value).toBe(true);
+    expect(Math.floor(player.media.time)).toBe(from + 1);
   });
 });
 
