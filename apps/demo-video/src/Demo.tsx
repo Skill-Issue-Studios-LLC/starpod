@@ -353,14 +353,13 @@ export const Demo = () => {
             { at: 23.8, s: 1.0, fx: 720, fy: 450 }
           ]}
           callouts={[
-            { from: 11.9, until: 14.8, x: 906, y: 388, w: 420, h: 240, label: 'Live cue · /api/cues/262.json' },
-            { from: 15.5, until: 16.7, x: 907, y: 47, w: 206, h: 38, label: 'Layout', side: 'bottom' }
+            { from: 11.9, until: 14.8, x: 906, y: 388, w: 420, h: 240, label: 'Live cue · /api/cues/262.json' }
           ]}
         />
         <BottomFade />
         <TopScrim />
         <Title n="05" eyebrow="Live transcript" text="The transcript plays along." sub="Timed cues, synced to the video, line by line." from={12} until={120} />
-        <Title n="06" eyebrow="Watch · Balanced · Read" text="Watch it. Or read it." from={134} until={244} />
+        <Title n="06" eyebrow="One divider" text="Watch it. Or read it." from={134} until={244} />
       </Scene>
 
       <Scene name="search">
