@@ -133,10 +133,36 @@ describe('a source that fails', () => {
     arrive();
     expect(isPlaying.value).toBe(true);
 
-    // The new stream fails too, within the window: it stays stopped.
+    // The new stream fails too, within the window: the audio takes over there.
     made[1]!.handlers.hlsError!('hlsError', { fatal: true });
     await new Promise((done) => setTimeout(done, 20));
     expect(made).toHaveLength(2);
-    expect(isPlaying.value).toBe(false);
+    expect(video.getAttribute('src')).toBe(videoEpisode.audio.src);
+    time = 0;
+    arrive();
+    expect(time).toBe(42);
+    expect(isPlaying.value).toBe(true);
+  });
+
+  it('loads a stream that never got ready once more before the audio takes over', async () => {
+    // The last episode's audio stood in for its video; this one is watched.
+    currentEpisode.value = { ...videoEpisode, id: 'ep-video-2' };
+    await vi.waitFor(() => expect(made).toHaveLength(3));
+    ready = 0;
+    made[2]!.handlers.hlsError!('hlsError', { fatal: true });
+    await vi.waitFor(() => expect(made).toHaveLength(4));
+    made[3]!.handlers.hlsError!('hlsError', { fatal: true });
+    expect(video.getAttribute('src')).toBe(videoEpisode.audio.src);
+    expect(made).toHaveLength(4);
+
+    // Back at an episode that failed before, another having played since: it
+    // is loaded once more again too.
+    currentEpisode.value = audioEpisode;
+    arrive();
+    currentEpisode.value = { ...videoEpisode, id: 'ep-video-2' };
+    await vi.waitFor(() => expect(made).toHaveLength(5));
+    ready = 0;
+    made[4]!.handlers.hlsError!('hlsError', { fatal: true });
+    await vi.waitFor(() => expect(made).toHaveLength(6));
   });
 });

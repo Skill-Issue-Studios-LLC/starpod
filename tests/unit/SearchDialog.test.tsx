@@ -57,13 +57,26 @@ const people = [
   {
     value: 'robbie',
     label: 'RobbieTheWagner',
+    href: '/people/robbie',
     count: 106,
     avatar: '/r.webp',
     host: true,
     voice: 0
   },
-  { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
-  { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
+  {
+    value: 'adam',
+    label: 'Adam Argyle',
+    href: '/people/adam',
+    count: 29,
+    avatar: '/a.webp'
+  },
+  {
+    value: 'ada',
+    label: 'Ada Lovelace',
+    href: '/people/ada',
+    count: 1,
+    avatar: '/l.webp'
+  }
 ];
 
 // The palette's two files, as the build serves them.
@@ -489,7 +502,7 @@ describe('SearchDialog', () => {
     expect(screen.queryByText(/results?$/)).not.toBeInTheDocument();
   });
 
-  it('puts matching people above episodes and opens their episodes', async () => {
+  it('puts matching people above episodes and opens their page', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
 
@@ -501,10 +514,10 @@ describe('SearchDialog', () => {
     );
     const options = screen.getAllByRole('option');
     expect(options[0]).toHaveTextContent('Ada Lovelace');
-    expect(options[0]).toHaveAttribute('href', '/#guest=ada');
+    expect(options[0]).toHaveAttribute('href', '/people/ada');
 
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(navigate).toHaveBeenCalledWith('/#guest=ada');
+    expect(navigate).toHaveBeenCalledWith('/people/ada');
   });
 
   it('closes when Escape is pressed', async () => {

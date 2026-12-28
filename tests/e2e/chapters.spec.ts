@@ -184,8 +184,11 @@ test('a chapter plays once the network is back, after its audio failed', async (
   await open(page, fromFile);
   const chapter = section(page).getByRole('listitem').nth(3).getByRole('link').first();
   await chapter.click();
-  await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
-  await expect(page.locator('html')).not.toHaveAttribute('data-playing', 'true', { timeout: 20_000 });
+  // (It can stop too soon for a look at the player to catch it playing.)
+  await expect(page.locator('#player').getByRole('status')).toHaveText("This episode couldn't load.", {
+    timeout: 20_000
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-playing', 'false');
   down = false;
   await chapter.click();
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(140);

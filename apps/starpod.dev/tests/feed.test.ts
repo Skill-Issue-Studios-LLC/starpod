@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from 'vitest';
 
+import { parseFeed as parseStarpodFeed } from 'starpod/feed';
+
 import { draftFromFeed, parseFeed } from '../src/server/feed';
 
 const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
@@ -64,8 +66,44 @@ test('a new episode changes the fingerprint', () => {
   expect(after).not.toBe(before);
 });
 
-test('anything but an RSS feed is refused', () => {
-  expect(() => parseFeed('<html><body>Not a feed</body></html>', 'u')).toThrow();
+test.each([
+  ['Buzzsprout-20291256', 'Buzzsprout-20291256'],
+  ['https://example.com/?p=1&#038;b=2', 'https://example.com/?p=1&b=2'],
+  ['<![CDATA[ 37448 at https://example.com ]]>', '37448 at https://example.com'],
+  ['0', '0'],
+  ['007', '7'],
+  ['3.10', '3.1'],
+  ['1e3', '1000'],
+  ['0x1F', '31'],
+  ['12345678901234567', '12345678901234567'],
+  ['', 'Two']
+])('a saved fingerprint spells the guid %s as %s', (guid, spelled) => {
+  const xml = channelXml.replace('<guid>ep-2</guid>', `<guid isPermaLink="false">${guid}</guid>`);
+  expect(parseFeed(xml, 'u').fingerprint).toBe(`${spelled}:2`);
+});
+
+test.each([
+  ['a web page', '<html><body>Not a feed</body></html>'],
+  ['a show with no title', '<rss><channel><item><guid>1</guid></item></channel></rss>'],
+  ['an Atom feed, whose audio Starpod does not read', '<feed><title>Tea</title><entry><title>One</title></entry></feed>']
+])('%s is refused', (_what, xml) => {
+  expect(() => parseFeed(xml, 'u')).toThrow();
+});
+
+test.each([
+  ['a title with an attribute', '<title type="text">Tea</title>', { title: 'Tea' }],
+  ['a title that reads as a number', '<title>3.10</title>', { title: '3.10' }],
+  ['a title written twice', '<title>Tea</title><title>Code</title>', { title: 'Tea' }],
+  ['a description with an attribute', '<title>T</title><description type="html">About</description>', { description: 'About' }],
+  ['only a summary', '<title>T</title><itunes:summary>About</itunes:summary>', { description: 'About' }],
+  ['two covers', '<title>T</title><itunes:image href="https://a.test/1.jpg"/><itunes:image href="https://a.test/2.jpg"/>', { image: 'https://a.test/1.jpg' }],
+  ['a cover with no address first', '<title>T</title><itunes:image/><itunes:image href="https://a.test/2.jpg"/>', { image: 'https://a.test/2.jpg' }],
+  ['both kinds of cover', '<title>T</title><itunes:image href="https://a.test/big.jpg"/><image><url>https://a.test/rss.jpg</url></image>', { image: 'https://a.test/rss.jpg' }]
+])('the Studio shows what the site does for %s', (_what, tags, expected) => {
+  const xml = `<rss><channel>${tags}</channel></rss>`;
+  const { title, description, artwork = '' } = parseFeed(xml, 'u');
+  expect({ title, description, image: artwork }).toMatchObject(expected);
+  expect(parseStarpodFeed(xml)).toMatchObject({ title, description, image: artwork });
 });
 
 test('a draft is filled in from the feed', () => {

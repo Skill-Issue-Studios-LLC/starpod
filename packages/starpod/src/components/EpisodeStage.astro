@@ -50,11 +50,6 @@ const date = new Date(episode.published);
 const number = episodeLabel(episode.episodeNumber);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
-const presets = [
-  ['watch', 'Watch'],
-  ['balanced', 'Balanced'],
-  ['read', 'Read']
-];
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
@@ -215,27 +210,6 @@ const cast = await Promise.all(
   }
 
   <div class="stage-script min-w-0 [grid-area:script]" id={scriptId}>
-    {
-      split && (
-        <div
-          aria-label="Stage layout"
-          class="ep-presets"
-          role="group"
-          {...{ 'data-⚓️-root': '', 'data-⚓️-scope-name': '--ep-on' }}
-        >
-          <i
-            aria-hidden="true"
-            class="ep-presets-on"
-            {...{ 'data-⚓️-to': '--ep-on', 'data-⚓️-fill': '' }}
-          />
-          {presets.map(([key, label]) => (
-            <button aria-pressed="false" data-preset={key} type="button">
-              {label}
-            </button>
-          ))}
-        </div>
-      )
-    }
     <LiveScript client:load episode={playable} opening={opening} />
   </div>
 

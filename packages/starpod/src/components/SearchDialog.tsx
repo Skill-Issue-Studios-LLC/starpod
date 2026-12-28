@@ -31,6 +31,8 @@ import { formatClock } from '../utils/playable';
 export interface PalettePerson {
   value: string;
   label: string;
+  /** Their page, or the archive filtered to them (`personHrefs`). */
+  href: string;
   count: number;
   avatar?: string;
   host?: boolean;
@@ -508,11 +510,11 @@ export default function SearchDialog() {
     setSelectedKey(undefined);
   };
 
-  // Leaving for an episode, or for a person's episodes in the explorer:
-  // close at once, the page is changing anyway.
+  // Leaving for an episode or a person: close at once, the page is changing
+  // anyway.
   const hrefFor = (item: Item) =>
     item.kind === 'person'
-      ? `/#guest=${encodeURIComponent(item.person.value)}`
+      ? item.person.href
       : item.kind === 'spoken'
         ? `/${item.episode.episodeSlug}?t=${item.hit.seconds}`
         : `/${item.episode.episodeSlug}`;

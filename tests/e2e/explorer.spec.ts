@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
 
-import { episodes } from '../fixture-site/feed/episodes';
+import { episodes, hosts } from '../fixture-site/feed/episodes';
 import { expect, rendered, test } from './fixture';
 
 /*
@@ -738,7 +738,10 @@ test.describe('a filter set above the results', () => {
   test('shows them from a face under the hero, and Back goes back up', async ({
     page
   }) => {
-    await page.locator('.xp-hero-people a').first().click();
+    // As the face of someone with no page of their own.
+    const face = page.locator('.xp-hero-people a').first();
+    await face.evaluate((link: HTMLAnchorElement, id) => (link.href = `/#guest=${id}`), hosts.ada.id);
+    await face.click();
     await expect(page).toHaveURL(/#guest=/);
     await showsResults(page);
     await rested(page);
@@ -762,7 +765,7 @@ test.describe('a filter set above the results', () => {
       .getAttribute('value');
     const live = page.locator('[data-explorer][data-live]');
     // From another page of the site, and from outside it.
-    await page.goto('/about');
+    await page.goto(`/people/${person}`);
     await page.locator(`a[href="/#guest=${person}"]`).first().click();
     await expect(page).toHaveURL(/\/#guest=/, { timeout: 15_000 });
     await expect(live).toBeAttached({ timeout: 15_000 });

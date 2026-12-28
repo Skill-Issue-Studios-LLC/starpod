@@ -19,7 +19,6 @@ interface VercelOutputConfig {
 }
 
 export const escapeRegex: (value: string) => string;
-export function collectMarkdownPaths(staticDir: string): string[];
 export function pagesToMarkdownPaths(pathnames: string[]): string[];
 export function buildNegotiationRoutes(mdPaths: string[]): NegotiationRoute[];
 export function patchConfig(
@@ -28,7 +27,7 @@ export function patchConfig(
   redirects?: VercelRoute[]
 ): { config: VercelOutputConfig; inserted: number };
 export function main(
-  outputDir?: string,
-  mdPaths?: string[] | null,
+  outputDir: string,
+  mdPaths: string[],
   redirects?: VercelRoute[]
 ): void;

@@ -9,7 +9,6 @@
   /* The chosen segment, and a toggle that is on. */
   :root .xp-seg label:has(:checked),
   .medium-option[aria-checked='true'],
-  :root .ep-presets [aria-pressed='true'],
   :root .xp-pick[aria-pressed='true'],
   :root .xp-queue[aria-pressed='true'] {
     forced-color-adjust: none;
@@ -23,6 +22,11 @@
 
   :root .xp-queue[aria-pressed='true']::before {
     background: HighlightText;
+  }
+
+  /* The stage divider's grip, the one sign that it can be dragged. */
+  :root .stage .ep-split::after {
+    background: CanvasText;
   }
 
   /* The chosen radio in a menu. */
