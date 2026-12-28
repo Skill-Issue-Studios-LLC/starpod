@@ -25,7 +25,7 @@ let hostById = new Map<string, Host>();
 
 /**
  * Each episode's hosts and guests, keyed by episode slug: the cast's where
- * it lists the episode, else the feed's. A name the feed gives is whoever
+ * it lists the episode (no one, if it says so), else the feed's. A name the feed gives is whoever
  * `whoIsWho` says, so one person has one id, and one photo, across both.
  * Gathered once.
  */
@@ -45,6 +45,12 @@ export const peopleBySlug = once(
       if (slug && person && !seen.has(key)) {
         seen.add(key);
         bySlug.set(slug, [...(bySlug.get(slug) ?? []), { ...person, isHost }]);
+      }
+    }
+    // Empty, so that neither fallback below adds anyone.
+    for (const slug of (cast.episodes ?? []).map(slugOf)) {
+      if (slug && !bySlug.has(slug)) {
+        bySlug.set(slug, []);
       }
     }
     const who = whoIsWho(

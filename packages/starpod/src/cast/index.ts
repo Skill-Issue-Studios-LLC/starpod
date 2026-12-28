@@ -81,7 +81,12 @@ export const CastSchema = object({
       /** This episode's link for the sponsor, in place of the sponsor's own. */
       url: nullish(string())
     })
-  )
+  ),
+  /**
+   * The episodes this cast has the last word on: one with no appearances has
+   * no one on it, not the feed's people or the show's hosts.
+   */
+  episodes: nullish(array(string()))
 });
 
 export type Cast = InferOutput<typeof CastSchema>;

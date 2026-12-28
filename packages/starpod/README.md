@@ -435,7 +435,8 @@ episode filter searches instantly only.
 Each episode's hosts, guests and sponsors come from a cast source, set with
 `cast`. Without one, an episode shows the people its feed item's
 `<podcast:person>` tags name, else the show's `hosts`, and no sponsors.
-With one, an episode the cast leaves out still falls back the same way. A
+With one, an episode the cast leaves out still falls back the same way,
+unless the cast's `episodes` lists it: then no one is on it. A
 name the feed gives that the cast knows, the same name or surely the same
 person, is that person's record, so one person has one id and one photo
 everywhere.
@@ -537,7 +538,9 @@ The path is resolved from the project root when the site builds:
 ```
 
 The schema is `CastSchema` in [`src/cast/index.ts`](./src/cast/index.ts);
-a person's `bio` and `url` and a sponsorship's `url` are optional. A file
+a person's `bio` and `url`, a sponsorship's `url`, and `episodes` are
+optional. `episodes` lists the episodes, by feed id or slug, whose people the
+file has in full, so that one with no appearances shows no one. A file
 that's missing or doesn't match the schema fails the build.
 
 ### Turso database
