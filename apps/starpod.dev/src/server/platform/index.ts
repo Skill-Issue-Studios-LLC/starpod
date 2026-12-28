@@ -1,6 +1,6 @@
 import { appleDirectory } from './apple-directory';
 import { dohDns } from './doh-dns';
-import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
+import { fakeBilling, fakeRevoked, payFakeCheckout } from './fake/billing';
 import { fakeDirectory } from './fake/directory';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
@@ -34,6 +34,15 @@ const noBilling: Billing = {
     throw new Error('Billing is not set up.');
   },
   portalUrl: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  checkoutState: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  boughtWith: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  readSubscriptions: async () => {
     throw new Error('Billing is not set up.');
   },
   revokeSubscription: async () => {
@@ -81,6 +90,6 @@ export const platform: Platform = {
 const allFake = !vercel && !polar;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
-  checkoutSession: allFake ? fakeCheckoutSession : undefined,
+  payCheckout: allFake ? payFakeCheckout : undefined,
   revokedSubscriptions: allFake ? fakeRevoked : undefined
 };

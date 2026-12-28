@@ -3,20 +3,23 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { errors } from '@polar-sh/sdk/2026-10';
 import type { APIContext, APIRoute } from 'astro';
 import { afterEach, beforeAll, beforeEach, expect, onTestFailed, test, vi } from 'vitest';
 
 import { FeedError } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
 import { canGoLive } from '../src/server/plan';
-import { dice, HOUR, Lost, MINUTE, simulatedVercel, simulatedPolar, type PolarEvent, type Weather } from './simulated';
+import { dice, HOUR, Lost, MINUTE, simulatedVercel, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
 // On demand:
 //   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
+//   TOGETHER_FROM=300 TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
 //   TOGETHER_SEED=17 pnpm --filter starpod.dev test tests/together.test.ts
 const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 100);
+const FROM = Number(process.env.TOGETHER_FROM ?? 0);
 const ONE = process.env.TOGETHER_SEED;
-const seeds = ONE ? [Number(ONE)] : Array.from({ length: SEEDS }, (_, i) => i + 1);
+const seeds = ONE ? [Number(ONE)] : Array.from({ length: SEEDS }, (_, i) => FROM + i + 1);
 const STEPS = 40;
 const PAST_LOCK_LEASE = 3 * MINUTE;
 const LONGEST_RETRY_WAIT = 24 * HOUR;
@@ -25,8 +28,6 @@ const LONGEST_RETRY_WAIT = 24 * HOUR;
 const feedUrlOf = (id: string) => `https://feeds.example/${id}.xml`;
 /** Where the show was imported from, before its feed moved. No new episode appears there. */
 const oldFeedUrlOf = (id: string) => `https://old-feeds.example/${id}.xml`;
-
-const CHECKOUT = { id: 'cs_1', url: 'https://polar.example/cs_1' };
 
 const settings = (id: string): Show['draft'] => ({
   blurb: 'b',
@@ -43,6 +44,11 @@ type Running = { background: Promise<unknown>[]; cutOff: () => void };
 const running = new AsyncLocalStorage<Running>();
 vi.mock('@vercel/functions', () => ({
   waitUntil: (work: Promise<unknown>) => void running.getStore()!.background.push(work)
+}));
+
+vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+  createPolar: () => sdk.polar
 }));
 
 let store: typeof import('../src/server/db/store');
@@ -113,7 +119,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const method of ['warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation((...said) => {
     const error = said.find((part) => part instanceof Error);
-    if (!(error instanceof Lost || error instanceof FeedError)) wrong.push(`logged: ${said.join(' ')}`);
+    if (!(error instanceof Lost || error instanceof FeedError || error instanceof errors.ResourceNotFound || /not revoking|behind its events/.test(String(error)))) wrong.push(`logged: ${said.join(' ')}`);
   });
 
   let feedFailures = 0;
@@ -182,9 +188,11 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const [name, method] of Object.entries(host.hosting)) {
     vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-  vi.spyOn(platform.billing, 'checkoutSubscription').mockResolvedValue(CHECKOUT);
+  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'revokeSubscription'] as const) {
+    vi.spyOn(platform.billing, name).mockImplementation(polar.billing[name] as never);
+  }
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
-    const event = await polar.parseWebhook(request);
+    const event = await polar.billing.parseWebhook(request);
     await maybeOvertakenByAnotherChange();
     return event;
   });
@@ -211,22 +219,40 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     const feedFailuresBefore = feedFailures;
     const request = at(`shows/${id}/publish`, { method: 'POST', body: JSON.stringify(draft) });
     const response = await runToEndOrLimit(routes.publish, request, { id }).catch((error: unknown) => {
-      if (!(error instanceof Lost)) throw error;
+      if (!(error instanceof Lost || error instanceof errors.ResourceNotFound || /not revoking|behind its events/.test(String(error)))) throw error;
     });
     if (plan.state === 'paused') {
       expect(response?.status, 'a paused subscription is not sold again').toBe(409);
       return;
     }
     if (!canGoLive(plan)) {
-      expect(response?.status, 'a show that is not paid for gets a checkout').toBe(200);
-      expect(await response!.json()).toEqual({ checkout: CHECKOUT.url });
+      if (!response) return;
+      if (response.status === 409 && polar.notEnded().some((s) => s.status === 'paused')) return;
+      expect(response.status, 'a show that is not paid for gets a checkout').toBe(200);
+      const { checkout } = (await response.json()) as { checkout: string };
+      if (checkout.endsWith('?subscribed=1')) {
+        did.push('(waits)');
+        const starts = canGoLive((await show()).plan) || unsaved.size > 0 || polar.beingPaid();
+        expect(starts, 'an owner waits only for a plan that has started or will').toBe(true);
+        return;
+      }
+      if (chance(0.2)) return void did.push('(not paid)');
+      if (weather === 'rough' && chance(0.1)) return void did.push(polar.startToBuy(checkout) ? '(paying)' : '(no longer payable)');
+      const event = polar.buy(checkout);
+      if (!event) return void did.push('(no longer payable)');
       did.push('(paid)');
-      await happens(polar.buy());
+      await happens(event);
       return;
     }
     const hostGaveNoAnswer = !response;
     if (hostGaveNoAnswer) return;
     expect(response.status, 'a paid show builds, unless its feed fails').toBe(feedFailures > feedFailuresBefore ? 422 : 202);
+  };
+  const bankAnswers = async (paid: boolean) => {
+    if (!polar.beingPaid()) return;
+    const event = polar.finishBuying(paid);
+    did.push(paid ? '(bank paid)' : '(bank refused)');
+    if (event) await happens(event);
   };
   const hour = async () => {
     pass(HOUR);
@@ -243,6 +269,14 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     episode: async () => void (episodes += 1),
     pause: () => change('paused'),
     resume: () => change('active'),
+    'cancel at period end': async () => {
+      const on = polar.goingOn();
+      if (on.length > 0) polar.cancelAtPeriodEnd(pick(on).id);
+    },
+    'second payment': async () => {
+      if (!polar.everSold()) return;
+      await happens(polar.sellAnother());
+    },
     'late payment': () => change('past_due'),
     end: () => change('canceled'),
     'late event': async () => {
@@ -251,12 +285,17 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   };
   const likely: (keyof typeof actions)[] = [
     ...['hour', 'hour', 'hour', 'hour', 'hour', 'hour', 'publish', 'publish', 'publish', 'settings page polls', 'settings page polls', 'episode', 'episode'] as const,
-    ...['pause', 'resume', 'late payment', 'end', 'late event', 'late event'] as const
+    ...['pause', 'resume', 'late payment', 'end', 'late event', 'late event', 'second payment', 'cancel at period end'] as const
   ];
 
+  const revokedEvents = async () => {
+    for (const event of polar.ownEvents()) await happens(event);
+  };
   const planFollowsPolar = async () => {
+    await revokedEvents();
     if (unsaved.size > 0) return;
     const { plan } = await show();
+    expect(polar.goingOn().map((s) => s.id), 'no show keeps two').toHaveLength(Math.min(1, polar.goingOn().length));
     const notEnded = polar.notEnded();
     const paid = notEnded.some((s) => s.status !== 'paused');
     expect(canGoLive(plan), 'the show may go live while a subscription is paid for').toBe(paid);
@@ -289,14 +328,21 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     const action = pick(likely);
     did.push(action);
     await actions[action]();
+    if (chance(0.7)) await bankAnswers(chance(0.7));
     await planFollowsPolar();
     expect(wrong.join('\n')).toBe('');
   }
 
+  await bankAnswers(true);
   did.push('calm');
   weather = 'calm';
-  while (onTheirWay.length > 0) await deliver(pick(onTheirWay));
+  while (onTheirWay.length > 0) {
+    await deliver(pick(onTheirWay));
+    await revokedEvents();
+  }
   await planFollowsPolar();
+  expect(unsaved.size).toBe(0);
+  expect(polar.goingOn().length, 'no show keeps two').toBeLessThan(2);
   pass(LONGEST_RETRY_WAIT);
   for (let i = 0; i < 5; i++) await hour();
   expect(wrong.join('\n')).toBe('');

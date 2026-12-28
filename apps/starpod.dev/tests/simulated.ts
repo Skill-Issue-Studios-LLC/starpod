@@ -1,9 +1,11 @@
 import type { Hosting, SiteFile } from '../src/server/platform/types';
+import { errors } from '@polar-sh/sdk/2026-10';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
 import { delivery, secret } from './polar-webhook';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
+const QUARTER = 15 * MINUTE;
 
 export function dice(seed: number) {
   const roll = () => {
@@ -118,41 +120,119 @@ type Status = 'active' | 'past_due' | 'paused' | 'canceled';
 const EVENT = { active: 'active', past_due: 'past_due', paused: 'paused', canceled: 'revoked' } as const;
 export type PolarEvent = { type: string; data: { id: string } };
 
+/** What createPolar answers with: the Polar of the show being run. */
+export const sdk: { polar?: object } = {};
+
 /** Polar answers lookups from a replica, which may not have the last change yet. */
-export function simulatedPolar({ dice, weather }: World, metadata: { showId: string; ownerId: string }) {
+export function simulatedPolar({ dice, weather, pass }: World, metadata: { showId: string; ownerId: string }) {
   const at = () => new Date(Date.now()).toISOString();
-  type Subscription = Awaited<ReturnType<Subscriptions['get']>> & { status: Status };
+  type Subscription = Awaited<ReturnType<Subscriptions['get']>> & { status: Status; cancel_at_period_end: boolean };
+  type Session = { id: string; url: string; status: string; expires_at: string; subscription_id: null; metadata: Record<string, unknown> };
   let now: Subscription[] = [];
   let before = now;
-  const answer = () => {
+  let sessions: Session[] = [];
+  let sessionsBefore = sessions;
+  const events: PolarEvent[] = [];
+  const mayFail = () => {
     if (weather() === 'rough' && dice.chance(0.05)) throw new Lost('Polar could not be reached');
-    return weather() === 'rough' && dice.chance(0.3) ? before : now;
   };
-  const { parseWebhook } = polarBilling({
-    accessToken: 'unused',
-    webhookSecret: secret,
-    environment: 'sandbox',
+  const lags = () => weather() === 'rough' && dice.chance(0.3);
+  const answer = () => {
+    mayFail();
+    return lags() ? before : now;
+  };
+  const missing = (id: string) => new errors.ResourceNotFound(404, { error: 'ResourceNotFound', detail: id } as never);
+  const change = (id: string, to: Partial<Subscription>) => {
+    before = now;
+    now = now.map((s) => (s.id === id ? { ...s, ...to, modified_at: at() } : s));
+    return now.find((s) => s.id === id)!;
+  };
+  /** Polar marks the ones whose time is up every quarter of an hour. One being paid stays as it is. */
+  const expire = () => {
+    const lastRun = Math.floor(Date.now() / QUARTER) * QUARTER;
+    sessions = sessions.map((c) => (c.status === 'open' && Date.parse(c.expires_at) <= lastRun ? { ...c, status: 'expired' } : c));
+  };
+  const payable = () => (expire(), sessions.filter((c) => c.status === 'open' && Date.parse(c.expires_at) > Date.now()));
+  const setSession = (session: Session, status: string) => {
+    sessionsBefore = sessions;
+    sessions = sessions.map((c) => (c.id === session.id ? { ...c, status } : c));
+  };
+  sdk.polar = {
     subscriptions: {
-      get: async (id) => (answer().find((s) => s.id === id) ?? now.find((s) => s.id === id))!,
-      list: async ({ status }) => ({ items: answer().filter((s) => (status as string[]).includes(s.status)) })
+      get: async (id: string) => {
+        const found = answer().find((s) => s.id === id);
+        if (!found) throw missing(id);
+        return found;
+      },
+      list: async ({ status }: { status?: string[] }) => ({ items: answer().filter((s) => status?.includes(s.status) ?? true) }),
+      revoke: async (id: string) => {
+        pass(300);
+        mayFail();
+        const it = now.find((s) => s.id === id)!;
+        if (it.status === 'canceled') throw new Lost('AlreadyCanceledSubscription');
+        events.push({ type: 'subscription.revoked', data: change(id, { status: 'canceled' }) });
+        if (weather() === 'rough' && dice.chance(0.1)) throw new Lost('Polar’s answer was lost');
+      }
+    },
+    checkouts: {
+      create: async ({ metadata }: { metadata: Record<string, unknown> }) => {
+        pass(300);
+        mayFail();
+        const id = `cs_${sessions.length + 1}`;
+        const made = { id, url: `https://polar.example/${id}`, status: 'open', expires_at: new Date(Date.now() + 24 * HOUR).toISOString(), subscription_id: null, metadata };
+        sessionsBefore = sessions;
+        sessions = [...sessions, made];
+        return made;
+      },
+      get: async (id: string) => {
+        mayFail();
+        expire();
+        const found = (lags() ? sessionsBefore : sessions).find((c) => c.id === id);
+        if (!found) throw missing(id);
+        return found;
+      }
     }
-  });
+  };
+  const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox' });
+  // The checkout's own subscription_id stays null: it only names one that the checkout upgrades.
+  const sell = (data: Record<string, unknown>, checkout_id: string): Subscription => {
+    before = now;
+    const id = `sub_${now.length + 1}`;
+    now = [...now, { id, status: 'active', started_at: at(), created_at: at(), modified_at: null, cancel_at_period_end: false, checkout_id, metadata: data }];
+    return now.at(-1)!;
+  };
 
   return {
-    parseWebhook,
+    billing,
     request: (event: PolarEvent) => delivery(event),
     notEnded: () => now.filter((s) => s.status !== 'canceled'),
+    goingOn: () => now.filter((s) => s.status !== 'canceled' && !s.cancel_at_period_end),
     everSold: () => now.length > 0,
-    buy(): PolarEvent {
-      before = now;
-      const id = `sub_${now.length + 1}`;
-      now = [...now, { id, status: 'active', started_at: at(), created_at: at(), modified_at: at(), metadata }];
-      return { type: 'subscription.active', data: now.at(-1)! };
+    ownEvents: () => events.splice(0),
+    /** Pays the checkout at this address, once. */
+    buy(url: string): PolarEvent | undefined {
+      const session = payable().find((c) => c.url === url);
+      if (!session) return undefined;
+      setSession(session, 'succeeded');
+      return { type: 'subscription.active', data: sell(session.metadata, session.id) };
     },
-    change(id: string, status: Status): PolarEvent {
-      before = now;
-      now = now.map((s) => (s.id === id ? { ...s, status, modified_at: at() } : s));
-      return { type: `subscription.${EVENT[status]}`, data: now.find((s) => s.id === id)! };
-    }
+    /** Starts to pay the checkout at this address; the bank answers later. */
+    startToBuy(url: string): boolean {
+      const session = payable().find((c) => c.url === url);
+      if (session) setSession(session, 'confirmed');
+      return Boolean(session);
+    },
+    beingPaid: () => sessions.some((c) => c.status === 'confirmed'),
+    /** The bank's answer. One that is refused can be paid again. */
+    finishBuying(paid: boolean): PolarEvent | undefined {
+      const session = sessions.find((c) => c.status === 'confirmed');
+      if (!session) return undefined;
+      setSession(session, paid ? 'succeeded' : 'open');
+      return paid ? { type: 'subscription.active', data: sell(session.metadata, session.id) } : undefined;
+    },
+    /** One that slipped through: another payment, as if a second checkout had been open. */
+    sellAnother: (): PolarEvent => ({ type: 'subscription.active', data: sell({ ...metadata, onlyOne: 'yes' }, `cs_other_${now.length + 1}`) }),
+    cancelAtPeriodEnd: (id: string) => void change(id, { cancel_at_period_end: true }),
+    change: (id: string, status: Status): PolarEvent => ({ type: `subscription.${EVENT[status]}`, data: change(id, { status }) })
   };
 }
