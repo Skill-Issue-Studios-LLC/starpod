@@ -14,7 +14,7 @@ type Props = {
 // `12:34`, `(12:34)`, `[1:02:03]`.
 const TIMESTAMP = new RegExp(
   String.raw`([([]\s*)?\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b(\s*[)\]])?${NOT_TIME_OF_DAY}`,
-  'gi'
+  'g'
 );
 const PAIRS: Record<string, string> = { '(': ')', '[': ']' };
 

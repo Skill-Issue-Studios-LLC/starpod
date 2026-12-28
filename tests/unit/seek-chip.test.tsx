@@ -108,12 +108,14 @@ describe('seek chips', () => {
         <p>12:34 A.M. radio, and 15:00 amber</p>
         <p>We are live at 10:30 am, 9:00PM and (7:15 p.m.)</p>
         <p>Read John 3:16</p>
+        <p>12:34 Am I a good developer?</p>
       </ShowNotes>
     );
     await screen.findAllByRole('button', { name: /^Play from/ });
     expect([...container.querySelectorAll('button')].map((chip) => chip.textContent)).toEqual([
       '00:15:00',
-      '00:03:16'
+      '00:03:16',
+      '00:12:34'
     ]);
   });
 
