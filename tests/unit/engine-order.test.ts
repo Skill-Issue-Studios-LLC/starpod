@@ -8,6 +8,7 @@ const SEED = process.env.SEED ? Number(process.env.SEED) : undefined;
 const FEED_LENGTH = 1000;
 const RESUMES_AFTER_SECONDS = 30;
 const RETRY_WINDOW_MS = 10_000;
+const FAILURES_BEFORE_IT_MUST_STOP = 6;
 const PLACE = 'starpod:pos:';
 
 const show = (id: string, length: number, video?: { src: string; type: string }) => ({
@@ -38,6 +39,8 @@ interface Step {
   link: { start: number; end?: number };
 }
 
+const stutterSeconds = ({ seconds }: Step) => 1 + (seconds % 8);
+
 const SAYS = {
   play: ({ id }: Step) => `press Play or Pause on "${id}"`,
   line: ({ id, at }: Step) => `press the transcript line of "${id}" at ${at}`,
@@ -54,6 +57,8 @@ const SAYS = {
   arrive: () => 'the network brings what the player waits for',
   deliver: () => 'the page hears of it',
   fail: () => 'the source fails',
+  stutter: (step: Step) => `the source fails, loads again, and fails again after ${stutterSeconds(step)} seconds`,
+  outage: () => 'the network goes, and every source fails',
   time: ({ seconds }: Step) => `${seconds} seconds pass`,
   otherTab: ({ id, at }: Step) => `another tab saves "${id}" at ${at}`,
   close: () => 'the page is hidden'
@@ -64,7 +69,7 @@ const say = (step: Step) => SAYS[step.kind](step);
 const MIXES: Record<string, Kind[]> = {
   'sources that load late or fail': [
     'play', 'play', 'line', 'scrub', 'skip', 'medium', 'browserPause', 'browserSeek',
-    'load', 'load', 'load', 'arrive', 'deliver', 'time', 'time', 'fail', 'fail'
+    'load', 'load', 'load', 'arrive', 'deliver', 'time', 'time', 'fail', 'fail', 'stutter', 'outage'
   ],
   'places saved here and in another tab': [
     'play', 'play', 'scrub', 'medium', 'queue', 'load', 'load', 'load', 'arrive', 'deliver',
@@ -91,7 +96,7 @@ function orderOf(seed: number, kinds: Kind[]): Step[] {
       at: 40 + upTo(240),
       by: pick([-15, 30] as const),
       medium: pick(['watch', 'listen'] as const),
-      seconds: 1 + upTo(30),
+      seconds: 1 + upTo(pick([8, 30])),
       link: { start, end: pick([undefined, start + 5 + upTo(20)]) }
     };
   });
@@ -221,12 +226,34 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     }
     beHere();
   };
+  let askedForHls = false;
   const arrive = () => {
-    if (waitsForHls()) {
+    if (askedForHls && !hls.arrived) {
       hls.arrive();
     } else {
       media.arrive();
     }
+  };
+
+  const fail = async () => {
+    await deliver();
+    if (!media.src || media.error || waitsForHls() || at >= EPISODES[id!].length) {
+      return false;
+    }
+    const tooEarlyToResume = savedAt(id!);
+    if (!hls.fail()) {
+      media.fail();
+    }
+    await deliver();
+    const mayGoOnFromThere = at === 0 && tooEarlyToResume <= RESUMES_AFTER_SECONDS;
+    if (mayGoOnFromThere && state.currentTime.value === tooEarlyToResume) {
+      at = tooEarlyToResume;
+    }
+    const mayGiveUp = Date.now() - (failedAt.get(id!) ?? -Infinity) < RETRY_WINDOW_MS;
+    if (mayGiveUp && !state.isPlaying.value) {
+      playing = false;
+    }
+    failedAt.set(id!, Date.now());
   };
 
   const act: Record<Kind, (step: Step) => unknown> = {
@@ -328,25 +355,21 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     },
     arrive,
     deliver,
-    async fail() {
-      await deliver();
-      if (!media.src || media.error || waitsForHls() || at >= EPISODES[id!].length) {
+    fail,
+    async stutter(step) {
+      if ((await fail()) === false) {
         return false;
       }
-      const tooEarlyToResume = savedAt(id!);
-      if (!hls.fail()) {
-        media.fail();
+      await act.load(step);
+      return (await act.time({ ...step, seconds: stutterSeconds(step) })) ?? fail();
+    },
+    async outage() {
+      for (let failures = 0; failures < FAILURES_BEFORE_IT_MUST_STOP; failures++) {
+        if ((await fail()) === false) {
+          return failures > 0;
+        }
       }
-      await deliver();
-      const mayGoOnFromThere = at === 0 && tooEarlyToResume <= RESUMES_AFTER_SECONDS;
-      if (mayGoOnFromThere && state.currentTime.value === tooEarlyToResume) {
-        at = tooEarlyToResume;
-      }
-      const mayGiveUp = Date.now() - (failedAt.get(id!) ?? -Infinity) < RETRY_WINDOW_MS;
-      if (mayGiveUp && !state.isPlaying.value) {
-        playing = false;
-      }
-      failedAt.set(id!, Date.now());
+      return playing ? ({ rule: 'play or pause', what: 'it never gives up' } satisfies Fault) : undefined;
     },
     async time({ seconds }) {
       await deliver();
@@ -392,7 +415,8 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       if (!own.get(each)!.has(savedAt(each))) {
         return { rule: 'saved place', what: `"${each}" is saved at ${savedAt(each)}, where the listener never was` };
       }
-      if (savedAt(each) > 1) {
+      const isAtTheStart = each === id && at < 1;
+      if (savedAt(each) > 1 && !isAtTheStart) {
         own.get(each)!.delete(0);
       }
     }
@@ -422,6 +446,7 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
   for (const step of steps) {
     const result = await act[step.kind](step);
     await settled();
+    askedForHls ||= waitsForHls();
     const fault = result && typeof result === 'object' ? (result as Fault) : check();
     if (fault) {
       return fault;

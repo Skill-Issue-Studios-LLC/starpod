@@ -257,6 +257,7 @@ export class FakeHlsModule {
   fail() {
     const { attached } = this;
     attached?.('hlsError', { fatal: true });
+    attached?.('hlsError', { fatal: true });
     return Boolean(attached);
   }
 
