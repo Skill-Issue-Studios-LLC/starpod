@@ -234,6 +234,11 @@ test('a reload far down a sorted archive comes back to its place', async ({
     .poll(() => page.evaluate(() => history.state?.scrollY ?? 0))
     .toBeGreaterThan(2000);
   const left = await top();
+  if (browserName === 'chromium') {
+    // Slow enough to restore the place before the archive is sorted.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
+  }
   await page.reload();
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
   // WebKit restores it up to a card's height short, whenever the archive starts.
