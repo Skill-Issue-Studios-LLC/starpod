@@ -1,7 +1,8 @@
 // A picture you upload: a person's photo or a sponsor's logo, shown whole.
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
-import type { ImageKind } from '../../server/images';
+import { errorOf } from '../../lib/api-error';
+import { tooLarge, type ImageKind } from '../../server/images';
 import { Spinner, textButton } from './ui';
 
 export const initials = (name: string) =>
@@ -44,6 +45,8 @@ export default function Photo(props: {
   useEffect(() => () => aborts.current.abort(), []);
 
   async function upload(file: File) {
+    const problem = tooLarge(props.noun, file.size);
+    if (problem) return setState({ uploading: false, error: problem });
     setState({ uploading: true });
     const form = new FormData();
     form.set('photo', file);
@@ -52,13 +55,16 @@ export default function Photo(props: {
     const response = await fetch(`/api/shows/${props.showId}/photo`, { method: 'POST', body: form, signal }).catch(
       () => null
     );
-    const body = (await response?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined;
+    const body = response?.ok ? ((await response.json().catch(() => null)) as { url: string } | null) : null;
+    // Vercel's own 413 has no message.
+    const error =
+      response?.status === 413 ? tooLarge(props.noun, Infinity)! : await errorOf(response?.ok ? null : response);
     if (signal.aborted) return;
-    if (response?.ok && body?.url) {
+    if (body) {
       props.onChange(body.url);
       setState({ uploading: false });
     } else {
-      setState({ uploading: false, error: body?.error ?? 'The upload failed. Try again.' });
+      setState({ uploading: false, error });
     }
   }
 
