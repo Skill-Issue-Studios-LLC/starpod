@@ -157,8 +157,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   or, once the subscription has ended, a new checkout opens. Publish leads to
   the page that waits for the event only while Polar's lookup lacks the
   subscription. A payment still under way when its checkout's time runs out
-  is waited for an hour more. If Polar can't be asked about the checkout in
-  that hour, or can't find it, Publish fails. After the hour such a checkout
+  is waited for an hour more. So is one that Polar can't find in that hour,
+  and Publish fails if Polar can't be asked. After the hour such a checkout
   makes way too, if the show's subscriptions can be read and none came from
   it. If a second payment still gets through, `keepFirst` keeps the
   subscription bought first (Polar's `created_at`, which never changes) and

@@ -160,16 +160,18 @@ export function polarBilling(options: {
     },
 
     async checkoutState({ id, expiresAt }) {
-      const payable = Date.now() < expiresAt ? 'payable' : 'over';
-      const longOver = Date.now() >= expiresAt + LAST_PAYMENT_MS;
+      const now = Date.now();
+      const longOver = now >= expiresAt + LAST_PAYMENT_MS;
+      const unpaid = now < expiresAt ? 'payable' : 'over';
+      const maybeBeingPaid = unpaid === 'over' && !longOver ? 'taken' : unpaid;
       try {
         const { status } = await polar.checkouts.get(id, { timeout: 10 });
         if (status === 'succeeded') return 'taken';
-        if (status === 'confirmed' && payable === 'over' && !longOver) return 'taken';
-        return status === 'open' || status === 'confirmed' ? payable : 'over';
+        if (status === 'confirmed') return maybeBeingPaid;
+        return status === 'open' ? unpaid : 'over';
       } catch (error) {
-        // The replica Polar answers from doesn't have one opened just now yet.
-        if (error instanceof errors.ResourceNotFound && payable === 'payable') return payable;
+        // The replica Polar answers from may not have it, so nothing says it wasn't being paid.
+        if (error instanceof errors.ResourceNotFound) return maybeBeingPaid;
         if (longOver) return 'over';
         throw error;
       }

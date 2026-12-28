@@ -87,7 +87,8 @@ export type HeldSubscription = {
 
 /**
  * `payable` includes one whose payment is under way: Polar's page shows that,
- * and lets the customer try again. `taken` is paid, or was being paid when its time ran out.
+ * and lets the customer try again. `taken` is paid, or may have been being
+ * paid when its time ran out.
  */
 export type CheckoutState = 'payable' | 'taken' | 'over';
 

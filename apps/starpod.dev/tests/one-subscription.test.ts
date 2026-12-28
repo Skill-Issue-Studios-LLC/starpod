@@ -244,9 +244,22 @@ describe('one checkout', () => {
     await press();
     polar.replica = { subs: [], opened: [] };
     hoursLater(24.5);
-    await expect(press()).rejects.toThrow();
+    expect((await press()).checkout).toBe(waiting());
+    expect(polar.opened).toHaveLength(1);
     hoursLater(1);
     expect((await press()).checkout).toBe('https://polar.example/cs_2');
+  });
+
+  test.each([
+    ['starts the plan it paid for', 'active', () => waiting()],
+    ['makes way once its subscription has ended', 'canceled', () => 'https://polar.example/cs_2']
+  ])('one that Polar’s lookup lacks just after its time %s', async (_, status, leadsTo) => {
+    polar.pay(checkoutId((await press()).checkout));
+    polar.change('sub_1', status, { status });
+    polar.replica = { subs: polar.subs, opened: [] };
+    hoursLater(24.5);
+    expect((await press()).checkout).toBe(leadsTo());
+    expect(await plan()).toMatchObject({ state: status });
   });
 
   describe('long over, while Polar can’t say how it stands', () => {
