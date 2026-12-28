@@ -132,6 +132,10 @@ const { cards, episodes, people, show, years } = Astro.props;
 <script>
   import { startExplorer } from './explorer/explorer';
 
+  // Where this script loads with the page it starts the archive at once: the
+  // router announces a first page only once its every image and font is in,
+  // seconds later on a phone, and nothing here answered until then.
+  startExplorer();
   document.addEventListener('astro:page-load', startExplorer);
 
   /*

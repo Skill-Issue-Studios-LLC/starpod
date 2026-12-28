@@ -189,3 +189,32 @@ for (const { width, deviceScaleFactor } of [
     });
   });
 }
+
+test("the home page's archive answers before its images have loaded", async ({
+  page
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => /\/_image|\.(webp|avif|png|jpe?g)$/.test(url.pathname),
+    async (route) => {
+      await held;
+      await route.fallback();
+    }
+  );
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(
+    page.locator('.xp-card:not([hidden], [data-video])')
+  ).toHaveCount(0);
+  await page.locator('.xp-card:not([hidden]) .row-play').first().click();
+  await expect(page.locator('.xp-card[data-current]')).toHaveCount(1);
+  // All of it while the page was still loading.
+  expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+  release();
+  await page.waitForLoadState('load');
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(page.locator('.xp-card[data-current]')).toHaveCount(1);
+});
