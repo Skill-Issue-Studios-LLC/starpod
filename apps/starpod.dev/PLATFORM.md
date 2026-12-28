@@ -294,7 +294,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   settled or stale. One the host refused outright, with a 4xx other than
   408 or 429, is marked `error` at once. Shows that `canGoLive` skip the
   counts, staff (`STAFF_EMAILS`, comma separated) skip everything, and
-  production builds are never limited. A refusal is a 429 with
+  Publish is never limited. Update from feed
+  (`/api/shows/<id>/update`) rebuilds the published settings for an edit at
+  the podcast host, which the hourly pass doesn't look for. It needs a plan
+  that `canGoLive`, waits for a build under way, and is refused once the show
+  has had 10 production builds in a day, whatever started them. A refusal is a 429 with
   `Retry-After` and a message that says when to try again. A show and a
   preview are recorded by one write that checks the counts itself
   (`createShowWithin`, `reservePreview`), before anything is built, so

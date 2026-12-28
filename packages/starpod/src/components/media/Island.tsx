@@ -48,10 +48,12 @@ import {
 import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatClock } from '../../utils/playable';
 import { mountBoard, nextEpisode, type Board } from './board';
+import { currentChapter } from './chapters';
 import { enterFullscreen, mediaStation, placeMedia, setRate, skip, startEngine } from './engine';
+import { hangFromButton } from './hang';
 import MediumSwitch from './MediumSwitch';
 import PlayToggle from './PlayToggle';
-import Scrubber from './Scrubber';
+import Scrubber, { ChapterTicks } from './Scrubber';
 import { isTyping } from './shortcuts';
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
@@ -581,9 +583,9 @@ const MoveIcon = (p: IconProps) => (
 /**
  * What a narrow dock does not show, one button away: the home control
  * ("Move player"), and as the dock narrows, speed and mute, the switch and
- * the picture button, the times and Play next. Anchored to its button, it
- * opens above the dock, or below where there is no room, its caret turning
- * with it. Which rows show follows the dock's form (data-fit).
+ * the picture button, the times and Play next. Hung from its button, it opens
+ * above the dock, or below where there is more room, its caret turning with
+ * it. Which rows show follows the dock's form (data-fit).
  */
 function More({ docked, episode, following }: { docked: boolean; episode: PlayableEpisode; following?: PlayableEpisode }) {
   const next = skipLabel(following);
@@ -591,7 +593,7 @@ function More({ docked, episode, following }: { docked: boolean; episode: Playab
     <div class="island-more PropFLIP">
       <button
         aria-label="Move player"
-        class="icon-button island-more-button anchor-name-[--island-more]"
+        class="icon-button island-more-button"
         popovertarget="island-more"
         title="Move player"
         type="button"
@@ -599,7 +601,7 @@ function More({ docked, episode, following }: { docked: boolean; episode: Playab
         <MoveIcon class="island-more-move" size={20} />
         <MoreIcon class="island-more-dots" size={20} />
       </button>
-      <div class="island-more-pop fixed top-auto right-6 bottom-[calc(var(--dock-h)+20px)] left-auto m-0 overflow-visible border-0 bg-transparent bg-none p-0" id="island-more" popover="auto">
+      <div class="island-more-pop fixed m-0 -mr-1.5 overflow-visible border-0 bg-transparent bg-none p-0" id="island-more" onBeforeToggle={hangFromButton} popover="auto">
         <div class="island-more-in relative grid justify-items-start gap-3 rounded-tray border border-hairline bg-surface p-3 text-ink shadow-float">
           <p class="island-more-times m-0 ml-1 gap-2 text-xs text-muted tabular-nums">
             <span>{elapsed}</span>
@@ -862,7 +864,10 @@ export default function Island() {
         {episode.title}
       </b>
       <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {[shortEpisodeLabel(episode.episodeNumber), watching ? 'Watching' : 'Listening']
+        {[
+          shortEpisodeLabel(episode.episodeNumber),
+          currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+        ]
           .filter(Boolean)
           .join(' · ')}
       </span>
@@ -992,6 +997,7 @@ export default function Island() {
           </span>
           <span class="island-track relative block min-w-0 flex-1">
             <LiveScrubber episode={episode} />
+            <ChapterTicks episode={episode} />
           </span>
           <span class="dock-time block w-[6.5ch] flex-none text-center text-xs tabular-nums text-muted">
             <span class="block h-lh whitespace-nowrap contain-strict">{remaining}</span>

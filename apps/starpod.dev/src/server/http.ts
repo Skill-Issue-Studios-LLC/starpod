@@ -4,7 +4,8 @@ import * as v from 'valibot';
 
 import { getShow } from './db/store';
 import type { Deployment, Show } from './model';
-import { Busy, CannotGoLive, NotOwned } from './publish';
+import { FeedError } from './feed';
+import { Busy, CannotGoLive, NotOwned, OverLimit } from './publish';
 
 export const problem = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers });
@@ -57,6 +58,8 @@ export async function build(start: () => Promise<Deployment>) {
     // Starpod's config check. The settings page names these fields before
     // Publish is pressed, so this is the backstop for one it missed.
     if (error instanceof Busy) return problem(error.message, 409);
+    if (error instanceof OverLimit) return tooMany(error.refusal);
+    if (error instanceof FeedError) return problem(error.message, 422);
     if (error instanceof NotOwned) return noSuchShow();
     // The plan ended while the request was on its way.
     if (error instanceof CannotGoLive) return problem(error.message, 402);

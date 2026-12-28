@@ -139,7 +139,23 @@ for (const { width, height, name } of [
       await expect(page.getByText('Your site is not live yet')).toHaveCount(0);
 
       // An edit after going live counts as one change.
+      // The reload below must find it: "Saved" still shows from before the edit.
+      const stored = page.waitForResponse((r) => r.url().endsWith('/draft') && r.request().method() === 'PUT' && r.ok());
       await page.getByLabel('Tagline').fill('Five minutes of silence, most weeks.');
+      await stored;
+
+      // Updating from the feed builds what is live, and leaves that edit unpublished.
+      const updateButton = page.getByRole('button', { name: 'Update from feed' });
+      await updateButton.click();
+      await expect(page.getByText('Updating your site from your feed…')).toBeVisible();
+      await expect(updateButton).toBeDisabled();
+      await shot(page, `${name}-9-updating`);
+      // Followed after a reload, it is still an update, so trying it again wouldn't publish the edit.
+      await page.reload();
+      await hydrated(page);
+      await expect(page.getByText('Updating your site from your feed…')).toBeVisible();
+      await expect(updateButton).toBeEnabled({ timeout: 15_000 });
+      await expect(page.getByText('1 change not published')).toBeVisible();
       await page.getByText('1 change not published').click();
       await expect(page.getByRole('listitem').filter({ hasText: /^Tagline$/ })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();

@@ -45,11 +45,7 @@ afterEach(() => {
 describe('prefetchFeedTranscripts', () => {
   it('downloads only the feed transcripts no timed markdown transcript replaces', async () => {
     vi.stubEnv('DEV', false);
-    const fetchMock = vi.fn(async (_url: string) => ({
-      ok: true,
-      text: async () => '',
-      headers: { get: () => null }
-    }));
+    const fetchMock = vi.fn(async (_url: string) => new Response(''));
     vi.stubGlobal('fetch', fetchMock);
     const episode = (episodeNumber: string, transcriptUrl: string) =>
       ({ episodeNumber, transcriptUrl }) as Episode;
@@ -68,11 +64,7 @@ describe('prefetchFeedTranscripts', () => {
 
   it('downloads the feed transcript when the number-named file it uses is untimed', async () => {
     vi.stubEnv('DEV', false);
-    const fetchMock = vi.fn(async (_url: string) => ({
-      ok: true,
-      text: async () => '',
-      headers: { get: () => null }
-    }));
+    const fetchMock = vi.fn(async (_url: string) => new Response(''));
     vi.stubGlobal('fetch', fetchMock);
 
     await prefetchFeedTranscripts([
@@ -162,12 +154,7 @@ describe('getEpisodeCues', () => {
     ] as never);
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        text: async () =>
-          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n',
-        headers: { get: () => 'text/vtt' }
-      }))
+      vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n', { headers: { 'content-type': 'text/vtt' } }))
     );
     const episode = {
       episodeNumber: '13',
@@ -186,11 +173,7 @@ describe('getEpisodeTranscriptText', () => {
   it('gives no transcript when the feed transcript cannot be parsed', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        text: async () => 'null',
-        headers: { get: () => 'application/json' }
-      }))
+      vi.fn(async () => new Response('null', { headers: { 'content-type': 'application/json' } }))
     );
     const episode = {
       episodeNumber: '10',
@@ -207,12 +190,7 @@ describe('getEpisodeTranscriptText', () => {
     ] as never);
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        text: async () =>
-          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n',
-        headers: { get: () => 'text/vtt' }
-      }))
+      vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFrom the feed.\n', { headers: { 'content-type': 'text/vtt' } }))
     );
     const episode = {
       episodeNumber: '12',
@@ -240,12 +218,7 @@ describe('getEpisodeTranscriptText', () => {
     const first = await getEpisodeTranscriptText(episode);
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        text: async () =>
-          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nToo late.\n',
-        headers: { get: () => 'text/vtt' }
-      }))
+      vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nToo late.\n', { headers: { 'content-type': 'text/vtt' } }))
     );
     expect(await getEpisodeTranscriptText(episode)).toBe(first);
   });
@@ -253,12 +226,7 @@ describe('getEpisodeTranscriptText', () => {
   it('gives the feed transcript when it parses', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        text: async () =>
-          'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello there.\n',
-        headers: { get: () => 'text/vtt' }
-      }))
+      vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello there.\n', { headers: { 'content-type': 'text/vtt' } }))
     );
     const episode = {
       episodeNumber: '11',

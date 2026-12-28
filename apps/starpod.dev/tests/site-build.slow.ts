@@ -90,8 +90,10 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
 
   // Each episode's people and sponsors come from cast.json. (The search
   // dialog on every page lists everyone, so it is left out.)
+  const html = (path: string) => readFileSync(join(statics, path, 'index.html'), 'utf8');
+  // An episode's number is a redirect to its page.
   const page = (number: string) =>
-    readFileSync(join(statics, number, 'index.html'), 'utf8').replace(/<astro-island[^>]*SearchDialog[^>]*>/, '');
+    html(html(number).match(/content="0;url=([^"]+)"/)![1]!).replace(/<astro-island[^>]*SearchDialog[^>]*>/, '');
   expect(page('70')).toContain('Jane Guest');
   expect(page('70')).toContain('Acme Hosting');
   expect(page('70')).toContain(`src="${LOGO}"`);
