@@ -15,6 +15,8 @@ const named = (name: string) => Object.assign(new Error(name), { name });
  */
 export class FakeMedia {
   element!: HTMLVideoElement;
+  /** Firefox does this on load() without a source. Other browsers keep the last one. */
+  emptiesCurrentSrc = false;
   error: { code: number } | null = null;
   paused = true;
   ready = false;
@@ -110,7 +112,7 @@ export class FakeMedia {
       }
     }
     this.empty = !this.src;
-    this.currentSrc = this.src || this.currentSrc;
+    this.currentSrc = this.src || (this.emptiesCurrentSrc ? '' : this.currentSrc);
     Object.assign(this, { error: null, ready: false, seeking: false, start: 0, time: 0 });
   }
 

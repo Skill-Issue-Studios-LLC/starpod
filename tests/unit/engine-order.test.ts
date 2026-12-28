@@ -1,3 +1,14 @@
+/**
+ * Plays random orders of what a listener, the network and another tab can do,
+ * and after each step compares the player with a model of what the listener
+ * asked for: playing or not, the place, the clock, the clip a link named,
+ * Up next and each episode's saved place. The model is visitWith()'s own
+ * variables and the `act` table that moves them.
+ *
+ * If you changed what the player does on purpose, a failure here can mean the
+ * model still expects the old way: change the model with the player. If you
+ * did not, the printed order is a bug in the player.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FakeHlsModule, FakeMedia, settled } from './fake-media';
@@ -331,14 +342,23 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       state.enqueue(EPISODES[step.id]);
     },
     link({ id: to, link }) {
-      const knownBugLinkPastTheEndOfALoadedFile = id === to && link.start >= EPISODES[to].length;
-      if ((playing && id === to) || knownBugLinkPastTheEndOfALoadedFile) {
+      const knownBugLinkPastTheEndOfALoadedFile =
+        id === to && ready() && link.start >= EPISODES[to].length;
+      if (knownBugLinkPastTheEndOfALoadedFile) {
         return false;
       }
       withdraw?.();
       history.pushState({}, '', `/${to}?t=${link.start}${link.end ? `&end=${link.end}` : ''}`);
       withdraw = offerMoment(to, link);
       offer = { id: to, ...link };
+      // As StageControls does, on the page of the episode that is playing.
+      if (playing && id === to) {
+        engine.followLink(to);
+        takeLink();
+        if (ready()) {
+          beHere();
+        }
+      }
     },
     async follow(step) {
       if ((await act.link(step)) === false) {

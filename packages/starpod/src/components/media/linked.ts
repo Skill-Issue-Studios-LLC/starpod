@@ -76,9 +76,6 @@ export function offerMoment(id: string, moment: Moment) {
   };
 }
 
-/** The start last taken from a link, which its file may turn out not to have. */
-export let taken: { id: string; start: number } | undefined;
-
 /** `id` is starting to play: where its link says to, if one is waiting. */
 export function takeMoment(id: string): number | undefined {
   const offer = offered.peek();
@@ -95,7 +92,6 @@ export function takeMoment(id: string): number | undefined {
   const { end, start } = offer;
   offered.value = null;
   clip.value = end === undefined ? null : { id, start, end, phase: 'playing' };
-  taken = { id, start };
   return start;
 }
 
