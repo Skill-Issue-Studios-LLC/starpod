@@ -237,6 +237,29 @@ describe('a cast naming one episode by feed id and by slug', () => {
   });
 });
 
+describe('a cast that lists the episodes it speaks for', () => {
+  it('leaves one with no appearances without people, whatever the feed and the config say', async () => {
+    vi.resetModules();
+    vi.doMock('virtual:starpod/cast', () => ({
+      name: 'complete',
+      keys: undefined,
+      default: async () => ({
+        ...cast,
+        episodes: ['guid-1', 'guid-2', 'four', 'guid-gone']
+      })
+    }));
+    const { peopleBySlug } = await import('starpod/src/lib/people');
+    const people = await peopleBySlug();
+    expect(people.get('one')).toHaveLength(3);
+    expect(people.get('two')).toEqual([]);
+    expect(people.get('four')).toHaveLength(1);
+    // Not listed: the hosts, as ever.
+    expect(people.get('three')).toHaveLength(2);
+    expect(people.size).toBe(5);
+    vi.doUnmock('virtual:starpod/cast');
+  });
+});
+
 describe('a cast source that returns null', () => {
   it('fails the build rather than building without a cast', async () => {
     vi.resetModules();
