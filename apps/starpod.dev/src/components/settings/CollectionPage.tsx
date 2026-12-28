@@ -2,7 +2,7 @@
 // and the words that add new ones by themselves.
 import { useMemo, useRef, useState } from 'preact/hooks';
 
-import { addedByTitle, moved } from '../../lib/collections';
+import { addedByTitle, byDate, moved } from '../../lib/collections';
 import { matchProblem } from '../../lib/fields';
 import type { ShowCollection } from '../../server/model';
 import { EpisodeLine, episodeName, type EpisodeOption, EpisodeSearch } from './episodes';
@@ -43,10 +43,6 @@ export default function CollectionPage(props: {
   const total = listed.length + added.length;
   const place = (id: string, before: string) =>
     change((c) => ({ episodes: moved(c.episodes, c.episodes.indexOf(id), c.episodes.indexOf(before)) }));
-  const inFeedOrder = (ids: string[]) => {
-    const wanted = new Set(ids);
-    return episodes.filter(({ id }) => wanted.has(id)).map(({ id }) => id);
-  };
   const match = collection.match?.[0];
 
   return (
@@ -148,13 +144,13 @@ export default function CollectionPage(props: {
             )}
             {listed.length > 1 && (
               <div class="flex gap-5">
-                <button type="button" class={textButton} onClick={() => change((c) => ({ episodes: inFeedOrder(c.episodes) }))}>
+                <button type="button" class={textButton} onClick={() => change((c) => ({ episodes: byDate(c.episodes, episodes) }))}>
                   Oldest first
                 </button>
                 <button
                   type="button"
                   class={textButton}
-                  onClick={() => change((c) => ({ episodes: inFeedOrder(c.episodes).toReversed() }))}
+                  onClick={() => change((c) => ({ episodes: byDate(c.episodes, episodes, true) }))}
                 >
                   Newest first
                 </button>
@@ -167,7 +163,7 @@ export default function CollectionPage(props: {
               label={collection.title || 'the collection'}
               newest={newest}
               chosen={new Set(collection.episodes)}
-              onAdd={(ids) => change((c) => ({ episodes: [...c.episodes, ...inFeedOrder(ids)] }))}
+              onAdd={(ids) => change((c) => ({ episodes: [...c.episodes, ...byDate(ids, episodes)] }))}
             />
           </section>
 

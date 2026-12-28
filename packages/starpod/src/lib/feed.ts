@@ -16,9 +16,10 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
-// Text even when it reads as a number: a guid must stay as the feed writes
-// it ("007", 22 digits), since listeners' saved positions are kept under it.
-const TEXT_ONLY = new Set(['guid', 'podcast:funding', 'podcast:person']);
+// Text even when it reads as a number or as `true`: a guid must stay as the
+// feed writes it ("007", 22 digits), since listeners' saved positions are kept
+// under it.
+const TEXT_ONLY = new Set(['guid', 'itunes:keywords', 'podcast:funding', 'podcast:person']);
 
 const parser = new XMLParser({
   attributeNamePrefix: '',

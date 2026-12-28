@@ -119,7 +119,7 @@ export function draftProblems(draft: ShowSettings): Problem[] {
     const who = collection.title.trim() || 'A collection';
     const field = `collections.${collection.slug}`;
     if (!collection.title.trim()) problems.push({ section: 'collections', field: `${field}.title`, message: `${who} needs a name.` });
-    const message = collection.match && matchProblem(collection.match[0] ?? '');
+    const message = collection.match?.map(matchProblem).find(Boolean);
     if (message) problems.push({ section: 'collections', field: `${field}.match`, message: `${who}, new episodes: ${message}` });
   }
   (draft.links ?? []).forEach((link, index) => {

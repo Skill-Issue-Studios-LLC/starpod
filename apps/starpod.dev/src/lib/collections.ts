@@ -20,6 +20,19 @@ export function countOf(collection: ShowCollection, episodes: readonly FeedEpiso
   return episodes.filter(({ id }) => listed.has(id)).length + addedByTitle(collection, episodes).length;
 }
 
+/**
+ * `ids` by date. `episodes` are oldest first; an id that is none of them keeps
+ * its place, since the feed may have it again later.
+ */
+export function byDate(ids: readonly string[], episodes: readonly FeedEpisode[], newestFirst = false): string[] {
+  const wanted = new Set(ids);
+  const sorted = episodes.flatMap(({ id }) => (wanted.has(id) ? id : []));
+  if (newestFirst) sorted.reverse();
+  const known = new Set(sorted);
+  const next = sorted.values();
+  return ids.map((id) => (known.has(id) ? next.next().value! : id));
+}
+
 /** `ids` with the one at `from` moved to `to`. */
 export function moved<T>(ids: readonly T[], from: number, to: number): T[] {
   const rest = ids.toSpliced(from, 1);

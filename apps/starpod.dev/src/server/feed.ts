@@ -4,6 +4,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
+import { oldestFirst, playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
@@ -133,7 +134,7 @@ const Episodes = v.array(
     title: v.optional(PlainText, ''),
     /** NaN when the feed's date doesn't parse. */
     published: v.optional(v.union([v.number(), v.nan()])),
-    enclosures: v.array(v.object({ url: v.optional(v.string()), type: v.optional(v.string()) })),
+    enclosures: v.array(v.object({ url: v.string(), type: v.optional(v.string()) })),
     people: v.optional(
       v.array(
         v.object({
@@ -152,18 +153,21 @@ const Episodes = v.array(
 );
 
 /**
- * Every episode, oldest first, keyed exactly as Starpod keys them: the
- * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
- * left out, as Starpod leaves them off the site.
+ * Every episode, oldest first, in the order and with the ids Starpod gives
+ * them: the <guid> as Starpod reads it, else the audio enclosure's URL.
+ * Trailers and items with nothing to play are left out, as Starpod leaves
+ * them off the site.
  */
 export function parseEpisodes(xml: string): FeedEpisode[] {
-  return v
-    .parse(Episodes, parseStarpodFeed(xml).items)
+  const items = v.parse(Episodes, parseStarpodFeed(xml).items);
+  const dated = items.map(({ published, itunes_episode }) => ({ published, itunes_episode: Number(itunes_episode) || undefined }));
+  return oldestFirst(dated)
+    .map(([index]) => items[index]!)
     .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }) => {
-      if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
-      const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
-      const id = guid ?? audio?.url;
-      if (!id) return [];
+      const files = playable(enclosures);
+      if (itunes_episodeType?.toLowerCase() === 'trailer' || !files.length) return [];
+      const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0]!;
+      const id = guid ?? audio.url;
       const keywords = itunes_keywords.split(',').map((word) => word.trim()).filter(Boolean);
       return [
         {
@@ -175,8 +179,7 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
           ...(keywords.length > 0 && { keywords })
         }
       ];
-    })
-    .toSorted((a, b) => a.published - b.published);
+    });
 }
 
 const AppleSearch = v.object({
