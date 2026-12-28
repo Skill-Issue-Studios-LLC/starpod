@@ -2,8 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FakeHlsModule, FakeMedia, settled } from './fake-media';
 
-const ORDERS = Number(process.env.ORDERS ?? 400);
-const SEED = process.env.SEED ? Number(process.env.SEED) : undefined;
+function wholeNumber(name: 'ORDERS' | 'SEED', least: number) {
+  const given = process.env[name];
+  if (!given) {
+    return undefined;
+  }
+  const number = Number(given);
+  if (!Number.isSafeInteger(number) || number < least) {
+    throw new Error(`${name} must be a whole number, ${least} or more, not "${given}"`);
+  }
+  return number;
+}
+const ORDERS = wholeNumber('ORDERS', 1) ?? 400;
+const SEED = wholeNumber('SEED', 0);
 
 const FEED_LENGTH = 1000;
 const RESUMES_AFTER_SECONDS = 30;
@@ -141,18 +152,19 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
   let medium: Step['medium'] = 'watch';
   let queue: Id[] = [];
   let moved = false;
-  const own = new Map(IDS.map((each) => [each, new Set([0])]));
+  const own = new Map(IDS.map((each) => [each, [0]]));
   const failedAt = new Map<Id, number>();
   let withdraw: (() => void) | undefined;
 
   const savedAt = (of: Id) => Number(localStorage.getItem(PLACE + of) ?? 0);
-  const resume = (of: Id) => (savedAt(of) > RESUMES_AFTER_SECONDS ? savedAt(of) : 0);
+  const ownPlace = (of: Id) => (own.get(of)!.includes(savedAt(of)) ? savedAt(of) : own.get(of)!.at(-1)!);
+  const resume = (of: Id) => (ownPlace(of) > RESUMES_AFTER_SECONDS ? ownPlace(of) : 0);
   const waitsForHls = () => id === 'stream' && medium === 'watch' && !hls.arrived;
   const ready = () => media.ready && !media.error && !waitsForHls();
   const over = () => ready() && at >= EPISODES[id!].length;
   const beHere = () => {
     if (!clip) {
-      [-1, 0, 1].forEach((near) => own.get(id!)!.add(Math.max(0, Math.floor(at) + near)));
+      own.get(id!)!.push(...[-1, 1, 0].map((near) => Math.max(0, Math.floor(at) + near)));
     }
   };
   const takeLink = () => {
@@ -166,6 +178,9 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     clip = end === undefined ? undefined : { start, end, phase: 'playing' };
     offer = undefined;
     ownPlaceBeforeLink = resume(id!);
+    if (clip) {
+      own.set(id!, [ownPlace(id!)]);
+    }
     at = start;
     fromLink = true;
     moved = !clip;
@@ -194,7 +209,7 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     if (clip) {
       clip.phase = 'over';
     } else {
-      own.get(id!)!.add(0);
+      own.get(id!)!.push(0);
     }
     if (phase === 'playing') {
       return;
@@ -402,7 +417,7 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
         }
         moved = false;
       }
-      own.set(step.id, new Set([step.at]));
+      own.set(step.id, [step.at]);
       localStorage.setItem(PLACE + step.id, String(step.at));
     },
     close: () => window.dispatchEvent(new Event('pagehide'))
@@ -413,13 +428,16 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       return { rule: 'play or pause', what: `the player says ${playing ? 'paused' : 'playing'}` };
     }
     for (const each of IDS) {
-      if (!own.get(each)!.has(savedAt(each))) {
-        return { rule: 'saved place', what: `"${each}" is saved at ${savedAt(each)}, where the listener never was` };
+      const places = own.get(each)!;
+      const saved = places.lastIndexOf(savedAt(each));
+      if (saved < 0) {
+        const what =
+          clip && each === id
+            ? `a clip moves the saved place of "${each}" from ${places.at(-1)} to ${savedAt(each)}`
+            : `"${each}" is saved at ${savedAt(each)}, not where the listener was last`;
+        return { rule: 'saved place', what };
       }
-      const isAtTheStart = each === id && at < 1;
-      if (savedAt(each) > 1 && !isAtTheStart) {
-        own.get(each)!.delete(0);
-      }
+      places.splice(0, saved);
     }
     if (!id || media.waiting) {
       return;
