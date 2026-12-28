@@ -16,19 +16,16 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
-// Text even when it reads as a number: a guid must stay as the feed writes
-// it ("007", 22 digits), since listeners' saved positions are kept under it,
-// and so must a title ("3.10").
-const TEXT_ONLY = new Set(['guid', 'media:title', 'podcast:funding', 'podcast:person', 'title']);
-
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
+  // Text stays as the feed writes it, even when it reads as a number or as
+  // `true`: a title ("3.10"), or a guid ("007", 22 digits), since listeners'
+  // saved positions are kept under it.
+  parseTagValue: false,
   processEntities,
-  // null leaves the text as it is; the value itself lets it become a number.
-  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
@@ -40,18 +37,17 @@ const list = (value: Node): Array<Node> =>
 
 /**
  * An element's text, whether or not it has attributes: '' when it is empty,
- * undefined when it isn't there. The first one's when it is repeated.
+ * undefined when it isn't there. The first with some when it is repeated.
  */
 const text = (value: Node) => {
-  const [node] = list(value);
-  return typeof node === 'object' ? (node.$text ?? '') : node;
+  const texts = list(value).map((node) =>
+    typeof node === 'object' ? (node.$text ?? '') : node
+  );
+  return texts.find(Boolean) ?? texts[0];
 };
 
 /** An element's text if it has some. */
-const textIn = (value: Node): string | undefined => {
-  const found = `${text(value) ?? ''}`;
-  return found === '' ? undefined : found;
-};
+const textIn = (value: Node): string | undefined => text(value) || undefined;
 
 export interface FeedVideo {
   src: string;
@@ -153,7 +149,11 @@ export function parseFeed(xml: string) {
   return {
     title: textIn(channel.title) ?? '',
     description: textIn(channel.description) ?? '',
-    link: channel.link?.href ?? channel.link,
+    // RSS gives the address as the tag's text, Atom as its href.
+    link:
+      list(channel.link)
+        .map((link) => webUrl(link.href ?? textIn(link)))
+        .find(Boolean) ?? '',
     image:
       [
         ...list(channel.image).map(({ url }) => textIn(url)),
@@ -166,12 +166,7 @@ export function parseFeed(xml: string) {
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      // A field's text, which may be the number 0; undefined when it is empty.
-      const textField = (name: string): Node => {
-        const found = text(item[name]);
-        return found === '' ? undefined : found;
-      };
-      const number = textField('itunes:episode');
+      const number = Number(textIn(item['itunes:episode'])?.trim() || NaN);
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
@@ -192,13 +187,12 @@ export function parseFeed(xml: string) {
           ...list(item['media:thumbnail']),
           ...list(item['media:content'])
         ].filter((enclosure) => enclosure.url),
-        // Show notes are text even when they read as a number.
         content_encoded: textIn(item['content:encoded']),
         podcast_transcript: list(item['podcast:transcript']).filter(({ url }) => url),
-        itunes_summary: textField('itunes:summary'),
-        itunes_duration: textField('itunes:duration'),
+        itunes_summary: textIn(item['itunes:summary']),
+        itunes_duration: textIn(item['itunes:duration']),
         // Only a number numbers it: not "S01E02".
-        itunes_episode: typeof number === 'number' ? number : undefined,
+        itunes_episode: Number.isFinite(number) ? number : undefined,
         itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
         itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
