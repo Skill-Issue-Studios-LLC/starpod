@@ -64,7 +64,7 @@ export const platform: Platform = {
       : fakeBilling,
   mailer: resend
     ? onFirstCall(async () =>
-        (await import('./resend-mailer')).resendMailer(resend, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.dev>')
+        (await import('./resend-mailer')).resendMailer(resend, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.studio>')
       )
     : fakeMailer,
   storage: blob ? onFirstCall(async () => (await import('./blob-storage')).blobStorage(blob)) : fakeStorage,

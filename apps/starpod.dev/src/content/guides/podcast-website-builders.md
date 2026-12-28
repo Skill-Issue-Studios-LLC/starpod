@@ -47,4 +47,4 @@ PodView costs less and offers AI transcripts. Podpage and PodView can use the vi
 - Buzzsprout: [custom website URL](https://www.buzzsprout.com/help/11-custom-website-url), the transcript on [Podnews Weekly Review's site](https://weekly.podnews.net/)
 - Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [example site](https://whiskey.fm)
 
-If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.
+If something here is out of date, email [hello@starpod.studio](mailto:hello@starpod.studio) and we will fix it.

@@ -2,7 +2,7 @@
 // and llms.txt.
 
 // Custom work is quoted by email; Standard signs up through /app.
-export const CONTACT = 'hello@starpod.dev';
+export const CONTACT = 'hello@starpod.studio';
 export const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
 export const PRICE = 19;
 

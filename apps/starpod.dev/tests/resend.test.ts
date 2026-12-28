@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { resendMailer } from '../src/server/platform/resend-mailer';
 
-const mailer = resendMailer('re_test', 'Starpod <signin@mail.starpod.dev>');
+const mailer = resendMailer('re_test', 'Starpod <signin@mail.starpod.studio>');
 const respond = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
