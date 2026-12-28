@@ -1342,6 +1342,34 @@
   --r: var(--r-card);
 }
 
+/* Opened from the phone's tab bar, the panel makes a short rise and fades in.
+   Only opacity and translate move, so it stays smooth while the keyboard
+   opens. */
+.sp-pal[data-rise] .sp-box {
+  --r: var(--r-card);
+  --also:
+    opacity calc(0.2s * var(--slomo)) ease-out,
+    translate calc(0.3s * var(--slomo)) var(--ease-out);
+}
+
+.sp-pal[data-rise]:not([data-state='open']) .sp-box {
+  opacity: 0;
+  translate: 0 16px;
+}
+
+/* It leaves faster than it came, and the scrim with it. */
+.sp-pal[data-rise][data-state='closing'] {
+  &::backdrop {
+    transition-duration: calc(0.15s * var(--slomo));
+  }
+
+  .sp-box {
+    --also:
+      opacity calc(0.15s * var(--slomo)) ease-out,
+      translate calc(0.15s * var(--slomo)) ease-out;
+  }
+}
+
 /* Rows sit 8px inside the panel, so their corners (--r, in the markup)
    are the panel's less 8. */
 .sp-row {
