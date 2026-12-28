@@ -117,6 +117,10 @@ export function dequeue(id: string) {
   }
 }
 
+/** What an episode's Up next button does, for its tooltip. */
+export const queueTitle = (queued: boolean) =>
+  queued ? 'Remove from Up next' : 'Play after the current episode';
+
 /** Move a queued episode to `index` (clamped to the queue). */
 export function moveInQueue(id: string, index: number) {
   const rest = queue.value.filter((queued) => queued.id !== id);

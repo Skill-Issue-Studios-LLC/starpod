@@ -20,6 +20,10 @@
     color: inherit;
   }
 
+  :root .xp-queue[aria-pressed='true']::before {
+    background: HighlightText;
+  }
+
   /* The stage divider's grip, the one sign that it can be dragged. */
   :root .stage .ep-split::after {
     background: CanvasText;
@@ -31,6 +35,11 @@
     background: Highlight;
   }
 
+  /* On the artwork's link, but not a link's color: they say what it is. */
+  :root .xp-chip {
+    color: CanvasText;
+  }
+
   /* Icons painted as a filled mask. */
   .platform-icon {
     background: LinkText !important;
@@ -38,7 +47,7 @@
 
   .search-icon,
   :root .xp-chip-kind::before,
-  :root .xp-more::after {
+  :root .xp-queue::before {
     background: CanvasText;
   }
 
