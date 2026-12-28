@@ -167,8 +167,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   lock is busy or the lookup is older than the plan, so that Polar sends the
   event again. An end that a reading finds is saved, so if the save after a
   revocation fails, or Polar's answer to it is lost, the first one's next event
-  puts the plan right without the revoked one's. The first is kept even while it is paused or past due. One that
-  has ended, or is set to end with its period, doesn't count, so canceling and
+  puts the plan right without the revoked one's. One gap is left: if Publish
+  finds two subscriptions and fails before it revokes one, and none of their
+  events arrive, both bill until the next event, and pressing Publish again
+  doesn't look. If only the save after the revocation fails, the plan names
+  the revoked one until then. A renewal sends none of the events that Studio
+  listens for, so that can take long.
+  The first is kept even while it is paused or past due. One that has ended, or is set to end with its period, doesn't count, so canceling and
   subscribing again works. Only a subscription whose checkout has `onlyOne` in
   its metadata is ever revoked for being second, so two that a show had before
   that both stay, and both bill. To find those, and settle each with its owner:
