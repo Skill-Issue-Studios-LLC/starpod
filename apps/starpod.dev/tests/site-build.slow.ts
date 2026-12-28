@@ -26,7 +26,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
   const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
-    { url: 'https://fixture.starpod.dev' },
+    { url: 'https://fixture.starpod.studio' },
     {
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',

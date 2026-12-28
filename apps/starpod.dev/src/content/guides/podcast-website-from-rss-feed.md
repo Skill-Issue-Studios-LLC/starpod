@@ -25,11 +25,11 @@ None of them is required. A feed with only audio still makes a full site. If a t
 
 ## 3. Build the site
 
-[Starpod](https://starpod.dev) builds a podcast website from the feed. The transcript highlights the line being spoken and every line seeks the player, video from the feed plays on the episode page, and the player keeps going as listeners move between pages. Starpod is open source under the MIT license, so there are two ways to run it.
+[Starpod](https://starpod.studio) builds a podcast website from the feed. The transcript highlights the line being spoken and every line seeks the player, video from the feed plays on the episode page, and the player keeps going as listeners move between pages. Starpod is open source under the MIT license, so there are two ways to run it.
 
 **Hosted by Starpod, for $19 a month.**
 
-1. [Sign in and paste your feed URL](/app). You can preview your site for free, and it goes live at `yourshow.starpod.dev` when you start the Standard plan.
+1. [Sign in and paste your feed URL](/app). You can preview your site for free, and it goes live at `yourshow.starpod.studio` when you start the Standard plan.
 2. Add your hosts, platform links and colors on your settings page.
 3. Connect a domain you already own. We set up HTTPS.
 

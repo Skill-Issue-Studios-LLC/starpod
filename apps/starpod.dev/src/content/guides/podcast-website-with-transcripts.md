@@ -27,7 +27,7 @@ We checked those tools' own documentation and live customer sites in December 20
 
 ## How Starpod does it
 
-[Starpod](https://starpod.dev) reads the transcript from your feed. The line being spoken appears in large type next to the video or artwork, and the full transcript is on the page below it. Clicking a timestamp starts the episode there. A switch gives more room to the video or to the words.
+[Starpod](https://starpod.studio) reads the transcript from your feed. The line being spoken appears in large type next to the video or artwork, and the full transcript is on the page below it. Clicking a timestamp starts the episode there. A switch gives more room to the video or to the words.
 
 Try it on an [episode of Whiskey Web and Whatnot](https://whiskey.fm/openai-nerfed-your-tokens). Press play and watch the text.
 
