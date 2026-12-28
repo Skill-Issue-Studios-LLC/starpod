@@ -1,20 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { e2eServer } from './tests/e2e/server';
+
 // The suite runs against the fixture site in tests/fixture-site, a small
 // made-up show whose feed and media are answered from tests/fixture-site/feed
 // (by MSW in the build, and by tests/e2e/fixture.ts in the browser), never the
-// network. It has its own default port, so it never meets the whiskey.fm dev
-// server on 4321.
-const port = process.env.E2E_PORT || '4400';
-const baseURL = `http://localhost:${port}`;
+// network.
+//
 // CI's build job leaves the built site in tests/fixture-site/dist. Locally the
 // suite builds it first; E2E_DEV=1 runs the dev server instead, for
 // iterating. --ignore-lock keeps the dev server in the foreground, where
 // Playwright can own it: Astro 7 backgrounds `astro dev` when an AI agent
 // runs it.
-const siteCommand = process.env.E2E_DEV
-  ? `pnpm dev --port ${port} --ignore-lock`
-  : `${process.env.CI ? '' : 'pnpm build:site && '}PORT=${port} pnpm start`;
+const { baseURL, webServer } = e2eServer(import.meta.dirname, (port) =>
+  process.env.E2E_DEV
+    ? `pnpm dev --port ${port} --ignore-lock`
+    : `${process.env.CI ? '' : 'pnpm build:site && '}PORT=${port} pnpm start`
+);
 
 /**
  * Read environment variables from file.
@@ -86,10 +88,8 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: siteCommand,
+    ...webServer,
     cwd: 'tests/fixture-site',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
     timeout: 180 * 1000
   }
 });

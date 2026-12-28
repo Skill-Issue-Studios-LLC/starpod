@@ -40,8 +40,9 @@ spoken.
 - **E2E tests only:** `pnpm test:e2e` (Playwright; builds and serves the
   fixture site in `tests/fixture-site`, see Testing). `E2E_DEV=1` serves it
   with the dev server instead, for iterating.
-- **E2E on another port:** `E2E_PORT=4340 pnpm test:e2e` (default 4400, where
-  outside CI Playwright reuses whatever server is running; use a free port in a worktree)
+- **E2E ports:** each checkout has its own default port, so worktrees can run
+  the suite at once. A run stops if its port is taken; `E2E_PORT` picks another.
+  `E2E_REUSE=1` tests the server already running on the port, whoever's it is.
 - **whiskey.fm preview:** a pull request that changes `packages/` gets a
   Vercel preview of the real whiskey.fm site (the `www-starpod` repo) built
   with its packages, linked in a comment
