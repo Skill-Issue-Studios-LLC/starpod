@@ -1,5 +1,6 @@
 import { navigate } from 'astro:transitions/client';
 import { computed } from '@preact/signals';
+import type { TargetedMouseEvent } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
@@ -403,6 +404,20 @@ let opener: HTMLElement | null = null;
 /** The island's body toggles the card and the home it came from. */
 function toggleCard() {
   go(islandAt.value === 'card' ? islandBack.value : 'card');
+}
+
+/**
+ * The card's way to the episode's page: the card closes over the page coming
+ * in, or shows it, when that page is the one already open.
+ */
+function openEpisode(event: TargetedMouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  if (event.currentTarget.pathname === location.pathname.replace(/\/$/, '')) {
+    event.preventDefault();
+  }
+  go(islandBack.value);
 }
 
 /** The floating picture's own bar: what it is, where it goes, and how to leave it. */
@@ -977,6 +992,7 @@ export default function Island() {
           <a
             class="island-open hidden w-max items-center gap-1.5 text-sm font-semibold text-muted no-underline decoration-auto transition-colors hover:text-ink"
             href={href}
+            onClick={openEpisode}
           >
             Open the episode
             <ArrowOutIcon size={14} />
