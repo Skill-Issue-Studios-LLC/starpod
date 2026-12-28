@@ -10,8 +10,7 @@
   :root .xp-seg label:has(:checked),
   .medium-option[aria-checked='true'],
   :root .ep-presets [aria-pressed='true'],
-  :root .xp-pick[aria-pressed='true'],
-  :root .xp-queue[aria-pressed='true'] {
+  :root .xp-pick[aria-pressed='true'] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
@@ -27,14 +26,18 @@
     background: Highlight;
   }
 
+  /* On the artwork's link, but not a link's color: they say what it is. */
+  :root .xp-chip {
+    color: CanvasText;
+  }
+
   /* Icons painted as a filled mask. */
   .platform-icon {
     background: LinkText !important;
   }
 
   .search-icon,
-  :root .xp-chip-kind::before,
-  :root .xp-more::after {
+  :root .xp-chip-kind::before {
     background: CanvasText;
   }
 

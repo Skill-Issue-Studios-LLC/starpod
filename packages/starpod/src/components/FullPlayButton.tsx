@@ -116,18 +116,39 @@ export function playableOf(li: HTMLElement): PlayableEpisode {
   } as PlayableEpisode;
 }
 
+/** A press on a card plays its episode or, anywhere but on a control, goes to
+ * its page as its title does. */
+function press(event: MouseEvent) {
+  const target = event.target as Element;
+  const li = target.closest<HTMLElement>('.xp-card');
+  if (!li) {
+    return;
+  }
+  if (target.closest('.xp-disc [data-static]')) {
+    playEpisode(playableOf(li));
+  } else if (!target.closest('a, button')) {
+    // (With its modifier keys, so a new tab is still a new tab.)
+    li.querySelector('.xp-title a')!.dispatchEvent(
+      new MouseEvent('click', event)
+    );
+  }
+}
+
 /**
- * The card whose episode is loaded gets the live play control (pause, the
- * on-air levels, buffering; it marks its card current and playing). Every
- * other card's disc is plain markup until it is pressed. `changed` hears
+ * Bring a list of cards to life: what a press does, and the live play
+ * control (pause, the on-air levels, buffering; it marks its card current and
+ * playing) on the card whose episode is loaded.
+ * Every other card's disc is plain markup until it is pressed. `changed` hears
  * which card is live, before its control is made. Returns how to stop.
  */
-export function keepLiveDisc(
-  cards: Array<HTMLElement>,
+export function startCards(
+  list: HTMLElement,
   changed: (live: HTMLElement | null) => void
 ): () => void {
+  const cards = [...list.querySelectorAll<HTMLElement>('.xp-card')];
+  list.addEventListener('click', press);
   const byId = new Map(cards.map((li) => [li.dataset.id, li]));
-  const playOf = (li: HTMLElement) => li.querySelector<HTMLElement>('.xp-play')!;
+  const playOf = (li: HTMLElement) => li.querySelector<HTMLElement>('.xp-disc')!;
   const resting = new Map<HTMLElement, Element>();
   let live: HTMLElement | null = null;
   const stop = effect(() => {

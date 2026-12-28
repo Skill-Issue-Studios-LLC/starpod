@@ -819,8 +819,8 @@ export default function Island() {
       } else {
         return;
       }
-      // Handled here, so nothing else acts on it (the explorer's close-up
-      // behind the card, say): listened for first, on the window's capture.
+      // Handled here, so nothing else acts on it: listened for first, on the
+      // window's capture.
       event.preventDefault();
       event.stopPropagation();
     };
