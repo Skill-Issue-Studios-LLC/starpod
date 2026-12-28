@@ -3,6 +3,7 @@
 // turns Publish into Standard's checkout.
 import { useEffect, useState } from 'preact/hooks';
 
+import { errorOf } from '../../lib/api-error';
 import { sameSettings } from '../../lib/same-settings';
 import type { Deployment, ShowSettings, Target } from '../../server/model';
 
@@ -15,12 +16,6 @@ export type Build =
   | { state: 'conflict'; message: string };
 
 const POLL_MS = 1500;
-
-async function errorOf(response: Response | null) {
-  if (!response) return 'We could not reach Starpod. Check your connection and try again.';
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  return body.error ?? 'Something went wrong on our side. Try again.';
-}
 
 export function useBuilds(
   showId: string,

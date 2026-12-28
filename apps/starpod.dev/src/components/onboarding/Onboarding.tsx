@@ -1,6 +1,7 @@
 // /app/new: name your show, see it come back, pick an address, go.
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { errorOf } from '../../lib/api-error';
 import { deadListing } from '../../lib/dead-listing';
 import { slugProblem } from '../../lib/slug';
 import type { Match } from '../../server/find-show';
@@ -29,16 +30,10 @@ type SlugCheck =
   | { state: 'checking' }
   | { state: 'available' }
   | { state: 'taken'; reason: string }
-  | { state: 'failed' };
+  | { state: 'failed'; message: string };
 
 const list = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-
-const UNREACHED = 'We could not reach Starpod. Check your connection and try again.';
-
-const errorOf = async (response: Response) =>
-  ((await response.json().catch(() => ({}))) as { error?: string }).error ??
-  'Something went wrong on our side. Try again.';
 
 export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
   const [step, setStep] = useState<Step>({ kind: 'ask' });
@@ -75,7 +70,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
     // The body can still fail to arrive after good headers; let them try again.
     const answer = response?.ok ? ((await response.json().catch(() => null)) as Answer | null) : null;
     if (!answer) {
-      const reason = response && !response.ok ? await errorOf(response) : UNREACHED;
+      const reason = await errorOf(response?.ok ? null : response);
       const refused = picked && response?.status === 422;
       setStep({ kind: 'ask', error: refused ? deadListing(picked.title, reason) : reason });
     } else if ('matches' in answer) {
@@ -109,7 +104,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
             setStep({
               ...step,
               creating: false,
-              error: response ? await errorOf(response) : 'We could not reach Starpod. Try again.'
+              error: await errorOf(response)
             });
           }}
         />
@@ -252,7 +247,8 @@ function Confirm(props: {
         : null;
       if (controller.signal.aborted) return;
       if (!result) {
-        setCheck({ state: 'failed' });
+        const message = await errorOf(response?.ok ? null : response);
+        if (!controller.signal.aborted) setCheck({ state: 'failed', message });
         return;
       }
       setCheck(result.available ? { state: 'available' } : { state: 'taken', reason: result.reason ?? 'Taken.' });
@@ -328,7 +324,7 @@ function Confirm(props: {
           {check.state === 'taken' && <span class="text-iris">{check.reason}</span>}
           {check.state === 'failed' && (
             <span class="text-iris">
-              We could not check this address.{' '}
+              {check.message}{' '}
               <button type="button" class={textButton} onClick={() => setAttempt((n) => n + 1)}>
                 Check again
               </button>
