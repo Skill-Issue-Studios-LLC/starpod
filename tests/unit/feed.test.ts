@@ -166,8 +166,15 @@ describe("an item's text", () => {
     ).toBe('3.10');
   });
 
-  it('has no number from an episode field that is not one', () => {
-    expect(itemOf('<itunes:episode>S01E02</itunes:episode>').itunes_episode).toBeUndefined();
+  it.each(['S01E02', '0x1F', '1e3', '1.5', '-1', '9'.repeat(400)])(
+    'has no number from the episode field %s',
+    (field) => {
+      expect(itemOf(`<itunes:episode>${field}</itunes:episode>`).itunes_episode).toBeUndefined();
+    }
+  );
+
+  it('reads a padded episode number', () => {
+    expect(itemOf('<itunes:episode> 007 </itunes:episode>').itunes_episode).toBe(7);
   });
 
   it('gives the episode type in lower case', () => {

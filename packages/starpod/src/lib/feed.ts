@@ -166,7 +166,7 @@ export function parseFeed(xml: string) {
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      const number = Number(textIn(item['itunes:episode'])?.trim() || NaN);
+      const number = textIn(item['itunes:episode'])?.trim() ?? '';
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
@@ -191,8 +191,8 @@ export function parseFeed(xml: string) {
         podcast_transcript: list(item['podcast:transcript']).filter(({ url }) => url),
         itunes_summary: textIn(item['itunes:summary']),
         itunes_duration: textIn(item['itunes:duration']),
-        // Only a number numbers it: not "S01E02".
-        itunes_episode: Number.isFinite(number) ? number : undefined,
+        // Only a whole number numbers it: not "S01E02", "1.5" or "1e3".
+        itunes_episode: /^\d{1,15}$/.test(number) ? Number(number) : undefined,
         itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
         itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
