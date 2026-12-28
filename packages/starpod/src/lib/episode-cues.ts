@@ -84,8 +84,13 @@ export async function getEpisodeTranscript(
   if (site) {
     return { from: 'site', ...site };
   }
-  const paragraphs = await getRssTranscriptParagraphs(episode);
-  const text = await getRssTranscriptText(episode);
+  // A build keeps this answer for all its pages, so it retries a failed
+  // download before it settles for none. In dev, a reload is the retry.
+  let paragraphs = await getRssTranscriptParagraphs(episode);
+  for (let retries = import.meta.env.DEV ? 0 : 2; !paragraphs && retries; retries--) {
+    paragraphs = await getRssTranscriptParagraphs(episode);
+  }
+  const text = paragraphs && (await getRssTranscriptText(episode));
   return paragraphs && text ? { from: 'feed', paragraphs, text } : null;
 }
 

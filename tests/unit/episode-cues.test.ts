@@ -239,4 +239,44 @@ describe('getEpisodeTranscript', () => {
       text: 'Hello there.'
     });
   });
+
+  describe('when downloads fail', () => {
+    const cannedFetch = (failures: number) => {
+      const fetchMock = vi.fn(async () => {
+        if (fetchMock.mock.calls.length <= failures) {
+          throw new Error('network down');
+        }
+        return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nAt last.\n', {
+          headers: { 'content-type': 'text/vtt' }
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const flaky = (name: string) =>
+      ({
+        episodeNumber: '14',
+        transcriptUrl: `https://example.com/${name}.vtt`,
+        transcriptType: 'text/vtt'
+      }) as Episode;
+
+    it.each([1, 2])('keeps what a build downloads after %i failed tries', async (failures) => {
+      vi.stubEnv('DEV', false);
+      const fetchMock = cannedFetch(failures);
+
+      expect(await getEpisodeTranscript(flaky(`flaky-build-${failures}`))).toMatchObject({
+        from: 'feed',
+        paragraphs: [{ text: 'At last.' }],
+        text: 'At last.'
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(failures + 1);
+    });
+
+    it('tries once for a dev request', async () => {
+      const fetchMock = cannedFetch(Infinity);
+
+      expect(await getEpisodeTranscript(flaky('flaky-dev'))).toBeNull();
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+  });
 });
