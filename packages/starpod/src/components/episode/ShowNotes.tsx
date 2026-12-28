@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { seekChipAttributes } from '../../lib/seek-chip.mjs';
+import { NOT_TIME_OF_DAY } from '../../lib/time-of-day';
 import { seekToEpisode, type PlayableEpisode } from '../state';
 
 type Props = {
@@ -11,7 +12,10 @@ type Props = {
 
 // A timestamp, optionally wrapped in brackets as older notes wrote them:
 // `12:34`, `(12:34)`, `[1:02:03]`.
-const TIMESTAMP = /([([]\s*)?\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b(\s*[)\]])?/g;
+const TIMESTAMP = new RegExp(
+  String.raw`([([]\s*)?\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b(\s*[)\]])?${NOT_TIME_OF_DAY}`,
+  'gi'
+);
 const PAIRS: Record<string, string> = { '(': ')', '[': ']' };
 
 /**
