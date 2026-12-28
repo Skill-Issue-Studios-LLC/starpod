@@ -218,3 +218,22 @@ test("the home page's archive answers before its images have loaded", async ({
   await expect(page).toHaveURL(/#kind=video$/);
   await expect(page.locator('.xp-card[data-current]')).toHaveCount(1);
 });
+
+test('a reload far down a sorted archive comes back to its place', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName === 'firefox', 'Firefox loses the place either way');
+  await page.goto('/#sort=oldest');
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page.waitForLoadState('load');
+  await page.evaluate(() => scrollTo({ top: 2600, behavior: 'instant' }));
+  const top = () => page.evaluate(() => scrollY);
+  // The router has noted the place, which it does once scrolling ends.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.scrollY ?? 0))
+    .toBeGreaterThan(2000);
+  await page.reload();
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await expect.poll(top).toBeGreaterThan(2000);
+});
