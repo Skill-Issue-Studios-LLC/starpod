@@ -109,6 +109,16 @@ export function draftProblems(draft: ShowSettings): Problem[] {
     if (message) {
       problems.push({ section: 'sponsors', field: `sponsors.${sponsor.id}.url`, message: `${who}: ${message}` });
     }
+    for (const [id, url] of Object.entries(sponsor.links ?? {})) {
+      const message = urlProblem(url);
+      if (message) {
+        problems.push({
+          section: 'sponsors',
+          field: `sponsors.${sponsor.id}.links.${id}`,
+          message: `${who}’s link on one episode: ${message}`
+        });
+      }
+    }
   }
   (draft.links ?? []).forEach((link, index) => {
     if (!link.label.trim() || !link.href.trim()) {

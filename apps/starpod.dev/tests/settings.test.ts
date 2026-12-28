@@ -105,6 +105,8 @@ test('draft problems name the field to fix', () => {
   // A path on the site is a fine link; a feed needs a web address.
   expect(draftProblems({ ...draft, links: [{ label: 'About', href: '/about' }] })).toEqual([]);
   expect(draftProblems({ ...draft, rssFeed: 'not a url' }).map((p) => p.field)).toEqual(['rssFeed']);
+  const acme = { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e1'], links: { e1: 'nope' } };
+  expect(draftProblems({ ...draft, sponsors: [acme] }).map((p) => p.field)).toEqual(['sponsors.acme.links.e1']);
 });
 
 test('changes are listed in the settings page’s words', () => {
@@ -132,6 +134,12 @@ test('changes are listed in the settings page’s words', () => {
   ]);
   const reordered = { ...draft, people: [...draft.people].reverse() };
   expect(changes(draft, reordered)).toEqual(['Order of people']);
+  const acme = { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e1', 'e2'] };
+  const linked = { ...acme, links: { e1: 'https://acme.example/1', e2: 'https://acme.example/2' } };
+  const sponsored = (sponsor: ShowSettings['sponsors'][number]) => ({ ...draft, sponsors: [sponsor] });
+  expect(changes(sponsored(acme), sponsored(linked))).toEqual(['Acme’s links on episodes']);
+  const { e1, e2 } = linked.links;
+  expect(changes(sponsored(linked), sponsored({ ...linked, links: { e2, e1 } }))).toEqual([]);
 });
 
 test('Overcast follows Apple until you set your own', () => {

@@ -127,7 +127,17 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await presents.getByRole('searchbox').fill('Part 8');
   await presents.getByRole('button', { name: /^Add all \d+$/ }).click();
   await expect(presents).toContainText(`${partEights} episodes`);
+  // One episode can have a link of its own, which a reload keeps.
+  const first = presents.getByRole('listitem').first();
+  await first.getByRole('button', { name: /^Link on/ }).click();
+  await first.getByLabel('Link on this episode').fill('https://acme.example/tracked');
+  await expect(first.getByRole('button', { name: /^Own link on/ })).toBeVisible();
+  await saved(page);
   await shot(page, '3-sponsor');
+  await page.reload();
+  await hydrated(page);
+  await first.getByRole('button', { name: /^Own link on/ }).click();
+  await expect(first.getByLabel('Link on this episode')).toHaveValue('https://acme.example/tracked');
   await page.getByRole('link', { name: 'All sponsors' }).click();
   await expect(page.locator('#sponsors li').filter({ hasText: 'Acme Hosting' })).toContainText(
     `Presents ${partEights} episodes`
