@@ -76,11 +76,16 @@ describe('parseFeed', () => {
     expect(item.description).toBe('Full notes');
   });
 
-  it('takes a plain summary when there is no description', () => {
-    const [item] = parseFeed(feed('<item><summary>Notes</summary></item>')).items;
+  it.each(['', '<description></description>', '<description/>'])(
+    'takes a plain summary when the description is missing or empty: "%s"',
+    (description) => {
+      const [item] = parseFeed(
+        feed(`<item>${description}<summary>Notes</summary></item>`)
+      ).items;
 
-    expect(item.description).toBe('Notes');
-  });
+      expect(item.description).toBe('Notes');
+    }
+  );
 
   it("keeps the item's title when the group's is empty", () => {
     const [item] = parseFeed(
@@ -173,8 +178,8 @@ describe("an item's text", () => {
     }
   );
 
-  it('reads a padded episode number', () => {
-    expect(itemOf('<itunes:episode> 007 </itunes:episode>').itunes_episode).toBe(7);
+  it.each([' 007 ', '7'.padStart(20, '0')])('reads the padded episode number "%s"', (field) => {
+    expect(itemOf(`<itunes:episode>${field}</itunes:episode>`).itunes_episode).toBe(7);
   });
 
   it('gives the episode type in lower case', () => {

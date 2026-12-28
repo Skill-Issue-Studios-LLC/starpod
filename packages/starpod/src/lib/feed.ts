@@ -166,7 +166,8 @@ export function parseFeed(xml: string) {
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      const number = textIn(item['itunes:episode'])?.trim() ?? '';
+      const field = textIn(item['itunes:episode'])?.trim() ?? '';
+      const number = /^\d+$/.test(field) ? Number(field) : NaN;
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
@@ -179,7 +180,7 @@ export function parseFeed(xml: string) {
         description:
           textIn(group?.['media:description']) ??
           textIn(item.summary?.$text) ??
-          text(item.description) ??
+          textIn(item.description) ??
           textIn(item.summary),
         published: date ? Date.parse(date) : undefined,
         enclosures: [
@@ -192,7 +193,7 @@ export function parseFeed(xml: string) {
         itunes_summary: textIn(item['itunes:summary']),
         itunes_duration: textIn(item['itunes:duration']),
         // Only a whole number numbers it: not "S01E02", "1.5" or "1e3".
-        itunes_episode: /^\d{1,15}$/.test(number) ? Number(number) : undefined,
+        itunes_episode: Number.isSafeInteger(number) ? number : undefined,
         itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
         itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
