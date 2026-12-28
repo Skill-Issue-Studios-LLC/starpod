@@ -1,7 +1,7 @@
 # Hosted Starpod: design
 
 Goal: a podcaster signs in with an email link, types their show's name (or
-pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
 domain they own. Standard is $19 a month and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
@@ -62,7 +62,7 @@ type ShowSettings = StarpodConfig & {            // blurb, description, hosts,
 }
 
 type Show = {
-  id; ownerId; slug                              // slug.starpod.dev
+  id; ownerId; slug                              // slug.starpod.studio
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer

@@ -166,7 +166,7 @@ test('an own apex domain shows its records, goes live once verified, and moves t
   ).toEqual({ ok: true, value: null });
   expect(fakeDeployments().at(-1)).toMatchObject({
     target: 'production',
-    siteUrl: 'https://own.starpod.dev'
+    siteUrl: 'https://own.starpod.studio'
   });
 });
 
@@ -841,7 +841,7 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
 
 test('the fake mailer, like Resend, delivers a notice once', async () => {
   const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
-  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/fixture' };
+  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.studio/app/fixture' };
   for (const id of ['once', 'once', 'other']) await fakeMailer.sendRebuildFailing('ada@example.com', { id, ...notice });
   const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { id: string }[];
   expect(notices.map((n) => n.id).filter((id) => /once|other/.test(id))).toEqual(['once', 'other']);
@@ -1133,7 +1133,7 @@ test('a Publish the host took but Studio never recorded holds off rebuilds, then
     id: `pending:${startedAt.getTime()}`,
     target: 'production' as const,
     startedAt: startedAt.toISOString(),
-    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.dev', fingerprint: READ }
+    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.studio', fingerprint: READ }
   });
   const fresh = pending(new Date());
   await store.saveDeployment('unrecorded', fresh);
@@ -1268,9 +1268,9 @@ test('publishing on a paused plan says to resume it, and sells no second subscri
   const checkout = vi.spyOn(platform.platform.billing, 'checkoutSubscription');
   const response = await POST({
     params: { id: show.id },
-    request: new Request('https://starpod.dev/api', { method: 'POST', body: JSON.stringify(settings) }),
+    request: new Request('https://starpod.studio/api', { method: 'POST', body: JSON.stringify(settings) }),
     locals: { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } },
-    url: new URL('https://starpod.dev/api')
+    url: new URL('https://starpod.studio/api')
   } as unknown as Parameters<typeof POST>[0]);
   expect(response.status).toBe(409);
   expect((await response.json()).error).toContain('paused');

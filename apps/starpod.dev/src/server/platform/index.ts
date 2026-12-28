@@ -15,10 +15,10 @@ const env = process.env;
 assertProductionEnv(env);
 
 /** The dashboard's own origin: the only page allowed to restyle a preview. */
-export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.dev').origin;
+export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.studio').origin;
 
 /** Where shows live: `<slug>.<SITES_DOMAIN>`. */
-export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.dev';
+export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.studio';
 
 const { VERCEL_TOKEN: vercel, POLAR_ACCESS_TOKEN: polar, RESEND_API_KEY: resend, BLOB_READ_WRITE_TOKEN: blob } = env;
 

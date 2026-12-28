@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const SITE = 'https://starpod.dev';
+const SITE = 'https://starpod.studio';
 
 // What a crawler or an assistant gets, by request rather than by browser.
 test('every page in the sitemap loads, names itself and shares an image', async ({ request }) => {
@@ -30,7 +30,7 @@ test('every page in the sitemap loads, names itself and shares an image', async 
 
 test('llms.txt links only to markdown that exists', async ({ request }) => {
   const text = await (await request.get('/llms.txt')).text();
-  const own = [...text.matchAll(/\]\((https:\/\/starpod\.dev[^)]+)\)/g)].map(([, url]) => new URL(url).pathname);
+  const own = [...text.matchAll(/\]\((https:\/\/starpod\.studio[^)]+)\)/g)].map(([, url]) => new URL(url).pathname);
   expect(own.length).toBeGreaterThan(1);
 
   for (const path of own) {

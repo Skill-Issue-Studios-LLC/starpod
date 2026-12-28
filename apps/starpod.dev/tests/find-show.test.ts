@@ -254,7 +254,7 @@ describe('a show’s Apple id', () => {
     await db.insert(t.user).values({ id: account.id, name: 'Ada', email: `${account.id}@example.com` });
     const response = await POST({
       locals: { signedIn: { user: { ...account, email: `${account.id}@example.com` } } },
-      request: new Request('https://starpod.dev/api/shows', {
+      request: new Request('https://starpod.studio/api/shows', {
         method: 'POST',
         body: JSON.stringify({ url: feedUrl, appleId: '1552776603', slug: 'kept-id' })
       })

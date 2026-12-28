@@ -50,7 +50,7 @@ export function siteFiles(
   }));
   const site = {
     url: show.url,
-    dashboard: show.dashboard ?? 'https://starpod.dev',
+    dashboard: show.dashboard ?? 'https://starpod.studio',
     analytics,
     config: validateStarpodConfig({ ...rest, hosts })
   };
