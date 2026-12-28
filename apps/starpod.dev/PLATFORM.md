@@ -310,7 +310,7 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
   looked up by its id, and anything that isn't an address searches Apple's
   directory. `limits.ts` caps questions to Apple at 40 an hour for each account
-  and 60 a minute in all, counted in `rate_limit`; past that a pasted feed
+  and 20 a minute in all, counted in `rate_limit`; past that a pasted feed
   still works, without its Apple id. Apple needs no key, so the fake directory
   runs whenever the fake host does.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/

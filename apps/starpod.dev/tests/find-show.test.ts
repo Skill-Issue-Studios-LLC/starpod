@@ -141,11 +141,12 @@ describe('an Apple Podcasts link', () => {
 
   test('gives the feed Apple lists, looked up in the link’s country', async () => {
     web[LOOKUP] = () => apple(whiskey);
-    web[SEARCH] = () => apple(whiskey);
     web[whiskey.feedUrl] = () => new Response(feedXml);
     expect(await findShow(account, link)).toMatchObject({
       feed: { url: whiskey.feedUrl, title: 'The Fixture Show', appleId: '1552776603' }
     });
+    // The link gave the id, so nothing searches for it by title.
+    expect(appleAsked()).toHaveLength(1);
     expect(Object.fromEntries(new URL(asked[0]).searchParams)).toEqual({ entity: 'podcast', id: '1552776603', country: 'gb' });
   });
 

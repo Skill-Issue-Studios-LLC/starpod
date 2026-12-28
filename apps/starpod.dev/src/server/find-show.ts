@@ -86,7 +86,7 @@ export async function findShow(
       }
       const { title, feedUrl } = asked.answer;
       try {
-        return { ok: true, feed: await readNewFeed(account, feedUrl) };
+        return { ok: true, feed: await readNewFeed(account, feedUrl, typed.id) };
       } catch (error) {
         throw error instanceof FeedError ? new FeedError(deadListing(title, error.message)) : error;
       }

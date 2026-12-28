@@ -12,12 +12,13 @@ import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
 const recent = new Map<string, { feed: FeedSnapshot; at: number }>();
 const KEEP_MS = 10 * 60_000;
 
-/** The feed at `url`, or linked from the page there, with its Apple Podcasts id if one is found. */
-export async function readNewFeed(account: Account, url: string): Promise<FeedSnapshot> {
+/** The feed at `url`, or linked from the page there, with its Apple Podcasts id: `knownId`, else one found by its title. */
+export async function readNewFeed(account: Account, url: string, knownId?: string): Promise<FeedSnapshot> {
   const kept = recent.get(`${account.id} ${url}`);
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.feed;
   const read = await findFeed(url);
-  const appleId = (await canAskApple(account)).ok ? await findAppleId(read.title, read.url) : undefined;
+  const appleId =
+    knownId ?? ((await canAskApple(account)).ok ? await findAppleId(read.title, read.url) : undefined);
   const feed = appleId ? { ...read, appleId } : read;
   forgetStale(recent, KEEP_MS);
   recent.set(`${account.id} ${feed.url}`, { feed, at: Date.now() });
