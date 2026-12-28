@@ -1,4 +1,5 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Episode } from '../lib/rss';
 
 /**
@@ -57,6 +58,19 @@ function readStored<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * A stored choice, for an island the server renders to draw. The server can't
+ * know it, and hydration keeps the server's attributes whatever the first
+ * render says: so that one says what the server did (`served`), and the
+ * choice follows as the island mounts.
+ */
+export function useStored<T>(choice: ReadonlySignal<T>, served: T): T {
+  const [mounted, setMounted] = useState(false);
+  useLayoutEffect(() => setMounted(true), []);
+  const chosen = choice.value;
+  return mounted ? chosen : served;
 }
 
 /** Only what can be played: storage may hold anything (an old shape, a hand edit). */

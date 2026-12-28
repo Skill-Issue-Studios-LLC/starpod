@@ -215,6 +215,27 @@ test('an audio episode docks its artwork in the player and plays Up next when it
   expect(await page.evaluate(() => localStorage.getItem('starpod:queue'))).toBe('[]');
 });
 
+test('Listen and Up next show as they were left, after a reload and on the next page', async ({
+  page
+}) => {
+  await open(page, VIDEO_EPISODE);
+  const actions = page.locator('.stage-actions');
+  const listen = actions.getByRole('radio', { name: 'Listen' });
+  await listen.click();
+  await actions.getByRole('button', { name: 'Up next' }).click();
+
+  await open(page, VIDEO_EPISODE);
+  await expect(listen).toBeChecked();
+  await expect(actions.getByRole('radio', { name: 'Watch' })).not.toBeChecked();
+  await expect(actions.getByRole('button', { name: 'Up next' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+
+  await navigateBy(page, page.locator('a.ep-pager-link').first());
+  await expect(listen).toBeChecked();
+});
+
 test('an episode that ends is not heard again while the next one loads its player', async ({
   page,
   browserName
