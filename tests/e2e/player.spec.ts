@@ -468,6 +468,31 @@ async function brokenShelfMidway(page: Page) {
   return { broken, island, opener };
 }
 
+test("the card's link to its episode closes the card", async ({ page }) => {
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await page.locator('#player').getByRole('button', { name: 'Pause', exact: true }).click();
+  expect(await navigateBy(page, page.locator('a[href="/"]:visible').first())).toBe('/');
+  const island = page.locator('#player');
+  const link = island.getByRole('link', { name: 'Open the episode' });
+
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  expect(await navigateBy(page, link)).toBe(VIDEO_EPISODE);
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  await expect(page.locator('body > [inert]')).toHaveCount(0);
+
+  // On that page already, the link is only the card's way out.
+  await expect(island).not.toHaveAttribute('data-moving');
+  await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' }));
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  const entries = await page.evaluate(() => history.length);
+  await link.click();
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  expect(await page.evaluate(() => [history.length, scrollY])).toEqual([entries, 300]);
+});
+
 test('the card lands whole though its shelf cannot be drawn', async ({ page }) => {
   const { broken, island } = await brokenShelfMidway(page);
   await expect(island).toHaveAttribute('data-moving', '');

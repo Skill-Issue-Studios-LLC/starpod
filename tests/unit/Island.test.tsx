@@ -106,6 +106,27 @@ describe('Island', () => {
     );
   });
 
+  it('closes the card when its link opens the episode, and only closes it on that page', () => {
+    currentEpisode.value = withVideo;
+    render(<Island />);
+    // The browser's own navigation, which jsdom has none of.
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    const click = (init = {}) => {
+      act(() => void (islandHome.value = 'card'));
+      const kept = fireEvent.click(screen.getByRole('link', { name: 'Open the episode' }), init);
+      return { home: islandHome.value, kept };
+    };
+
+    addEventListener('click', followed);
+    expect(click({ metaKey: true }).home).toBe('card');
+    expect(click().home).toBe('dock');
+    removeEventListener('click', followed);
+
+    history.replaceState(null, '', '/video-episode/?t=30');
+    expect(click()).toEqual({ home: 'dock', kept: false });
+    history.replaceState(null, '', '/');
+  });
+
   it('offers fullscreen on the floating video, not a switch to audio', () => {
     currentEpisode.value = withVideo;
     render(<Island />);
