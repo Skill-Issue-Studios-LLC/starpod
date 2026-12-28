@@ -943,6 +943,39 @@ test('an old address that opened an episode over the archive goes to its page', 
   await leaves(page, path);
 });
 
+test('an old address opens its episode without stopping the one that plays', async ({ page }) => {
+  test.slow();
+  const path = await pathOf(cards(page).nth(12));
+  const hash = `#open=${path.slice(1)}`;
+  const playing = () =>
+    page.evaluate(() => document.querySelector<HTMLVideoElement>('video.starpod-media')?.paused === false);
+  const follow = (href: string) =>
+    page.evaluate((href) => {
+      const link = document.body.appendChild(document.createElement('a'));
+      link.href = href;
+      link.click();
+    }, href);
+
+  await page.locator('.xp-play').first().click();
+  await expect.poll(playing).toBe(true);
+  await page.evaluate(() => ((window as Window & { same?: boolean }).same = true));
+  // On the archive's own page, and from another.
+  for (const from of ['/', '/about']) {
+    if (from !== '/') {
+      await follow(from);
+      await expect(page).toHaveURL(/\/about$/);
+    }
+    await follow(`/${hash}`);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator('[data-stage][data-variant="page"]')).toBeVisible();
+    expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
+    await expect.poll(playing).toBe(true);
+  }
+  // Neither old address is in the way of Back.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/about$/);
+});
+
 test('an old address naming no episode shows the archive', async ({ page }) => {
   for (const hash of ['#open=no-such-episode', '#open=/example.com']) {
     await page.goto('about:blank');

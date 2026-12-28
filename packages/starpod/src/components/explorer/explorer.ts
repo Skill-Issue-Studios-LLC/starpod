@@ -147,24 +147,35 @@ if (typeof document !== 'undefined') {
   });
 }
 
-/** An address from when an episode opened over the archive (`#open=<slug>`)
- * goes to its page. */
-function leaveForEpisode(root: HTMLElement) {
+/** The page of the episode named by an address from when episodes opened over
+ * the archive (`#open=<slug>`). */
+function oldAddress(root: HTMLElement) {
   const slug = parseOpen(location.hash);
-  const link =
-    slug &&
-    root.querySelector<HTMLAnchorElement>(
-      `.xp-title a[href="/${CSS.escape(slug)}"]`
-    );
-  if (link) {
-    location.replace(link.href);
+  return slug
+    ? root.querySelector<HTMLAnchorElement>(
+        `.xp-title a[href="/${CSS.escape(slug)}"]`
+      )?.href
+    : undefined;
+}
+
+/** Goes there by the router when an episode is loaded, so it plays on. A page
+ * just opened has none, and may be too new for the router. */
+function leaveFor(page: string) {
+  if (currentEpisode.peek()) {
+    void navigate(page, { history: 'replace' });
+  } else {
+    location.replace(page);
   }
-  return Boolean(link);
 }
 
 export function startExplorer() {
   const found = document.querySelector<HTMLElement>('[data-explorer]');
-  if (!found || found.dataset.live !== undefined || leaveForEpisode(found)) {
+  if (!found || found.dataset.live !== undefined) {
+    return;
+  }
+  const episode = oldAddress(found);
+  if (episode) {
+    leaveFor(episode);
     return;
   }
   const root: HTMLElement = found;
@@ -1757,11 +1768,19 @@ export function startExplorer() {
     if (
       writing ||
       location.pathname !== path ||
-      location.hash === at ||
-      leaveForEpisode(root) ||
-      // (A skip link's hash leaves everything as it is.)
-      !isStateHash(location.hash)
+      location.hash === at
     ) {
+      return;
+    }
+    const episode = oldAddress(root);
+    if (episode) {
+      // Noted first: the router's own notes on this entry come back here.
+      at = location.hash;
+      leaveFor(episode);
+      return;
+    }
+    // (A skip link's hash leaves everything as it is.)
+    if (!isStateHash(location.hash)) {
       return;
     }
     // On a step through history the router puts the page back where it was,
