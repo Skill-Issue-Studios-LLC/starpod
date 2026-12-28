@@ -1,7 +1,7 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
 import type { HostLookup } from '../../lib/dns-check';
-import type { DnsRecord, Target } from '../model';
+import type { DnsRecord, SiteCode, Target } from '../model';
 import type { PlanEvent } from '../plan';
 
 /** A file of a site, as Vercel's createDeployment takes it. */
@@ -130,8 +130,20 @@ export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
 }
 
+/** The code host couldn't say what the show's code is; the message is for the settings page. */
+export class CodeUnavailable extends Error {}
+
+/** Where shows' own code lives. Both throw CodeUnavailable, and soon: the hourly pass waits on them. */
+export interface CodeHost {
+  /** The latest commit of the branch. */
+  headOf(code: SiteCode): Promise<string>;
+  /** The `dependencies` in the commit's package.json; none if it has no package.json. */
+  dependenciesAt(repo: string, sha: string): Promise<Record<string, string>>;
+}
+
 export type Platform = {
   hosting: Hosting;
+  code: CodeHost;
   dns: Dns;
   billing: Billing;
   mailer: Mailer;

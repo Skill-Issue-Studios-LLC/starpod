@@ -1,8 +1,10 @@
 import { dohDns } from './doh-dns';
+import { fakeCode } from './fake/code';
 import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
+import { githubCode } from './github-code';
 import { onFirstCall } from './on-first-call';
 import { assertProductionEnv } from './production-env';
 import type { Billing, Platform } from './types';
@@ -46,6 +48,8 @@ export const platform: Platform = {
         return vercelHosting(new Vercel({ bearerToken: vercel }), env.VERCEL_TEAM_ID, SITES_DOMAIN);
       })
     : fakeHosting(env.FAKE_SITE_URL ?? 'https://whiskey.fm'),
+  // A fake build never fetches the code, so its commit needs no lookup.
+  code: vercel ? githubCode(env.GITHUB_TOKEN) : fakeCode,
   // Real DNS only makes sense for domains the real host knows about.
   dns: vercel ? dohDns : fakeDns,
   billing: polar
