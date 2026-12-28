@@ -72,7 +72,8 @@ type Show = {
   claimToken: string | null                      // the claim link's secret, while one is out
 }
 
-type Plan =                                      // ended?: earlier subscriptions, never to return
+type Plan =                                      // checkout?: the last one opened, and for which owner
+                                                 // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
@@ -143,6 +144,26 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  A show has one subscription. Publish saves the checkout it opens with the
+  plan (`checkoutUrl`) and leads back to it until Polar says it expired or
+  failed, or its 24 hours are up. Polar can't list checkouts by metadata, and
+  its lookup may not have a new one yet, so Studio remembers it. A paid one
+  leads to the page that waits for Polar's event, until its subscription has
+  ended. If a second payment still gets through, `keepFirst` keeps the
+  subscription bought first (Polar's `created_at`, which never changes) and
+  revokes the later one at once. The log names it, to refund by hand in Polar.
+  It reads both again under the domain lock right before, and throws if the
+  lock is busy or the lookup is older than the plan, so that Polar sends the
+  event again. The first is kept even while it is paused or past due. One that
+  has ended, or is set to end with its period, doesn't count, so canceling and
+  subscribing again works. Only a subscription whose checkout has `onlyOne` in
+  its metadata is ever revoked for being second, so two that a show had before
+  that both stay, and both bill. To find those, and settle each with its owner:
+  ```sql
+  select slug, plan from show where (select count(*) from json_each(plan, '$.seen')) > 1;
+  ```
+  A plan that has had no event since `seen` was added isn't in that list:
+  Polar's API lists every subscription with its `showId`.
   Manage billing opens Polar's portal only when the subscription's
   customer has the owner's sign-in email, since the portal shows all of
   that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
@@ -164,7 +185,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   pause counts even if Studio never heard the subscription start, so the show
   can't be bought again meanwhile. Nor can it when another subscription, which
   still paid, ends: with none left that pays, the newest paused one is the
-  plan's. The webhook
+  plan's. If the lookup hasn't heard of that pause yet, the event fails, so
+  that Polar sends it again. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and

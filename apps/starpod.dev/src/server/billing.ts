@@ -1,7 +1,7 @@
 import { changePlan, creatorOf, getShow } from './db/store';
 import { releaseLock, waitForLock } from './lock';
-import type { Plan } from './model';
-import { nextPlan, seenBy } from './plan';
+import type { Plan, Show } from './model';
+import { nextPlan, seenBy, type PlanEvent } from './plan';
 import { platform } from './platform';
 import type { BillingEvent, HeldSubscription } from './platform/types';
 import { syncWithPlan } from './publish';
@@ -78,22 +78,51 @@ async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: s
  * event again.
  */
 async function keepFirst(showId: string): Promise<void> {
-  if (!(await secondOf(showId))) return;
-  const token = crypto.randomUUID();
-  if (!(await waitForLock('domain', showId, token, 2_000))) {
-    throw new Error(`${showId} is being changed: not revoking its second subscription yet`);
-  }
-  try {
-    for (let found = await secondOf(showId); found; found = await secondOf(showId)) {
-      const { first, second, ownerId } = found;
-      console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
-      await platform.billing.revokeSubscription(second.id);
-      const changes = [{ type: 'ended' as const, subscriptionId: second.id }, ...first.changes];
-      await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), ownerId);
+  if (await secondOf(showId)) {
+    const token = crypto.randomUUID();
+    if (!(await waitForLock('domain', showId, token, 2_000))) {
+      throw new Error(`${showId} is being changed: not revoking its second subscription yet`);
     }
-  } finally {
-    await releaseLock('domain', showId, token);
+    try {
+      for (let found = await secondOf(showId); found; found = await secondOf(showId)) {
+        const { first, second, ownerId } = found;
+        console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
+        await platform.billing.revokeSubscription(second.id);
+        await apply(showId, [{ type: 'ended', subscriptionId: second.id }, ...first.changes], ownerId);
+      }
+    } finally {
+      await releaseLock('domain', showId, token);
+    }
   }
+  await resumeOther(showId);
+}
+
+const apply = (showId: string, changes: PlanEvent[], ownerId: string) =>
+  changePlan(showId, (plan) => changes.reduce(nextPlan, plan), ownerId);
+
+/**
+ * A plan that ended while another of its subscriptions has not takes that one
+ * as Polar has it now: the event that ended the plan may have been read before
+ * the other one changed.
+ */
+async function resumeOther(showId: string): Promise<void> {
+  const show = await getShow(showId);
+  if (show?.plan.state !== 'canceled' || !show.plan.seen) return;
+  const others = await heldBy(show);
+  await apply(showId, others.flatMap((s) => s.changes), show.ownerId);
+  const left = others.filter((s) => s.changes.some((c) => c.type !== 'ended'));
+  if (left.length > 0 && (await getShow(showId))?.plan.state === 'canceled') {
+    throw new Error(`Polar’s lookup is behind its events: ${showId} may still have ${left[0].id}`);
+  }
+}
+
+/** The subscriptions the show's plan knows of that its owner bought and that had not ended, as Polar has them now. */
+async function heldBy({ id, ownerId, plan }: Show): Promise<HeldSubscription[]> {
+  const [held, creator = ownerId] = await Promise.all([
+    platform.billing.readSubscriptions(Object.keys(seenBy(plan))),
+    creatorOf(id)
+  ]);
+  return held.filter((s) => (s.ownerId ?? creator) === ownerId);
 }
 
 /**
@@ -106,21 +135,18 @@ async function secondOf(
   showId: string
 ): Promise<{ first: HeldSubscription; second: HeldSubscription; ownerId: string } | undefined> {
   const show = await getShow(showId);
-  const seen = show ? seenBy(show.plan) : {};
-  if (!show || Object.keys(seen).length < 2) return undefined;
-  const { ownerId } = show;
-  const [held, creator = ownerId] = await Promise.all([
-    platform.billing.readSubscriptions(Object.keys(seen)),
-    creatorOf(showId)
-  ]);
-  if (held.some((s) => s.changes.some((c) => c.type !== 'ended' && c.at < seen[s.id]))) {
-    throw new Error(`Polar’s lookup of ${showId}’s subscriptions is behind its events`);
-  }
-  const [first, ...later] = held
-    .filter((s) => s.goesOn && (s.ownerId ?? creator) === ownerId)
+  if (!show) return undefined;
+  const seen = seenBy(show.plan);
+  if (Object.keys(seen).length < 2) return undefined;
+  const [first, ...later] = (await heldBy(show))
+    .filter((s) => s.goesOn)
     .sort((a, b) => a.boughtAt - b.boughtAt || (a.id < b.id ? -1 : 1));
   const second = later.find((s) => s.onlyOne);
-  return second && { first, second, ownerId };
+  if (!second) return undefined;
+  if ([first, second].some((s) => s.changes.some((c) => c.type !== 'ended' && c.at < seen[s.id]))) {
+    throw new Error(`Polar’s lookup is behind its events: not revoking ${second.id} yet`);
+  }
+  return { first, second, ownerId: show.ownerId };
 }
 
 /**

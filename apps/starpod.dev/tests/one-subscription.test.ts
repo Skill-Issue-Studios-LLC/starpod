@@ -380,17 +380,39 @@ describe('a second payment that still gets through', () => {
   });
 });
 
-test('an owner whose only subscription is paused is told to resume it, and sold no other', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const metadata = await marked();
-  await deliver(polar.sell('sub_1', metadata));
-  await deliver(polar.sell('sub_2', metadata));
-  // sub_2's end is read before sub_1 is paused, and saved after.
-  polar.lag();
-  await deliver(polar.change('sub_1', 'paused', { status: 'paused' }));
-  await deliver(polar.event('revoked', 'sub_2'));
-  polar.replica = undefined;
-  expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
-  expect(await press()).toMatchObject({ status: 409, error: expect.stringContaining('paused') });
-  expect(polar.opened).toHaveLength(1);
+describe('a plan that ends while a paused subscription is left', () => {
+  /** Two that a show had before, both kept, the newer one its plan. */
+  const before = async () => {
+    for (const sub of ['sub_1', 'sub_2']) await deliver(polar.sell(sub, u1()));
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_2' });
+  };
+  const paused = async () => {
+    expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
+    expect(await press()).toMatchObject({ status: 409, error: expect.stringContaining('paused') });
+    expect(polar.opened).toHaveLength(0);
+  };
+
+  test('takes the paused one, though the end was read before the pause and saved after', async () => {
+    await before();
+    const ended = polar.change('sub_2', 'revoked', { status: 'canceled' });
+    const { list } = polar.subscriptions;
+    vi.spyOn(polar.subscriptions, 'list').mockImplementationOnce(async (query) => {
+      const read = await list(query);
+      await deliver(polar.change('sub_1', 'paused', { status: 'paused' }));
+      return read;
+    });
+    expect(await deliver(ended)).toBe(204);
+    await paused();
+  });
+
+  test('waits for Polar’s next try while the lookup hasn’t heard of the pause', async () => {
+    await before();
+    polar.lag();
+    await deliver(polar.change('sub_1', 'paused', { status: 'paused' }));
+    const ended = polar.change('sub_2', 'revoked', { status: 'canceled' });
+    expect(await deliver(ended)).toBe(503);
+    polar.replica = undefined;
+    expect(await deliver(ended)).toBe(204);
+    await paused();
+  });
 });

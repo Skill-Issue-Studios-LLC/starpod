@@ -1,8 +1,11 @@
 // Standard's checkout, one at a time for each show.
-import { changePlan } from './db/store';
-import type { Checkout, Show } from './model';
+import { changePlan, getShow } from './db/store';
+import type { Plan, Show } from './model';
 import { canGoLive, endedOf } from './plan';
 import { platform } from './platform';
+
+/** Paid for, or paused, which bills again once it resumes. */
+const started = (plan: Plan) => canGoLive(plan) || plan.state === 'paused';
 
 /**
  * Where to send the owner to subscribe: the checkout already open for the
@@ -16,25 +19,20 @@ import { platform } from './platform';
  */
 export async function checkoutUrl(show: Show, email: string, page: string): Promise<string | null> {
   const { ownerId } = show;
+  const mine = (plan: Plan) => (plan.checkout?.ownerId === ownerId ? plan.checkout : undefined);
   const paid = `${page}?subscribed=1`;
-  const saved = show.plan.checkout?.ownerId === ownerId ? show.plan.checkout : undefined;
+  const saved = mine(show.plan);
   if (saved) {
     const now = await platform.billing.checkoutState(saved);
     if (now.state === 'payable') return saved.url;
     if (now.state === 'paid' && !(now.subscriptionId && endedOf(show.plan).includes(now.subscriptionId))) return paid;
   }
   const opened = await platform.billing.checkoutSubscription({ showId: show.id, ownerId, email, successUrl: paid, cancelUrl: page });
-  let kept: Checkout | null = null;
   await changePlan(
     show.id,
-    (plan) => {
-      kept = null;
-      if (canGoLive(plan) || plan.state === 'paused') return plan;
-      const theirs = plan.checkout?.ownerId === ownerId && plan.checkout.id !== saved?.id ? plan.checkout : undefined;
-      kept = theirs ?? { ...opened, ownerId };
-      return { ...plan, checkout: kept };
-    },
+    (plan) => (started(plan) || mine(plan)?.id !== saved?.id ? plan : { ...plan, checkout: { ...opened, ownerId } }),
     ownerId
   );
-  return (kept as Checkout | null)?.url ?? null;
+  const now = await getShow(show.id);
+  return now && !started(now.plan) ? (mine(now.plan)?.url ?? null) : null;
 }
