@@ -342,6 +342,20 @@ test("a video that won't load gives way to its audio, and says so", async ({ pag
   await expect(actions.getByRole('radio', { name: 'Watch' })).toBeChecked();
 });
 
+test('a video whose first request is dropped still plays as video', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  let asked = 0;
+  await page.context().route(/\.m3u8/, (route) =>
+    asked++ === 0 ? route.abort('connectionreset') : route.fallback()
+  );
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  expect(asked).toBeGreaterThan(1);
+  await expect(page.locator('.stage-actions').getByRole('radio', { name: 'Watch' })).toBeChecked();
+  await expect(page.locator('.stage-actions')).not.toContainText("couldn't load");
+});
+
 test("an episode that won't load says so where it was pressed, and tries again", async ({
   page,
   browserName

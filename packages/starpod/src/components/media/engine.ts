@@ -103,9 +103,7 @@ const withoutCors = new Set<string>();
  * The source failed (the element's error, or a fatal hls.js error): reload
  * it once where it stopped, playing again if it was playing. A second
  * failure, inside the retry window or before anything was ready, gives up on
- * it (giveUp) rather than looping; so does a stream hls.js never got ready,
- * having made its own retries. Either way nothing waits on a spinner. The
- * same failure reported twice (hls.js and the element both) is handled once:
+ * it (giveUp) rather than looping, so nothing waits on a spinner. The same failure reported twice (hls.js and the element both) is handled once:
  * the reload moves on to a new source, and a report for the old one is
  * dropped.
  */
@@ -120,7 +118,7 @@ function recover(source = generation) {
   const at = video.currentTime || (loading() ? startAt : readPosition(episode.id));
   const now = Date.now();
   const again = recovered?.id === episode.id;
-  if ((loading() && (hls || again)) || (again && now - recovered!.at < RETRY_WINDOW_MS)) {
+  if ((loading() && again) || (again && now - recovered!.at < RETRY_WINDOW_MS)) {
     // Stopped, and the failed source forgotten: the next Play loads it
     // again (a failed element refuses play() until a new load).
     swapping = false;
