@@ -54,6 +54,14 @@ const TYPES: Record<string, string> = {
   '.webp': 'image/webp'
 };
 
+// A Starpod site draws an SVG logo inline, in its own ink. Studio's sites load
+// it as an image, which their styles can't reach, so the color goes in with it:
+// `--on-media-ink`, in packages/starpod/src/styles/tokens.css.
+const inked = (svg: string) =>
+  /class="[^"]*\bfill-ink\b/.test(svg)
+    ? svg.replace(/<svg\b[^>]*>/i, (root) => `${root}<style>.fill-ink{fill:oklch(20% 0.04 285)}</style>`)
+    : svg;
+
 /** The picture's bytes, and its type: by its name, since a raw file host may serve an SVG as text. */
 async function readPicture(kind: ImageKind, img: string): Promise<{ bytes: Uint8Array; type: string }> {
   const path = `${kind === 'logo' ? 'sponsors' : 'people'}/${img}`;
@@ -69,7 +77,8 @@ async function readPicture(kind: ImageKind, img: string): Promise<{ bytes: Uint8
 const ready = new Map<string, { bytes: Uint8Array; extension: string; contentType: string }>();
 for (const { kind, id, img } of pictures) {
   try {
-    const { bytes, type } = await readPicture(kind, img);
+    const { bytes: read, type } = await readPicture(kind, img);
+    const bytes = type === 'image/svg+xml' ? new TextEncoder().encode(inked(new TextDecoder().decode(read))) : read;
     const checked = checkImage(kind, type, bytes);
     if (!checked.ok) throw new Error(checked.problem);
     ready.set(`${kind}/${id}`, { bytes, ...checked });
