@@ -1,4 +1,4 @@
-import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
+import { createPolar, errors, webhooks } from '@polar-sh/sdk/2026-10';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';
@@ -51,6 +51,7 @@ type PolarSubscription = {
   started_at: string | null;
   created_at: string;
   modified_at: string | null;
+  cancel_at_period_end?: boolean;
   metadata?: Record<string, unknown>;
 };
 
@@ -58,6 +59,23 @@ type PolarSubscription = {
 const LIVE = ['active', 'trialing', 'past_due'] as const;
 type Live = (typeof LIVE)[number];
 const isLive = (status: string): status is Live => (LIVE as readonly string[]).includes(status);
+
+const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
+
+/** What the subscription, as it stands, makes of the plan. */
+function changesOf(s: PolarSubscription): PlanEvent[] {
+  const seen = { subscriptionId: s.id, at: changed(s) };
+  if (s.status === 'paused') return [{ type: 'paused', ...seen }];
+  if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
+  return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
+}
+
+/**
+ * Checkout metadata that says a show has one checkout at a time, copied onto
+ * the subscription. One without it was sold before that was so, and is never
+ * canceled for being a show's second.
+ */
+const ONLY_ONE = { onlyOne: 'yes' };
 
 /**
  * Webhooks arrive late and out of order, and a show can hold more than one
@@ -98,17 +116,10 @@ async function currentChange(
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE, 'paused'], limit: 100 })
   ]);
-  const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
   const own = changed(found) > changed(event) ? found : { ...found, status: event.status, modified_at: event.modified_at };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
   const newestFirst = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))].sort((a, b) => since(b) - since(a));
   const current = newestFirst.find((s) => isLive(s.status)) ?? newestFirst.find((s) => s.status === 'paused');
-  const changesOf = (s: PolarSubscription): PlanEvent[] => {
-    const seen = { subscriptionId: s.id, at: changed(s) };
-    if (s.status === 'paused') return [{ type: 'paused', ...seen }];
-    if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
-    return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
-  };
   const changes = [...changesOf(own), ...(current && current !== own ? changesOf(current) : [])];
   const boughtBy = current?.metadata?.ownerId;
   return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
@@ -140,9 +151,22 @@ export function polarBilling(options: {
         customer_email: email,
         success_url: successUrl,
         return_url: cancelUrl,
-        metadata: { showId, ownerId }
+        metadata: { showId, ownerId, ...ONLY_ONE }
       });
-      return { id: checkout.id, url: checkout.url };
+      return { id: checkout.id, url: checkout.url, expiresAt: Date.parse(checkout.expires_at) };
+    },
+
+    async checkoutState({ id, expiresAt }) {
+      const payable = { state: Date.now() < expiresAt ? 'payable' : 'over' } as const;
+      try {
+        const { status, subscription_id } = await polar.checkouts.get(id, { timeout: 10 });
+        if (status === 'succeeded') return { state: 'paid', subscriptionId: subscription_id };
+        return status === 'open' || status === 'confirmed' ? payable : { state: 'over' };
+      } catch (error) {
+        // The replica Polar answers from doesn't have one opened just now yet.
+        if (error instanceof errors.ResourceNotFound) return payable;
+        throw error;
+      }
     },
 
     async parseWebhook(request) {
@@ -173,6 +197,18 @@ export function polarBilling(options: {
       const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
       if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    },
+
+    async readSubscriptions(ids) {
+      const found = await Promise.all(ids.map((id) => subscriptions.get(id)));
+      return found.map((s) => ({
+        id: s.id,
+        ownerId: typeof s.metadata?.ownerId === 'string' ? s.metadata.ownerId : undefined,
+        boughtAt: Date.parse(s.created_at),
+        goesOn: (isLive(s.status) || s.status === 'paused') && !s.cancel_at_period_end,
+        onlyOne: s.metadata?.onlyOne === ONLY_ONE.onlyOne,
+        changes: changesOf(s)
+      }));
     },
 
     async revokeSubscription(subscriptionId) {

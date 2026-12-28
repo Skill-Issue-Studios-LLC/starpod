@@ -57,7 +57,7 @@ beforeAll(async () => {
 
 async function payFor(checkout: { url: string }) {
   const id = checkout.url.split('/').pop()!;
-  const session = platform.fakeControls.checkoutSession!(id)!;
+  const session = platform.fakeControls.payCheckout!(id)!;
   await billing.handleBillingEvent(session.event);
   // A repeated webhook changes nothing.
   await billing.handleBillingEvent(session.event);
@@ -79,7 +79,7 @@ test('a checkout the former owner finishes after a claim grants nothing, and is 
   await store.releaseLock('domain', 's2', 'claiming');
   await payFor(checkout);
   expect((await store.getShow('s2'))!.plan).toEqual({ state: 'trial' });
-  const { subscriptionId } = platform.fakeControls.checkoutSession!(checkout.url.split('/').pop()!)!.event;
+  const { subscriptionId } = platform.fakeControls.payCheckout!(checkout.url.split('/').pop()!)!.event;
   expect(platform.fakeControls.revokedSubscriptions!()).toContain(subscriptionId);
 });
 

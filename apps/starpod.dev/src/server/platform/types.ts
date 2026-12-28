@@ -1,7 +1,7 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
 import type { HostLookup } from '../../lib/dns-check';
-import type { DnsRecord, Target } from '../model';
+import type { Checkout, DnsRecord, Target } from '../model';
 import type { PlanEvent } from '../plan';
 
 /** A file of a site, as Vercel's createDeployment takes it. */
@@ -56,8 +56,6 @@ export interface Hosting {
   domainStatus(projectId: string, name: string): Promise<DomainStatus>;
 }
 
-export type Checkout = { id: string; url: string };
-
 /** What a payment event does to a show's plan: its changes, in order. */
 export type BillingEvent = {
   showId: string;
@@ -74,6 +72,27 @@ export type BillingEvent = {
   changes: PlanEvent[];
 };
 
+/** A subscription as Polar has it, for telling which of a show's came first. */
+export type HeldSubscription = {
+  id: string;
+  /** Who bought it, where its checkout recorded it. */
+  ownerId?: string;
+  /** When it was bought, in ms; this never changes. */
+  boughtAt: number;
+  /** It bills again by itself, or can start to: it has not ended, and isn't set to end with its period. */
+  goesOn: boolean;
+  /** Its checkout was opened as the show's only one, so it may be canceled if another came first. */
+  onlyOne: boolean;
+  /** What it makes of the plan as it stands. */
+  changes: PlanEvent[];
+};
+
+/**
+ * Where a checkout stands. `payable` includes one whose payment is under way,
+ * since its page shows that and lets the customer try again. `over` can't be paid any more.
+ */
+export type CheckoutState = { state: 'payable' | 'over' } | { state: 'paid'; subscriptionId: string | null };
+
 /** The request is not signed by the billing provider: whoever sent it, it is not an event. */
 export class BadSignature extends Error {}
 
@@ -85,7 +104,8 @@ export interface Billing {
     email: string;
     successUrl: string;
     cancelUrl: string;
-  }): Promise<Checkout>;
+  }): Promise<Omit<Checkout, 'ownerId'>>;
+  checkoutState(checkout: Checkout): Promise<CheckoutState>;
   /**
    * The event a webhook request carries, or null for ones we ignore. Throws
    * BadSignature when the billing provider didn't sign it; any other error
@@ -98,6 +118,8 @@ export interface Billing {
    * bought the subscription doesn't show whose customer record it is on.
    */
   portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  /** These subscriptions as they stand now. Throws if one can't be read. */
+  readSubscriptions(ids: string[]): Promise<HeldSubscription[]>;
   /** Ends the subscription now, without charging again. */
   revokeSubscription(subscriptionId: string): Promise<void>;
 }

@@ -11,12 +11,22 @@ export type PlanEvent =
   | { type: 'ended'; subscriptionId: string };
 
 /** Every subscription of the plan's that has ended. */
-const endedOf = (plan: Plan): string[] => [
+export const endedOf = (plan: Plan): string[] => [
   ...(plan.ended ?? []),
   ...(plan.state === 'canceled' ? [plan.subscriptionId] : [])
 ];
 
-const history = (ended: string[], seen: Record<string, number>) => ({
+/**
+ * When Polar had changed each subscription that has not ended, current or not,
+ * as saved. The plan's own counts even in a plan from before the times were saved.
+ */
+export const seenBy = (plan: Plan): Record<string, number> => ({
+  ...(plan.state !== 'trial' && plan.state !== 'canceled' && { [plan.subscriptionId]: 0 }),
+  ...(plan.state !== 'trial' && plan.seen)
+});
+
+const history = ({ checkout }: Plan, ended: string[], seen: Record<string, number>) => ({
+  checkout,
   ended: ended.length ? ended : undefined,
   seen: Object.keys(seen).length ? seen : undefined
 });
@@ -33,23 +43,23 @@ export function nextPlan(plan: Plan, event: PlanEvent): Plan {
   const { subscriptionId } = event;
   const ended = endedOf(plan);
   if (ended.includes(subscriptionId)) return plan;
-  const { [subscriptionId]: known = -Infinity, ...others } = (plan.state !== 'trial' && plan.seen) || {};
+  const { [subscriptionId]: known = -Infinity, ...others } = seenBy(plan);
   if (event.type === 'ended') {
     if (plan.state !== 'trial' && plan.subscriptionId !== subscriptionId) {
-      return { ...plan, ...history([...(plan.ended ?? []), subscriptionId], others) };
+      return { ...plan, ...history(plan, [...(plan.ended ?? []), subscriptionId], others) };
     }
-    return { state: 'canceled', subscriptionId, ...history(ended, others) };
+    return { state: 'canceled', subscriptionId, ...history(plan, ended, others) };
   }
   if (event.at < known) return plan;
   const seen = { ...others, [subscriptionId]: event.at };
   switch (event.type) {
     case 'subscribed':
-      return { state: 'active', subscriptionId, ...history(ended, seen) };
+      return { state: 'active', subscriptionId, ...history(plan, ended, seen) };
     case 'payment_failed':
       return plan.state === 'active' && plan.subscriptionId === subscriptionId ? { ...plan, state: 'past_due', seen } : plan;
     case 'paused':
       if (plan.state !== 'trial' && plan.state !== 'canceled' && plan.subscriptionId !== subscriptionId) return { ...plan, seen };
-      return { state: 'paused', subscriptionId, ...history(ended, seen) };
+      return { state: 'paused', subscriptionId, ...history(plan, ended, seen) };
   }
 }
 
