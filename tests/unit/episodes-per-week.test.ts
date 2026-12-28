@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { episodesPerWeek } from 'starpod/src/lib/episodes-per-week';
 
 const on = (...days: Array<string>) =>
-  days.map((day) => ({ published: Date.parse(day), undated: false }));
+  days.map((day) => ({ published: Date.parse(day) }));
 
 describe('episodesPerWeek', () => {
   it.each([
