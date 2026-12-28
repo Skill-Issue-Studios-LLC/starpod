@@ -90,7 +90,7 @@ export const FeedSchema = object({
       // An episode without a pubDate is dated when it's published; one
       // whose pubDate doesn't parse (NaN) fails alone, below.
       published: optional(union([number(), nan()]), () => Date.now()),
-      description: string(),
+      description: optional(string(), ''),
       content_encoded: optional(string())
     })
   )
