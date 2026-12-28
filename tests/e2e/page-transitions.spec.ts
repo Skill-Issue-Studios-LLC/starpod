@@ -108,7 +108,7 @@ for (const from of ['the page', 'another link']) {
   });
 }
 
-test('a card clicked as the home page first arrives opens', async ({ page }) => {
+test('a play disc clicked as the home page first arrives plays', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/about');
   await page.evaluate(() => document.fonts.ready);
@@ -125,18 +125,19 @@ test('a card clicked as the home page first arrives opens', async ({ page }) => 
   await page.locator('.rail-nav').getByRole('link', { name: 'Episodes' }).click();
   await page.waitForSelector('body[data-arriving]', { state: 'attached' });
   const [x, y] = await page
-    .locator('.xp-list .xp-card:not([hidden]) .xp-art')
+    .locator('.xp-list .xp-card:not([hidden]) .row-play')
     .nth(1)
-    .evaluate((art) => {
-      const box = art.getBoundingClientRect();
-      return [box.left + box.width / 2, Math.min(box.top + 30, 890)] as const;
+    .evaluate((disc) => {
+      disc.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const box = disc.getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2] as const;
     });
   await page.mouse.click(x, y);
-  await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+  await expect(page.locator('.xp-card[data-playing]')).toHaveCount(1);
 });
 
-for (const how of ['clicked', 'double-clicked', 'opened from the keyboard']) {
-  test(`a card ${how} before the home page's own scripts have run opens once they have`, async ({
+for (const how of ['clicked', 'double-clicked', 'pressed from the keyboard']) {
+  test(`a play disc ${how} before the home page's own scripts have run plays once they have`, async ({
     page
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -156,17 +157,17 @@ for (const how of ['clicked', 'double-clicked', 'opened from the keyboard']) {
     );
     await page.locator('.rail-nav').getByRole('link', { name: 'Episodes' }).click();
     await page.waitForSelector('body[data-arrived]', { state: 'attached' });
-    const art = page.locator('.xp-list .xp-card:not([hidden]) .xp-art').nth(1);
+    const disc = page.locator('.xp-list .xp-card:not([hidden]) .row-play').nth(1);
     if (how === 'clicked') {
-      await art.click();
+      await disc.click();
     } else if (how === 'double-clicked') {
-      await art.dblclick();
+      await disc.dblclick();
     } else {
-      await art.press('Enter');
+      await disc.press('Enter');
     }
-    await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+    await expect(page.locator('.xp-card[data-playing]')).toHaveCount(0);
     release();
-    await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
+    await expect(page.locator('.xp-card[data-playing]')).toHaveCount(1);
   });
 }
 

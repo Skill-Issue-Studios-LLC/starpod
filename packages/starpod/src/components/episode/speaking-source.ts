@@ -11,8 +11,8 @@ import { speakingNow } from './speaking';
   episode's timed lines (the cues the live script and the scrubber's preview
   read) and the media clock. Everything marked `data-speaks-as` with that
   person (the transcript's label, a configured name or an id) gets
-  `data-speaking`, so the rail, the stage cast, people cards, the hero and the
-  close-up light together, and keep doing so across navigations. Who on the
+  `data-speaking`, so the rail, the stage cast, people cards and the hero
+  light together, and keep doing so across navigations. Who on the
   page is which speaker is settled for all the names the page shows at once
   (`matchPageNames`): each speaker lights one person, never a namesake.
 

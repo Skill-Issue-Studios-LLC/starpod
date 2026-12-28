@@ -1,6 +1,6 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 
-import { episodes } from '../fixture-site/feed/episodes';
+import { episodes, hosts } from '../fixture-site/feed/episodes';
 import { expect, rendered, test } from './fixture';
 
 /*
@@ -373,7 +373,7 @@ const windowed = (page: Page) =>
   page.evaluate(
     () =>
       'onbeforematch' in HTMLElement.prototype &&
-      CSS.supports('position-anchor', '--x')
+      CSS.supports('grid-template-rows', 'subgrid')
   );
 
 const parksInView = (page: Page) =>
@@ -738,7 +738,10 @@ test.describe('a filter set above the results', () => {
   test('shows them from a face under the hero, and Back goes back up', async ({
     page
   }) => {
-    await page.locator('.xp-hero-people a').first().click();
+    // As the face of someone with no page of their own.
+    const face = page.locator('.xp-hero-people a').first();
+    await face.evaluate((link: HTMLAnchorElement, id) => (link.href = `/#guest=${id}`), hosts.ada.id);
+    await face.click();
     await expect(page).toHaveURL(/#guest=/);
     await showsResults(page);
     await rested(page);
@@ -762,7 +765,7 @@ test.describe('a filter set above the results', () => {
       .getAttribute('value');
     const live = page.locator('[data-explorer][data-live]');
     // From another page of the site, and from outside it.
-    await page.goto('/about');
+    await page.goto(`/people/${person}`);
     await page.locator(`a[href="/#guest=${person}"]`).first().click();
     await expect(page).toHaveURL(/\/#guest=/, { timeout: 15_000 });
     await expect(live).toBeAttached({ timeout: 15_000 });
@@ -820,333 +823,166 @@ test('Reset and Show every episode leave the focus in the field', async ({
   }
 });
 
-/** Where a part is on screen, rounded to the pixel. */
-const rect = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return [r.left, r.top, r.width].map(Math.round);
-  });
-
-test('opens a card in the close-up, its parts in their slots', async ({
-  page,
-  browserName
-}) => {
-  const card = cards(page).nth(2);
-  const toggle = card.locator('.xp-art');
-  await toggle.click();
-  const explorer = page.locator('[data-explorer]');
-  await expect(explorer).toHaveAttribute('data-open', '');
-  await expect(card).toHaveAttribute('data-on', '');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  // The artwork, facts line and title land in the close-up's own slots. Both
-  // sides are measured on every poll: the close-up may still be settling.
-  // Firefox resolves anchor(top) here about 2px above the slot it names, so
-  // it gets that much room.
-  const slack = browserName === 'firefox' ? 3 : 0;
-  const lands = (part: string, slot: string) =>
-    expect
-      .poll(async () => {
-        const [a, b] = await Promise.all([rect(page, part), rect(page, slot)]);
-        return a.every((value, i) => Math.abs(value - b[i]!) <= slack)
-          ? 'in its slot'
-          : `${a} vs ${b}`;
-      })
-      .toBe('in its slot');
-  await lands('.xp-card[data-on] .xp-art', '.xp-cu-art');
-  await lands('.xp-card[data-on] .xp-title', '.xp-cu-title');
-  // The detail column: the episode link, play, and Up next.
-  const detail = card.locator('.xp-detail');
-  await expect(
-    detail.getByRole('link', { name: /Open episode/ })
-  ).toBeVisible();
-  await expect(detail.getByRole('button', { name: /Up next/ })).toBeVisible();
-  await expect(
-    card.getByRole('button', { name: /^Play episode/ })
-  ).toBeVisible();
-
-  await page.keyboard.press('Escape');
-  await expect(explorer).not.toHaveAttribute('data-open', '');
-  await expect(card).not.toHaveAttribute('data-on', '');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(toggle).toBeFocused();
-  await expect(detail).toBeHidden();
-});
-
-for (const [width, height] of [
-  [1440, 780],
-  [1100, 700]
-] as const) {
-  test(`keeps the close-up's actions in view at ${width}x${height}, however long its words`, async ({
-    page
-  }) => {
-    await page.setViewportSize({ width, height });
-    const card = cards(page).nth(2);
-    await card.locator('.xp-desc').evaluate((desc) => {
-      desc.textContent = 'A long story about fixtures and feeds. '.repeat(60);
-    });
-    await card.locator('.xp-art').click();
-    const read = card.locator('.xp-read');
-    for (const action of [
-      card.getByRole('button', { name: /^Play episode/ }),
-      card.getByRole('button', { name: /Up next/ }),
-      card.getByRole('link', { name: /Open episode/ }),
-      card.getByRole('button', { name: /^Close episode/ })
-    ]) {
-      // On top where it is, not only within the window.
-      await expect
-        .poll(() =>
-          action.evaluate((el) => {
-            const box = el.getBoundingClientRect();
-            const hit = document.elementFromPoint(
-              box.left + box.width / 2,
-              box.bottom - 4
-            );
-            return el.contains(hit);
-          })
-        )
-        .toBe(true);
-    }
-    // The words scroll, to the last of the people. WebKit's first frame after
-    // the card opens puts back a scroll made before it, and on a slow machine
-    // that frame can come late.
-    await landed(page);
-    await expect(async () => {
-      await read.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-      await expect(card.locator('.xp-people > li').last()).toBeInViewport({ timeout: 1000 });
-    }).toPass();
-    expect(await read.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  });
-}
-
-test('steps through the results with the arrow keys', async ({ page }) => {
-  await pick(page, 'xp-sort', 'oldest');
-  const order = await shown(page);
-  await cards(page)
-    .filter({ hasText: order[3]!.title })
-    .locator('.xp-art')
-    .click();
-  const on = page.locator('.xp-card[data-on]');
-  await expect(on).toHaveAttribute('data-index', String(order[3]!.index));
-  await page.keyboard.press('ArrowRight');
-  await expect(on).toHaveAttribute('data-index', String(order[4]!.index));
-  // Swapping mid-flight: the last key wins and only one card is open.
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  await expect(on).toHaveAttribute('data-index', String(order[2]!.index));
-  await expect(on).toHaveCount(1);
-  // A cell of the filmstrip opens its episode too.
-  const next = cards(page).filter({ hasText: order[5]!.title });
-  await next.locator('.xp-art-box').click();
-  await expect(next).toHaveAttribute('data-on', '');
-});
-
-/** The close-up's parts have landed, and stay where they are. */
-const landed = (page: Page) =>
-  expect(page.locator('.xp-card[data-on]:not([data-swap])')).toHaveCount(1);
-
 /** The same place, give or take a pixel's rounding. */
 const near = (at: number, from: number) =>
   expect(Math.abs(at - from)).toBeLessThanOrEqual(1);
 
-/** Open a card partway down the archive. */
-async function openPartway(page: Page) {
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.35)
-  );
-  await expect.poll(() => parksInView(page)).toBe(false);
-  const from = await rested(page);
-  const index = await page.evaluate(() => {
-    const art = document
-      .elementFromPoint(innerWidth / 2, innerHeight * 0.6)!
-      .closest<HTMLElement>('.xp-card')!;
-    return art.dataset.index!;
+/** On an episode's page, the archive gone. */
+async function leaves(page: Page, path: string) {
+  // (Client-side navigations take 5–9s in CI's Firefox under the suite's load.)
+  await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 });
+  await expect(page.locator('[data-explorer]')).toHaveCount(0);
+}
+async function comesBack(page: Page) {
+  await page.goBack();
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
+    timeout: 15_000
   });
-  await page
-    .locator(`.xp-card[data-index="${index}"] .xp-art`)
-    .evaluate((art: HTMLElement) => {
-      art.focus({ preventScroll: true });
-      art.click();
-    });
-  await expect(page.locator('.xp-card[data-on]')).toHaveAttribute(
-    'data-index',
-    index
-  );
-  return { from, index };
+}
+const pathOf = async (card: Locator) =>
+  (await card.locator('.xp-title a').getAttribute('href'))!;
+
+for (const [where, part] of [
+  ['artwork', '.xp-art'],
+  ['title', '.xp-title a'],
+  ['facts line', '.xp-facts']
+] as const) {
+  test(`one click on a card's ${where} opens the episode`, async ({ page }) => {
+    const card = cards(page).nth(1);
+    const path = await pathOf(card);
+    await card.locator(part).click();
+    await leaves(page, path);
+  });
 }
 
-test('Back closes the close-up and returns the page as it was, and Forward opens it again', async ({
-  page
-}) => {
-  await page.locator('label:has(input[name=kind][value=video])').click();
-  await expect(page).toHaveURL(/#kind=video$/);
-  const { from } = await openPartway(page);
-  const on = page.locator('.xp-card[data-on]');
-  await expect(page).toHaveURL(/#kind=video&open=/);
-  const entries = await page.evaluate(() => history.length);
-  for (let i = 0; i < 3; i++) {
-    await page.keyboard.press('ArrowRight');
-  }
-  const stepped = (await on.getAttribute('data-index'))!;
-  const slug = await on.locator('.xp-title a').getAttribute('href');
-  await expect(page).toHaveURL(new RegExp(`open=${slug!.slice(1)}$`));
-  expect(await page.evaluate(() => history.length)).toBe(entries);
-  const strip = await rested(page);
-
-  await page.goBack();
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/#kind=video$/);
-  await expect(page.locator('input[name=kind][value=video]')).toBeChecked();
-  near(await rested(page), from);
-  expect(await parksInView(page)).toBe(false);
-
-  await page.goForward();
-  await expect(on).toHaveAttribute('data-index', stepped);
-  near(await rested(page), strip);
-  await page.goBack();
-  await expect(on).toHaveCount(0);
-  await page.goBack();
+test("selecting a card's text does not open it", async ({ page }) => {
+  const facts = cards(page).nth(1).locator('.xp-facts');
+  await facts.scrollIntoViewIfNeeded();
+  const box = (await facts.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, y, { steps: 6 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => String(getSelection()))).not.toBe('');
+  // A press that opened the card would have started its page by now.
+  await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('input[name=kind][value=""]')).toBeChecked();
+  await expect(page.locator('[data-explorer]')).toBeAttached();
 });
 
-/** Step to the next episode and go Back before the address says so. */
-const stepAndBack = (page: Page) =>
-  page.evaluate(() => {
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
-    );
-    const slug = document
-      .querySelector('.xp-card[data-on] .xp-title a')!
-      .getAttribute('href')!
-      .slice(1);
-    const from = location.hash;
-    history.back();
-    return { slug, from };
+test("a card's artwork is a real link, and no second stop for the keyboard", async ({
+  page,
+  context
+}) => {
+  const card = cards(page).nth(1);
+  const art = card.locator('.xp-art');
+  const path = await pathOf(card);
+  await expect(art).toHaveAttribute('href', path);
+  await expect(art).toHaveAttribute('tabindex', '-1');
+  await expect(card.getByRole('link')).toHaveCount(1);
+  // Modifier keys open it beside the archive.
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'),
+    art.click({ modifiers: ['ControlOrMeta'] })
+  ]);
+  await expect(tab).toHaveURL(new RegExp(`${path}$`));
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('the artwork morphs into the episode page, and home again', async ({
+  page
+}) => {
+  // Two navigations, each up to 15s in CI's Firefox.
+  test.slow();
+  // What each side of a move has named, as it is captured.
+  await page.evaluate(() => {
+    const names: Array<Array<string>> = [];
+    Object.assign(window, { names });
+    const read = () =>
+      names.push(
+        [...document.querySelectorAll<HTMLElement>('.xp-card [data-vt-named]')].map(
+          (el) => el.style.viewTransitionName
+        )
+      );
+    document.addEventListener('astro:before-swap', read);
+    document.addEventListener('astro:after-swap', read);
   });
+  const names = () =>
+    page.evaluate(() => (window as unknown as { names: Array<Array<string>> }).names);
+  const card = cards(page).nth(1);
+  const path = await pathOf(card);
+  const slug = await card.getAttribute('data-vt');
+  await card.locator('.xp-art').click();
+  await leaves(page, path);
+  await comesBack(page);
+  const named = [`vt-art-${slug}`, `vt-${slug}`];
+  expect(await names()).toEqual([named, [], [], named]);
+});
 
-test.describe('Back while the page still glides down to the close-up', () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-  for (const gap of [80, 200]) {
-    test(`returns to the top, ${gap}ms in`, async ({ page }) => {
-      const box = (await cards(page).first().locator('.xp-art').boundingBox())!;
-      await page.mouse.click(box.x + box.width / 2, Math.min(box.y + 20, 880));
-      await page.waitForTimeout(gap);
-      await page.goBack();
-      await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
-      expect(await rested(page)).toBeLessThanOrEqual(1);
-
-      // Forward goes where the glide was going, not where it was cut short.
-      await page.goForward();
-      await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
-      expect(await rested(page)).toBeGreaterThan(100);
-      await expect(page.locator('.xp-card[data-on] .xp-art')).toBeInViewport({
-        ratio: 0.9
-      });
-    });
-  }
-
-  test('Forward to a close-up left at the very top returns there', async ({
-    page
-  }) => {
-    await cards(page).first().locator('.xp-art').click();
-    await landed(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await expect
-      .poll(() => page.evaluate(() => history.state.scrollY))
-      .toBe(0);
+test('an old address that opened an episode over the archive goes to its page', async ({
+  page
+}) => {
+  test.slow();
+  const path = await pathOf(cards(page).nth(12));
+  const slug = path.slice(1);
+  for (const hash of [`#open=${slug}`, `#kind=video&open=${slug}`]) {
+    await page.goto('/about');
+    await page.goto(`/${hash}`);
+    await leaves(page, path);
+    // It took the old address's place: Back doesn't return there.
     await page.goBack();
-    await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
-    await rested(page);
-    await page.goForward();
-    await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
-    expect(await rested(page)).toBeLessThanOrEqual(1);
-  });
+    await expect(page).toHaveURL(/\/about$/);
+  }
+  // From a link on the page too.
+  await page.goto('/');
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `open=${slug}`);
+  await leaves(page, path);
 });
 
-test('an episode stepped to just before Back is the one Forward opens', async ({
-  page
-}) => {
-  const on = page.locator('.xp-card[data-on]');
-  await cards(page).nth(1).locator('.xp-art').click();
-  await expect(page).toHaveURL(/#open=/);
-  await landed(page);
-  const { slug, from } = await stepAndBack(page);
-  expect(from).not.toContain(slug);
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
+test('an old address opens its episode without stopping the one that plays', async ({ page }) => {
+  test.slow();
+  const path = await pathOf(cards(page).nth(12));
+  const hash = `#open=${path.slice(1)}`;
+  const playing = () =>
+    page.evaluate(() => document.querySelector<HTMLVideoElement>('video.starpod-media')?.paused === false);
+  const follow = (href: string) =>
+    page.evaluate((href) => {
+      const link = document.body.appendChild(document.createElement('a'));
+      link.href = href;
+      link.click();
+    }, href);
 
-  await page.goForward();
-  await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
-  await expect(page).toHaveURL(new RegExp(`#open=${slug}$`));
+  await page.locator('.xp-play').first().click();
+  await expect.poll(playing).toBe(true);
+  await page.evaluate(() => ((window as Window & { same?: boolean }).same = true));
+  // On the archive's own page, and from another.
+  for (const from of ['/', '/about']) {
+    if (from !== '/') {
+      await follow(from);
+      await expect(page).toHaveURL(/\/about$/);
+    }
+    await follow(`/${hash}`);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator('[data-stage][data-variant="page"]')).toBeVisible();
+    expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
+    await expect.poll(playing).toBe(true);
+  }
+  // Neither old address is in the way of Back.
   await page.goBack();
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/about$/);
 });
 
-test('an episode stepped to just before Back to another page is not in its address', async ({
-  page
-}) => {
-  const path = await cards(page)
-    .nth(3)
-    .locator('.xp-title a')
-    .getAttribute('href');
-  const on = page.locator('.xp-card[data-on]');
-  await page.goto(path!);
-  await page.evaluate((to) => {
-    const link = document.createElement('a');
-    link.href = to;
-    document.body.append(link);
-    link.click();
-  }, `/#open=${path!.slice(1)}`);
-  // (A page's arrival, like goto's: as long as the test has.)
-  const arrived = () =>
-    page.locator('[data-explorer][data-live]').waitFor({ state: 'attached' });
-  await arrived();
-  await landed(page);
-  const { slug } = await stepAndBack(page);
-  await expect(page.locator('[data-explorer]')).toHaveCount(0);
-  // (Longer than the address waits to be written.)
-  await page.waitForTimeout(400);
-  expect(new URL(page.url()).hash).toBe('');
-  expect(new URL(page.url()).pathname).toBe(path);
-
-  await page.goForward();
-  await arrived();
-  await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
-  await expect(page).toHaveURL(new RegExp(`#open=${slug}$`));
-});
-
-test('Back to an In progress cut leaves an episode finished since closed', async ({
-  page
-}) => {
-  const [first, second] = await page
-    .locator('.xp-card')
-    .evaluateAll((items) =>
-      items.slice(2, 4).map((li) => (li as HTMLElement).dataset.id!)
-    );
-  await page.evaluate(
-    (ids) =>
-      ids.forEach((id) => localStorage.setItem(`starpod:pos:${id}`, '900')),
-    [first!, second!]
-  );
-  await page.reload();
-  const chip = page.getByRole('button', { name: /In progress/ });
-  await chip.click();
-  await expect(cards(page)).toHaveCount(2);
-  await page.locator(`.xp-card[data-id="${first}"] .xp-art`).click();
-  await expect(page).toHaveURL(/#progress=1&open=/);
-  await chip.click();
-  await expect(page).toHaveURL(/#open=/);
-  await page.evaluate(
-    (id) => localStorage.setItem(`starpod:pos:${id}`, '0'),
-    first!
-  );
-  await page.goBack();
-  await expect(page).toHaveURL(/#progress=1&open=/);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page)).toHaveAttribute('data-id', second!);
-  await expect(page.locator('[data-explorer][data-open]')).toHaveCount(0);
-  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+test('an old address naming no episode shows the archive', async ({ page }) => {
+  for (const hash of ['#open=no-such-episode', '#open=/example.com']) {
+    await page.goto('about:blank');
+    await page.goto(`/${hash}`);
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+    await expect(cards(page)).toHaveCount(episodes.length);
+  }
 });
 
 test('Back to an In progress cut drops an episode finished while it was open', async ({ page }) => {
@@ -1160,325 +996,15 @@ test('Back to an In progress cut drops an episode finished while it was open', a
   await page.reload();
   await page.getByRole('button', { name: /In progress/ }).click();
   await expect(cards(page)).toHaveCount(2);
-  await page.locator(`.xp-card[data-id="${ids[0]}"] .xp-art`).click();
-  await landed(page);
+  const card = page.locator(`.xp-card[data-id="${ids[0]}"]`);
+  const path = await pathOf(card);
+  await card.locator('.xp-art').click();
+  await leaves(page, path);
   // In another tab, say.
   await page.evaluate((id) => localStorage.setItem(`starpod:pos:${id}`, '0'), ids[0]!);
-  await page.goBack();
-  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
+  await comesBack(page);
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page)).toHaveAttribute('data-id', ids[1]!);
-});
-
-test('Back between two entries with one address keeps the episode of each', async ({ page }) => {
-  const art = page.locator('.xp-card[data-video]:not([hidden]) .xp-art').first();
-  await art.click();
-  await landed(page);
-  const opened = page.locator('.xp-card[data-on]');
-  const id = await opened.getAttribute('data-id');
-  const address = page.url();
-  // Video and back to All: a second entry with the first one's address.
-  const kind = (value: string) => page.locator(`label:has(input[name=kind][value="${value}"])`);
-  await kind('video').click();
-  await expect(page).toHaveURL(/kind=video/);
-  await kind('').click();
-  await expect(page).toHaveURL(address);
-  await landed(page);
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement).blur();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-    history.back();
-  });
-  await page.waitForTimeout(500);
-  await expect(opened).toHaveAttribute('data-id', id!);
-  expect(page.url()).toBe(address);
-  await page.goForward();
-  await expect(opened).not.toHaveAttribute('data-id', id!);
-});
-
-test('a reload at the top of the page, an episode open, stays there', async ({ page, browserName }) => {
-  test.skip(browserName === 'firefox', 'Playwright reloads Firefox as a new visit, without its history');
-  await cards(page).first().locator('.xp-art').click();
-  await landed(page);
-  await rested(page);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  expect(await rested(page)).toBe(0);
-  await page.reload();
-  await expect(page.locator('.xp-card[data-on]')).toHaveCount(1);
-  expect(await rested(page)).toBe(0);
-});
-
-test("an address that isn't the explorer's opens no episode", async ({
-  page
-}) => {
-  const href = await cards(page)
-    .nth(3)
-    .locator('.xp-title a')
-    .getAttribute('href');
-  await page.goto('about:blank');
-  await page.goto(`/#open=${href!.slice(1)}&unknown=1`);
-  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
-  await expect(cards(page)).toHaveCount(episodes.length);
-  await expect(page.locator('.xp-card[data-on]')).toHaveCount(0);
-});
-
-test('Up and Down scroll words too long for the close-up, from in them', async ({
-  page,
-  browserName
-}) => {
-  await page.setViewportSize({ width: 1100, height: 700 });
-  const card = cards(page).nth(2);
-  await card.locator('.xp-desc').evaluate((desc) => {
-    desc.textContent = 'A long story about fixtures and feeds. '.repeat(60);
-  });
-  await card.locator('.xp-art').click();
-  await landed(page);
-  const words = card.getByRole('group', { name: 'About this episode' });
-  await expect(words).toHaveAttribute('tabindex', '0');
-  const scrolls = async () => {
-    await page.keyboard.press('ArrowDown');
-    // (Playwright's WebKit scrolls nothing with an arrow key, on any page.)
-    if (browserName !== 'webkit') {
-      await expect
-        .poll(() => words.evaluate((el) => el.scrollTop))
-        .toBeGreaterThan(0);
-    }
-    await expect(card).toHaveAttribute('data-on', '');
-  };
-  await words.focus();
-  await scrolls();
-  // From a face among them too.
-  await words.evaluate((el) => el.scrollTo(0, 0));
-  await words
-    .getByRole('link')
-    .first()
-    .evaluate((el) => el.focus({ preventScroll: true }));
-  await scrolls();
-  // The others still step, and words with room for them are no stop.
-  await page.keyboard.press('ArrowRight');
-  const next = page.locator('.xp-card[data-on]');
-  await expect(next).toHaveAttribute('data-index', '3');
-  await landed(page);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(next.locator('.xp-read')).not.toHaveAttribute('tabindex');
-  await expect(card.locator('.xp-read')).not.toHaveAttribute('tabindex');
-  await page.keyboard.press('ArrowDown');
-  await expect(next).toHaveAttribute('data-index', '4');
-});
-
-test('a press on a control of the close-up counts though the page moves under it', async ({
-  page
-}) => {
-  const on = page.locator('.xp-card[data-on]');
-  const press = async (name: RegExp, slide = 0) => {
-    await landed(page);
-    await rested(page);
-    const box = (await page.getByRole('button', { name }).boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await on.locator('.xp-detail').evaluate((el) => {
-      (el as HTMLElement).style.translate = '0 -90px';
-    });
-    await page.mouse.move(x + slide, y);
-    await page.mouse.up();
-  };
-  await openPartway(page);
-  // Slid off it, the press is taken back, as anywhere.
-  await press(/^Close episode/, 60);
-  await expect(on).toHaveCount(1);
-  await on.locator('.xp-detail').evaluate((el) => {
-    (el as HTMLElement).style.translate = '';
-  });
-  await press(/^Close episode/);
-  await expect(on).toHaveCount(0);
-});
-
-for (const [where, slide] of [
-  ['on it', 0],
-  ['beside it', 90]
-] as const) {
-  test(`a press on Up next let go ${where} queues nothing once an arrow key has stepped on`, async ({
-    page
-  }) => {
-    const on = page.locator('.xp-card[data-on]');
-    const queue = on.locator('.xp-queue');
-    await cards(page).nth(1).locator('.xp-art').click();
-    await landed(page);
-    const first = await on.getAttribute('data-id');
-    await queue.hover();
-    await page.mouse.down();
-    await page.keyboard.press('ArrowRight');
-    await expect(on).not.toHaveAttribute('data-id', first!);
-    await landed(page);
-    await on.locator('.xp-detail').evaluate((el, by) => {
-      (el as HTMLElement).style.translate = `0 -${by}px`;
-    }, slide);
-    await page.mouse.up();
-    await expect(queue).toHaveAttribute('aria-pressed', 'false');
-    expect(
-      await page.evaluate(() => localStorage.getItem('starpod:queue') ?? '')
-    ).not.toContain('"id"');
-  });
-}
-
-test('an episode opened from a filtered link closes to where the page was, its focus ring with it', async ({
-  page
-}) => {
-  await page.goto('about:blank');
-  await page.goto('/#kind=video');
-  await showsResults(page);
-  const from = await rested(page);
-  const art = cards(page).nth(1).locator('.xp-art');
-  await art.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
-  await page.keyboard.press('Enter');
-  await landed(page);
-  // The ring as the card sets off home, its wait stepped through there and then.
-  await art.evaluate((el) =>
-    new MutationObserver((_, observer) => {
-      observer.disconnect();
-      const ring = () => getComputedStyle(el).outlineColor;
-      const wait = el
-        .getAnimations()
-        .find(
-          (animation) =>
-            (animation as CSSAnimation).animationName === 'xp-ring-waits'
-        );
-      const seen: Array<string> = [];
-      if (wait) {
-        wait.pause();
-        const { endTime } = wait.effect!.getComputedTiming();
-        for (const share of [0, 0.5, 0.99]) {
-          wait.currentTime = Number(endTime) * share;
-          seen.push(ring());
-        }
-        wait.finish();
-        seen.push(ring());
-      }
-      Object.assign(window, { seen });
-    }).observe(el.closest('.xp-card')!, { attributeFilter: ['data-on'] })
-  );
-  await page.keyboard.press('Escape');
-  await expect(art).toBeFocused();
-  // Out of sight while the card turns over, and there once it has landed.
-  const hidden = expect.stringMatching(/, 0\)$|\/ 0\)$|transparent/);
-  expect(
-    await page.evaluate(() => (window as unknown as { seen: unknown }).seen)
-  ).toEqual([
-    hidden,
-    hidden,
-    hidden,
-    expect.stringMatching(/^oklch\([^/]+\)$/)
-  ]);
-  near(await rested(page), from);
-});
-
-test('Escape and × take the close-up back out of history', async ({ page }) => {
-  const on = page.locator('.xp-card[data-on]');
-  const { from, index } = await openPartway(page);
-  const entries = await page.evaluate(() => history.length);
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
-  near(await rested(page), from);
-  const art = page.locator(`.xp-card[data-index="${index}"] .xp-art`);
-  await expect(art).toBeFocused();
-
-  await page.keyboard.press('Enter');
-  await expect(on).toHaveAttribute('data-index', index);
-  await page.getByRole('button', { name: /^Close episode/ }).click();
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
-  expect(await page.evaluate(() => history.length)).toBe(entries);
-
-  // Filtered while it is open, closing it leaves that cut.
-  await page.keyboard.press('Enter');
-  await expect(on).toHaveCount(1);
-  const person = await page
-    .locator('#xp-people input:not([value=""])')
-    .first()
-    .getAttribute('value');
-  await pick(page, 'xp-people', person!);
-  await expect(page).toHaveURL(/#guest=.+&open=/);
-  await page.locator('.xp-card[data-on] .xp-art').focus();
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`#guest=${person}$`));
-});
-
-test('a link or a reload opens the close-up it names', async ({ page }) => {
-  const { slug } = (
-    await page.locator('.xp-card').evaluateAll((items) =>
-      items.map((li) => ({
-        slug: li.querySelector('.xp-title a')!.getAttribute('href')!.slice(1)
-      }))
-    )
-  )[12]!;
-  await page.goto('about:blank');
-  await page.goto(`/#open=${slug}`);
-  const on = page.locator('.xp-card[data-on]');
-  for (const again of [true, false]) {
-    await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
-    await expect(on.locator('.xp-title a')).toHaveAttribute('href', `/${slug}`);
-    await expect(on.locator('.xp-art')).toBeInViewport({ ratio: 0.9 });
-    if (again) {
-      await rested(page);
-      await page.reload();
-    }
-  }
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveCount(0);
-  await expect(page).toHaveURL(/\/#all$/);
-});
-
-test('leans the strip cells in view, and the ones it scrolls to', async ({
-  page
-}) => {
-  await cards(page).nth(2).locator('.xp-art').click();
-  await expect(page.locator('[data-explorer]')).toHaveAttribute(
-    'data-open',
-    ''
-  );
-  // In view every cell is in depth and leans; two screens off, none is.
-  const depth = () =>
-    page.evaluate(() => {
-      const cells = [
-        ...document.querySelectorAll<HTMLElement>(
-          '.xp-list > .xp-card:not([hidden], [data-on])'
-        )
-      ].map((li) => ({ li, box: li.getBoundingClientRect() }));
-      const seen = cells.filter(
-        ({ box }) => box.bottom > 0 && box.top < innerHeight
-      );
-      return {
-        seen: seen.length,
-        flat: seen.filter(({ li }) => li.dataset.depth === undefined).length,
-        upright: seen.filter(
-          ({ li }) =>
-            getComputedStyle(li.querySelector('.xp-turn')!).rotate === 'none'
-        ).length,
-        far: cells.filter(
-          ({ li, box }) =>
-            li.dataset.depth !== undefined &&
-            (box.top > innerHeight * 3 || box.bottom < -innerHeight * 2)
-        ).length
-      };
-    });
-  // (Polled together: opened from the top of the page, the page scrolls up
-  // to the archive as the cards fly.)
-  await expect
-    .poll(async () => {
-      const { seen, ...rest } = await depth();
-      return { many: seen > 2, ...rest };
-    })
-    .toMatchObject({ many: true, flat: 0, upright: 0, far: 0 });
-  // A screen down the strip and back: cells take depth as they come.
-  const screen = await page.evaluate(() => innerHeight);
-  for (const by of [screen, -screen]) {
-    await page.mouse.wheel(0, by);
-    await expect.poll(depth).toMatchObject({ flat: 0, upright: 0, far: 0 });
-  }
 });
 
 test('carries cards through the sidebar glide without re-rendering them', async ({
@@ -1598,35 +1124,6 @@ test('a card grows under the pointer, in the grid and the list, and is flat at r
   expect(deep).toBe(0);
 });
 
-test('leaves keys to the widgets that take them', async ({ page }) => {
-  const first = (await shown(page))[1]!;
-  await cards(page).filter({ hasText: first.title }).locator('.xp-art').click();
-  const on = page.locator('.xp-card[data-on]');
-  await expect(on).toHaveAttribute('data-index', String(first.index));
-  // A key pressed in another part of the page belongs to it.
-  await page.locator('a[href="/about"]').first().focus();
-  await page.keyboard.press('ArrowRight');
-  // A key another widget handled is not ours either.
-  await page.evaluate(() =>
-    document.addEventListener('keydown', (event) => event.preventDefault(), {
-      once: true
-    })
-  );
-  await on.locator('.xp-art').focus();
-  await page.keyboard.press('ArrowRight');
-  // Escape in the search field is the field's.
-  await page.getByRole('searchbox', { name: 'Filter episodes' }).focus();
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveAttribute('data-index', String(first.index));
-  await expect(on).toHaveCount(1);
-  // From the card itself the keys still step and close.
-  await on.locator('.xp-art').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(on).not.toHaveAttribute('data-index', String(first.index));
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveCount(0);
-});
-
 test('finds a host or guest by name', async ({ page }) => {
   const menu = page.locator('#xp-people');
   test.skip((await menu.count()) === 0, 'No cast for this site');
@@ -1713,79 +1210,6 @@ test('hides the In progress chip once it is off and nothing is started', async (
   await expect(chip).toBeHidden();
 });
 
-test('comes back to the card it left, closing or returning', async ({
-  page
-}) => {
-  // Two navigations, each up to 15s in CI's Firefox.
-  test.slow();
-  const inView = (index: string, part = '.xp-art-box') =>
-    page.evaluate(
-      ([index, part]) => {
-        const box = document
-          .querySelector(`.xp-card[data-index="${index}"] ${part}`)!
-          .getBoundingClientRect();
-        const bar = document
-          .querySelector('[data-xp-bar]')!
-          .getBoundingClientRect();
-        return (
-          box.height > 0 &&
-          box.top >= bar.bottom - 2 &&
-          box.bottom <= innerHeight + 2
-        );
-      },
-      [index, part] as const
-    );
-  await page.evaluate(() =>
-    scrollTo(0, document.documentElement.scrollHeight * 0.4)
-  );
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  // The whole card nearest the middle of the view, once the window has
-  // followed there. Cards run tall, so pick by distance rather than a band.
-  const middle = () =>
-    page.evaluate(() => {
-      const bar = document
-        .querySelector('[data-xp-bar]')!
-        .getBoundingClientRect().bottom;
-      const whole = [
-        ...document.querySelectorAll<HTMLElement>('.xp-list > .xp-card')
-      ].filter((li) => {
-        const box = li.getBoundingClientRect();
-        return box.top >= bar && box.bottom <= innerHeight;
-      });
-      const off = (li: HTMLElement) => {
-        const box = li.getBoundingClientRect();
-        return Math.abs((box.top + box.bottom) / 2 - innerHeight / 2);
-      };
-      return whole.sort((a, b) => off(a) - off(b))[0]?.dataset.index;
-    });
-  await expect.poll(middle).toBeTruthy();
-  const index = (await middle())!;
-  const card = page.locator(`.xp-card[data-index="${index}"]`);
-  // Stepping on from it and closing comes back to the card in the close-up.
-  await card.locator('.xp-art').click();
-  await page.keyboard.press('ArrowRight');
-  const on = page.locator('.xp-card[data-on]');
-  await expect(on).not.toHaveAttribute('data-index', index);
-  const stepped = (await on.getAttribute('data-index'))!;
-  await page.keyboard.press('Escape');
-  await expect(on).toHaveCount(0);
-  await expect.poll(() => inView(stepped)).toBe(true);
-  // Opening its episode from the close-up and coming back does too.
-  await page.locator(`.xp-card[data-index="${stepped}"] .xp-art`).click();
-  await landed(page);
-  await page.locator('.xp-card[data-on] .xp-open').click();
-  await expect(page.locator('[data-explorer]')).toHaveCount(0, {
-    timeout: 15_000
-  });
-  await page.goBack();
-  await expect(page.locator('[data-explorer][data-live]')).toBeAttached({
-    timeout: 15_000
-  });
-  // (Back in the close-up, on the same episode.)
-  await expect(on).toHaveAttribute('data-index', stepped);
-  await expect.poll(() => inView(stepped, '.xp-art')).toBe(true);
-});
-
 for (const view of ['grid', 'list']) {
   test(`returns to the same place in the ${view} from a card partly out of view`, async ({
     page
@@ -1816,7 +1240,7 @@ for (const view of ['grid', 'list']) {
     });
     const from = await rested(page);
     await page
-      .locator(`.xp-card[data-index="${index}"] .xp-title a`)
+      .locator(`.xp-card[data-index="${index}"] .xp-art`)
       .evaluate((link: HTMLElement) => link.click());
     await expect(page).not.toHaveURL(/\/(#.*)?$/, { timeout: 15_000 });
     await expect(page.locator('[data-explorer]')).toHaveCount(0);
@@ -1828,19 +1252,60 @@ for (const view of ['grid', 'list']) {
   });
 }
 
-test('adds the open episode to Up next', async ({ page }) => {
-  await cards(page).nth(1).locator('.xp-art').click();
-  const queue = page.locator('.xp-card[data-on] .xp-queue');
-  await landed(page);
+test('adds an episode to Up next from its card, and takes it out', async ({
+  page,
+  browserName
+}) => {
+  const card = cards(page).nth(1);
+  const queue = card.locator('.xp-queue');
+  const opacity = () =>
+    queue.evaluate((el) => Number(getComputedStyle(el).opacity));
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem('starpod:queue'));
+  const id = (await card.getAttribute('data-id'))!;
+  await expect(queue).toHaveAccessibleName(/^Up next, episode \d+: /);
+  expect(await opacity()).toBe(0);
+  await card.hover();
+  await expect.poll(opacity).toBe(1);
   await queue.click();
   await expect(queue).toHaveAttribute('aria-pressed', 'true');
-  await expect(queue).toContainText('In Up next');
-  const id = await page.locator('.xp-card[data-on]').getAttribute('data-id');
-  expect(
-    await page.evaluate(() => localStorage.getItem('starpod:queue'))
-  ).toContain(id!);
-  await queue.click();
+  await expect(queue).toHaveAttribute('title', 'Remove from Up next');
+  expect(await stored()).toContain(id);
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.mouse.move(5, 5);
+  await card.getByRole('button', { name: /^Play episode/ }).focus();
+  // (Safari's Tab skips buttons unless Option is held.)
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(queue).toBeFocused();
+  await expect.poll(opacity).toBe(1);
+  await page.keyboard.press('Enter');
   await expect(queue).toHaveAttribute('aria-pressed', 'false');
+  expect(await stored()).not.toContain(id);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('Up next shows in the list, and not over a tile’s art', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium can say it has no hover');
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'hover', value: 'none' }]
+    });
+    const queue = cards(page).nth(1).locator('.xp-queue');
+    await expect(queue).toBeHidden();
+    await page.locator('label:has(input[name=view][value=list])').click();
+    await expect(queue).toBeVisible();
+    await expect(queue).toHaveCSS('opacity', '1');
+    const box = (await queue.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await queue.tap();
+    await expect(queue).toHaveAttribute('aria-pressed', 'true');
+  });
 });
 
 test('plays an episode from its card', async ({ page }) => {
@@ -1907,62 +1372,6 @@ test('a pause shows how far the episode got, and one near its start leaves the I
   }
   await expect(cards(page)).toHaveCount(0);
   await expect(chip).toContainText('0');
-});
-
-test('a pause just past the start of an episode keeps its close-up open in the In progress cut', async ({
-  page
-}) => {
-  const id = (await cards(page).nth(1).getAttribute('data-id'))!;
-  await page.evaluate(
-    (id) => localStorage.setItem(`starpod:pos:${id}`, '40'),
-    id
-  );
-  await page.reload();
-  await page.locator('[data-xp-progress]').click();
-  await expect(cards(page)).toHaveCount(1);
-  const card = page.locator(`.xp-card[data-id="${id}"]`);
-  await card.getByRole('button', { name: /^Play episode/ }).click();
-  const media = page.locator('.starpod-media');
-  await expect
-    .poll(() => media.evaluate((video: HTMLVideoElement) => video.currentTime))
-    .toBeGreaterThan(40);
-  await card.locator('.xp-art').click();
-  await expect(card).toHaveAttribute('data-on', '');
-  await expect(page).toHaveURL(/&open=/);
-
-  // Back to 28 seconds, which is saved as the seek lands and is not in
-  // progress, then K at 31, before the place is saved again.
-  const saves = await media.evaluate(
-    (video: HTMLVideoElement, key) =>
-      new Promise<Array<string | null>>((resolve) => {
-        const saves: Array<string | null> = [];
-        const save = () => saves.push(localStorage.getItem(key));
-        const tick = () => {
-          if (video.currentTime < 31 || video.currentTime > 40) {
-            return;
-          }
-          video.removeEventListener('timeupdate', tick);
-          save();
-          video.addEventListener('pause', () => {
-            save();
-            // (Whatever follows the pause has been drawn.)
-            requestAnimationFrame(() => setTimeout(() => resolve(saves)));
-          });
-          document.body.dispatchEvent(
-            new KeyboardEvent('keydown', { bubbles: true, key: 'k' })
-          );
-        };
-        video.addEventListener('timeupdate', tick);
-        video.currentTime = 28;
-      }),
-    `starpod:pos:${id}`
-  );
-  expect(saves[0]).toBe('28');
-  expect(Number(saves[1])).toBeGreaterThan(30);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(card).toHaveAttribute('data-on', '');
-  await expect(page.locator('[data-explorer]')).toHaveAttribute('data-open', '');
-  await expect(page).toHaveURL(/&open=/);
 });
 
 test("a title's last line shows its g and y whole, and none of a line it cuts", async ({ page }) => {

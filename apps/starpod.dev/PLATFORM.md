@@ -1,7 +1,7 @@
 # Hosted Starpod: design
 
-Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
-Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+Goal: a podcaster signs in with an email link, types their show's name (or
+pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
 domain they own. Standard is $19 a month and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
@@ -62,7 +62,7 @@ type ShowSettings = StarpodConfig & {            // blurb, description, hosts,
 }
 
 type Show = {
-  id; ownerId; slug                              // slug.starpod.dev
+  id; ownerId; slug                              // slug.starpod.studio
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
@@ -72,7 +72,8 @@ type Show = {
   claimToken: string | null                      // the claim link's secret, while one is out
 }
 
-type Plan =                                      // ended?: earlier subscriptions, never to return
+type Plan =                                      // checkout?: the last one opened, and for which owner
+                                                 // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
@@ -143,6 +144,47 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  A show has one subscription. Publish saves the checkout it opens with the
+  plan (`checkoutUrl`) and leads back to it until Polar says it expired or
+  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
+  every 15 minutes, so a page left open may take a payment for up to that much
+  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  a new one yet, so Studio remembers it. For a paid
+  one, Publish reads the subscription it sold from Polar (`boughtWith`) and
+  handles it as its event. That is the subscription whose `checkout_id` is the
+  checkout: the checkout's own `subscription_id` only names one it upgrades,
+  and is null here. So a lost event can't hold the owner up: the plan starts,
+  or, once the subscription has ended, a new checkout opens. Publish leads to
+  the page that waits for the event only while Polar's lookup lacks the
+  subscription. A payment still under way when its checkout's time runs out
+  is waited for an hour more. So is one that Polar can't find in that hour,
+  and Publish fails if Polar can't be asked. After the hour such a checkout
+  makes way too, if the show's subscriptions can be read and none came from
+  it. If a second payment still gets through, `keepFirst` keeps the
+  subscription bought first (Polar's `created_at`, which never changes) and
+  revokes the later one at once. The log names it, to refund by hand in Polar.
+  It reads both again under the domain lock right before, and throws if the
+  lock is busy or the lookup is older than the plan, so that Polar sends the
+  event again. An end that a reading finds is saved, so if the save after a
+  revocation fails, or Polar's answer to it is lost, the first one's next event
+  puts the plan right without the revoked one's. One gap is left: if Publish
+  finds two subscriptions and fails before it revokes one, and none of their
+  events arrive, both bill until the next event, and pressing Publish again
+  doesn't look. If only the save after the revocation fails, the plan names
+  the revoked one until then. A renewal sends none of the events that Studio
+  listens for, so that can take long.
+  The first is kept even while it is paused or past due. One that has ended, or is set to end with its period, doesn't count, so canceling and
+  subscribing again works. Only a subscription whose checkout has `onlyOne` in
+  its metadata is ever revoked for being second, so two that a show had before
+  that both stay, and both bill. To find those, and settle each with its owner:
+  ```sql
+  select slug, plan from show where (select count(*) from json_each(plan, '$.seen')) > 1;
+  ```
+  That list misses two kinds of show: one whose plan has had no event since
+  `seen` was added, and one whose older subscription is from before `seen` and
+  was followed by a newer one before shows had one checkout, since the plan
+  then kept only the newer. Only Polar has those: list its live and paused
+  subscriptions, and look for a `showId` that comes up twice.
   Manage billing opens Polar's portal only when the subscription's
   customer has the owner's sign-in email, since the portal shows all of
   that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
@@ -164,7 +206,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   pause counts even if Studio never heard the subscription start, so the show
   can't be bought again meanwhile. Nor can it when another subscription, which
   still paid, ends: with none left that pays, the newest paused one is the
-  plan's. The webhook
+  plan's. If the lookup hasn't heard of that pause yet, the event fails, so
+  that Polar sends it again. The webhook
   answers once the plan is saved and brings the site in line afterward
   (`waitUntil`, within the function's 300 seconds, set in
   `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
@@ -306,6 +349,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   (`show.created_by`, `deployment.counted_for`), whoever owns the show
   since, so a claim neither gives an account a fresh start nor hands a
   host someone else's count.
+- **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
+  that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
+  looked up by its id, and anything that isn't an address searches Apple's
+  directory. `limits.ts` caps questions to Apple at 40 an hour for each account
+  and 20 a minute in all, counted in `rate_limit`; past that a pasted feed
+  still works, without its Apple id. Apple needs no key, so the fake directory
+  runs whenever the fake host does.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
@@ -327,7 +377,7 @@ site on the right (desktop and phone):
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
-| Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
+| Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |

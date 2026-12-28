@@ -9,8 +9,10 @@ import {
   domainsOf,
   getDeployment,
   getShow,
+  moveDeployment,
   nextBuildSeq,
   publishIfNewer,
+  recordedAs,
   recordSubmitted,
   renewLock,
   saveDeployment,
@@ -103,7 +105,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     // building and holds the next preview until refreshDeployment finds it on
     // the host or ages it into a failure.
     if (refused(error)) {
-      await saveDeployment(show.id, {
+      await moveDeployment(reserved, 'building', {
         state: 'error',
         id: reserved,
         target: 'preview',
@@ -281,8 +283,10 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   if (next.state === 'ready' && deployment.publishes) {
     await publishIfNewer(showId, deployment.publishes);
   }
-  await saveDeployment(showId, next);
-  return next;
+  if (await moveDeployment(id, deployment.state, next)) return next;
+  // Settled or deleted meanwhile, or recorded under the host's ID: answer
+  // with what it is now.
+  return refreshDeployment((await recordedAs(showId, id)) ?? id);
 }
 
 /**

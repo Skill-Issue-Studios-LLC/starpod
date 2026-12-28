@@ -1,4 +1,7 @@
-type RehypeTranscriptTimestamps = () => (tree: unknown) => void;
+type RehypeTranscriptTimestamps = () => (
+  tree: unknown,
+  file?: { path?: string; history?: string[] }
+) => void;
 
 declare const rehypeTranscriptTimestamps: RehypeTranscriptTimestamps;
 /** A turn with more characters than this is long enough for its head to stick. */

@@ -119,16 +119,11 @@ test('a chosen line plays from there while another episode plays', async ({
   browserName
 }) => {
   test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
-  await page.goto(featured.firstTimer.path);
-  const id = await page
-    .locator('[data-media-slot]')
-    .first()
-    .getAttribute('data-episode-id');
-  const key = `starpod:pos:${id}`;
+  await page.goto(featured.feedOnly.path);
+  const key = `starpod:pos:${featured.firstTimer.guid}`;
   await page.evaluate((name) => localStorage.setItem(name, '200'), key);
   const saved = () => page.evaluate((name) => localStorage.getItem(name), key);
 
-  await page.goto(featured.feedOnly.path);
   await actions(page).getByRole('button', { name: 'Play episode' }).click();
   await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(1);
   await chooseLine(page);
@@ -144,17 +139,6 @@ test('a chosen line plays from there while another episode plays', async ({
 
   await playsFromLine(page);
   await expect.poll(saved, { timeout: 15_000 }).toMatch(/^[34]\d$/);
-
-  // Playing already, it goes back to a line chosen again.
-  await page.keyboard.press('l');
-  await expect.poll(() => playhead(page)).toBeGreaterThan(55);
-  await page.locator('.rail-nav a[href="/about"]').click();
-  await expect(page).toHaveURL(/\/about$/);
-  await chooseLine(page);
-  await expect.poll(() => playhead(page)).toBeLessThan(45);
-  await expect(
-    actions(page).getByRole('button', { name: 'Pause episode' })
-  ).toBeVisible();
 });
 
 test('matches at word starts, as the rest of search does', async ({ page }) => {

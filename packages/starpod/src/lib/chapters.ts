@@ -7,6 +7,7 @@ import { htmlToText } from 'html-to-text';
 
 import { chapterFrom } from './feed';
 import type { Episode } from './rss';
+import { NOT_TIME_OF_DAY } from './time-of-day';
 import { fetchTranscriptText } from './transcript';
 
 export interface Chapter {
@@ -57,8 +58,9 @@ const LINE_BREAK =
 
 // `00:00 Title`, `(1:02:03) - Title`, `[01:18] Title`, `1. 00:00–01:30 Title`.
 // Not a time of day (`10:30 am`).
-const TIMED_LINE =
-  /^(?:[-*•–—·▶►]\s*|\d+[.)]\s+)?[([]?\s*(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)(?![\d:])\s*(?:[-–—]\s*(?:\d{1,2}:)?\d{1,3}:[0-5]\d\s*)?[)\]]?(?!\s*[ap]\.?m\b)[\s\-–—:|•·]*(\S.*)$/i;
+const TIMED_LINE = new RegExp(
+  String.raw`^(?:[-*•–—·▶►]\s*|\d+[.)]\s+)?[([]?\s*(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)(?![\d:])\s*(?:[-–—]\s*(?:\d{1,2}:)?\d{1,3}:[0-5]\d\s*)?[)\]]?${NOT_TIME_OF_DAY}[\s\-–—:|•·]*(\S.*)$`
+);
 
 const LONGEST_TITLE = 100;
 /** A list that starts later than this has lost its beginning. */

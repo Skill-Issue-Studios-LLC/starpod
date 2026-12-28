@@ -2,7 +2,7 @@
 // and llms.txt.
 
 // Custom work is quoted by email; Standard signs up through /app.
-export const CONTACT = 'hello@starpod.dev';
+export const CONTACT = 'hello@starpod.studio';
 export const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
 export const PRICE = 19;
 
@@ -76,7 +76,7 @@ export const faqs = [
   },
   {
     q: 'Can I use my own domain?',
-    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
+    a: 'Yes. Your site starts at yourshow.starpod.studio, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
   },
   {
     q: 'Can I try it before I pay?',

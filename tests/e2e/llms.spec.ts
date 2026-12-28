@@ -1,4 +1,4 @@
-import { episodes, FEED_ONLY_WORDS, show } from '../fixture-site/feed/episodes';
+import { episodes, featured, FEED_ONLY_WORDS, guests, hosts, show } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 test.describe('llms.txt', () => {
@@ -47,6 +47,14 @@ test.describe('markdown twins', () => {
 
     const body = await response.text();
     expect(body).toContain('## Latest Episodes');
+  });
+
+  test("an episode's own hosts are named, not the show's", async ({ request }) => {
+    const { path } = featured.firstTimer;
+    const credits = `## Hosts\n\n${hosts.ada.name}, ${guests.jordan.name}\n\n## Guests\n\n- ${guests.priya.name}\n`;
+
+    expect(await (await request.get(`${path}.html.md`)).text()).toContain(credits);
+    expect(await (await request.get('/llms-full.txt')).text()).toContain(credits);
   });
 
   test('contact markdown is served at /contact.html.md', async ({

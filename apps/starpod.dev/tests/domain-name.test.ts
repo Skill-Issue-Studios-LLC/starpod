@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 import { apexOf, parseDomain } from '../src/lib/domain-name';
 
-const parse = (input: string) => parseDomain(input, 'starpod.dev');
+const parse = (input: string) => parseDomain(input, 'starpod.studio');
 
 describe('parseDomain', () => {
   test.each([
@@ -36,10 +36,10 @@ describe('parseDomain', () => {
   });
 
   test('refuses the free address, which already works', () => {
-    const result = parse('https://myshow.starpod.dev');
+    const result = parse('https://myshow.starpod.studio');
     expect(result).toEqual({
       ok: false,
-      problem: expect.stringContaining('free starpod.dev address')
+      problem: expect.stringContaining('free starpod.studio address')
     });
   });
 });

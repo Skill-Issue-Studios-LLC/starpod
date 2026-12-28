@@ -17,7 +17,7 @@ const settings: ShowSettings = {
 
 test('a site is the template plus its config, cast and theme', () => {
   const files = siteFiles(
-    { url: 'https://show.starpod.dev', dashboard: 'http://localhost:4335' },
+    { url: 'https://show.starpod.studio', dashboard: 'http://localhost:4335' },
     settings,
     [{ id: 'ep-1', title: 'One', published: 1, people: [] }]
   );
@@ -33,7 +33,7 @@ test('a site is the template plus its config, cast and theme', () => {
     'theme.css'
   ]);
   expect(JSON.parse(byName.get('starpod.json') as string)).toEqual({
-    url: 'https://show.starpod.dev',
+    url: 'https://show.starpod.studio',
     dashboard: 'http://localhost:4335',
     analytics: false,
     config: {
@@ -56,7 +56,7 @@ test('a site is the template plus its config, cast and theme', () => {
 test("a host without an http(s) photo gets Starpod's default avatar", () => {
   for (const photo of [null, 'data:image/png;base64,AAAA']) {
     const files = siteFiles(
-      { url: 'https://show.starpod.dev' },
+      { url: 'https://show.starpod.studio' },
       { ...settings, people: [{ ...settings.people[0], photo }] },
       []
     );
@@ -67,7 +67,7 @@ test("a host without an http(s) photo gets Starpod's default avatar", () => {
 
 test("a host's links reach the site only as http(s) addresses", () => {
   const files = siteFiles(
-    { url: 'https://show.starpod.dev' },
+    { url: 'https://show.starpod.studio' },
     {
       ...settings,
       people: [{ ...settings.people[0], photo: null, website: 'javascript:alert(1)', github: 'https://github.com/ada' }]
@@ -79,7 +79,7 @@ test("a host's links reach the site only as http(s) addresses", () => {
 });
 
 test('a site that would not build is refused before it deploys', () => {
-  expect(() => siteFiles({ url: 'https://show.starpod.dev' }, { ...settings, people: [] }, [])).toThrow(
+  expect(() => siteFiles({ url: 'https://show.starpod.studio' }, { ...settings, people: [] }, [])).toThrow(
     /add at least one host/
   );
 });

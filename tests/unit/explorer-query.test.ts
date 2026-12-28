@@ -68,10 +68,14 @@ describe('explorer query', () => {
   it('round-trips through the URL', () => {
     const state = parseState('#q=ai&guest=argyleink&sort=oldest');
     expect(parseState(toHash(state))).toEqual(state);
-    const open = toHash(state, 'some-episode');
-    expect(parseState(open)).toEqual(state);
-    expect(parseOpen(open)).toBe('some-episode');
-    expect(parseOpen(toHash(state))).toBe('');
+  });
+
+  it('reads the episode an old address opened over the archive', () => {
+    expect(parseOpen('#open=some-episode')).toBe('some-episode');
+    expect(parseOpen('#kind=video&open=some-episode')).toBe('some-episode');
+    expect(parseOpen('#kind=video')).toBe('');
+    expect(parseOpen('')).toBe('');
+    expect(parseOpen('#open=some-episode&unknown=1')).toBe('');
   });
 
   it('knows sort and view only rearrange', () => {
