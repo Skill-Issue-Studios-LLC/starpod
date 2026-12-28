@@ -9,7 +9,7 @@ import { draftProblems } from '../../lib/fields';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
-import { useAutosave } from './autosave';
+import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
 import ListenSection from './ListenSection';
@@ -71,7 +71,7 @@ const SECTIONS = [
   ['plan', 'Plan']
 ] as const;
 
-function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
+function SaveState({ state }: Pick<Save, 'state'>) {
   return (
     <p class="flex shrink-0 items-center gap-1.5 text-[14px] text-muted" role="status" aria-live="polite">
       {state === 'saving' && 'Saving…'}
@@ -80,7 +80,32 @@ function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
           <CheckIcon /> Saved
         </>
       )}
-      {state === 'error' && <span class="text-iris">Not saved. Retrying…</span>}
+      {state === 'failed' && <span class="text-iris">Not saved</span>}
+    </p>
+  );
+}
+
+/** Why the draft isn't saved, on a line of its own under the bar. */
+function SaveProblem({ why }: { why: SaveFailure }) {
+  return (
+    <p class="basis-full text-[14px] text-iris" role="alert">
+      {SAVE_FAILURES[why]}
+      {why === 'signed-out' && (
+        <>
+          {' '}
+          <a href="/sign-in" target="_blank" class="text-aqua underline-offset-4 hover:underline">
+            Sign in<span class="sr-only"> (opens in a new tab)</span> ↗
+          </a>
+        </>
+      )}
+      {why === 'gone' && (
+        <>
+          {' '}
+          <a href="/app" class="text-aqua underline-offset-4 hover:underline">
+            Go to your shows
+          </a>
+        </>
+      )}
     </p>
   );
 }
@@ -175,7 +200,7 @@ export default function Settings(props: SettingsProps) {
   // would drop one still on its way, and the page that would retry it.
   const lookAgain = async (look: number) => {
     const saved = await save.flush();
-    if (saved && sameSettings(saved, onScreen.current)) {
+    if (saved.ok && sameSettings(saved.draft, onScreen.current)) {
       location.replace(`${location.pathname}?subscribed=${look}`);
       return true;
     }
@@ -252,7 +277,7 @@ export default function Settings(props: SettingsProps) {
             </div>
           )}
         </div>
-        <div class="sticky top-0 z-20 -mx-6 mt-4 flex items-center gap-3 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+        <div class="sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
             <a
               href={`${base}#${kind}`}
@@ -278,7 +303,7 @@ export default function Settings(props: SettingsProps) {
             ))}
           </nav>
           )}
-          <SaveState state={save.state} />
+          <SaveState state={save.state.state} />
           <button
             type="button"
             class="shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink lg:hidden"
@@ -287,6 +312,7 @@ export default function Settings(props: SettingsProps) {
           >
             Preview
           </button>
+          {save.state.state === 'failed' && <SaveProblem why={save.state.why} />}
         </div>
 
         {props.subscribed === 'pending' && wait === null ? (

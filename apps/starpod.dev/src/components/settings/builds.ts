@@ -6,6 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { errorOf } from '../../lib/api-error';
 import { sameSettings } from '../../lib/same-settings';
 import type { Deployment, ShowSettings, Target } from '../../server/model';
+import { SAVE_FAILURES, type Flushed } from './autosave';
 
 export type Build =
   | { state: 'idle' }
@@ -27,9 +28,9 @@ export function useBuilds(
   events: {
     /**
      * Before a build starts: the draft must be saved. Answers with the draft
-     * it saved, which is what gets built, or null when it could not.
+     * it saved, which is what gets built, or why it could not.
      */
-    beforeStart: () => Promise<ShowSettings | null>;
+    beforeStart: () => Promise<Flushed>;
     /** The draft on screen now: what a click on Publish means. */
     current: () => ShowSettings;
     /** The build started, from `saved`. */
@@ -94,19 +95,15 @@ export function useBuilds(
     setUpdating(false);
     setBuild({ state: 'starting', target });
     const clicked = events.current();
-    const saved = await events.beforeStart();
-    if (saved && only && !sameSettings(saved, only)) {
-      setBuild(previous.build);
-      setUpdating(previous.updating);
+    const flushed = await events.beforeStart();
+    if (!flushed.ok) {
+      setBuild({ state: 'error', id: '', target, message: SAVE_FAILURES[flushed.why] });
       return false;
     }
-    if (!saved) {
-      setBuild({
-        state: 'error',
-        id: '',
-        target,
-        message: 'Your latest changes are not saved yet. We keep trying; try again in a moment.'
-      });
+    const saved = flushed.draft;
+    if (only && !sameSettings(saved, only)) {
+      setBuild(previous.build);
+      setUpdating(previous.updating);
       return false;
     }
     // The server builds exactly what was saved, so what `started` records is what is built.
