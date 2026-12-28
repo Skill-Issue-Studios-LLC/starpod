@@ -376,6 +376,9 @@ async function loadSource(
       : resumePoint(episode.id));
   if (retry) {
     isPlaying.value = retry.resume;
+  } else if (!sameEpisode) {
+    // Another episode: a failure earlier in the visit doesn't count.
+    recovered = null;
   }
 
   hls?.destroy();

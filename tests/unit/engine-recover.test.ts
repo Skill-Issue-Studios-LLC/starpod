@@ -154,5 +154,15 @@ describe('a source that fails', () => {
     made[3]!.handlers.hlsError!('hlsError', { fatal: true });
     expect(video.getAttribute('src')).toBe(videoEpisode.audio.src);
     expect(made).toHaveLength(4);
+
+    // Back at an episode that failed before, another having played since: it
+    // is loaded once more again too.
+    currentEpisode.value = audioEpisode;
+    arrive();
+    currentEpisode.value = { ...videoEpisode, id: 'ep-video-2' };
+    await vi.waitFor(() => expect(made).toHaveLength(5));
+    ready = 0;
+    made[4]!.handlers.hlsError!('hlsError', { fatal: true });
+    await vi.waitFor(() => expect(made).toHaveLength(6));
   });
 });
