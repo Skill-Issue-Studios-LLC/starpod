@@ -14,6 +14,7 @@ import type { ArchiveCard } from './archive';
 import PersonFace from '../PersonFace.astro';
 import { voiceFor } from '../../lib/cast';
 import { getEpisodeCues } from '../../lib/episode-cues';
+import { personHrefs } from '../../lib/person-pages';
 
 export interface Props {
   card: ArchiveCard;
@@ -37,6 +38,7 @@ const date = new Date(episode.published);
 const artUrl = `url("${backdrop.replace(/["\\\n\r]/g, (c) => (c === '\n' ? '\\a ' : c === '\r' ? '\\d ' : `\\${c}`))}")`;
 // Who speaks in the transcript wears that voice's ring.
 const cues = card.people.length ? await getEpisodeCues(episode) : null;
+const hrefOf = await personHrefs();
 const number = episodeLabel(episode.episodeNumber);
 ---
 
@@ -138,7 +140,7 @@ const number = episodeLabel(episode.episodeNumber);
             >
               <a
                 class="person-chip inline-flex items-center gap-2 text-md leading-4.5 font-semibold text-ink no-underline"
-                href={`/#guest=${encodeURIComponent(person.id)}`}
+                href={hrefOf(person.id)}
               >
                 <PersonFace size={32} src={person.avatar} />
                 {person.name}

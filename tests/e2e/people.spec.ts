@@ -31,6 +31,24 @@ test('a guest’s name on an episode leads to their page and their episodes', as
   await expect(page).toHaveURL(new RegExp(`${ethics.path}$`), { timeout: 15_000 });
 });
 
+test('the home page, search and About lead to a person’s page when they have one', async ({
+  page
+}) => {
+  await page.goto('/about');
+  await expect(
+    page.getByRole('link', { name: new RegExp(`^All \\d+ episodes with ${hosts.ada.name}`) })
+  ).toHaveAttribute('href', `/people/${hosts.ada.id}`);
+
+  const found = await (await page.request.get('/api/palette-people.json')).json();
+  const hrefOf = (id: string) => found.find(({ value }: { value: string }) => value === id).href;
+  expect(hrefOf(guests.casey.id)).toBe(casey);
+  expect(hrefOf(guests.priya.id)).toBe(`/#guest=${guests.priya.id}`);
+
+  await page.goto('/');
+  await page.locator('.xp-hero-people').getByRole('link', { name: 'Feed Guest' }).click();
+  await expect(page).toHaveURL(new RegExp(`${feedGuest}$`), { timeout: 15_000 });
+});
+
 test('a row plays its episode, and its time plays from the guest’s first words', async ({ page }) => {
   await page.goto(casey);
   await page
