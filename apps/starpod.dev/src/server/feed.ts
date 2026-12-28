@@ -183,7 +183,7 @@ const sameFeed = (a: string, b: string) =>
  * else the only result named exactly as the show (Apple keeps the feed URL
  * it first saw, and hosts move feeds, e.g. rss. to rss2.).
  */
-async function findAppleId(title: string, url: string): Promise<string | undefined> {
+export async function findAppleId(title: string, url: string): Promise<string | undefined> {
   try {
     const listed = await platform.directory.search(title);
     const named = listed.filter((show) => show.title.toLowerCase() === title.toLowerCase());
@@ -217,8 +217,8 @@ const getFeed = (url: string) =>
     );
   });
 
-/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
-export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+/** What is at the address, or a FeedError the owner can act on. */
+async function getText(url: string): Promise<string> {
   const response = await getFeed(url);
   if (!response.ok) {
     throw new FeedError(
@@ -227,7 +227,51 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  return snapshotOf(await response.text(), url);
+  return response.text();
+}
+
+/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
+export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
+  snapshotOf(await getText(url), url);
+
+/** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
+export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+  const body = await getText(url);
+  try {
+    return snapshotOf(body, url);
+  } catch (error) {
+    if (!isPage(body)) throw error;
+  }
+  for (const link of feedLinks(body, url).slice(0, 3)) {
+    try {
+      const xml = await getText(link);
+      // A blog's posts or comments are a feed too, with nothing to play.
+      if (/<enclosure\b/i.test(xml)) return snapshotOf(xml, link);
+    } catch {
+      // Try the next one.
+    }
+  }
+  throw new FeedError('That page doesn’t link to a podcast feed. Type your show’s name, or paste its RSS feed address.');
+}
+
+const isPage = (body: string) => /<html[\s>]/i.test(body.slice(0, 2000));
+
+/** The feeds a page names in its head: `<link rel="alternate" type="application/rss+xml">`. */
+export function feedLinks(html: string, pageUrl: string): string[] {
+  return (html.slice(0, 500_000).match(/<link\s[^<>]*>/gi) ?? []).flatMap((tag) => {
+    const attributes = new Map(
+      [...tag.matchAll(/\s([a-z]+)=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map(
+        ([, name, double, single, bare]) => [name.toLowerCase(), double ?? single ?? bare]
+      )
+    );
+    const href = attributes.get('href')?.replaceAll('&amp;', '&');
+    return /\balternate\b/i.test(attributes.get('rel') ?? '') &&
+      attributes.get('type')?.toLowerCase() === 'application/rss+xml' &&
+      href &&
+      URL.canParse(href, pageUrl)
+      ? [new URL(href, pageUrl).href]
+      : [];
+  });
 }
 
 /** The feed in `body`, or a FeedError saying what is there instead. */
@@ -236,7 +280,7 @@ function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
     return parseFeed(body, url);
   } catch {
     throw new FeedError(
-      /<html[\s>]/i.test(body.slice(0, 2000))
+      isPage(body)
         ? 'That is a web page, not a feed. Look for the RSS feed link in your podcast host’s settings.'
         : 'That is not a podcast RSS feed. Look for the RSS feed link in your podcast host’s settings.'
     );
@@ -278,12 +322,6 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
 
 export const fetchEpisodes = (url: string): Promise<FeedEpisode[]> =>
   readEpisodes(url).then((read) => read.episodes);
-
-export async function readFeed(url: string): Promise<FeedSnapshot> {
-  const snapshot = await fetchFeed(url);
-  const appleId = await findAppleId(snapshot.title, url);
-  return appleId ? { ...snapshot, appleId } : snapshot;
-}
 
 /** How many episodes the feed held when it was read. */
 export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;

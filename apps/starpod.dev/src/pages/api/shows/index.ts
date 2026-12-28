@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   let feed;
   try {
-    feed = await readNewFeed(locals.signedIn.user.id, body.url);
+    feed = await readNewFeed(account, body.url);
   } catch (error) {
     if (error instanceof FeedError) return problem(error.message, 422);
     throw error;

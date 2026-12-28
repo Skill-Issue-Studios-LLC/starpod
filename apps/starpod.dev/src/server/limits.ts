@@ -5,7 +5,7 @@
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countTrialShows, deploymentsOf, createShowWithin, getShow, previewBuildingSince, productionBuildsSince, reservePreview, saveShow } from './db/store';
+import { countPreviews, countTrialShows, countUse, deploymentsOf, createShowWithin, getShow, previewBuildingSince, productionBuildsSince, reservePreview, saveShow } from './db/store';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
@@ -23,7 +23,13 @@ export const BUILDS_BEFORE_NO_UPDATE = 10;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
-const HOUR_MS = 60 * 60_000;
+/** Questions one account may have us ask Apple an hour. Finding a show takes two: its name, then its feed's id. */
+export const APPLE_ASKS_PER_ACCOUNT_PER_HOUR = 40;
+/** Questions to Apple a minute across every account: it turns away an address that asks too often. */
+export const APPLE_ASKS_PER_MINUTE = 60;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
@@ -76,6 +82,29 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
     return OK;
   }
   return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
+}
+
+/**
+ * Counts one question to Apple's directory for `account`, and says whether
+ * it may be asked. An account past its own limit doesn't use up everyone's.
+ */
+export async function canAskApple(account: Account, now = Date.now()): Promise<Verdict> {
+  if (isStaff(account)) return OK;
+  for (const { key, windowMs, max } of [
+    { key: `apple:${account.id}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
+    { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
+  ]) {
+    const { count, endsAt } = await countUse(key, windowMs, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return {
+        ok: false,
+        message: `Too many searches just now. Try again ${inAbout(wait)}, or paste your show’s RSS feed address.`,
+        retryAfterSeconds: wait
+      };
+    }
+  }
+  return OK;
 }
 
 /** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */
