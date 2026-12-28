@@ -4,6 +4,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 // Signed-in only: the app's pages, and the API they call.
 const APP = /^\/app(\/|$)/;
 const API = /^\/api\/(shows|slugs|feed|claim)(\/|$)/;
+const CLAIM = /^\/api(\/claim\/[^/]+)$/;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
@@ -11,8 +12,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!page && !API.test(pathname)) {
     return next();
   }
+  // The billing link and the claim button open the API as a page, where JSON would be all there is to see.
+  const opened = page || context.request.headers.get('sec-fetch-mode') === 'navigate';
+  const claim = CLAIM.exec(pathname)?.[1];
   const signedOut = () =>
-    page ? context.redirect('/sign-in') : Response.json({ error: 'Sign in first.' }, { status: 401 });
+    opened
+      ? context.redirect(claim ? `/sign-in?next=${encodeURIComponent(claim)}` : '/sign-in')
+      : Response.json({ error: 'You’re signed out. Sign in again in another tab, then try again here.' }, { status: 401 });
   // With no session cookie there is no session to look up, so a visitor
   // who has never signed in is turned away before the auth and database
   // clients load: on a cold start, loading them is most of the wait.
