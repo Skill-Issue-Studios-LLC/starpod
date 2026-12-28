@@ -28,6 +28,7 @@ starpod.dev (this app, Astro on Vercel)
   Billing   Polar (merchant of record): checkout, webhooks, portal
   Mailer    Resend (sign-in links, a site whose rebuilds keep failing)
   Storage   Vercel Blob (people's photos, sponsors' logos)
+  CodeHost  GitHub: the latest commit of a show's own code
 ```
 
 The Vercel team (`VERCEL_TEAM_ID`) is Studio's alone. Studio finds a show's
@@ -46,7 +47,7 @@ a migration only adds; drop a column a release after the code stops using it.
 
 `ShowSettings` is the one editable document. Everything the hosted site
 needs is derived from it by a pure function,
-`siteFiles({ url, dashboard }, settings, episodes) → SiteFile[]`, where
+`siteFiles({ url, dashboard, code? }, settings, episodes) → SiteFile[]`, where
 `url` is the site's live domain or `https://<slug>.<SITES_DOMAIN>`; people's
 photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
 with `database: false`, people come from `podcast:person`, and nothing per
@@ -66,10 +67,11 @@ type Show = {
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; build; siteUrl; told? } | null // the build `published` came from; told: that builds fail since
+  publication: { seq; build; siteUrl; code?; told? } | null // the build `published` came from; told: that builds fail since
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
+  code: { repo; branch } | null                  // the show's own code; only staff set it
 }
 
 type Plan =                                      // ended?: earlier subscriptions, never to return
@@ -215,6 +217,26 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   notice carries the publication's number as Resend's idempotency key, so one
   that went out but wasn't noted doesn't arrive twice. It is sent beside the
   pass (`waitUntil`), which doesn't wait for Resend.
+- **A show's own code.** A show that wants pages of its own keeps them in a
+  public GitHub repo, laid out like any Starpod site. Staff name the repo and
+  branch in the settings page's Code section, which only they see
+  (`/api/shows/<id>/code` checks `STAFF_EMAILS`): it is not in `ShowSettings`,
+  which owners autosave, because the code runs in Studio's Vercel team, in the
+  build and in the site's functions. A claim leaves it in place. `deploy` and
+  `deployPreview` look up the branch's commit (`pinCode`) and `siteFiles` names
+  it in `site-code/commit.json`. The build then downloads that commit from
+  GitHub and lays only its `src/` and `public/` over the template
+  (`apps/hosted-site/site-code/`), so none of it passes through Studio. The
+  template's files win, `src/content.config.*` among them, and the repo's own
+  `astro.config.mjs`, `starpod.config.ts`, `customCss` and redirects are not
+  used. Its package.json `dependencies` are added to the uploaded one, so
+  Vercel's one install covers them; the template's versions win. Its
+  environment variables are set by hand on the show's Vercel project.
+  The build records the commit, and the hourly pass rebuilds the site when the
+  branch has another. While GitHub can't say what the commit is, that pass
+  leaves the site as it is, new episodes included, and logs it, and Publish
+  and Preview fail with the reason. `GITHUB_TOKEN` is optional: a token with
+  no scopes raises GitHub's limit from 60 requests an hour.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
@@ -330,6 +352,7 @@ site on the right (desktop and phone):
 | Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
+| Code (staff only) | GitHub repo, branch | the show's own pages, rebuilt on each commit |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
 | Search & sharing | share card preview, analytics | the actual card a link unfurls to |
 
