@@ -878,7 +878,7 @@ test.describe('the section bar and the dock', () => {
 });
 
 test.describe('the stage, split', () => {
-  test('presets, keys and a drag move one divider, and the choice persists', async ({
+  test('keys, a double-click and a drag move the divider between its stops, and the choice persists', async ({
     page,
     browserName
   }) => {
@@ -893,12 +893,9 @@ test.describe('the stage, split', () => {
     const divider = page.getByRole('separator', {
       name: 'Resize the picture and the transcript'
     });
-    const presets = page.getByRole('group', { name: 'Stage layout' });
-    const pressed = (name: string) =>
-      expect(presets.getByRole('button', { name })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      );
+    /** At a stop: the picture side's share of the stage, in percent. */
+    const at = (percent: 36 | 52 | 66) =>
+      expect(divider).toHaveAttribute('aria-valuenow', String(percent));
     const width = (selector: string) => () =>
       page
         .locator(selector)
@@ -906,30 +903,29 @@ test.describe('the stage, split', () => {
     const picture = width('[data-media-slot]');
     const transcript = width('.stage-script');
 
-    await pressed('Balanced');
-    const balanced = await picture();
-    const balancedTranscript = await transcript();
+    await at(52);
+    const middle = await picture();
+    const middleTranscript = await transcript();
 
     // The picture gives up room and the transcript takes it.
-    await presets.getByRole('button', { name: 'Read' }).click();
-    await pressed('Read');
-    await expect.poll(picture).toBeLessThan(balanced - 50);
-    await expect.poll(transcript).toBeGreaterThan(balancedTranscript + 50);
+    await divider.focus();
+    await page.keyboard.press('Home');
+    await at(36);
+    await expect.poll(picture).toBeLessThan(middle - 50);
+    await expect.poll(transcript).toBeGreaterThan(middleTranscript + 50);
 
     // Alt+Arrow is the browser's Back and Forward: the divider leaves it.
-    await divider.focus();
     await page.keyboard.down('Alt');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.up('Alt');
-    await pressed('Read');
+    await at(36);
 
     // Arrow keys step between the stops.
-    await divider.focus();
     await page.keyboard.press('ArrowRight');
-    await pressed('Balanced');
+    await at(52);
     await page.keyboard.press('End');
-    await pressed('Watch');
-    await expect.poll(picture).toBeGreaterThan(balanced + 50);
+    await at(66);
+    await expect.poll(picture).toBeGreaterThan(middle + 50);
 
     // A drag writes the position straight away; let go after stopping and
     // it settles on the nearest stop.
@@ -940,14 +936,27 @@ test.describe('the stage, split', () => {
     await page.mouse.move(box.x + 1, box.y + 100);
     await page.mouse.down();
     await page.mouse.move(box.x - 260, box.y + 100, { steps: 8 });
-    await expect(presets.locator('[aria-pressed="true"]')).toHaveCount(0);
+    await expect(divider).not.toHaveAttribute('aria-valuenow', /^(36|52|66)$/);
     await page.waitForTimeout(150);
     await page.mouse.up();
-    await pressed('Read');
+    await at(36);
 
     await page.reload();
-    await pressed('Read');
-    await expect.poll(picture).toBeLessThan(balanced - 50);
+    await at(36);
+    await expect.poll(picture).toBeLessThan(middle - 50);
+
+    // A double-click goes to the other end.
+    await divider.dblclick({ position: { x: 0, y: 100 } });
+    await at(66);
+    // From the middle, to the widest picture.
+    await divider.focus();
+    await page.keyboard.press('ArrowLeft');
+    await at(52);
+    await expect
+      .poll(() => divider.evaluate((el) => el.getAnimations().length))
+      .toBe(0);
+    await divider.dblclick({ position: { x: 0, y: 100 } });
+    await at(66);
   });
 
   test('a divider thrown outward past its last stop keeps room for the transcript', async ({
@@ -1013,7 +1022,7 @@ test.describe('the stage, split', () => {
       .poll(() => divider.evaluate((el) => el.getAnimations().length))
       .toBe(0);
     const stage = (await page.locator('[data-stage]').boundingBox())!;
-    // This wide, Watch's stop is the end of the range or a few pixels short.
+    // This wide, the last stop is the end of the range or a few pixels short.
     const room = Math.max(0, stage.width * 0.34 - 240);
     expect(room).toBeLessThan(10);
     const box = (await divider.boundingBox())!;
@@ -1038,16 +1047,17 @@ test.describe('the stage, split', () => {
     });
     await page.mouse.move(box.x + 1, y);
     await page.mouse.down();
-    await page.mouse.move(box.x + 120, y, { steps: 4 });
+    // Past halfway to the last stop, so it lands there however slow the hand.
+    await page.mouse.move(box.x + 145, y, { steps: 4 });
     await page.mouse.up();
     const { flights, least } = await page.evaluate(
       () =>
         (window as unknown as { seen: { flights: number; least: number } }).seen
     );
     expect(flights).toBeGreaterThan(0);
-    await expect(page.locator('[data-preset="watch"]')).toHaveAttribute(
-      'aria-pressed',
-      'true'
+    await expect(divider).toHaveAttribute(
+      'aria-valuenow',
+      String(Math.round((Math.min(stage.width * 0.66, stage.width - 240) / stage.width) * 100))
     );
     // Landed, the transcript is as narrow as it gets, but for that room.
     const landed = await page
@@ -1056,7 +1066,7 @@ test.describe('the stage, split', () => {
     expect(least).toBeGreaterThan(landed - room - 1);
   });
 
-  test('a chosen preset stays pressed, its indicator on it, as the window changes width', async ({
+  test('the divider keeps to its stop as the window changes width', async ({
     page,
     browserName
   }) => {
@@ -1064,36 +1074,26 @@ test.describe('the stage, split', () => {
       browserName !== 'chromium',
       'anchored-auto-layout needs typed attr() (Chromium); elsewhere the stage keeps its grid'
     );
-    // Read chosen (Home on the divider) where its stop is clamped, then the
-    // window widened and narrowed: it stays Read, and the indicator never
-    // animates.
+    // The first stop, chosen where the picture's least width holds it wider
+    // than its share: the share comes back with the room for it.
     await page.setViewportSize({ width: 1040, height: 800 });
     await page.goto(split.path);
-    await page.evaluate(() => localStorage.removeItem('starpod:split'));
-    await page.reload();
-    const read = page.locator('.ep-presets [data-preset=read]');
-    await page.locator('.ep-split').focus();
+    const divider = page.locator('.ep-split');
+    await divider.focus();
     await page.keyboard.press('Home');
-    await expect(read).toHaveAttribute('aria-pressed', 'true');
-    const thumb = page.locator('.ep-presets-on');
-    await expect
-      .poll(() => thumb.evaluate((el) => el.getAnimations().length))
-      .toBe(0);
     for (const width of [1440, 1200, 1040]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(read).toHaveAttribute('aria-pressed', 'true');
-      expect(await thumb.evaluate((el) => el.getAnimations().length)).toBe(0);
-      const [a, b] = await Promise.all([
-        thumb.boundingBox(),
-        read.boundingBox()
-      ]);
-      expect(
-        Math.abs(a!.x - b!.x) + Math.abs(a!.width - b!.width)
-      ).toBeLessThan(1);
+      await expect
+        .poll(async () => {
+          const stage = (await page.locator('[data-stage]').boundingBox())!;
+          const x = (await divider.boundingBox())!.x - stage.x;
+          return Math.abs(x - Math.max(280, stage.width * 0.36));
+        })
+        .toBeLessThan(1);
     }
   });
 
-  test('presets and a resize leave no ResizeObserver loop', async ({
+  test('moving the divider and a resize leave no ResizeObserver loop', async ({
     page,
     browserName
   }) => {
@@ -1111,9 +1111,9 @@ test.describe('the stage, split', () => {
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(split.path);
-    const presets = page.getByRole('group', { name: 'Stage layout' });
-    for (const name of ['Watch', 'Read', 'Balanced']) {
-      await presets.getByRole('button', { name }).click();
+    await page.locator('.ep-split').focus();
+    for (const key of ['End', 'Home', 'ArrowRight']) {
+      await page.keyboard.press(key);
       await page.waitForTimeout(400);
     }
     await page.setViewportSize({ width: 1100, height: 900 });
@@ -1126,7 +1126,6 @@ test.describe('the stage, split', () => {
     await page.goto(split.path);
     await expect(page.locator('.stage-room')).toBeVisible();
     await expect(page.locator('.ep-split')).toBeHidden();
-    await expect(page.locator('.ep-presets')).toBeHidden();
   });
 });
 
