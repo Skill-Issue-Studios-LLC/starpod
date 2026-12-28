@@ -74,9 +74,8 @@ export type EpisodeTranscript = { text: string } & (
 );
 
 /**
- * The transcript an episode's pages show, null when neither source has a
- * usable one. Pages read it from `episodeRecord` (./episode-record.ts).
- * Server-only.
+ * Null when neither source has a usable transcript. Pages read it from
+ * `episodeRecord` (./episode-record.ts). Server-only.
  */
 export async function getEpisodeTranscript(
   episode: Episode

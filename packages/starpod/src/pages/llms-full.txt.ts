@@ -12,7 +12,8 @@ export const GET: APIRoute = async ({ site }) => {
 
   void prefetchFeedTranscripts(episodes);
 
-  // One at a time: the prefetch above bounds how many download at once.
+  // One at a time: a record not yet prefetched downloads its own transcript,
+  // outside the prefetch's limit on how many run at once.
   const records: Array<EpisodeRecord> = [];
   for (const episode of episodes) {
     records.push(await episodeRecord(episode));

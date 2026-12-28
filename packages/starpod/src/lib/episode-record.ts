@@ -4,9 +4,8 @@ import { creditsOf } from './people';
 import type { Episode } from './rss';
 
 /**
- * What an episode's page, its markdown twin and /llms-full.txt all say about
- * it. Each of them takes this, so they can't name different people or
- * disagree on whether there is a transcript.
+ * What an episode's page, its markdown twin and /llms-full.txt all take, so
+ * they can't disagree on who is on it or whether it has a transcript.
  */
 export interface EpisodeRecord {
   episode: Episode;

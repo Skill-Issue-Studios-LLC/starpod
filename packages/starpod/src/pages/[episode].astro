@@ -53,7 +53,6 @@ export async function getStaticPaths() {
 
 const { episode } = Astro.props;
 
-// Its hosts and guests in credit order, and its transcript.
 const { people: cast, transcript } = await episodeRecord(episode);
 const hasTranscript = transcript !== null;
 const Transcript =
@@ -365,7 +364,7 @@ const documentLinkTag =
     content={new Date(episode.published).toISOString()}
   />
   {
-    // In the order the cast source names them, not credit order.
+    // In the order their source names them, not credit order.
     castBySlug
       .get(episode.episodeSlug)
       ?.filter((p) => p.isHost)
