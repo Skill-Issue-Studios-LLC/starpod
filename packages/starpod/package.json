@@ -34,6 +34,7 @@
     "./cast": "./src/cast/index.ts",
     "./config": "./src/config.ts",
     "./content": "./src/content.ts",
+    "./feed": "./src/lib/feed.ts",
     "./layout": "./src/layouts/Layout.astro",
     "./components/AdPackageCard": "./src/components/AdPackageCard.astro",
     "./components/PageHeader": "./src/components/PageHeader.astro",

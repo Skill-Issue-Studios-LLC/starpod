@@ -189,3 +189,60 @@ for (const { width, deviceScaleFactor } of [
     });
   });
 }
+
+test("the home page's archive answers before its images have loaded", async ({
+  page
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => /\/_image|\.(webp|avif|png|jpe?g)$/.test(url.pathname),
+    async (route) => {
+      await held;
+      await route.fallback();
+    }
+  );
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page.locator('label:has(input[name=kind][value=video])').click();
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(
+    page.locator('.xp-card:not([hidden], [data-video])')
+  ).toHaveCount(0);
+  await page.locator('.xp-card:not([hidden]) .row-play').first().click();
+  await expect(page.locator('.xp-card[data-current]')).toHaveCount(1);
+  // All of it while the page was still loading.
+  expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+  release();
+  await page.waitForLoadState('load');
+  await expect(page).toHaveURL(/#kind=video$/);
+  await expect(page.locator('.xp-card[data-current]')).toHaveCount(1);
+});
+
+test('a reload far down a sorted archive comes back to its place', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName === 'firefox', 'Firefox loses the place either way');
+  await page.goto('/#sort=oldest');
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  await page.waitForLoadState('load');
+  await page.evaluate(() => scrollTo({ top: 2600, behavior: 'instant' }));
+  const top = () => page.evaluate(() => scrollY);
+  // The router has noted the place, which it does once scrolling ends.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.scrollY ?? 0))
+    .toBeGreaterThan(2000);
+  const left = await top();
+  if (browserName === 'chromium') {
+    // Slow enough to restore the place before the archive is sorted.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
+  }
+  await page.reload();
+  await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
+  // WebKit restores it up to a card's height short, whenever the archive starts.
+  await expect
+    .poll(async () => Math.abs((await top()) - left))
+    .toBeLessThan(250);
+});

@@ -452,6 +452,31 @@ test.describe('episode page navigation', () => {
           })
           .toBe('under the bar');
 
+      // Docking slides the links along: wait for the bar to catch up with
+      // the scroll.
+      const follow = async (href: string) => {
+        const link = nav.locator(`a[href="${href}"]`);
+        await link.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const line = parseFloat(
+                getComputedStyle(document.querySelector('.ep-bar')!).top
+              );
+              const stage = document.querySelector('.stage-meta')!;
+              const { visibility } = getComputedStyle(
+                document.querySelector('.ep-bar-id')!
+              );
+              return (
+                stage.getBoundingClientRect().bottom <= line ===
+                (visibility === 'visible')
+              );
+            })
+          )
+          .toBe(true);
+        await link.click();
+      };
+
       await page.goto(page239);
       const hrefs = await nav
         .getByRole('link')
@@ -463,21 +488,21 @@ test.describe('episode page navigation', () => {
       // First click, each on a fresh page at the top.
       for (const href of hrefs) {
         await page.goto(page239);
-        await nav.locator(`a[href="${href}"]`).click();
+        await follow(href);
         await settled(href);
       }
 
       // Repeated: from section to section, back up the page, the same link
       // twice, and across an open transcript.
       for (const href of [...hrefs].reverse()) {
-        await nav.locator(`a[href="${href}"]`).click();
+        await follow(href);
         await settled(href);
       }
-      await nav.locator(`a[href="${hrefs[0]}"]`).click();
+      await follow(hrefs[0]);
       await settled(hrefs[0]);
       await page.locator('.transcript-section .ep-more').click();
       for (const href of ['#more', '#notes', '#more']) {
-        await nav.locator(`a[href="${href}"]`).click();
+        await follow(href);
         await settled(href);
       }
     });
@@ -1028,6 +1053,16 @@ test.describe('the stage, split', () => {
     const box = (await divider.boundingBox())!;
     const y = box.y + 100;
     await page.evaluate(() => {
+      // A steady hand, however slow the machine: an event every 16ms.
+      let at = performance.now();
+      for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+        addEventListener(
+          type,
+          (event) =>
+            Object.defineProperty(event, 'timeStamp', { value: (at += 16) }),
+          true
+        );
+      }
       // The throw's whole flight, stepped through as the hand lets go.
       addEventListener('pointerup', () => {
         const script = document.querySelector('.stage-script')!;

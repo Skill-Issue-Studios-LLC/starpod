@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { parseFeed } from 'starpod/src/lib/feed.ts';
+import { parseFeed } from 'starpod/feed';
 import { expect, test } from 'vitest';
 
 import type { Person, Sponsor } from '../src/server/cast';

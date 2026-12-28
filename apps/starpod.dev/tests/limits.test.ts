@@ -276,7 +276,7 @@ describe('previews', () => {
     const late = { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() } as const;
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
-    await store.saveDeployment('midway', { state: 'error', id: started.reserved, target: 'preview', message: 'm' });
+    await store.moveDeployment(started.reserved, 'error', { state: 'error', id: started.reserved, target: 'preview', message: 'm' });
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
     expect(await store.getDeployment('dpl_late')).toBeUndefined();
     expect(await store.getDeployment(started.reserved)).toMatchObject({ state: 'error' });
@@ -303,7 +303,7 @@ describe('previews', () => {
     const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
     expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new', state: 'building' });
     // Its own build still, once it has been saved again and a newer one is out.
-    await store.saveDeployment('followed', { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    await store.moveDeployment('dpl_new', 'building', { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
     await store.saveDeployment('followed', { state: 'building', id: 'dpl_newer', target: 'preview', startedAt: new Date(NOW + 1).toISOString() });
     expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new' });
     expect((await ask('dpl_other')).status).toBe(404);
