@@ -753,11 +753,14 @@
 /* A long turn's head sticks while its words are on screen. Short turns are
    barely taller than their head, and thousands of sticky heads cost every
    scrolled frame, so only long ones (data-long, set where turns are made)
-   stick. */
-.ep-turn[data-long] > .ep-turn-head {
-  position: sticky;
-  top: calc(var(--ep-under-bar) + 10px);
-  container: ep-turn / scroll-state;
+   stick. None do on phones, which have no gutter: a head stuck there would
+   cover the words. */
+@media (min-width: 640px) {
+  .ep-turn[data-long] > .ep-turn-head {
+    position: sticky;
+    top: calc(var(--ep-under-bar) + 10px);
+    container: ep-turn / scroll-state;
+  }
 }
 
 .ep-turn-head {
@@ -938,20 +941,6 @@ p:not(.ep-turn) > .ep-share {
 
   .ep-turn-head strong {
     padding: 1px 8px;
-    border-radius: 0 6px 6px 0;
-    transition: background-color 200ms var(--ease-out);
-  }
-
-  /* No gutter on phones: a stuck head floats over the words, so it gets
-     a ground to stand on. */
-  @container ep-turn scroll-state(stuck: top) {
-    .ep-turn-head > strong {
-      background: var(--surface);
-    }
-
-    .ep-turn-head > :last-child::after {
-      content: none;
-    }
   }
 }
 
