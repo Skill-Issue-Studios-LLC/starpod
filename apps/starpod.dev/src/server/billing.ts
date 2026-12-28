@@ -125,9 +125,9 @@ async function ownersSubscriptions({ id, ownerId, plan }: Show): Promise<HeldSub
 
 /**
  * The show's first subscription and one its owner bought after it, with all
- * it has (`held`), as Polar has them now. One that has ended, or is set to end with its period, is
- * neither: whoever cancels may subscribe again. Nor can one be a second that
- * was sold before a show had one checkout at a time.
+ * it has (`held`), as Polar has them now. One that has ended, or is set to end
+ * with its period, is neither: whoever cancels may subscribe again. Nor can
+ * one be a second that was sold before a show had one checkout at a time.
  *
  * Any that has ended is saved as ended: an earlier try may have revoked it
  * and then failed to save that. An end is final, so a lagging lookup can't
