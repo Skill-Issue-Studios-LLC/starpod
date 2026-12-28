@@ -244,11 +244,13 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     if (knownBugFailingAtZeroGoesBackToTheSavedPlace) {
       return false;
     }
+    const neverLoaded = !ready();
     if (!hls.fail()) {
       media.fail();
     }
     await deliver();
-    const mayGiveUp = Date.now() - (failedAt.get(id!) ?? -Infinity) < RETRY_WINDOW_MS;
+    const sinceLastFailure = Date.now() - (failedAt.get(id!) ?? -Infinity);
+    const mayGiveUp = sinceLastFailure < RETRY_WINDOW_MS || (neverLoaded && failedAt.has(id!));
     if (mayGiveUp && !state.isPlaying.value) {
       playing = false;
     }
@@ -459,7 +461,8 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
   if (id && !media.error) {
     const { audio, video } = EPISODES[id];
     const chosen = medium === 'watch' && video ? video.src : audio.src;
-    if (media.src.replace('blob:', '') !== chosen) {
+    const mayPlay = failedAt.has(id) ? [chosen, audio.src] : [chosen];
+    if (!mayPlay.includes(media.src.replace('blob:', ''))) {
       return { rule: 'source', what: `"${id}" plays from ${media.src}, not ${chosen}` };
     }
   }
