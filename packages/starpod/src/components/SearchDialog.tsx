@@ -432,7 +432,7 @@ export default function SearchDialog() {
       // page to a field focused low on the screen, where the keyboard is
       // about to be, and leave the open panel off the top.
       inputRef.current?.focus({ preventScroll: true });
-      if (opening && trigger?.closest('.tabbar')) {
+      if (opening && trigger?.closest('.tabbar') && !reducedMotion()) {
         // Put it at the start of its rise (rail.css) without a transition.
         box.style.transition = 'none';
         dialog.dataset.rise = '';
