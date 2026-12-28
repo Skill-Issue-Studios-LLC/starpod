@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
-import { hue, type Deployment, type Show } from '../src/server/model';
+import { hue, type Deployment } from '../src/server/model';
 
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
@@ -53,7 +53,7 @@ async function lostAnswer(id: string, rebuild: Partial<typeof publishes & { fail
     projectId: `prj_${id}`,
     claimToken: null,
     plan: { state: 'active', subscriptionId: 'sub_1' }
-  } as Show);
+  });
   const pending: Deployment = {
     state: 'building',
     id: `pending:${id}`,
