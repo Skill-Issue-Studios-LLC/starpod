@@ -116,6 +116,16 @@ describe('a transcript', () => {
     expect(fast).toBe(slow);
   });
 
+  it.each(['[04\\:12] words', '&#91;04:12] words', '[04&#58;12] words', '[04&colon;12] words'])(
+    'makes a chip of an escaped or encoded time: %s',
+    async (markdown) => {
+      for (const processor of [satteri(), unified()]) {
+        const page = await rendered(processor as Processor, markdown, 'transcripts/1.md');
+        expect(page.querySelector('button')?.getAttribute('data-seek')).toBe('252');
+      }
+    }
+  );
+
   it('is told from another page with times in it, which is not grouped', async () => {
     const markdown = Array.from({ length: 45 }, (_, i) => turn(i)).join('\n\n');
     const page = await rendered(satteri() as Processor, markdown, 'posts/1.md');

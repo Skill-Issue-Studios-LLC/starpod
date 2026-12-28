@@ -16,7 +16,8 @@ type SatteriContext = {
 export const satteriTranscriptTimestamps = {
   name: 'starpod-transcript-timestamps',
   after(root: object, context: SatteriContext) {
-    if (!/\[\d{1,2}:\d{2}/.test(context.source)) {
+    // Most files have none. Markdown may escape or encode the colon.
+    if (!/\d(?::|\\:|&[#\w]+;)\d{2}/.test(context.source)) {
       return;
     }
     const tree = structuredClone(root);
