@@ -487,21 +487,58 @@ describe('a second payment that still gets through', () => {
     expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
   });
 
-  test('is canceled, and a paused first is the plan again, though saving that failed at first', async () => {
+  describe.each([
+    ['Polar’s answer to that is lost', async () => {
+      throw new Error('The answer was lost');
+    }],
+    ['saving that fails', async () => {
+      const { db } = await import('../src/server/db');
+      vi.spyOn(db, 'update').mockImplementationOnce(() => {
+        throw new Error('The database is down');
+      });
+    }]
+  ])('is canceled, but %s, and its own event never comes', (_, fails) => {
+    const failsOnce = async (type: string, status: string) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const metadata = await checkoutMetadata();
+      await deliver(polar.sell('sub_1', metadata));
+      const event = polar.change('sub_1', type, { status });
+      polar.sell('sub_2', metadata);
+      const { revoke } = polar.subscriptions;
+      vi.spyOn(polar.subscriptions, 'revoke').mockImplementationOnce(async (sub) => {
+        await revoke(sub);
+        await fails();
+      });
+      expect(await deliver(event)).toBe(503);
+      expect(polar.revoked).toEqual(['sub_2']);
+      return event;
+    };
+
+    test('a paused first is the plan again at the next try', async () => {
+      expect(await deliver(await failsOnce('paused', 'paused'))).toBe(204);
+      expect(polar.revoked).toEqual(['sub_2']);
+      expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
+    });
+
+    test('the plan has ended once the first ends before the next try', async () => {
+      const event = await failsOnce('past_due', 'past_due');
+      for (const next of [polar.change('sub_1', 'revoked', { status: 'canceled' }), event]) {
+        expect(await deliver(next)).toBe(204);
+        expect(await plan()).toMatchObject({ state: 'canceled' });
+      }
+    });
+  });
+
+  test('is canceled beside a paused first, and one still paid for until its period ends is the plan', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const metadata = await checkoutMetadata();
     await deliver(polar.sell('sub_1', metadata));
-    const paused = polar.change('sub_1', 'paused', { status: 'paused' });
-    polar.sell('sub_2', metadata);
-    const { revoke } = polar.subscriptions;
-    vi.spyOn(polar.subscriptions, 'revoke').mockImplementationOnce(async (sub) => {
-      await revoke(sub);
-      throw new Error('the answer was lost');
-    });
-    expect(await deliver(paused)).toBe(503);
-    expect(await deliver(paused)).toBe(204);
-    expect(polar.revoked).toEqual(['sub_2']);
-    expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
+    polar.change('sub_1', 'canceled', { cancel_at_period_end: true });
+    await deliver(polar.sell('sub_2', metadata));
+    await deliver(polar.change('sub_2', 'paused', { status: 'paused' }));
+    expect(await deliver(polar.sell('sub_3', metadata))).toBe(204);
+    expect(polar.revoked).toEqual(['sub_3']);
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_1' });
   });
 
   test('stays when it was sold before a show had one checkout, as does the first', async () => {

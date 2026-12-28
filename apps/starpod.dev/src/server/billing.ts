@@ -25,7 +25,7 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   // could change hands, so by whoever made the show.
   const ownerId = event.ownerId ?? (await creatorOf(showId));
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
-  if (owned) return keepFirst(showId);
+  if (owned) return keepFirst(showId, subscriptionId);
   if (ownerId === undefined) return;
   // A show that isn't here at all (another environment's, on the same Polar
   // organization) is not ours to revoke.
@@ -74,18 +74,20 @@ async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: s
  * show's domain lock, and anything in doubt throws, for Polar to send the
  * event again.
  */
-async function keepFirst(showId: string): Promise<void> {
-  if (await firstAndSecond(showId)) {
+async function keepFirst(showId: string, justRead: string): Promise<void> {
+  if (await firstAndSecond(showId, justRead)) {
     const token = crypto.randomUUID();
     if (!(await waitForLock('domain', showId, token, 2_000))) {
       throw new Error(`${showId} is being changed: not revoking its second subscription yet`);
     }
     try {
-      for (let found = await firstAndSecond(showId); found; found = await firstAndSecond(showId)) {
-        const { first, second, ownerId } = found;
+      for (let found = await firstAndSecond(showId, justRead); found; found = await firstAndSecond(showId, justRead)) {
+        const { first, second, held, ownerId } = found;
         console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
         await platform.billing.revokeSubscription(second.id);
-        await apply(showId, [{ type: 'ended', subscriptionId: second.id }, ...first.changes], ownerId);
+        // The first may be paused while one set to end with its period still pays, so all of them count.
+        const left = [...held, first].flatMap((s) => s.changes);
+        await apply(showId, [{ type: 'ended', subscriptionId: second.id }, ...left], ownerId);
       }
     } finally {
       await releaseLock('domain', showId, token);
@@ -122,22 +124,24 @@ async function ownersSubscriptions({ id, ownerId, plan }: Show): Promise<HeldSub
 }
 
 /**
- * The show's first subscription and one its owner bought after it, as Polar
- * has them now. One that has ended, or is set to end with its period, is
+ * The show's first subscription and one its owner bought after it, with all
+ * it has (`held`), as Polar has them now. One that has ended, or is set to end with its period, is
  * neither: whoever cancels may subscribe again. Nor can one be a second that
  * was sold before a show had one checkout at a time.
  *
  * Any that has ended is saved as ended: an earlier try may have revoked it
  * and then failed to save that. An end is final, so a lagging lookup can't
- * be wrong about one.
+ * be wrong about one. So even a plan's only subscription is read, unless it
+ * is the one `justRead` with the event.
  */
 async function firstAndSecond(
-  showId: string
-): Promise<{ first: HeldSubscription; second: HeldSubscription; ownerId: string } | undefined> {
+  showId: string,
+  justRead: string
+): Promise<{ first: HeldSubscription; second: HeldSubscription; held: HeldSubscription[]; ownerId: string } | undefined> {
   const show = await getShow(showId);
   if (!show) return undefined;
   const seen = seenBy(show.plan);
-  if (Object.keys(seen).length < 2) return undefined;
+  if (Object.keys(seen).every((id) => id === justRead)) return undefined;
   const held = await ownersSubscriptions(show);
   const ends = held.flatMap((s) => s.changes.filter((c) => c.type === 'ended'));
   if (ends.length > 0) await apply(showId, ends, show.ownerId);
@@ -149,7 +153,7 @@ async function firstAndSecond(
   if ([first, second].some((s) => s.changes.some((c) => c.type !== 'ended' && c.at < seen[s.id]))) {
     throw new Error(`Polar’s lookup is behind its events: not revoking ${second.id} yet`);
   }
-  return { first, second, ownerId: show.ownerId };
+  return { first, second, held, ownerId: show.ownerId };
 }
 
 /**

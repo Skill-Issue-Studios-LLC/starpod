@@ -146,8 +146,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   was empty), since it was opened before any show could change hands.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
-  failed, or its 24 hours are up. Polar can't list checkouts by metadata, and
-  its lookup may not have a new one yet, so Studio remembers it. For a paid
+  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
+  every 15 minutes, so a page left open may take a payment for up to that much
+  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  a new one yet, so Studio remembers it. For a paid
   one, Publish reads the subscription it sold from Polar (`boughtWith`) and
   handles it as its event. That is the subscription whose `checkout_id` is the
   checkout: the checkout's own `subscription_id` only names one it upgrades,
@@ -155,14 +157,17 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   or, once the subscription has ended, a new checkout opens. Publish leads to
   the page that waits for the event only while Polar's lookup lacks the
   subscription. A payment still under way when its checkout's time runs out
-  is waited for an hour more. After that hour, a checkout that Polar can't be
-  asked about makes way too, if the show's subscriptions can be read and none
-  came from it. If a second payment still gets through, `keepFirst` keeps the
+  is waited for an hour more. If Polar can't be asked about the checkout in
+  that hour, or can't find it, Publish fails. After the hour such a checkout
+  makes way too, if the show's subscriptions can be read and none came from
+  it. If a second payment still gets through, `keepFirst` keeps the
   subscription bought first (Polar's `created_at`, which never changes) and
   revokes the later one at once. The log names it, to refund by hand in Polar.
   It reads both again under the domain lock right before, and throws if the
   lock is busy or the lookup is older than the plan, so that Polar sends the
-  event again. The first is kept even while it is paused or past due. One that
+  event again. An end that a reading finds is saved, so if the save after a
+  revocation fails, or Polar's answer to it is lost, the first one's next event
+  puts the plan right without the revoked one's. The first is kept even while it is paused or past due. One that
   has ended, or is set to end with its period, doesn't count, so canceling and
   subscribing again works. Only a subscription whose checkout has `onlyOne` in
   its metadata is ever revoked for being second, so two that a show had before
