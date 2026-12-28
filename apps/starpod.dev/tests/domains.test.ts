@@ -283,6 +283,33 @@ test('a claim waits for a domain change, and the former owner can change none af
   expect(await store.getDomain('lateclaim.com')).toBeUndefined();
 });
 
+test('a claim that never gets its turn says so, and its link still works', async () => {
+  await store.saveShow(showFor('busyclaim', { state: 'trial' }));
+  await store.setClaimToken('busyclaim', 'u1', 'tok-busyclaim');
+  const { POST } = await import('../src/pages/api/claim/[token]');
+  const press = async () =>
+    (await POST({
+      params: { token: 'tok-busyclaim' },
+      locals: { signedIn: { user: { id: 'u2' } } },
+      redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
+    } as never)) as Response;
+
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    expect(await store.takeLock('domain', 'busyclaim', 'connecting')).toBe(true);
+    const pressed = press();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    vi.setSystemTime(Date.now() + 16_000);
+    expect((await pressed).headers.get('location')).toBe('/claim/tok-busyclaim?again');
+  } finally {
+    vi.useRealTimers();
+  }
+  await store.releaseLock('domain', 'busyclaim', 'connecting');
+  expect((await press()).headers.get('location')).toBe('/app/busyclaim');
+  // Spent now, which the claim page says without `again`.
+  expect(await domains.handOver('busyclaim', 'tok-busyclaim', 'u3')).toBeUndefined();
+});
+
 test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
   const show = showFor('unfinished', { state: 'trial' });
   await store.saveShow(show);

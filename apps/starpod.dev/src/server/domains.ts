@@ -574,10 +574,10 @@ export async function reconcileDomains(
  * its DNS is the former owner's to finish, which would move the new owner's
  * site. If Vercel won't let go of it, this throws and nothing is claimed.
  * If the claim is refused after all, the domain goes back on.
- * Undefined when the link is spent, or the lock stays busy: the link still
- * works then, so the claim can be pressed again.
+ * Undefined when the link is spent, 'busy' when the lock stays taken: the
+ * link still works then, so the claim can be pressed again.
  */
-export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | undefined> {
+export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | 'busy' | undefined> {
   const claimed = await withDomainLock(showId, 15_000, async (fence, token) => {
     const show = await getShowByClaimToken(claimToken);
     if (show?.id !== showId) return undefined;
@@ -605,5 +605,5 @@ export async function handOver(showId: string, claimToken: string, ownerId: stri
       throw error;
     }
   });
-  return claimed === BUSY ? undefined : claimed;
+  return claimed === BUSY ? 'busy' : claimed;
 }
