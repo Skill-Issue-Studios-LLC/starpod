@@ -29,6 +29,7 @@ const { baseURL, webServer } = e2eServer(import.meta.dirname, (port) =>
  */
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/warm-up.ts',
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
