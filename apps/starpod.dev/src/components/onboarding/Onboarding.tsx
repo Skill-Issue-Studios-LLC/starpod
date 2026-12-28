@@ -8,6 +8,7 @@ import { CheckIcon, inputClass, primaryButton, Spinner, textButton } from '../se
 
 type Found = {
   url: string;
+  appleId?: string;
   title: string;
   artwork: string | null;
   author: string | null;
@@ -69,7 +70,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
     const response = await fetch('/api/feed', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ show })
+      body: JSON.stringify({ show, appleId: picked?.appleId })
     }).catch(() => null);
     // The body can still fail to arrive after good headers; let them try again.
     const answer = response?.ok ? ((await response.json().catch(() => null)) as Answer | null) : null;
@@ -99,7 +100,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
             const response = await fetch('/api/shows', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ url: step.feed.url, slug })
+              body: JSON.stringify({ url: step.feed.url, appleId: step.feed.appleId, slug })
             }).catch(() => null);
             if (response?.ok) {
               location.assign(`/app/${slug}`);

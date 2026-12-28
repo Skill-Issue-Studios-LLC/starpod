@@ -2,13 +2,14 @@ import type { APIRoute } from 'astro';
 import * as v from 'valibot';
 
 import { FeedError } from '../../../server/feed';
+import { AppleId } from '../../../server/find-show';
 import { accountOf, parseBody, problem, tooMany } from '../../../server/http';
 import { canCreateShow } from '../../../server/limits';
 import { createShow, firstPreview, readNewFeed, slugAvailable } from '../../../server/onboarding';
 
 export const prerender = false;
 
-const Body = v.object({ url: v.pipe(v.string(), v.url()), slug: v.string() });
+const Body = v.object({ url: v.pipe(v.string(), v.url()), appleId: v.optional(AppleId), slug: v.string() });
 
 /** Creates a show from a feed the onboarding has read, and starts its first preview. */
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -22,7 +23,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   let feed;
   try {
-    feed = await readNewFeed(account, body.url);
+    feed = await readNewFeed(account, body.url, body.appleId);
   } catch (error) {
     if (error instanceof FeedError) return problem(error.message, 422);
     throw error;

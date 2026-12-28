@@ -1,6 +1,7 @@
 // The onboarding's first step: whatever a podcaster knows their show by
 // (its name, a link to it, its feed) becomes its feed, or shows to pick from.
 import { parse as parseHost } from 'tldts';
+import * as v from 'valibot';
 
 import { deadListing } from '../lib/dead-listing';
 import { FeedError } from './feed';
@@ -9,6 +10,9 @@ import type { FeedSnapshot } from './model';
 import { readNewFeed } from './onboarding';
 import { platform } from './platform';
 import type { ListedShow } from './platform/types';
+
+/** Apple's number for a show, as the onboarding hands it back. */
+export const AppleId = v.pipe(v.string(), v.regex(/^\d{1,20}$/));
 
 type Typed =
   | { kind: 'name'; name: string }
@@ -62,22 +66,26 @@ async function askApple<T>(account: Account, ask: () => Promise<T>): Promise<{ o
 }
 
 /** A show to pick, by the feed that picking it reads. */
-export type Match = Pick<ListedShow, 'title' | 'author' | 'artwork'> & { feedUrl: string };
+export type Match = Pick<ListedShow, 'appleId' | 'title' | 'author' | 'artwork'> & { feedUrl: string };
 
 /** Enough to hold the right one, few enough to look through. */
 const MOST_MATCHES = 6;
 
-/** The show's feed, or the shows of that name; a FeedError says why there is neither. */
+/**
+ * The show's feed, or the shows of that name; a FeedError says why there is
+ * neither. `appleId` is the picked show's, when `input` is its feed.
+ */
 export async function findShow(
   account: Account,
-  input: string
+  input: string,
+  appleId?: string
 ): Promise<{ ok: true; feed: FeedSnapshot } | { ok: true; matches: Match[] } | Refusal> {
   const typed = readTyped(input);
   switch (typed.kind) {
     case 'spotify':
       throw new FeedError('Spotify doesn’t share a show’s feed, so type your show’s name instead.');
     case 'address':
-      return { ok: true, feed: await readNewFeed(account, typed.url) };
+      return { ok: true, feed: await readNewFeed(account, typed.url, appleId) };
     case 'apple': {
       const asked = await askApple(account, () => platform.directory.lookup(typed.id, typed.country));
       if (!asked.ok) return asked;
@@ -95,7 +103,7 @@ export async function findShow(
       const asked = await askApple(account, () => platform.directory.search(typed.name));
       if (!asked.ok) return asked;
       const matches = asked.answer
-        .flatMap(({ title, author, artwork, feedUrl }) => (feedUrl ? [{ title, author, artwork, feedUrl }] : []))
+        .flatMap(({ appleId, title, author, artwork, feedUrl }) => (feedUrl ? [{ appleId, title, author, artwork, feedUrl }] : []))
         .slice(0, MOST_MATCHES);
       if (!matches.length) {
         throw new FeedError(

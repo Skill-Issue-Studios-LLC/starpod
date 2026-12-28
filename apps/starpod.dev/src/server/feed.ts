@@ -217,8 +217,8 @@ const getFeed = (url: string) =>
     );
   });
 
-/** What is at the address, or a FeedError the owner can act on. */
-async function getText(url: string): Promise<string> {
+/** What is at the address, and where its redirects ended, or a FeedError the owner can act on. */
+async function getText(url: string): Promise<{ body: string; at: string }> {
   const response = await getFeed(url);
   if (!response.ok) {
     throw new FeedError(
@@ -227,26 +227,27 @@ async function getText(url: string): Promise<string> {
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  return response.text();
+  return { body: await response.text(), at: response.url };
 }
 
 /** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
 export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
-  snapshotOf(await getText(url), url);
+  snapshotOf((await getText(url)).body, url);
 
 /** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
 export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
-  const body = await getText(url);
+  const { body, at } = await getText(url);
+  const links = feedLinks(body, at);
   try {
     return snapshotOf(body, url);
   } catch (error) {
-    if (!isPage(body)) throw error;
+    if (!links.length && !isPage(body)) throw error;
   }
-  for (const link of feedLinks(body, url).slice(0, 3)) {
+  for (const link of links.slice(0, 3)) {
     try {
-      const xml = await getText(link);
-      // A blog's posts or comments are a feed too, with nothing to play.
-      if (/<enclosure\b/i.test(xml)) return snapshotOf(xml, link);
+      const { body: xml } = await getText(link);
+      // A blog's posts or comments are a feed too, with at most pictures.
+      if (hasMedia(xml)) return snapshotOf(xml, link);
     } catch {
       // Try the next one.
     }
@@ -254,13 +255,17 @@ export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId
   throw new FeedError('That page doesn’t link to a podcast feed. Type your show’s name, or paste its RSS feed address.');
 }
 
+/** Whether a feed encloses anything but images. A type left out may be audio. */
+const hasMedia = (xml: string) =>
+  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => !/\stype\s*=\s*["']image\//i.test(tag));
+
 const isPage = (body: string) => /<html[\s>]/i.test(body.slice(0, 2000));
 
 /** The feeds a page names in its head: `<link rel="alternate" type="application/rss+xml">`. */
 export function feedLinks(html: string, pageUrl: string): string[] {
   return (html.slice(0, 500_000).match(/<link\s[^<>]*>/gi) ?? []).flatMap((tag) => {
     const attributes = new Map(
-      [...tag.matchAll(/\s([a-z]+)=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map(
+      [...tag.matchAll(/\s([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map(
         ([, name, double, single, bare]) => [name.toLowerCase(), double ?? single ?? bare]
       )
     );

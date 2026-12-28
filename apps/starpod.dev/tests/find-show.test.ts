@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 
 let findShow: typeof import('../src/server/find-show').findShow;
 let readTyped: typeof import('../src/server/find-show').readTyped;
+let readNewFeed: typeof import('../src/server/onboarding').readNewFeed;
 let limits: typeof import('../src/server/limits');
 let db: typeof import('../src/server/db').db;
 let t: typeof import('../src/server/db/schema');
@@ -46,6 +47,7 @@ beforeAll(async () => {
   t = await import('../src/server/db/schema');
   limits = await import('../src/server/limits');
   ({ findShow, readTyped } = await import('../src/server/find-show'));
+  ({ readNewFeed } = await import('../src/server/onboarding'));
   const { platform } = await import('../src/server/platform');
   platform.directory = (await import('../src/server/platform/apple-directory')).appleDirectory;
 });
@@ -106,6 +108,7 @@ describe('a name', () => {
       ok: true,
       matches: [
         {
+          appleId: '1552776603',
           title: 'Whiskey Web and Whatnot',
           author: 'Skill Issue Studios',
           artwork: whiskey.artworkUrl100,
@@ -194,6 +197,25 @@ describe('an address', () => {
     });
   });
 
+  test('of a website is read as browsers read it: after redirects, spaces round =, no <html> up front', async () => {
+    web['https://show.example.com/'] = () => new Response(null, { status: 302, headers: { location: '/podcast/' } });
+    web['https://show.example.com/podcast/'] = () =>
+      new Response(`<!-- ${'x'.repeat(2050)} --><link rel = "alternate" type = "application/rss+xml" href = "feed.xml">`);
+    web['https://show.example.com/podcast/feed.xml'] = () => new Response(feedXml);
+    expect(await findShow(account, 'show.example.com')).toMatchObject({
+      feed: { url: 'https://show.example.com/podcast/feed.xml', title: 'The Fixture Show' }
+    });
+  });
+
+  test('of a website passes over a blog that encloses only pictures', async () => {
+    const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+    web['https://show.example.com/'] = () => new Response(`<html>${link('/blog.xml')}${link('/show.xml')}</html>`);
+    web['https://show.example.com/blog.xml'] = () =>
+      new Response('<rss><channel><title>Blog</title><item><title>Post</title><enclosure url="https://show.example.com/a.jpg" type="image/jpeg" length="1"/></item></channel></rss>');
+    web['https://show.example.com/show.xml'] = () => new Response(feedXml);
+    expect(await findShow(account, 'show.example.com')).toMatchObject({ feed: { title: 'The Fixture Show' } });
+  });
+
   test('of a website with no podcast feed asks for the name', async () => {
     web['https://show.example.com/'] = () => new Response('<html><head></head></html>');
     await expect(findShow(account, 'show.example.com')).rejects.toThrow('That page doesn’t link to a podcast feed. Type your show’s name');
@@ -204,6 +226,41 @@ describe('an address', () => {
       new Response('<html><link rel="alternate" type="application/rss+xml" href="http://169.254.169.254/feed"></html>');
     await expect(findShow(account, 'show.example.com')).rejects.toThrow('doesn’t link to a podcast feed');
     expect(asked).toEqual(['https://show.example.com/']);
+  });
+});
+
+describe('a show’s Apple id', () => {
+  const feedUrl = 'https://feed.example.com/show.xml';
+  beforeEach(() => {
+    web[feedUrl] = () => new Response(feedXml);
+  });
+
+  test('comes along when its match is picked, without asking Apple again', async () => {
+    expect(await findShow(account, feedUrl, '1552776603')).toMatchObject({ feed: { appleId: '1552776603' } });
+    expect(appleAsked()).toEqual([]);
+  });
+
+  test('is kept on a feed that was already read without it', async () => {
+    web[SEARCH] = () => apple();
+    expect((await readNewFeed(account, feedUrl)).appleId).toBeUndefined();
+    expect((await readNewFeed(account, feedUrl, '1552776603')).appleId).toBe('1552776603');
+    expect((await readNewFeed(account, feedUrl)).appleId).toBe('1552776603');
+  });
+
+  test('reaches the new show however long confirming it took', async () => {
+    web[SEARCH] = () => apple();
+    const { POST } = await import('../src/pages/api/shows/index');
+    const { getShowBySlug } = await import('../src/server/db/store');
+    await db.insert(t.user).values({ id: account.id, name: 'Ada', email: `${account.id}@example.com` });
+    const response = await POST({
+      locals: { signedIn: { user: { ...account, email: `${account.id}@example.com` } } },
+      request: new Request('https://starpod.dev/api/shows', {
+        method: 'POST',
+        body: JSON.stringify({ url: feedUrl, appleId: '1552776603', slug: 'kept-id' })
+      })
+    } as never);
+    expect(response.status).toBe(201);
+    expect((await getShowBySlug('kept-id'))!.feed.appleId).toBe('1552776603');
   });
 });
 

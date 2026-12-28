@@ -15,7 +15,10 @@ const KEEP_MS = 10 * 60_000;
 /** The feed at `url`, or linked from the page there, with its Apple Podcasts id: `knownId`, else one found by its title. */
 export async function readNewFeed(account: Account, url: string, knownId?: string): Promise<FeedSnapshot> {
   const kept = recent.get(`${account.id} ${url}`);
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.feed;
+  if (kept && Date.now() - kept.at < KEEP_MS) {
+    if (knownId) kept.feed = { ...kept.feed, appleId: knownId };
+    return kept.feed;
+  }
   const read = await findFeed(url);
   const appleId =
     knownId ?? ((await canAskApple(account)).ok ? await findAppleId(read.title, read.url) : undefined);
