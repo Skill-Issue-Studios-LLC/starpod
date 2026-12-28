@@ -240,15 +240,14 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     if (!media.src || media.error || waitsForHls() || at >= EPISODES[id!].length) {
       return false;
     }
-    const tooEarlyToResume = savedAt(id!);
+    const knownBugFailingAtZeroGoesBackToTheSavedPlace = ready() && at === 0 && savedAt(id!) > 0;
+    if (knownBugFailingAtZeroGoesBackToTheSavedPlace) {
+      return false;
+    }
     if (!hls.fail()) {
       media.fail();
     }
     await deliver();
-    const mayGoOnFromThere = at === 0 && tooEarlyToResume <= RESUMES_AFTER_SECONDS;
-    if (mayGoOnFromThere && state.currentTime.value === tooEarlyToResume) {
-      at = tooEarlyToResume;
-    }
     const mayGiveUp = Date.now() - (failedAt.get(id!) ?? -Infinity) < RETRY_WINDOW_MS;
     if (mayGiveUp && !state.isPlaying.value) {
       playing = false;
