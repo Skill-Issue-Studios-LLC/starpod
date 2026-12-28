@@ -59,6 +59,25 @@ export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
   analytics: boolean;
 };
 
+/**
+ * A public GitHub repo whose `src/` and `public/` go over the show's site.
+ * It runs in Studio's own Vercel team, so only staff set it (api/shows/[id]/code).
+ */
+export const SiteCodeSchema = v.object({
+  repo: v.pipe(
+    v.string(),
+    v.trim(),
+    v.regex(/^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/, 'Write the repo as owner/name.')
+  ),
+  branch: v.pipe(
+    v.string(),
+    v.trim(),
+    v.maxLength(255),
+    v.regex(/^(?![./])(?!.*(\.\.|\/[./]))[^\s~^:?*[\]\\]+$/, 'That is not a branch name.')
+  )
+});
+export type SiteCode = v.InferOutput<typeof SiteCodeSchema>;
+
 export const PersonSchema = v.object({
   name: v.string(),
   role: v.string(),
@@ -130,6 +149,8 @@ const PublishesSchema = v.object({
   settings: ShowSettingsSchema,
   siteUrl: v.string(),
   fingerprint: v.string(),
+  /** The commit of the show's own code it was built with, as codeVersion names it. */
+  code: v.optional(v.string()),
   /** Builds of these settings that failed in a row before this one; see rebuilds.ts. */
   failedBefore: v.optional(v.object({ count: v.number() }))
 });
@@ -138,6 +159,8 @@ export const PublicationSchema = v.object({
   seq: v.number(),
   build: v.number(),
   siteUrl: v.string(),
+  /** As in PublishesSchema. */
+  code: v.optional(v.string()),
   /**
    * What the owner was told of the builds that have failed since: that the
    * site isn't updating, or that it can't come back from being offline. The
@@ -145,7 +168,7 @@ export const PublicationSchema = v.object({
    */
   told: v.optional(v.picklist(['stale', 'offline']))
 });
-/** Which build the published settings came from, and the address it was built for. */
+/** Which build the published settings came from, and the address and code it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 
 export const DeploymentSchema = v.variant('state', [
@@ -174,13 +197,14 @@ export const DeploymentSchema = v.variant('state', [
     /**
      * For a site's production build: what it was built from, and how many
      * builds of those settings have now failed in a row. The next build of
-     * the same episodes and address carries the count on.
+     * the same episodes, address and code carries the count on.
      */
     failed: v.optional(
       v.object({
         seq: v.number(),
         siteUrl: v.string(),
         fingerprint: v.string(),
+        code: v.optional(v.string()),
         startedAt: v.string(),
         count: v.number()
       })
@@ -237,4 +261,6 @@ export type Show = {
    * link and signs in becomes the owner. Only a trial show has one.
    */
   claimToken: string | null;
+  /** The show's own code, laid over its site; most have none. */
+  code: SiteCode | null;
 };

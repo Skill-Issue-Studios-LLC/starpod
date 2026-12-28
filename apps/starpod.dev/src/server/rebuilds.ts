@@ -28,12 +28,13 @@ export function failedRebuild(newestFirst: Deployment[], seq: number): FailedReb
   return undefined;
 }
 
-type Inputs = { fingerprint: string; siteUrl: string };
+type Inputs = { fingerprint: string; siteUrl: string; code?: string };
 
-/** Whether both are builds of the same episodes for the same address. */
-export const sameInputs = (a: Inputs, b: Inputs): boolean => a.fingerprint === b.fingerprint && a.siteUrl === b.siteUrl;
+/** Whether both are builds of the same episodes and code for the same address. */
+export const sameInputs = (a: Inputs, b: Inputs): boolean =>
+  a.fingerprint === b.fingerprint && a.siteUrl === b.siteUrl && a.code === b.code;
 
-/** Whether to build again after `failed`: at once for a newer episode or address, else after its wait. */
+/** Whether to build again after `failed`: at once for a newer episode, address or commit, else after its wait. */
 export function retryDue(
   failed: FailedRebuild['failed'],
   wanted: Inputs,

@@ -33,6 +33,7 @@ const show: Show = {
   publication: null,
   projectId: null,
   claimToken: null,
+  code: null,
   plan: { state: 'trial' }
 };
 

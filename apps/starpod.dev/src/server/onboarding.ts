@@ -59,6 +59,7 @@ export async function createShow(account: Account, slug: string, feed: FeedSnaps
     publication: null,
     projectId: null,
     claimToken: null,
+    code: null,
     plan: { state: 'trial' }
   };
   const added = await addShow(account, show);

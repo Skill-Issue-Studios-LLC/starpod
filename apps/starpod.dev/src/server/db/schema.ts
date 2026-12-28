@@ -112,6 +112,8 @@ export const show = sqliteTable(
      * and signs in takes the show over. Only a trial show has one.
      */
     claimToken: text('claim_token'),
+    /** The repo and branch laid over the site, for a show with code of its own. */
+    code: text('code', { mode: 'json' }),
     ...timestamps
   },
   (table) => [

@@ -72,6 +72,7 @@ async function makeShow(id: string, ownerId: string, plan: Plan = { state: 'tria
     publication: null,
     projectId: null,
     claimToken: null,
+    code: null,
     plan
   };
   await store.saveShow(show);

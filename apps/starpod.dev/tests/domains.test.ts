@@ -80,6 +80,7 @@ const showFor = (id: string, plan: Show['plan']): Show => ({
   publication: null,
   projectId: null,
   claimToken: null,
+  code: null,
   plan
 });
 

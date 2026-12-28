@@ -11,13 +11,15 @@ import {
   PlanSchema,
   PublicationSchema,
   ShowSettingsSchema,
+  SiteCodeSchema,
   type Deployment,
   type DnsRecord,
   type Domain,
   type Plan,
   type Publication,
   type Show,
-  type ShowSettings
+  type ShowSettings,
+  type SiteCode
 } from '../model';
 import { db } from './index';
 import * as t from './schema';
@@ -38,7 +40,8 @@ function toShow(row: typeof t.show.$inferSelect): Show {
       ...(row.plan as object),
       state: row.planState
     }),
-    claimToken: row.claimToken
+    claimToken: row.claimToken,
+    code: row.code === null ? null : v.parse(SiteCodeSchema, row.code)
   };
 }
 
@@ -138,6 +141,15 @@ export async function saveDraft(id: string, ownerId: string, draft: ShowSettings
   const result = await db
     .update(t.show)
     .set({ draft })
+    .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId)));
+  return result.rowsAffected > 0;
+}
+
+/** Sets or clears the show's own code, if `ownerId` still owns the show, and says whether it did. */
+export async function setCode(id: string, ownerId: string, code: SiteCode | null): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ code })
     .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId)));
   return result.rowsAffected > 0;
 }
@@ -423,9 +435,9 @@ export async function nextBuildSeq(showId: string): Promise<number> {
  */
 export async function publishIfNewer(
   showId: string,
-  { seq, build, settings: published, siteUrl, fingerprint }: { seq: number; build: number; settings: ShowSettings; siteUrl: string; fingerprint: string }
+  { seq, build, settings: published, siteUrl, fingerprint, code }: { seq: number; build: number; settings: ShowSettings; siteUrl: string; fingerprint: string; code?: string }
 ): Promise<boolean> {
-  const publication: Publication = { seq, build, siteUrl };
+  const publication: Publication = { seq, build, siteUrl, ...(code && { code }) };
   const rows = await db
     .update(t.show)
     .set({

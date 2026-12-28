@@ -27,8 +27,8 @@ export function nextDeployment(deployment: Deployment, status: DeploymentStatus)
       return { state: 'ready', id, target, url: status.url, ...(publishes && { publishes }), ...kept };
     case 'error': {
       if (!publishes) return { state: 'error', id, target, message: status.message, ...kept };
-      const { seq, siteUrl, fingerprint, failedBefore } = publishes;
-      const failed = { seq, siteUrl, fingerprint, startedAt, count: (failedBefore?.count ?? 0) + 1 };
+      const { seq, siteUrl, fingerprint, code, failedBefore } = publishes;
+      const failed = { seq, siteUrl, fingerprint, ...(code && { code }), startedAt, count: (failedBefore?.count ?? 0) + 1 };
       return { state: 'error', id, target, message: status.message, ...kept, failed };
     }
   }
