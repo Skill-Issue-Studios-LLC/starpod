@@ -143,9 +143,17 @@ test('a feed person whose name slug is taken gets an id of their own', () => {
 
 test('sponsors list against the episodes the feed still has', () => {
   const sponsors: Sponsor[] = [
-    { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e2', 'gone'] }
+    { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e2', 'gone'] },
+    { id: 'bolt', name: 'Bolt', url: 'https://bolt.example', logo: null, episodes: ['e1', 'e2'], links: { e1: 'https://bolt.example/e1' } }
   ];
   const file = castFileOf([], sponsors, [episode('e1'), episode('e2')]);
-  expect(file.sponsors).toEqual([{ id: 'acme', name: 'Acme', url: 'https://acme.example', img: null }]);
-  expect(file.sponsorships).toEqual([{ episode: 'e2', sponsorId: 'acme' }]);
+  expect(file.sponsors).toEqual([
+    { id: 'acme', name: 'Acme', url: 'https://acme.example', img: null },
+    { id: 'bolt', name: 'Bolt', url: 'https://bolt.example', img: null }
+  ]);
+  expect(file.sponsorships).toEqual([
+    { episode: 'e1', sponsorId: 'bolt', url: 'https://bolt.example/e1' },
+    { episode: 'e2', sponsorId: 'acme' },
+    { episode: 'e2', sponsorId: 'bolt' }
+  ]);
 });
