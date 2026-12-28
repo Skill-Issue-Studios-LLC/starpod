@@ -1,12 +1,15 @@
 const GLOBAL_OBJECTS = ['globalThis', 'window', 'self'];
 
+export const staticName = (key, computed) =>
+  computed ? literalText(key) : (key.name ?? key.value);
+
 export function calledName({ callee }) {
   if (callee.type === 'Identifier') {
     return callee.name;
   }
   return callee.type === 'MemberExpression' &&
     GLOBAL_OBJECTS.includes(callee.object.name)
-    ? callee.property.name
+    ? staticName(callee.property, callee.computed)
     : undefined;
 }
 

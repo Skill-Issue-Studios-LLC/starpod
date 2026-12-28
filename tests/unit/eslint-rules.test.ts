@@ -82,7 +82,11 @@ describe('owned-parts', () => {
       "import { faceOf, peopleBySlug } from '../lib/people';"
     ],
     ['another collection', "await getEntry('guides', '42');"],
-    ["Node's readFile", "import { readFile } from 'node:fs/promises';"]
+    ["Node's readFile", "import { readFile } from 'node:fs/promises';"],
+    [
+      "another site's JSON",
+      "fetch('https://other.example/api/data.json', { signal });"
+    ]
   ])('allows %s', async (_what, code) => {
     expect(await lint(`${PAGE}.ts`, code)).toEqual([]);
   });
@@ -111,7 +115,11 @@ describe('fetch-signal', () => {
     'fetch(url, { signal: undefined });',
     'fetch(url, init);',
     'fetch(url, { ...init });',
-    'globalThis.fetch(url);'
+    'globalThis.fetch(url);',
+    "globalThis['fetch'](url);",
+    'const fetch = (path: string) => path;\nglobalThis.fetch(url);',
+    "const signal = 'headers';\nfetch(url, { [signal]: {} });",
+    'fetch(url, { signal, ...init });'
   ])('reports %s', async (code) => {
     expect(await lint(`${PAGE}.ts`, code)).toEqual([missing]);
   });
@@ -119,6 +127,8 @@ describe('fetch-signal', () => {
   it.each([
     'fetch(url, { signal: AbortSignal.timeout(1000) });',
     'fetch(url, { signal });',
+    "fetch(url, { ['signal']: signal });",
+    'globalThis[fetch](url);',
     'fetch(url, { ...init, signal } as RequestInit);',
     'const fetch = (path: string) => path;\nfetch(url);'
   ])('allows %s', async (code) => {

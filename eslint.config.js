@@ -31,6 +31,7 @@ export default [
   ...eslintPluginAstro.configs.recommended,
   {
     ignores: [
+      '.claude/**',
       '**/.astro/**',
       '**/.vercel/**',
       '**/.data/**',

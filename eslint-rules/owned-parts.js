@@ -142,7 +142,7 @@ export default {
           report(node, `${name}('transcripts')`, WORDS);
         } else if (name === 'fetch') {
           const url = staticTextOf(argument, context.sourceCode.getScope(node));
-          if (/\/api\/.*\.json/.test(url)) {
+          if (/^\/api\/.*\.json(?=$|[?#])/.test(url)) {
             report(node, "Reading one of the site's JSON files", {
               owner: `${SRC}/components/load-file.ts`,
               use: LOAD_FILE
