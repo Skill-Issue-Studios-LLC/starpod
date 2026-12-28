@@ -4,6 +4,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
+import { playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
@@ -131,7 +132,7 @@ const Episodes = v.array(
     title: v.optional(PlainText, ''),
     /** NaN when the feed's date doesn't parse. */
     published: v.optional(v.union([v.number(), v.nan()])),
-    enclosures: v.array(v.object({ url: v.optional(v.string()), type: v.optional(v.string()) })),
+    enclosures: v.array(v.object({ url: v.string(), type: v.optional(v.string()) })),
     people: v.optional(
       v.array(
         v.object({
@@ -158,7 +159,8 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
     .parse(Episodes, parseStarpodFeed(xml).items)
     .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
-      const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
+      const files = playable(enclosures);
+      const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
       const id = guid ?? audio?.url;
       if (!id) return [];
       return [
