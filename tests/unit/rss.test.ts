@@ -113,6 +113,37 @@ describe('the feed', () => {
     );
   });
 
+  it('names the address and the cause when it cannot be reached', async () => {
+    fetchMock.mockRejectedValue(
+      new TypeError('fetch failed', {
+        cause: new Error('getaddrinfo ENOTFOUND feed.example')
+      })
+    );
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /https:\/\/feed\.example\/podcast\.xml could not be reached: getaddrinfo ENOTFOUND feed\.example\.\nCheck rssFeed in starpod\.config\.ts/
+    );
+  });
+
+  it('says which address to use when there is no feed at this one', async () => {
+    fetchMock.mockImplementation(async () => new Response('', { status: 404 }));
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /failed: 404\.\nThere is no feed at that address\./
+    );
+  });
+
+  it('names the address of a web page given in place of a feed', async () => {
+    fetchMock.mockImplementation(async () => new Response('<html><body>Hi</body></html>'));
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /What https:\/\/feed\.example\/podcast\.xml sent could not be read as a podcast feed: .*\nSet rssFeed/
+    );
+  });
+
   describe('items real feeds send', () => {
     async function episodesOf(...items: Array<string>) {
       const feed = FEED.replace(
