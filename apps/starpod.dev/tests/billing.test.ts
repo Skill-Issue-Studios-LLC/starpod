@@ -180,7 +180,7 @@ test('a legacy subscription revoked on a claimed trial show can’t become the p
 test('a former owner’s paused subscription doesn’t become the plan of the show they handed over', async () => {
   await claimedShow('s8');
   const canceled = { state: 'canceled', subscriptionId: 'sub_u2_s8' } as const;
-  await store.updateShow('s8', { plan: canceled });
+  await store.changePlan('s8', () => canceled);
   // The lookup lags: it still has the new owner's own subscription, which has ended.
   await billing.handleBillingEvent({
     showId: 's8',

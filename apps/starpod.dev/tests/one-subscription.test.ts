@@ -413,7 +413,7 @@ describe('a second payment that still gets through', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const metadata = await checkoutMetadata();
     polar.sell('sub_1', { showId: id });
-    await store.updateShow(id, { plan: { state: 'active', subscriptionId: 'sub_1' } });
+    await store.changePlan(id, () => ({ state: 'active', subscriptionId: 'sub_1' }));
     await deliver(polar.sell('sub_2', metadata));
     await kept();
   });

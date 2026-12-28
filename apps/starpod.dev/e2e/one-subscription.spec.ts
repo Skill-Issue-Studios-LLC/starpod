@@ -14,7 +14,7 @@ const START = 'Start Standard — $19/mo';
 async function newShow(page: Page, feedUrl: string, slug: string) {
   await signIn(page, `${slug}@example.com`);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
