@@ -47,9 +47,11 @@ export const peopleBySlug = once(
         bySlug.set(slug, [...(bySlug.get(slug) ?? []), { ...person, isHost }]);
       }
     }
-    // Empty, so that neither fallback below adds anyone.
+    // Empty, so that neither fallback below adds anyone. An appearance by
+    // someone the cast doesn't have is a mistake, not no one: those fall back.
+    const appearedOn = new Set(cast.appearances.map(({ episode }) => slugOf(episode)));
     for (const slug of (cast.episodes ?? []).map(slugOf)) {
-      if (slug && !bySlug.has(slug)) {
+      if (slug && !appearedOn.has(slug)) {
         bySlug.set(slug, []);
       }
     }

@@ -245,7 +245,11 @@ describe('a cast that lists the episodes it speaks for', () => {
       keys: undefined,
       default: async () => ({
         ...cast,
-        episodes: ['guid-1', 'guid-2', 'four', 'guid-gone']
+        appearances: [
+          ...cast.appearances,
+          { episode: 'three', personId: 'nobody-we-know', isHost: false }
+        ],
+        episodes: ['guid-1', 'guid-2', 'three', 'four', 'guid-gone']
       })
     }));
     const { peopleBySlug } = await import('starpod/src/lib/people');
@@ -253,7 +257,7 @@ describe('a cast that lists the episodes it speaks for', () => {
     expect(people.get('one')).toHaveLength(3);
     expect(people.get('two')).toEqual([]);
     expect(people.get('four')).toHaveLength(1);
-    // Not listed: the hosts, as ever.
+    // Its one appearance names no one the cast has: the hosts, as ever.
     expect(people.get('three')).toHaveLength(2);
     expect(people.size).toBe(5);
     vi.doUnmock('virtual:starpod/cast');
