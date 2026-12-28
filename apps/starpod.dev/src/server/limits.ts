@@ -26,7 +26,7 @@ export const PREVIEW_STALE_MS = 10 * 60_000;
 /** Questions one account may have us ask Apple an hour. Finding a show takes two: its name, then its feed's id. */
 export const APPLE_ASKS_PER_ACCOUNT_PER_HOUR = 40;
 /** Questions to Apple a minute across every account: it turns away an address that asks too often. */
-export const APPLE_ASKS_PER_MINUTE = 60;
+export const APPLE_ASKS_PER_MINUTE = 20;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
