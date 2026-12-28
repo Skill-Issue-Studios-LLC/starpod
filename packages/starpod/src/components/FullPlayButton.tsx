@@ -137,8 +137,9 @@ function press(event: MouseEvent) {
     } else {
       enqueue(episode);
     }
-  } else if (!target.closest('a, button')) {
-    // (With its modifier keys, so a new tab is still a new tab.)
+  } else if (!target.closest('a, button') && getSelection()?.type !== 'Range') {
+    // (With its modifier keys, so a new tab is still a new tab. Selecting a
+    // card's text ends in a click too, and stays here.)
     li.querySelector('.xp-title a')!.dispatchEvent(
       new MouseEvent('click', event)
     );

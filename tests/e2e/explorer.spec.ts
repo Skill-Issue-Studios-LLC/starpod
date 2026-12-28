@@ -852,6 +852,22 @@ for (const [where, part] of [
   });
 }
 
+test("selecting a card's text does not open it", async ({ page }) => {
+  const facts = cards(page).nth(1).locator('.xp-facts');
+  await facts.scrollIntoViewIfNeeded();
+  const box = (await facts.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, y, { steps: 6 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => String(getSelection()))).not.toBe('');
+  // A press that opened the card would have started its page by now.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('[data-explorer]')).toBeAttached();
+});
+
 test("a card's artwork is a real link, and no second stop for the keyboard", async ({
   page,
   context
