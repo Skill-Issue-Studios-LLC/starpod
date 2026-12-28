@@ -1,7 +1,7 @@
 import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
-import type { CastPerson } from './cast';
+import type { EpisodeRecord } from './episode-record';
 import { episodesPerWeek } from './episodes-per-week';
 import type { Episode, Show } from './rss';
 import type { StarpodConfig } from '../utils/config';
@@ -217,14 +217,10 @@ export function literalLine(text: string) {
 const labeledTitle = ({ episodeNumber, title }: Episode) =>
   [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
 
-/** Someone on an episode, as `creditsOf` (src/lib/people.ts) orders them. */
-type Credit = Pick<CastPerson, 'isHost' | 'name'>;
-
 /** A single episode's markdown up to its transcript. */
 function episodeIntro(
-  episode: Episode,
-  show: Show,
-  people: Array<Credit>
+  { episode, people }: EpisodeRecord,
+  show: Show
 ): string {
   const namesOf = (hosts: boolean) =>
     people.filter(({ isHost }) => isHost === hosts).map(({ name }) => literalLine(name));
@@ -263,12 +259,10 @@ const NO_TRANSCRIPT = 'Transcript not available for this episode.';
  * Generate markdown for a single episode
  */
 export function generateEpisodeMarkdown(
-  episode: Episode,
-  show: Show,
-  people: Array<Credit>,
-  transcriptContent?: string
+  record: EpisodeRecord,
+  show: Show
 ): string {
-  return `${episodeIntro(episode, show, people)}## Transcript\n\n${transcriptContent || NO_TRANSCRIPT}\n`;
+  return `${episodeIntro(record, show)}## Transcript\n\n${record.transcript?.text ?? NO_TRANSCRIPT}\n`;
 }
 
 /**
@@ -482,21 +476,19 @@ export function generateContactMarkdown(
  */
 export function generateLlmsFullTxt(
   show: Show,
-  episodes: Episode[],
+  records: Array<EpisodeRecord>,
   config: StarpodConfig,
-  transcriptSlugs: Set<string>,
-  siteUrl?: URL,
-  creditsBySlug = new Map<string, Array<Credit>>()
+  siteUrl?: URL
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
   let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
-  for (const episode of episodes) {
-    const transcript = transcriptSlugs.has(episode.episodeSlug)
-      ? `[Full transcript](${baseUrl}/${episode.episodeSlug}.html.md)`
+  for (const record of records) {
+    const transcript = record.transcript
+      ? `[Full transcript](${baseUrl}/${record.episode.episodeSlug}.html.md)`
       : NO_TRANSCRIPT;
-    content += `---\n\n${episodeIntro(episode, show, creditsBySlug.get(episode.episodeSlug) ?? [])}`;
+    content += `---\n\n${episodeIntro(record, show)}`;
     content += `## Transcript\n\n${transcript}\n\n`;
   }
 
