@@ -45,7 +45,7 @@ import {
   type PlayableEpisode
 } from '../state';
 import { chapters } from './chapters';
-import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment, taken } from './linked';
+import { clip, clipEnds, inClip, leaveMoment, offered, takeMoment } from './linked';
 import { POSITION_PREFIX, readPosition, resumePoint } from './position';
 import { startPip } from './pip';
 import { publish, READING } from './publish';
@@ -69,28 +69,47 @@ export const stageOutOfView = signal(false);
  */
 export type Station = 'stage' | 'corner' | 'cell';
 export const mediaStation = signal<Station>('corner');
-let hls: Hls | null = null;
-let loaded: { id: string; medium: Medium } | null = null;
 let started = false;
+
 /**
- * Between one episode's source and the next. Plays asked for meanwhile are
- * left to begin() (in loadSource), and a play the swap cuts short, or a
- * pause it causes, says nothing about what the visitor wants.
+ * One source of an episode, from the request for it until the next one's.
+ * What belongs to a source is kept here and nowhere else. A callback holds
+ * the Load it was made for, and does nothing once `load` is another.
  */
-let swapping = false;
+interface Load {
+  readonly id: string;
+  readonly medium: Medium;
+  /** The element holds this source's playhead. */
+  ready: boolean;
+  /** It is to be loaded again: at once, or once out of retries, on Play. */
+  failed: boolean;
+  /**
+   * Where the player last sent the playhead: a source still loading starts
+   * there, and a failed one loads again from there.
+   */
+  at: number;
+  /** The start its link named, which its file may turn out not to have. */
+  link: number | undefined;
+  /** It takes another source's place in the element. */
+  readonly swap: boolean;
+  hls: Hls | null;
+  /** The last failure that was retried, handed on from source to source. */
+  retried: { id: string; when: number } | undefined;
+}
+let load: Load | null = null;
+
+/** Is there no playhead to read yet for the current episode? */
+const loading = () => !load?.ready || load.id !== currentEpisode.peek()?.id;
+/**
+ * Between one source and the next. Plays asked for meanwhile are left to
+ * begin() (in loadSource), and a play the swap cuts short, or a pause it
+ * causes, says nothing about what the visitor wants.
+ */
+const swapping = () => Boolean(load?.swap && !load.ready && !load.failed);
+const startAt = () => load?.at ?? 0;
 
 /** A failed source is reloaded once; another failure this soon stays stopped. */
 const RETRY_WINDOW_MS = 10_000;
-let recovered: { id: string; at: number } | null = null;
-/** Counts sources loaded, so a failure is handled once for the source it hit. */
-let generation = 0;
-/** The episode whose playhead the element holds, once its source is ready. */
-let playhead: string | null = null;
-/**
- * Where the player last sent the playhead: a source still loading starts
- * there, and one that ran out of retries loads again from there.
- */
-let startAt = 0;
 /**
  * Episodes whose video host refused a CORS request: their video plays
  * without one (the stage light can't sample it, which costs only its tone).
@@ -105,36 +124,31 @@ const withoutCors = new Set<string>();
  * (hls.js and the element both) is handled once: the reload moves on to a
  * new source, and a report for the old one is dropped.
  */
-function recover(source = generation) {
+function recover(source = load) {
   const video = element;
   const episode = currentEpisode.value;
   isBuffering.value = false;
-  if (!video || !episode || source !== generation) {
+  if (!video || !episode || !source || source !== load) {
     return;
   }
   // One that never got ready goes on from where it was to start.
-  const at = video.currentTime || (loading() ? startAt : readPosition(episode.id));
+  source.at = video.currentTime || (loading() ? source.at : readPosition(episode.id));
+  source.failed = true;
   const now = Date.now();
-  if (recovered?.id === episode.id && now - recovered.at < RETRY_WINDOW_MS) {
-    // Stopped, and the failed source forgotten: the next Play loads it
-    // again (a failed element refuses play() until a new load).
-    swapping = false;
-    loaded = null;
-    startAt = at;
+  if (source.retried?.id === episode.id && now - source.retried.when < RETRY_WINDOW_MS) {
+    // Stopped: the next Play loads it again (a failed element refuses play()
+    // until a new load).
     isPlaying.value = false;
     return;
   }
-  // The failure's own pause or refused play is not the visitor's choice.
-  const resume = isPlaying.value;
-  loaded = null;
   // A video asked for with CORS from a host that sends no CORS headers fails
   // as unsupported. Before spending the retry, ask again without CORS.
-  if (!hls && video.crossOrigin && video.error?.code === 4 && !withoutCors.has(episode.id)) {
+  if (!source.hls && video.crossOrigin && video.error?.code === 4 && !withoutCors.has(episode.id)) {
     withoutCors.add(episode.id);
   } else {
-    recovered = { id: episode.id, at: now };
+    source.retried = { id: episode.id, when: now };
   }
-  void loadSource(episode, activeMedium.value, { at, resume });
+  void loadSource(episode, activeMedium.value);
 }
 
 /** The last place saved, playing or not. */
@@ -158,7 +172,7 @@ function savePosition(id: string, seconds: number) {
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
   const refused = (error?: unknown) => {
-    if (!swapping && (error as Error | undefined)?.name !== 'AbortError') {
+    if (!swapping() && (error as Error | undefined)?.name !== 'AbortError') {
       isPlaying.value = false;
     }
   };
@@ -182,7 +196,7 @@ function createElement(): HTMLVideoElement {
   // Between sources the element reads 0: the clock says where the next starts.
   publish(video, () =>
     loading()
-      ? { currentTime: startAt, duration: mediaDuration.peek() || currentEpisode.peek()?.duration || 0 }
+      ? { currentTime: startAt(), duration: mediaDuration.peek() || currentEpisode.peek()?.duration || 0 }
       : video
   );
   const showTime = () => {
@@ -218,7 +232,7 @@ function createElement(): HTMLVideoElement {
     showTime();
     // Anywhere the player did not send it, the visitor did, with the
     // browser's own controls.
-    if (!loading() && Math.abs(video.currentTime - startAt) > 1) {
+    if (!loading() && Math.abs(video.currentTime - startAt()) > 1) {
       leaveMoment(currentEpisode.peek()?.id, video.currentTime);
     }
   });
@@ -243,7 +257,7 @@ function createElement(): HTMLVideoElement {
   video.addEventListener('pause', () => {
     saveProgress();
     // A pause from a failed source is not the visitor's (recover() decides).
-    if (video.paused && !swapping && !video.error) {
+    if (video.paused && !swapping() && !video.error) {
       isPlaying.value = false;
     }
   });
@@ -292,7 +306,7 @@ function createElement(): HTMLVideoElement {
  */
 function saveProgress() {
   const id = currentEpisode.value?.id;
-  if (element && id && id === playhead && !inClip(id)) {
+  if (element && id && !loading() && !inClip(id)) {
     lastSaved = element.currentTime;
     savePosition(id, element.currentTime);
   }
@@ -321,52 +335,46 @@ function canPlayHlsNatively(video: HTMLVideoElement) {
   return Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
 }
 
-async function loadSource(
-  episode: PlayableEpisode,
-  medium: Medium,
-  retry?: { at: number; resume: boolean }
-) {
+async function loadSource(episode: PlayableEpisode, medium: Medium) {
   const video = element!;
-  const source = ++generation;
-  const sameEpisode = loaded?.id === episode.id;
+  const previous = load;
+  const last = previous?.id === episode.id ? previous : null;
+  const sameEpisode = last !== null && !last.failed;
   // Switching medium mid-episode keeps the visitor's place (still pending in
-  // startAt if the source isn't ready yet); a new episode starts at the
-  // moment their link named, or resumes where they left it last time; a
-  // retry, where it stopped, unless a link was followed since.
-  const moment =
-    sameEpisode || retry?.resume === false ? undefined : takeMoment(episode.id);
-  startAt =
-    moment ??
-    retry?.at ??
-    (sameEpisode
-      ? playhead === episode.id
-        ? video.currentTime
-        : startAt
-      : resumePoint(episode.id));
-  if (retry) {
-    isPlaying.value = retry.resume;
-  }
+  // `at` if the source isn't ready yet); a new episode starts at the moment
+  // their link named, or resumes where they left it last time; a failed
+  // source, where it stopped, unless a link was followed since.
+  const takesLink = !last || (last.failed && isPlaying.peek());
+  const moment = takesLink ? takeMoment(episode.id) : undefined;
+  const left = sameEpisode && last.ready ? video.currentTime : last?.at;
+  const source: Load = {
+    id: episode.id,
+    medium,
+    ready: false,
+    failed: false,
+    at: moment ?? left ?? resumePoint(episode.id),
+    link: moment ?? last?.link,
+    swap: Boolean(video.currentSrc) || swapping(),
+    hls: null,
+    retried: previous?.retried
+  };
+  load = source;
 
-  hls?.destroy();
-  hls = null;
-  loaded = { id: episode.id, medium };
-  playhead = null;
+  previous?.hls?.destroy();
   if (!sameEpisode) {
     mediaDuration.value = 0;
   }
-  waitAt(startAt);
+  waitAt(source.at);
   delete video.dataset.ready;
   if (video.currentSrc) {
     // The old source's pause on the way out is not the visitor's. Paused
-    // now, it can't play on past startAt while hls.js loads.
-    swapping = true;
+    // now, it can't play on past `at` while hls.js loads.
     video.pause();
   }
   if (!sameEpisode && video.currentSrc) {
     // Let go of the last episode before anything waits (hls.js is imported
     // on first use): left attached, a play asked for meanwhile would replay
     // it from the start, and a seek would land in it.
-    swapping = true;
     video.removeAttribute('src');
     video.load();
   }
@@ -395,11 +403,11 @@ async function loadSource(
         () => null
       );
       // Another source may have been chosen while it loaded.
-      if (source !== generation) {
+      if (source !== load) {
         return;
       }
       if (HlsClass?.isSupported()) {
-        hls = new HlsClass({ startPosition: startAt, capLevelToPlayerSize: true });
+        const hls = (source.hls = new HlsClass({ startPosition: source.at, capLevelToPlayerSize: true }));
         hls.on(HlsClass.Events.ERROR, (_event, data) => data.fatal && recover(source));
         hls.loadSource(episode.video.src);
         hls.attachMedia(video);
@@ -414,19 +422,18 @@ async function loadSource(
   }
 
   const begin = () => {
-    if (source !== generation) {
+    if (source !== load) {
       return;
     }
-    swapping = false;
     // A link can name a time the feed's length has and the file does not.
-    if (taken?.id === episode.id && startAt === taken.start && startAt >= video.duration) {
+    if (source.at === source.link && source.at >= video.duration) {
       clip.value = null;
       waitAt(resumePoint(episode.id));
     }
-    if (Math.abs(video.currentTime - startAt) > 1) {
-      video.currentTime = startAt;
+    if (Math.abs(video.currentTime - source.at) > 1) {
+      video.currentTime = source.at;
     }
-    playhead = episode.id;
+    source.ready = true;
     lastSaved = video.currentTime;
     // What the visitor wants now: a Pause while it loaded holds.
     if (isPlaying.value) {
@@ -474,9 +481,6 @@ function setMediaSession(episode: PlayableEpisode) {
   }
 }
 
-/** Is the current episode's source still loading (its playhead is startAt)? */
-const loading = () => playhead !== currentEpisode.peek()?.id;
-
 export function skip(seconds: number) {
   if (!element) {
     return;
@@ -485,12 +489,14 @@ export function skip(seconds: number) {
   const max = Number.isFinite(element.duration)
     ? element.duration
     : mediaDuration.peek() || currentEpisode.peek()?.duration || Infinity;
-  seek(Math.max(0, Math.min(max, (loading() ? startAt : element.currentTime) + seconds)));
+  seek(Math.max(0, Math.min(max, (loading() ? startAt() : element.currentTime) + seconds)));
 }
 
 /** The source still loading will start here, and the clock says so meanwhile. */
 function waitAt(seconds: number) {
-  startAt = seconds;
+  if (load) {
+    load.at = seconds;
+  }
   currentTime.value = seconds;
   element?.dispatchEvent(new Event(READING));
 }
@@ -829,14 +835,8 @@ export function startEngine() {
     if (!episode) {
       return;
     }
-    if (loaded?.id !== episode.id || loaded.medium !== medium) {
-      // One that ran out of retries goes on from where it stopped.
-      const failed = !loaded && recovered?.id === episode.id;
-      void loadSource(
-        episode,
-        medium,
-        failed ? { at: startAt, resume: isPlaying.peek() } : undefined
-      );
+    if (load?.id !== episode.id || load.medium !== medium || load.failed) {
+      void loadSource(episode, medium);
     }
   });
 
@@ -873,9 +873,10 @@ export function startEngine() {
     }
     if (isPlaying.value) {
       const episode = currentEpisode.value;
-      if (!loaded) {
+      const source = load;
+      if (!source || source.failed) {
         // Its source ran out of retries: Play loads it again.
-        void loadSource(episode, activeMedium.peek(), { at: startAt, resume: true });
+        void loadSource(episode, activeMedium.peek());
       } else {
         // Loaded already, and paused: a link's moment is still to go to.
         // So is the listener's own place, when the file ended before its clip.
@@ -883,15 +884,16 @@ export function startEngine() {
         if (spent) {
           clip.value = null;
         }
-        const at =
-          loaded.id === episode.id
-            ? (takeMoment(episode.id) ?? (spent ? resumePoint(episode.id) : undefined))
-            : undefined;
-        if (at !== undefined) {
-          seek(at);
+        if (source.id === episode.id) {
+          const moment = takeMoment(episode.id);
+          source.link = moment ?? source.link;
+          const at = moment ?? (spent ? resumePoint(episode.id) : undefined);
+          if (at !== undefined) {
+            seek(at);
+          }
         }
         // Mid-swap, begin() plays the new source once it is ready.
-        if (!swapping) {
+        if (!swapping()) {
           safePlay(element);
         }
       }
