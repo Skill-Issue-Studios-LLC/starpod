@@ -2,23 +2,10 @@ import { htmlToText } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
 import type { Episode, Show } from './rss';
+import { formatClock } from './seek-chip.mjs';
 import type { StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
 import { truncate } from '../utils/truncate';
-
-/**
- * Format duration in seconds to HH:MM:SS or MM:SS format
- */
-export function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  }
-  return `${minutes}:${secs.toString().padStart(2, '0')}`;
-}
 
 /**
  * Format timestamp to human-readable date
@@ -47,14 +34,6 @@ export function cleanTranscript(markdown: string): string {
     .replace(/\n{3,}/g, '\n\n');
 
   return cleaned.trim();
-}
-
-/**
- * Truncate text to specified length
- * Uses the existing truncate utility which also handles HTML sanitization
- */
-export function truncateDescription(text: string, length: number): string {
-  return truncate(text, length);
 }
 
 /**
@@ -177,7 +156,7 @@ export function generateLlmsTxt(
     content += `## Recent Episodes\n\n`;
     for (const episode of recentEpisodes) {
       const episodeUrl = `${baseUrl}/${episode.episodeSlug}.html.md`;
-      const description = truncateDescription(episode.description, 150);
+      const description = truncate(episode.description, 150);
       content += `- [${episode.title}](${episodeUrl}): ${description}\n`;
     }
     content += `\n`;
@@ -228,7 +207,7 @@ function episodeIntro(
   let markdown = `# ${labeledTitle(episode)}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
-  markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
+  markdown += `**Duration**: ${formatClock(episode.duration)}\n`;
   if (episode.episodeNumber) {
     markdown += `**Episode Number**: ${episode.episodeNumber}\n`;
   }
@@ -278,8 +257,8 @@ export function generateEpisodesIndex(
   for (const episode of episodes) {
     markdown += `## ${labeledTitle(episode)}\n\n`;
     markdown += `**Published**: ${formatDate(episode.published)}\n`;
-    markdown += `**Duration**: ${formatDuration(episode.duration)}\n`;
-    markdown += `**Description**: ${truncateDescription(episode.description, 200)}\n\n`;
+    markdown += `**Duration**: ${formatClock(episode.duration)}\n`;
+    markdown += `**Description**: ${truncate(episode.description, 200)}\n\n`;
     markdown += `[Full episode details](${baseUrl}/${episode.episodeSlug}.html.md) | [Audio](${episode.audio.src})\n\n`;
     markdown += `---\n\n`;
   }
@@ -326,7 +305,7 @@ export function generateForLlmsMarkdown(
   if (episodes.length > 0) {
     const totalDuration = episodes.reduce((sum, ep) => sum + ep.duration, 0);
     const avgDuration = totalDuration / episodes.length;
-    markdown += `- **Average Episode Duration**: ${formatDuration(avgDuration)}\n`;
+    markdown += `- **Average Episode Duration**: ${formatClock(avgDuration)}\n`;
 
     // Calculate publishing frequency
     if (episodes.length > 1) {
