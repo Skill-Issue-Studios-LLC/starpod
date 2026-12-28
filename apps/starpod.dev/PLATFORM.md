@@ -1,7 +1,7 @@
 # Hosted Starpod: design
 
-Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
-Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+Goal: a podcaster signs in with an email link, types their show's name (or
+pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.dev` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
 domain they own. Standard is $19 a month and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
@@ -349,6 +349,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   (`show.created_by`, `deployment.counted_for`), whoever owns the show
   since, so a claim neither gives an account a fresh start nor hands a
   host someone else's count.
+- **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
+  that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
+  looked up by its id, and anything that isn't an address searches Apple's
+  directory. `limits.ts` caps questions to Apple at 40 an hour for each account
+  and 20 a minute in all, counted in `rate_limit`; past that a pasted feed
+  still works, without its Apple id. Apple needs no key, so the fake directory
+  runs whenever the fake host does.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
@@ -370,7 +377,7 @@ site on the right (desktop and phone):
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
-| Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
+| Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |

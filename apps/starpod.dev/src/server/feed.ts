@@ -4,10 +4,12 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as v from 'valibot';
 
+import { playable } from 'starpod/src/lib/episode-slugs.ts';
 import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
+import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 
 const parser = new XMLParser({
@@ -131,7 +133,7 @@ const Episodes = v.array(
     title: v.optional(PlainText, ''),
     /** NaN when the feed's date doesn't parse. */
     published: v.optional(v.union([v.number(), v.nan()])),
-    enclosures: v.array(v.object({ url: v.optional(v.string()), type: v.optional(v.string()) })),
+    enclosures: v.array(v.object({ url: v.string(), type: v.optional(v.string()) })),
     people: v.optional(
       v.array(
         v.object({
@@ -158,7 +160,8 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
     .parse(Episodes, parseStarpodFeed(xml).items)
     .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
-      const audio = enclosures.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? enclosures[0];
+      const files = playable(enclosures);
+      const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
       const id = guid ?? audio?.url;
       if (!id) return [];
       return [
@@ -174,16 +177,6 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
     .toSorted((a, b) => a.published - b.published);
 }
 
-const AppleSearch = v.object({
-  results: v.array(
-    v.object({
-      collectionId: v.number(),
-      collectionName: v.optional(v.string()),
-      feedUrl: v.optional(v.string())
-    })
-  )
-});
-
 const sameFeed = (a: string, b: string) =>
   a.replace(/^https?:\/\//, '').replace(/\/$/, '') === b.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
@@ -192,20 +185,14 @@ const sameFeed = (a: string, b: string) =>
  * else the only result named exactly as the show (Apple keeps the feed URL
  * it first saw, and hosts move feeds, e.g. rss. to rss2.).
  */
-async function findAppleId(title: string, url: string): Promise<string | undefined> {
+export async function findAppleId(title: string, url: string): Promise<string | undefined> {
   try {
-    const search = new URL('https://itunes.apple.com/search');
-    search.search = new URLSearchParams({ term: title, media: 'podcast', entity: 'podcast', limit: '25' }).toString();
-    const response = await fetch(search, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return undefined;
-    const { results } = v.parse(AppleSearch, await response.json());
-    const named = results.filter(
-      (result) => result.collectionName?.toLowerCase() === title.toLowerCase()
-    );
-    const match =
-      results.find((result) => result.feedUrl && sameFeed(result.feedUrl, url)) ??
-      (named.length === 1 ? named[0] : undefined);
-    return match && String(match.collectionId);
+    const listed = await platform.directory.search(title);
+    const named = listed.filter((show) => show.title.toLowerCase() === title.toLowerCase());
+    return (
+      listed.find((show) => show.feedUrl && sameFeed(show.feedUrl, url)) ??
+      (named.length === 1 ? named[0] : undefined)
+    )?.appleId;
   } catch {
     // Apple is a nicety; a show without it is still a show.
     return undefined;
@@ -232,8 +219,8 @@ const getFeed = (url: string) =>
     );
   });
 
-/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
-export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+/** What is at the address, and where its redirects ended, or a FeedError the owner can act on. */
+async function getText(url: string): Promise<{ body: string; at: string }> {
   const response = await getFeed(url);
   if (!response.ok) {
     throw new FeedError(
@@ -242,7 +229,59 @@ export async function fetchFeed(url: string): Promise<Omit<FeedSnapshot, 'appleI
         : `That address answered with an error (${response.status}). Try again in a minute.`
     );
   }
-  return snapshotOf(await response.text(), url);
+  return { body: await response.text(), at: response.url };
+}
+
+/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
+export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
+  snapshotOf((await getText(url)).body, url);
+
+/** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
+export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+  const { body, at } = await getText(url);
+  const links = feedLinks(body, at);
+  try {
+    return snapshotOf(body, url);
+  } catch (error) {
+    if (!links.length && !isPage(body)) throw error;
+  }
+  for (const link of links.slice(0, 3)) {
+    try {
+      const { body: xml } = await getText(link);
+      // A blog's posts or comments are a feed too, with at most pictures.
+      if (hasMedia(xml)) return snapshotOf(xml, link);
+    } catch {
+      // Try the next one.
+    }
+  }
+  throw new FeedError('That page doesn’t link to a podcast feed. Type your show’s name, or paste its RSS feed address.');
+}
+
+/** Whether a feed encloses anything to play. A type left out, or one for any file, may be audio. */
+const hasMedia = (xml: string) =>
+  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
+    const type = /\stype\s*=\s*["']([^"']+)/i.exec(tag)?.[1];
+    return !type || /^\s*(audio\/|video\/|application\/octet-stream)/i.test(type);
+  });
+
+const isPage = (body: string) => /<html[\s>]/i.test(body.slice(0, 2000));
+
+/** The feeds a page names in its head: `<link rel="alternate" type="application/rss+xml">`. */
+export function feedLinks(html: string, pageUrl: string): string[] {
+  return (html.slice(0, 500_000).match(/<link\s[^<>]*>/gi) ?? []).flatMap((tag) => {
+    const attributes = new Map(
+      [...tag.matchAll(/\s([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map(
+        ([, name, double, single, bare]) => [name.toLowerCase(), double ?? single ?? bare]
+      )
+    );
+    const href = attributes.get('href')?.replaceAll('&amp;', '&');
+    return /\balternate\b/i.test(attributes.get('rel') ?? '') &&
+      attributes.get('type')?.toLowerCase() === 'application/rss+xml' &&
+      href &&
+      URL.canParse(href, pageUrl)
+      ? [new URL(href, pageUrl).href]
+      : [];
+  });
 }
 
 /** The feed in `body`, or a FeedError saying what is there instead. */
@@ -251,7 +290,7 @@ function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
     return parseFeed(body, url);
   } catch {
     throw new FeedError(
-      /<html[\s>]/i.test(body.slice(0, 2000))
+      isPage(body)
         ? 'That is a web page, not a feed. Look for the RSS feed link in your podcast host’s settings.'
         : 'That is not a podcast RSS feed. Look for the RSS feed link in your podcast host’s settings.'
     );
@@ -293,12 +332,6 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
 
 export const fetchEpisodes = (url: string): Promise<FeedEpisode[]> =>
   readEpisodes(url).then((read) => read.episodes);
-
-export async function readFeed(url: string): Promise<FeedSnapshot> {
-  const snapshot = await fetchFeed(url);
-  const appleId = await findAppleId(snapshot.title, url);
-  return appleId ? { ...snapshot, appleId } : snapshot;
-}
 
 /** How many episodes the feed held when it was read. */
 export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;

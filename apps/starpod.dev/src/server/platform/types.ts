@@ -153,10 +153,30 @@ export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
 }
 
+/** A show as Apple Podcasts lists it. */
+export type ListedShow = {
+  appleId: string;
+  title: string;
+  author?: string;
+  /** A small cover, about 100 pixels. */
+  artwork?: string;
+  /** As Apple last heard: a show that moved hosts may have left it. */
+  feedUrl?: string;
+};
+
+/** Apple Podcasts' directory. Both reject when it can't be asked. */
+export interface Directory {
+  /** Shows by that name, best match first. */
+  search(name: string): Promise<ListedShow[]>;
+  /** The show with that id, looked for in one country's store (the US by default). */
+  lookup(appleId: string, country?: string): Promise<ListedShow | undefined>;
+}
+
 export type Platform = {
   hosting: Hosting;
   dns: Dns;
   billing: Billing;
   mailer: Mailer;
   storage: Storage;
+  directory: Directory;
 };

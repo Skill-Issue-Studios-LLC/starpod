@@ -9,11 +9,9 @@
   transform, and the picture, anchored to its slot on the near side, resizes
   for real. Grab it mid-glide and the layout freezes on the pixels you caught.
 
-  A chosen preset is the state, not a fraction of the stage: as the window
-  narrows or widens the divider keeps to that preset's stop, and the preset
-  stays pressed, so its indicator stays put on it (by layout alone). Only a
-  free drag holds a fraction. The indicator slides only when a choice moves
-  it from one preset to another.
+  The chosen stop is the state, not a fraction of the stage: as the window
+  narrows or widens the divider keeps to that stop. Only a free drag holds a
+  fraction.
 
   Desktop only, and only where anchored-auto-layout's typed attr() works;
   everywhere else the stage keeps its grid.
@@ -23,10 +21,10 @@ import { coast, trail, type Trail } from '../../motion/trail';
 
 const A = 'data-⚓️-';
 const KEY = 'starpod:split';
-/** Share of the stage the picture side takes at each preset. */
-const PRESETS = { read: 0.36, balanced: 0.52, watch: 0.66 } as const;
-type Preset = keyof typeof PRESETS;
-/** Where the stage starts on Watch when nothing has been chosen. */
+/** Share of the stage the picture side takes at each stop. */
+const STOPS = { read: 0.36, balanced: 0.52, watch: 0.66 } as const;
+type Stop = keyof typeof STOPS;
+/** Where the divider starts at `watch` when nothing has been chosen. */
 const WATCH_FIRST = '(pointer: coarse) and (max-width: 1180px)';
 const SIDE_MIN = 280;
 const SCRIPT_MIN = 240;
@@ -42,31 +40,31 @@ const clamp = (v: number, lo: number, hi: number) =>
 const nearest = (v: number, stops: Array<number>) =>
   stops.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 
-const KEYS = Object.keys(PRESETS) as Array<Preset>;
+const KEYS = Object.keys(STOPS) as Array<Stop>;
 
-/** The saved choice: a preset, or a free share of the stage. */
-function readChoice(): { chosen: Preset | null; share: number } {
+/** The saved choice: a stop, or a free share of the stage. */
+function readChoice(): { chosen: Stop | null; share: number } {
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(KEY);
   } catch {
     // No storage: the default.
   }
-  if (KEYS.includes(saved as Preset)) {
-    return { chosen: saved as Preset, share: PRESETS[saved as Preset] };
+  if (KEYS.includes(saved as Stop)) {
+    return { chosen: saved as Stop, share: STOPS[saved as Stop] };
   }
   const share = Number(saved);
   if (!(share > 0 && share < 1)) {
-    // Nothing chosen yet: Balanced, or Watch on a touch screen up to a
-    // tablet's width, where Balanced leaves the picture small.
-    const preset = matchMedia(WATCH_FIRST).matches ? 'watch' : 'balanced';
-    return { chosen: preset, share: PRESETS[preset] };
+    // Nothing chosen yet: the middle, or `watch` on a touch screen up to a
+    // tablet's width, where the middle leaves the picture small.
+    const first = matchMedia(WATCH_FIRST).matches ? 'watch' : 'balanced';
+    return { chosen: first, share: STOPS[first] };
   }
-  // Saved as a share before presets were kept by name.
-  return { chosen: KEYS.find((key) => PRESETS[key] === share) ?? null, share };
+  // Saved as a share before stops were kept by name.
+  return { chosen: KEYS.find((key) => STOPS[key] === share) ?? null, share };
 }
 
-function saveChoice(chosen: Preset | null, share: number) {
+function saveChoice(chosen: Stop | null, share: number) {
   try {
     localStorage.setItem(KEY, chosen ?? share.toFixed(3));
   } catch {
@@ -111,9 +109,6 @@ function split(
   stop = new AbortController();
   const { signal } = stop;
   const wide = matchMedia('(min-width: 1024px)');
-  const presets = Array.from(
-    stage.querySelectorAll<HTMLElement>('[data-preset]')
-  );
   let { chosen, share } = readChoice();
   let on = false;
 
@@ -121,22 +116,10 @@ function split(
   const range = () =>
     [SIDE_MIN, Math.max(SIDE_MIN, width() - SCRIPT_MIN)] as const;
   const stops = () =>
-    KEYS.map((key) => clamp(PRESETS[key] * width(), ...range()));
-  // Where the divider is: the chosen preset's stop, or the free share.
+    KEYS.map((key) => clamp(STOPS[key] * width(), ...range()));
+  // Where the divider is: the chosen stop, or the free share.
   const position = () =>
-    clamp((chosen ? PRESETS[chosen] : share) * width(), ...range());
-
-  // The indicator is placed by layout alone (anchored to the pressed
-  // preset); only a choice from one preset to another slides it, for that
-  // one move, so a resize or a drag never starts an animation.
-  const group = stage.querySelector<HTMLElement>('.ep-presets');
-  const thumb = stage.querySelector<HTMLElement>('.ep-presets-on');
-  function slide() {
-    group?.setAttribute('data-sliding', '');
-    const done = () => group?.removeAttribute('data-sliding');
-    thumb?.addEventListener('transitionend', done, { once: true, signal });
-    setTimeout(done, 1000);
-  }
+    clamp((chosen ? STOPS[chosen] : share) * width(), ...range());
 
   // Reported straight after layout, in the same frame: the stage's width
   // (the divider keeps its share of it) and the picture side's height (the
@@ -228,27 +211,15 @@ function split(
       'aria-valuenow',
       String(Math.round((x / width()) * 100))
     );
-    presets.forEach((button) =>
-      button.setAttribute(
-        'aria-pressed',
-        String(button.dataset.preset === chosen)
-      )
-    );
   }
 
   // Everything that moves the divider goes through here: only the divider is
-  // flipped, from wherever its pixels are. A choice that moves the pressed
-  // preset slides the indicator with it (set before the flip's measure, so
-  // the transition is in place when the anchor changes).
-  const glide = (update = () => {}) => {
-    const before = chosen;
+  // flipped, from wherever its pixels are.
+  const glide = (update: () => void) => {
     flip(
       [divider],
       () => {
         update();
-        if (before && chosen && before !== chosen) {
-          slide();
-        }
         apply();
       },
       // On a narrow stage a stop can be at the very end of the range.
@@ -259,7 +230,7 @@ function split(
 
   // Grabbing mid-glide: make the layout equal what is on screen, zero the
   // divider's transform without a transition, and carry on from there.
-  // Caught between stops, no preset is chosen any more.
+  // Caught between stops, none is chosen any more.
   function freeze() {
     const x =
       divider.getBoundingClientRect().left - stage.getBoundingClientRect().left;
@@ -348,7 +319,7 @@ function split(
     () =>
       glide(
         () =>
-          (chosen = position() / width() > PRESETS.balanced ? 'read' : 'watch')
+          (chosen = position() / width() > STOPS.balanced ? 'read' : 'watch')
       ),
     { signal }
   );
@@ -377,19 +348,6 @@ function split(
     },
     { signal }
   );
-  stage.addEventListener(
-    'click',
-    (event) => {
-      const key = (event.target as Element).closest<HTMLElement>(
-        '[data-preset]'
-      )?.dataset.preset as Preset | undefined;
-      if (key) {
-        glide(() => (chosen = key));
-      }
-    },
-    { signal }
-  );
-
   apply();
   sizes.observe(gauge);
   signal.addEventListener('abort', () => {

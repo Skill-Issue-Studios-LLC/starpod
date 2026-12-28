@@ -32,6 +32,16 @@ test('an episode with no guid is keyed by its audio', () => {
   expect(parseEpisodes(xml).map((episode) => episode.id)).toEqual(['https://cdn.example/old.mp3']);
 });
 
+test('an episode with no guid is keyed by its untyped audio, not its untyped cover', () => {
+  const xml = `<rss><channel><title>T</title>
+    <item><title>Old</title>
+      <enclosure url="https://cdn.example/cover.jpg?w=600"/>
+      <enclosure url="https://cdn.example/old.mp3"/></item>
+    <item><title>Only a cover</title><enclosure url="https://cdn.example/cover.jpg"/></item>
+  </channel></rss>`;
+  expect(parseEpisodes(xml).map((episode) => episode.id)).toEqual(['https://cdn.example/old.mp3']);
+});
+
 test('attributes, numbers and odd media tags in one episode do not cost the show its list', () => {
   const xml = `<rss><channel><title>T</title>
     <item><guid>b</guid><title/><itunes:episodeType>1</itunes:episodeType><media:thumbnail>x</media:thumbnail></item>
@@ -95,6 +105,32 @@ test('the show’s people decide; feed tags fill in only what they leave open', 
   ]);
 });
 
+test('a person’s bio and best link go with them, and a feed person’s link', () => {
+  const file = castFileOf(
+    [
+      person('ada', 'Ada', { bio: 'Builds engines.', website: 'https://ada.example/', twitter: 'https://x.com/ada' }),
+      person('bob', 'Bob', { website: 'javascript:alert(1)', twitter: 'https://x.com/bob', github: 'https://github.com/bob' }),
+      person('cy', 'Cy', { website: '', github: 'https://github.com/cy' }),
+      person('di', 'Di', { website: 'di.example' })
+    ],
+    [],
+    [
+      episode('e1', [
+        { name: 'Jane', role: 'guest', href: 'https://jane.example/' },
+        { name: 'Mal', role: 'guest', href: 'javascript:alert(1)' }
+      ])
+    ]
+  );
+  expect(file.people.map(({ id, bio, url }) => ({ id, bio, url }))).toEqual([
+    { id: 'ada', bio: 'Builds engines.', url: 'https://ada.example/' },
+    { id: 'bob', url: 'https://x.com/bob' },
+    { id: 'cy', url: 'https://github.com/cy' },
+    { id: 'di' },
+    { id: 'jane', url: 'https://jane.example/' },
+    { id: 'mal' }
+  ]);
+});
+
 test('a feed person whose name slug is taken gets an id of their own', () => {
   const file = castFileOf(
     [person('jane', 'Jane Q', { hosting: {} })],
@@ -107,9 +143,17 @@ test('a feed person whose name slug is taken gets an id of their own', () => {
 
 test('sponsors list against the episodes the feed still has', () => {
   const sponsors: Sponsor[] = [
-    { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e2', 'gone'] }
+    { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e2', 'gone'] },
+    { id: 'bolt', name: 'Bolt', url: 'https://bolt.example', logo: null, episodes: ['e1', 'e2'], links: { e1: 'https://bolt.example/e1' } }
   ];
   const file = castFileOf([], sponsors, [episode('e1'), episode('e2')]);
-  expect(file.sponsors).toEqual([{ id: 'acme', name: 'Acme', url: 'https://acme.example', img: null }]);
-  expect(file.sponsorships).toEqual([{ episode: 'e2', sponsorId: 'acme' }]);
+  expect(file.sponsors).toEqual([
+    { id: 'acme', name: 'Acme', url: 'https://acme.example', img: null },
+    { id: 'bolt', name: 'Bolt', url: 'https://bolt.example', img: null }
+  ]);
+  expect(file.sponsorships).toEqual([
+    { episode: 'e1', sponsorId: 'bolt', url: 'https://bolt.example/e1' },
+    { episode: 'e2', sponsorId: 'acme' },
+    { episode: 'e2', sponsorId: 'bolt' }
+  ]);
 });

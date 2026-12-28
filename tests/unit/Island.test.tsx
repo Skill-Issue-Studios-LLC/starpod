@@ -9,6 +9,7 @@ import {
   currentEpisode,
   currentTime,
   enqueue,
+  failure,
   isPlaying,
   miniClosed,
   phoneFloat,
@@ -106,12 +107,50 @@ describe('Island', () => {
     );
   });
 
+  it('closes the card when its link opens the episode, and only closes it on that page', () => {
+    currentEpisode.value = withVideo;
+    render(<Island />);
+    // The browser's own navigation, which jsdom has none of.
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    const click = (init = {}) => {
+      act(() => void (islandHome.value = 'card'));
+      const kept = fireEvent.click(screen.getByRole('link', { name: 'Open the episode' }), init);
+      return { home: islandHome.value, kept };
+    };
+
+    addEventListener('click', followed);
+    expect(click({ metaKey: true }).home).toBe('card');
+    expect(click().home).toBe('dock');
+    removeEventListener('click', followed);
+
+    history.replaceState(null, '', '/video-episode/?t=30');
+    expect(click()).toEqual({ home: 'dock', kept: false });
+    history.replaceState(null, '', '/');
+  });
+
   it('offers fullscreen on the floating video, not a switch to audio', () => {
     currentEpisode.value = withVideo;
     render(<Island />);
     // The video floats because no stage holds it in this test.
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop watching, keep listening' })).toBeNull();
+  });
+
+  it('says what would not load, and the title and Play try again', () => {
+    currentEpisode.value = withVideo;
+    const { rerender } = render(<Island />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    act(() => void (failure.value = { id: withVideo.id, of: 'video' }));
+    expect(screen.getByRole('status')).toHaveTextContent("The video couldn't load");
+
+    act(() => void (failure.value = { id: withVideo.id, of: 'episode' }));
+    expect(screen.getByRole('status')).toHaveTextContent("This episode couldn't load.");
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Video Episode. Try again' }));
+    rerender(<Island />);
+    expect(isPlaying.value).toBe(true);
+    expect(playerExpanded.value).toBe(false);
+    act(() => void (failure.value = null));
   });
 
   it('goes to the home a number key or the home control names, and publishes it', () => {
