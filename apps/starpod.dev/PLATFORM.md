@@ -362,7 +362,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
-  console and land in `.data/mail.json`, other emails in
+  console and land in `.data/mail.json` (one to an address starting with
+  `unsent` fails, as when Resend is down), other emails in
   `.data/notices.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
 
