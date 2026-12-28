@@ -95,17 +95,20 @@ Episodes are fetched from the RSS feed at build time via `src/lib/rss.ts`.
 Each episode's hosts and guests come from the site's cast source where it
 lists the episode, else from the feed's `<podcast:person>` tags, else the
 config's `hosts` (`src/lib/people.ts`); its sponsors come from the cast
-source alone (`src/lib/sponsors.ts`). A cast source (`src/cast/index.ts`,
-the `cast` option) names an entrypoint module whose default export loads a
-`Cast`; the integration serves it as `virtual:starpod/cast`, and
-`src/lib/cast-source.ts` loads it once and validates it. A cast names each
-episode by feed id (guid, else audio URL) or slug, feed id first.
-`castFile(path)` (`src/cast/file.ts`, from `starpod/cast`) reads a JSON
-file; `tursoCast()` (`packages/turso`) reads Turso. whiskey.fm uses Turso:
-its guest/sponsor data lives in `db/data/` as TypeScript files and is seeded
-via `db/seed.ts`. The schema is in `packages/turso/src/schema.ts` (Drizzle
-ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
-`createDb` is in `packages/turso/src/db.ts`.
+source alone (`src/lib/sponsors.ts`). An episode's page, its markdown twin
+and `/llms-full.txt` take its people and transcript from one
+`episodeRecord()` (`src/lib/episode-record.ts`). A cast source
+(`src/cast/index.ts`, the `cast` option) names an entrypoint module whose
+default export loads a `Cast`; the integration serves it as
+`virtual:starpod/cast`, and `src/lib/cast-source.ts` loads it once and
+validates it. A cast names each episode by feed id (guid, else audio URL) or
+slug, feed id first. `castFile(path)` (`src/cast/file.ts`, from
+`starpod/cast`) reads a JSON file; `tursoCast()` (`packages/turso`) reads
+Turso. whiskey.fm uses Turso: its guest/sponsor data lives in `db/data/` as
+TypeScript files and is seeded via `db/seed.ts`. The schema is in
+`packages/turso/src/schema.ts` (Drizzle ORM) with tables: Episode, Person,
+HostOrGuest, Sponsor, SponsorForEpisode; `createDb` is in
+`packages/turso/src/db.ts`.
 
 ### Source Structure
 
