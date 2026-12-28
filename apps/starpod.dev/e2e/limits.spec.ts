@@ -37,7 +37,7 @@ test('a show previews one at a time, and a third trial show is refused', async (
   // The third is refused where it's asked for, in words.
   await page.goto('/app/new');
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(`limits-c-${stamp}`);
   await expect(page.getByText('Available.')).toBeVisible();

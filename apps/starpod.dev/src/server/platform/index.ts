@@ -1,5 +1,7 @@
+import { appleDirectory } from './apple-directory';
 import { dohDns } from './doh-dns';
 import { fakeBilling, fakeCheckoutSession, fakeRevoked } from './fake/billing';
+import { fakeDirectory } from './fake/directory';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
@@ -65,7 +67,9 @@ export const platform: Platform = {
         (await import('./resend-mailer')).resendMailer(resend, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.dev>')
       )
     : fakeMailer,
-  storage: blob ? onFirstCall(async () => (await import('./blob-storage')).blobStorage(blob)) : fakeStorage
+  storage: blob ? onFirstCall(async () => (await import('./blob-storage')).blobStorage(blob)) : fakeStorage,
+  // Apple needs no key, so it goes with the host: tests and local dev leave it alone.
+  directory: vercel ? appleDirectory : fakeDirectory
 };
 
 /**

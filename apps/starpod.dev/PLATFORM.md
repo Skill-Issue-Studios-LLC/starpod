@@ -1,7 +1,7 @@
 # Hosted Starpod: design
 
-Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
-Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+Goal: a podcaster signs in with an email link, types their show's name (or
+pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.dev` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
 domain they own. Standard is $19 a month and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
@@ -306,6 +306,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   (`show.created_by`, `deployment.counted_for`), whoever owns the show
   since, so a claim neither gives an account a fresh start nor hands a
   host someone else's count.
+- **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
+  that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
+  looked up by its id, and anything that isn't an address searches Apple's
+  directory. `limits.ts` caps questions to Apple at 40 an hour for each account
+  and 20 a minute in all, counted in `rate_limit`; past that a pasted feed
+  still works, without its Apple id. Apple needs no key, so the fake directory
+  runs whenever the fake host does.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
