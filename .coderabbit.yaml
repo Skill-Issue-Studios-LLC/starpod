@@ -1,7 +1,5 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 reviews:
   auto_review:
-    enabled: true
-    # Review stacked PRs too, not only PRs that target the default branch.
-    base_branches:
-      - '.*'
+    # Every review costs money. Comment `@coderabbitai review` when a pull request is ready.
+    enabled: false
