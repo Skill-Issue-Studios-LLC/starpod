@@ -15,13 +15,13 @@ const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', 
 export const episodeName = (episode: EpisodeOption) =>
   episode.number ? `${episode.number}. ${episode.title}` : episode.title;
 
-function EpisodeLine(props: { episode: EpisodeOption }) {
+function EpisodeLine(props: { episode: EpisodeOption; dateClass?: string }) {
   const { episode } = props;
   return (
     <span class="flex min-w-0 flex-1 items-baseline gap-3">
       <span class="min-w-0 flex-1 truncate text-[15px] text-ink">{episodeName(episode)}</span>
       {episode.published > 0 && (
-        <span class="shrink-0 text-[13px] text-muted tabular-nums">{date.format(episode.published)}</span>
+        <span class={`shrink-0 text-[13px] text-muted tabular-nums ${props.dateClass ?? ''}`}>{date.format(episode.published)}</span>
       )}
     </span>
   );
@@ -43,7 +43,8 @@ function ChosenEpisode(props: { episode: EpisodeOption; note?: string; link?: Ow
   return (
     <li class="py-2 pr-2 pl-3.5">
       <div class="flex items-center gap-3">
-        <EpisodeLine episode={episode} />
+        {/* Two buttons leave a phone no room for the date. */}
+        <EpisodeLine episode={episode} dateClass={link && 'max-sm:hidden'} />
         {note && <span class="shrink-0 text-[13px] text-muted">{note}</span>}
         {link && (
           <button
