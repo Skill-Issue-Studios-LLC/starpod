@@ -134,6 +134,16 @@ export function playNext() {
  */
 export type Medium = 'watch' | 'listen';
 
+/**
+ * What could not load of the episode in the player: its video, with its audio
+ * playing in its place, or all of it.
+ */
+export const failure = signal<{ id: string; of: 'video' | 'episode' } | null>(null);
+export const FAILED = {
+  video: "The video couldn't load, so this is the audio.",
+  episode: "This episode couldn't load."
+};
+
 const MEDIUM_KEY = 'starpod:medium';
 
 function readMedium(): Medium {
@@ -155,6 +165,7 @@ export function setMedium(medium: Medium) {
   } catch {
     // Private mode or blocked storage: the choice still holds for this visit.
   }
+  failure.value = null;
 }
 
 export const activeMedium = computed<Medium>(() =>

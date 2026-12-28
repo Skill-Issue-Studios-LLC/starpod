@@ -25,6 +25,8 @@ import {
   currentEpisode,
   currentTime,
   dockPicture,
+  failure,
+  FAILED,
   anchorPositioning,
   homeOnScreen,
   isMuted,
@@ -858,18 +860,23 @@ export default function Island() {
   const floating = mediaStation.value === 'corner' && !docked;
   const following = nextEpisode();
   const watching = activeMedium.value === 'watch';
+  const failed = failure.value?.of;
   const name = (
     <>
       <b class="truncate font-display text-[length:var(--title-size,14px)] leading-tight font-demibold tracking-snug normal-nums">
         {episode.title}
       </b>
-      <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {[
-          shortEpisodeLabel(episode.episodeNumber),
-          currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+      <span class={`truncate font-ui text-xs leading-tight font-medium tabular-nums ${failed ? 'text-ink' : 'text-muted'}`}>
+        {failed
+          ? failed === 'video'
+            ? "Video couldn't load · Audio"
+            : "Couldn't load · Try again"
+          : [
+              shortEpisodeLabel(episode.episodeNumber),
+              currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+            ]
+              .filter(Boolean)
+              .join(' · ')}
       </span>
     </>
   );
@@ -960,10 +967,10 @@ export default function Island() {
           {anchorPositioning.value ? (
             <button
               aria-controls="player"
-              aria-expanded={at === 'card'}
-              aria-label={`${episode.title}. ${at === 'card' ? 'Close' : 'Open'} the now-playing card`}
+              aria-expanded={failed === 'episode' ? undefined : at === 'card'}
+              aria-label={`${episode.title}. ${failed === 'episode' ? 'Try again' : `${at === 'card' ? 'Close' : 'Open'} the now-playing card`}`}
               class="island-name grid min-w-0 cursor-pointer gap-1 border-0 bg-transparent p-0 text-start text-inherit [font:inherit] focus-visible:rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent"
-              onClick={toggleCard}
+              onClick={() => (failed === 'episode' ? playEpisode(episode) : toggleCard())}
               type="button"
             >
               {name}
@@ -1020,7 +1027,17 @@ export default function Island() {
           </button>
         </div>
         <div class="island-play PropFLIP grid size-[var(--play,40px)] place-items-center [--area:play] [--key:40px]">
-          <PlayToggle class="dock-play" shortcut size={20} />
+          <PlayToggle
+            class="dock-play"
+            labelFor={(playing) => (playing ? 'Pause' : failed === 'episode' ? 'Try again' : 'Play')}
+            shortcut
+            size={20}
+          />
+          {/* Here since the player says it wherever Play was pressed, and
+              every home shows this part. */}
+          <span class="sr-only" role="status">
+            {failed && FAILED[failed]}
+          </span>
         </div>
         <div class="island-next PropFLIP grid size-[var(--key,40px)] place-items-center [--area:next]">
           <button

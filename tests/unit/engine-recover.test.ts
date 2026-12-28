@@ -133,10 +133,24 @@ describe('a source that fails', () => {
     arrive();
     expect(isPlaying.value).toBe(true);
 
-    // The new stream fails too, within the window: it stays stopped.
+    // The new stream fails too, within the window: the audio takes over there.
     made[1]!.handlers.hlsError!('hlsError', { fatal: true });
     await new Promise((done) => setTimeout(done, 20));
     expect(made).toHaveLength(2);
-    expect(isPlaying.value).toBe(false);
+    expect(video.getAttribute('src')).toBe(videoEpisode.audio.src);
+    time = 0;
+    arrive();
+    expect(time).toBe(42);
+    expect(isPlaying.value).toBe(true);
+  });
+
+  it('gives up at once on a stream hls.js never got ready, having retried it itself', async () => {
+    // The last episode's audio stood in for its video; this one is watched.
+    currentEpisode.value = { ...videoEpisode, id: 'ep-video-2' };
+    await vi.waitFor(() => expect(made).toHaveLength(3));
+    ready = 0;
+    made[2]!.handlers.hlsError!('hlsError', { fatal: true });
+    expect(video.getAttribute('src')).toBe(videoEpisode.audio.src);
+    expect(made).toHaveLength(3);
   });
 });

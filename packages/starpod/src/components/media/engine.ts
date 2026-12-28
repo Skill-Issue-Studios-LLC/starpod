@@ -26,6 +26,7 @@ import {
   anchorPositioning,
   currentEpisode,
   currentTime,
+  failure,
   isBuffering,
   isMuted,
   isPlaying,
@@ -38,6 +39,7 @@ import {
   playbackRate,
   playerExpanded,
   playNext,
+  preferredMedium,
   rememberRate,
   savedPlace,
   seekTo,
@@ -100,10 +102,12 @@ const withoutCors = new Set<string>();
 /**
  * The source failed (the element's error, or a fatal hls.js error): reload
  * it once where it stopped, playing again if it was playing. A second
- * failure inside the retry window is left stopped rather than looping.
- * Either way nothing waits on a spinner. The same failure reported twice
- * (hls.js and the element both) is handled once: the reload moves on to a
- * new source, and a report for the old one is dropped.
+ * failure, inside the retry window or before anything was ready, gives up on
+ * it (giveUp) rather than looping; so does a stream hls.js never got ready,
+ * having made its own retries. Either way nothing waits on a spinner. The
+ * same failure reported twice (hls.js and the element both) is handled once:
+ * the reload moves on to a new source, and a report for the old one is
+ * dropped.
  */
 function recover(source = generation) {
   const video = element;
@@ -115,13 +119,15 @@ function recover(source = generation) {
   // One that never got ready goes on from where it was to start.
   const at = video.currentTime || (loading() ? startAt : readPosition(episode.id));
   const now = Date.now();
-  if (recovered?.id === episode.id && now - recovered.at < RETRY_WINDOW_MS) {
+  const again = recovered?.id === episode.id;
+  if ((loading() && (hls || again)) || (again && now - recovered!.at < RETRY_WINDOW_MS)) {
     // Stopped, and the failed source forgotten: the next Play loads it
     // again (a failed element refuses play() until a new load).
     swapping = false;
     loaded = null;
     startAt = at;
-    isPlaying.value = false;
+    recovered = { id: episode.id, at: now };
+    giveUp(episode.id);
     return;
   }
   // The failure's own pause or refused play is not the visitor's choice.
@@ -135,6 +141,31 @@ function recover(source = generation) {
     recovered = { id: episode.id, at: now };
   }
   void loadSource(episode, activeMedium.value, { at, resume });
+}
+
+/**
+ * A source that won't load: a video gives way to the episode's audio, which
+ * the effect on the medium loads, and audio has nothing after it. The
+ * visitor's stored choice stands, for the next episode or another try.
+ */
+function giveUp(id: string) {
+  batch(() => {
+    if (activeMedium.peek() === 'watch') {
+      failure.value = { id, of: 'video' };
+      preferredMedium.value = 'listen';
+    } else {
+      endStandIn();
+      failure.value = { id, of: 'episode' };
+      isPlaying.value = false;
+    }
+  });
+}
+
+/** Audio no longer stands in for a video that failed. */
+function endStandIn() {
+  if (failure.peek()?.of === 'video') {
+    preferredMedium.value = 'watch';
+  }
 }
 
 /** The last place saved, playing or not. */
@@ -158,7 +189,9 @@ function savePosition(id: string, seconds: number) {
 /** play() returns a promise in modern browsers and nothing in older ones. */
 function safePlay(media: HTMLMediaElement) {
   const refused = (error?: unknown) => {
-    if (!swapping && (error as Error | undefined)?.name !== 'AbortError') {
+    // A source that failed refuses play() too, in WebKit and Firefox before its
+    // error event: that is recover()'s to answer.
+    if (!swapping && !media.error && (error as Error | undefined)?.name !== 'AbortError') {
       isPlaying.value = false;
     }
   };
@@ -373,11 +406,6 @@ async function loadSource(
   video.poster = episode.image ?? '';
   video.dataset.medium = medium;
 
-  // Audio as the feed serves it: an enclosure needn't send CORS headers.
-  const playAudio = () => {
-    video.removeAttribute('crossorigin');
-    video.src = episode.audio.src;
-  };
   if (medium === 'watch' && episode.video) {
     // Video frames are sampled for the stage's light (publish.ts), which
     // needs a CORS-clean picture, unless the host has refused CORS (recover).
@@ -405,12 +433,14 @@ async function loadSource(
         hls.attachMedia(video);
       } else {
         // No MSE, or hls.js failed to load: audio rather than a black frame.
-        playAudio();
-        video.dataset.medium = 'listen';
+        giveUp(episode.id);
+        return;
       }
     }
   } else {
-    playAudio();
+    // Audio as the feed serves it: an enclosure needn't send CORS headers.
+    video.removeAttribute('crossorigin');
+    video.src = episode.audio.src;
   }
 
   const begin = () => {
@@ -825,8 +855,16 @@ export function startEngine() {
 
   effect(() => {
     const episode = currentEpisode.value;
-    const medium = activeMedium.value;
     if (!episode) {
+      return;
+    }
+    if (failure.value && failure.value.id !== episode.id) {
+      endStandIn();
+      failure.value = null;
+    }
+    const medium = activeMedium.value;
+    // Nothing of it loads: that waits for Play, or a choice of medium.
+    if (failure.value?.of === 'episode') {
       return;
     }
     if (loaded?.id !== episode.id || loaded.medium !== medium) {
@@ -875,6 +913,7 @@ export function startEngine() {
       const episode = currentEpisode.value;
       if (!loaded) {
         // Its source ran out of retries: Play loads it again.
+        failure.value = null;
         void loadSource(episode, activeMedium.peek(), { at: startAt, resume: true });
       } else {
         // Loaded already, and paused: a link's moment is still to go to.

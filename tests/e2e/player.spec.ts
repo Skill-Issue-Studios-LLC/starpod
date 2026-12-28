@@ -327,6 +327,52 @@ test("a new episode played from its hero starts on its own stage, not from anoth
   }
 });
 
+test("a video that won't load gives way to its audio, and says so", async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.context().route(/\.m3u8/, (route) => route.fulfill({ status: 404 }));
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  const actions = page.locator('.stage-actions');
+  await expect(actions).toContainText("The video couldn't load, so this is the audio.");
+  await expect(actions.getByRole('radio', { name: 'Listen' })).toBeChecked();
+  await expect(page.locator('#player').getByRole('status')).toHaveText(/video couldn't load/);
+  await expectPlaying(page);
+  // Not the visitor's choice: the next video is watched.
+  await open(page, VIDEO_EPISODE);
+  await expect(actions.getByRole('radio', { name: 'Watch' })).toBeChecked();
+});
+
+test("an episode that won't load says so where it was pressed, and tries again", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  let down = true;
+  await page.context().route(/\.(m3u8|ts|mp3)$/, (route) =>
+    down ? route.abort('failed') : route.fallback()
+  );
+  // From the home page's hero.
+  await page.goto('/');
+  const pill = page.locator('.xp-hero').getByRole('button', { name: 'Try again' });
+  await page.locator('.xp-hero-meta').getByRole('button', { name: 'Play episode' }).click();
+  await expect(pill).toBeVisible({ timeout: 15_000 });
+  const island = page.locator('#player');
+  await expect(island.getByRole('status')).toHaveText("This episode couldn't load.");
+  await expect(island.locator('.island-name')).toContainText("Couldn't load");
+  await expect(island.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+
+  // And on the episode's own page.
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  const actions = page.locator('.stage-actions');
+  await expect(actions).toContainText("This episode couldn't load.", { timeout: 15_000 });
+  down = false;
+  await actions.getByRole('button', { name: 'Try again' }).click();
+  await expectPlaying(page);
+  await expect(actions).not.toContainText("couldn't load");
+  await expect(island.getByRole('status')).toBeEmpty();
+});
+
 test('flies back to its own stage from its corner after a client-side navigation', async ({
   page
 }) => {

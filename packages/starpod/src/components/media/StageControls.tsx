@@ -8,10 +8,13 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
+  failure,
+  FAILED,
   isBuffering,
   isPlaying,
   lengthOf,
   mediaDuration,
+  setMedium,
   playEpisode,
   queue,
   type PlayableEpisode
@@ -96,6 +99,7 @@ export default function StageControls({ episode, part }: Props) {
     return part === 'overlay' && isCurrent && room ? watchStage(room) : undefined;
   }, [isCurrent, part]);
 
+  const failed = mounted && failure.value?.id === episode.id ? failure.value.of : null;
   const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
   const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
   const resumes = resumeAt > 0 && !isCurrent;
@@ -136,8 +140,14 @@ export default function StageControls({ episode, part }: Props) {
   const queued = queue.value.some((item) => item.id === episode.id);
   // The way out of the moment, whatever it is doing: past a clip's end, back
   // to its start, or to where the episode would have started without it.
-  const other =
-    ready && !playing
+  // First, what would not load, and another try.
+  const other = failed
+    ? {
+        note: FAILED[failed],
+        label: 'Try again',
+        go: () => (failed === 'video' ? setMedium('watch') : playEpisode(episode))
+      }
+    : ready && !playing
       ? {
           label:
             resumeAt > 0
@@ -209,7 +219,7 @@ export default function StageControls({ episode, part }: Props) {
         <span
           class={`${mounted ? 'flex' : 'invisible hidden in-data-[opens-later=load]:flex'} items-center gap-2 text-sm text-muted tabular-nums @max-md/actions:order-last @max-md/actions:basis-full`}
         >
-          {other.note}
+          {failed ? <span class="text-ink">{other.note}</span> : other.note}
           <button
             class="cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink"
             onClick={other.go}
