@@ -72,14 +72,12 @@ export const mediaStation = signal<Station>('corner');
 let started = false;
 
 /**
- * One source of an episode, from the request for it until the next one's.
- * What belongs to a source is kept here and nowhere else. A callback holds
+ * One source, from the request for it until the next one's. A callback holds
  * the Load it was made for, and does nothing once `load` is another.
  */
 interface Load {
   readonly id: string;
   readonly medium: Medium;
-  /** The element holds this source's playhead. */
   ready: boolean;
   /** It is to be loaded again: at once, or once out of retries, on Play. */
   failed: boolean;
@@ -88,24 +86,21 @@ interface Load {
    * there, and a failed one loads again from there.
    */
   at: number;
-  /** The start its link named, which its file may turn out not to have. */
-  link: number | undefined;
-  /** It takes another source's place in the element. */
-  readonly swap: boolean;
+  linkedStart: number | undefined;
+  readonly replaces: boolean;
   hls: Hls | null;
-  /** The last failure that was retried, handed on from source to source. */
-  retried: { id: string; when: number } | undefined;
+  /** Handed on from source to source: a failure soon after it is final. */
+  lastRetry: { id: string; when: number } | undefined;
 }
 let load: Load | null = null;
 
-/** Is there no playhead to read yet for the current episode? */
 const loading = () => !load?.ready || load.id !== currentEpisode.peek()?.id;
 /**
  * Between one source and the next. Plays asked for meanwhile are left to
  * begin() (in loadSource), and a play the swap cuts short, or a pause it
  * causes, says nothing about what the visitor wants.
  */
-const swapping = () => Boolean(load?.swap && !load.ready && !load.failed);
+const swapping = () => Boolean(load?.replaces && !load.ready && !load.failed);
 const startAt = () => load?.at ?? 0;
 
 /** A failed source is reloaded once; another failure this soon stays stopped. */
@@ -135,7 +130,7 @@ function recover(source = load) {
   source.at = video.currentTime || (loading() ? source.at : readPosition(episode.id));
   source.failed = true;
   const now = Date.now();
-  if (source.retried?.id === episode.id && now - source.retried.when < RETRY_WINDOW_MS) {
+  if (source.lastRetry?.id === episode.id && now - source.lastRetry.when < RETRY_WINDOW_MS) {
     // Stopped: the next Play loads it again (a failed element refuses play()
     // until a new load).
     isPlaying.value = false;
@@ -146,7 +141,7 @@ function recover(source = load) {
   if (!source.hls && video.crossOrigin && video.error?.code === 4 && !withoutCors.has(episode.id)) {
     withoutCors.add(episode.id);
   } else {
-    source.retried = { id: episode.id, when: now };
+    source.lastRetry = { id: episode.id, when: now };
   }
   void loadSource(episode, activeMedium.value);
 }
@@ -353,10 +348,10 @@ async function loadSource(episode: PlayableEpisode, medium: Medium) {
     ready: false,
     failed: false,
     at: moment ?? left ?? resumePoint(episode.id),
-    link: moment ?? last?.link,
-    swap: Boolean(video.currentSrc) || swapping(),
+    linkedStart: moment ?? last?.linkedStart,
+    replaces: Boolean(video.currentSrc) || swapping(),
     hls: null,
-    retried: previous?.retried
+    lastRetry: previous?.lastRetry
   };
   load = source;
 
@@ -426,7 +421,7 @@ async function loadSource(episode: PlayableEpisode, medium: Medium) {
       return;
     }
     // A link can name a time the feed's length has and the file does not.
-    if (source.at === source.link && source.at >= video.duration) {
+    if (source.at === source.linkedStart && source.at >= video.duration) {
       clip.value = null;
       waitAt(resumePoint(episode.id));
     }
@@ -886,7 +881,7 @@ export function startEngine() {
         }
         if (source.id === episode.id) {
           const moment = takeMoment(episode.id);
-          source.link = moment ?? source.link;
+          source.linkedStart = moment ?? source.linkedStart;
           const at = moment ?? (spent ? resumePoint(episode.id) : undefined);
           if (at !== undefined) {
             seek(at);
