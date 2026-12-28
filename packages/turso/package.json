@@ -1,7 +1,7 @@
 {
   "name": "@starpod/turso",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A Starpod cast source: each episode's guests and sponsors from a Turso/libSQL database.",
   "repository": {
     "type": "git",
