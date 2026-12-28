@@ -109,7 +109,12 @@ export function layOver(tar, root) {
   // Again on disk: a link through another link can end somewhere its text doesn't say.
   const inside = LAID.map((dir) => join(realpathSync(root), dir) + sep);
   for (const { path, link } of links) {
-    const real = realpathSync(join(root, path));
+    let real;
+    try {
+      real = realpathSync(join(root, path));
+    } catch (cause) {
+      throw new Error(`${path} links to ${link}, which leads nowhere.`, { cause });
+    }
     if (!inside.some((dir) => real.startsWith(dir))) {
       throw new Error(`${path} links to ${link}, outside src/ and public/.`);
     }

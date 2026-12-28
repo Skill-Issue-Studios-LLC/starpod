@@ -104,6 +104,8 @@ test('only staff set or clear the code, on a claimed show too', async () => {
   expect((await put('mine', 'host', code)).status).toBe(403);
   expect((await store.getShow('mine'))!.code).toBeNull();
   expect((await put('missing', 'staff', code)).status).toBe(404);
+  expect((await put('mine', 'staff', code)).status).toBe(200);
+  expect(await store.getShow('mine')).toMatchObject({ ownerId: 'host', code });
 
   const saved = await put('ours', 'staff', { repo: ' ada/site ', branch: 'main' });
   expect(await saved.json()).toEqual({ code, sha: expect.stringMatching(/^[0-9a-f]{40}$/) });

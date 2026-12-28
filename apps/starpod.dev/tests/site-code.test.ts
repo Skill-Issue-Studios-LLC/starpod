@@ -132,6 +132,7 @@ describe('laying the code over the site', () => {
     ['an absolute path', [{ path: '/src/evil', data: 'x' }], /not a safe path/],
     ['a symlink out of the site', [{ path: 'r/src/evil', link: '../../evil' }], /outside src/],
     ['a symlink to the site’s own config', [{ path: 'r/src/evil', link: '../starpod.json' }], /outside src/],
+    ['a symlink to nothing', [{ path: 'r/src/x', link: '../public/missing' }], /src\/x links to \.\.\/public\/missing, which leads nowhere/],
     ['an absolute symlink', [{ path: 'r/public/evil', link: '/etc/passwd' }], /outside src/],
     [
       'a symlink that leaves through another',
@@ -160,7 +161,7 @@ describe('GitHub', () => {
   afterEach(() => vi.unstubAllGlobals());
   const answer = (respond: (url: string, init?: RequestInit) => Response | Promise<Response>) =>
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init?: RequestInit) => respond(String(url), init)));
-  const code = { repo: 'ada/site', branch: 'feature/new page' };
+  const code = { repo: 'ada/site', branch: 'feature/a#b' };
 
   test('gives a branch’s latest commit, asked with the token if there is one', async () => {
     const asked: [string, string | null][] = [];
@@ -170,7 +171,7 @@ describe('GitHub', () => {
     });
     expect(await githubCode('t0ken').headOf(code)).toBe(SHA);
     expect(await githubCode(undefined).headOf(code)).toBe(SHA);
-    const url = 'https://api.github.com/repos/ada/site/git/ref/heads/feature/new%20page';
+    const url = 'https://api.github.com/repos/ada/site/git/ref/heads/feature/a%23b';
     expect(asked).toEqual([[url, 'Bearer t0ken'], [url, null]]);
   });
 

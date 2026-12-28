@@ -64,6 +64,7 @@ export default function CodeSection(props: { showId: string; code: SiteCode | nu
                 required
                 autocomplete="off"
                 spellcheck={false}
+                readOnly={busy}
                 placeholder="owner/name"
                 value={repo}
                 onInput={(event) => setRepo(event.currentTarget.value)}
@@ -78,6 +79,7 @@ export default function CodeSection(props: { showId: string; code: SiteCode | nu
                 required
                 autocomplete="off"
                 spellcheck={false}
+                readOnly={busy}
                 value={branch}
                 onInput={(event) => setBranch(event.currentTarget.value)}
               />
