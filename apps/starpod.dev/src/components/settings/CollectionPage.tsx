@@ -43,7 +43,7 @@ export default function CollectionPage(props: {
   const total = listed.length + added.length;
   const place = (id: string, before: string) =>
     change((c) => ({ episodes: moved(c.episodes, c.episodes.indexOf(id), c.episodes.indexOf(before)) }));
-  const match = collection.match?.[0];
+  const { match } = collection;
 
   return (
     <div class="space-y-10 py-8">
@@ -176,18 +176,20 @@ export default function CollectionPage(props: {
             />
             {match !== undefined && (
               <>
-                <Field label="Words in the title" error={matchProblem(match)}>
-                  {(control) => (
-                    <input
-                      id={control.id}
-                      aria-describedby={control.describedBy}
-                      aria-invalid={control.invalid}
-                      value={match}
-                      onInput={(event) => change(() => ({ match: [event.currentTarget.value] }))}
-                      class={inputClass}
-                    />
-                  )}
-                </Field>
+                {match.map((words, index) => (
+                  <Field key={index} label="Words in the title" error={matchProblem(words)}>
+                    {(control) => (
+                      <input
+                        id={control.id}
+                        aria-describedby={control.describedBy}
+                        aria-invalid={control.invalid}
+                        value={words}
+                        onInput={(event) => change((c) => ({ match: c.match?.with(index, event.currentTarget.value) }))}
+                        class={inputClass}
+                      />
+                    )}
+                  </Field>
+                ))}
                 {added.length > 0 ? (
                   <ul aria-label="Added by title" class="max-h-72 divide-y divide-hair overflow-y-auto rounded-xl ring-1 ring-hair">
                     {added.map((episode) => (
@@ -197,7 +199,7 @@ export default function CollectionPage(props: {
                     ))}
                   </ul>
                 ) : (
-                  !matchProblem(match) && <p class="text-[14px] text-muted">No other episode has these words yet.</p>
+                  !match.some(matchProblem) && <p class="text-[14px] text-muted">No other episode has these words yet.</p>
                 )}
               </>
             )}

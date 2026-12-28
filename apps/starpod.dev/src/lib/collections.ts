@@ -16,8 +16,8 @@ export function addedByTitle(collection: ShowCollection, episodes: readonly Feed
 
 /** How many of the feed's episodes it holds. */
 export function countOf(collection: ShowCollection, episodes: readonly FeedEpisode[]): number {
-  const listed = new Set(collection.episodes);
-  return episodes.filter(({ id }) => listed.has(id)).length + addedByTitle(collection, episodes).length;
+  const known = new Set<string>(episodes.map(({ id }) => id));
+  return collection.episodes.filter((id) => known.has(id)).length + addedByTitle(collection, episodes).length;
 }
 
 /**
@@ -26,9 +26,10 @@ export function countOf(collection: ShowCollection, episodes: readonly FeedEpiso
  */
 export function byDate(ids: readonly string[], episodes: readonly FeedEpisode[], newestFirst = false): string[] {
   const wanted = new Set(ids);
-  const sorted = episodes.flatMap(({ id }) => (wanted.has(id) ? id : []));
+  // Once each: a feed can use one guid for two items.
+  const known = new Set<string>(episodes.map(({ id }) => id).filter((id) => wanted.has(id)));
+  const sorted = [...known];
   if (newestFirst) sorted.reverse();
-  const known = new Set(sorted);
   const next = sorted.values();
   return ids.map((id) => (known.has(id) ? next.next().value! : id));
 }

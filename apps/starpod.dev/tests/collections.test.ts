@@ -97,6 +97,10 @@ test('sorting by date keeps an episode the feed has lost, where it was', () => {
   const episodes = titled('One', 'Two', 'Three');
   expect(byDate(['3', 'gone', '1', '2'], episodes)).toEqual(['1', 'gone', '2', '3']);
   expect(byDate(['1', 'gone', '3', '2'], episodes, true)).toEqual(['3', 'gone', '2', '1']);
+  // Two items with one guid are one episode to a collection.
+  const twice = [episodes[0]!, episodes[0]!, episodes[1]!];
+  expect(byDate(['2', '1'], twice)).toEqual(['1', '2']);
+  expect(countOf(collection({ episodes: ['2', '1'] }), twice)).toBe(2);
 });
 
 test('an episode moves to another’s place', () => {
