@@ -460,9 +460,8 @@ sponsor: {
 - `band` is a large feature at the end of each page. With a `photo`, a wide
   one with the subject right of center (the text sits on the left), it fills
   the band, and on phones sits above the text, cropped to 3:2; without one,
-  the logo and name are set large. The home page shows the band, under the
-  latest episode, only when `sidebar` is off, so with both, a phone's home
-  page has the sponsor only in the More sheet.
+  the logo and name are set large. The home page has it under the latest
+  episode, on phones only when the sponsor is in the sidebar too.
 
 Only `id` and `role` are required. `photo` and `cutout` are filenames in
 `src/img/sponsors/` or URLs. `role` always shows beside the name, and every

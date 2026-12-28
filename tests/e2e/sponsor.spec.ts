@@ -98,6 +98,18 @@ test.describe('on a phone', () => {
     expect(await spill(page.locator('.sponsor-band-name span'), '.sponsor-band-copy')).toBeLessThanOrEqual(0);
   });
 
+  test('the home page has the band between the latest episode and the archive', async ({ page }) => {
+    await page.goto('/');
+    const band = page.getByRole('region', { name: role });
+    await expect(band.getByRole('heading', { name: sponsor.name })).toBeVisible();
+    await band.scrollIntoViewIfNeeded();
+    await drawn(band.locator('img'));
+    const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+    const bandTop = await top(band);
+    expect(bandTop).toBeGreaterThan(await top(page.locator('main h2').first()));
+    expect(bandTop).toBeLessThan(await top(page.locator('.xp-card').first()));
+  });
+
   test("the band's text sits under its photo", async ({ page }) => {
     await page.goto('/about');
     const band = page.getByRole('region', { name: role });
