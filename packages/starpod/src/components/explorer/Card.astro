@@ -3,6 +3,7 @@ import type { Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
 import { shortEpisodeLabel, spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration, toPlayable } from '../../utils/playable';
+import { queueTitle } from '../state';
 import type { ArchiveCard } from './archive';
 
 export interface Props {
@@ -18,8 +19,8 @@ const number = shortEpisodeLabel(episode.episodeNumber);
 const spoken = spokenEpisodeLabel(episode.episodeNumber);
 const length = formatDuration(episode.duration);
 const playable = toPlayable(episode, show);
-// The episode's playable slice, once, on the card itself: the play disc
-// reads it from here (playableOf, FullPlayButton.tsx).
+// The episode's playable slice, once, on the card itself: the play disc and
+// Up next both read it from here (playableOf, FullPlayButton.tsx).
 // Media types are only written when they aren't the usual ones.
 const media = {
   'data-audio': playable.audio.src,
@@ -136,5 +137,11 @@ const media = {
         ></button
       >
     </div>
+    <button
+      aria-label={`Up next, ${spoken}: ${episode.title}`}
+      aria-pressed="false"
+      class="xp-queue halo"
+      title={queueTitle(false)}
+      type="button"></button>
   </div>
 </li>

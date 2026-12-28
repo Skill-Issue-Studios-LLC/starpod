@@ -14,6 +14,7 @@ import {
   mediaDuration,
   playEpisode,
   queue,
+  queueTitle,
   type PlayableEpisode
 } from '../state';
 import { spokenEpisodeLabel } from '../../utils/episode-label';
@@ -196,7 +197,7 @@ export default function StageControls({ episode, part }: Props) {
         class="button-secondary inert:order-last"
         inert={isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
-        title={queued ? 'Remove from Up next' : 'Play after the current episode'}
+        title={queueTitle(queued)}
         type="button"
       >
         <QueueIcon queued={queued} size={18} />

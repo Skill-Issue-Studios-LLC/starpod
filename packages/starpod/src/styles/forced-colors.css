@@ -10,7 +10,8 @@
   :root .xp-seg label:has(:checked),
   .medium-option[aria-checked='true'],
   :root .ep-presets [aria-pressed='true'],
-  :root .xp-pick[aria-pressed='true'] {
+  :root .xp-pick[aria-pressed='true'],
+  :root .xp-queue[aria-pressed='true'] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
@@ -18,6 +19,10 @@
 
   :root .xp-pick[aria-pressed='true'] :is(b, svg) {
     color: inherit;
+  }
+
+  :root .xp-queue[aria-pressed='true']::before {
+    background: HighlightText;
   }
 
   /* The chosen radio in a menu. */
@@ -37,7 +42,8 @@
   }
 
   .search-icon,
-  :root .xp-chip-kind::before {
+  :root .xp-chip-kind::before,
+  :root .xp-queue::before {
     background: CanvasText;
   }
 

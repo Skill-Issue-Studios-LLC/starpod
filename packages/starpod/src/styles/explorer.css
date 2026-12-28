@@ -1241,9 +1241,10 @@
   }
 }
 
-/* The kind's glyph is painted from a mask in this sheet, once, rather than
-   an inline icon in each of the archive's cards. */
-.xp-chip-kind::before {
+/* The kind's and Up next's glyphs are painted from masks in this sheet, once,
+   rather than an inline icon in each of the archive's cards. */
+.xp-chip-kind::before,
+.xp-queue::before {
   content: '';
   flex: none;
   width: 14px;
@@ -1258,6 +1259,15 @@
 
 [data-video] .xp-chip-kind::before {
   --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect height='11' rx='2' width='13' x='2.5' y='6.5'/%3E%3Cpath d='m15.5 10.6 5-2.8v8.4l-5-2.8'/%3E%3C/svg%3E");
+}
+
+/* (QueueIcon, icons.tsx.) */
+.xp-queue::before {
+  --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h11M4 12h11M4 17.5h6M18 14v7M14.5 17.5h7'/%3E%3C/svg%3E");
+}
+
+.xp-queue[aria-pressed='true']::before {
+  --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h11M4 12h11M4 17.5h6M14 17.4l2.4 2.4 4.6-4.6'/%3E%3C/svg%3E");
 }
 
 /* How far the visitor got: their saved place, or live for the episode
@@ -1422,6 +1432,55 @@
   color: var(--on-ink);
 }
 
+/* By the disc, smaller: Up next (above it on a tile, where a narrow one has
+   the length on its other side). It shows with the pointer or the keyboard
+   on its card. */
+.xp-queue {
+  position: absolute;
+  inset: auto 4px calc(100% + 6px) auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.xp-queue::before {
+  width: 18px;
+  height: 18px;
+  background: linear-gradient(var(--icon-a), var(--icon-b));
+  transition:
+    --icon-a 300ms ease,
+    --icon-b 300ms ease;
+}
+
+.xp-queue[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+[data-current] .xp-queue {
+  display: none;
+}
+
+@media (hover: hover) {
+  .xp-queue {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms var(--ease-out);
+  }
+
+  .xp:not([data-still]) .xp-card:hover .xp-queue,
+  .xp-card:has(:focus-visible) .xp-queue {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 /* ---------- List view: the same parts, in a row ---------- */
 
 .xp-list[data-view='list'] {
@@ -1518,7 +1577,30 @@
 .xp-list[data-view='list'] .xp-play {
   grid-area: play;
   align-self: center;
-  margin: 0;
+  margin: 0 0 0 44px;
+}
+
+.xp-list[data-view='list'] .xp-queue {
+  inset: 4px calc(100% + 8px) auto auto;
+}
+
+/* A touch screen has no hover to show it: a plain icon with a full-size tap
+   in every row, and nothing over a tile's art. */
+@media (hover: none) {
+  .xp-list[data-view='grid'] .xp-queue {
+    display: none;
+  }
+
+  .xp-list[data-view='list'] .xp-queue {
+    inset: 0 100% auto auto;
+    width: 44px;
+    height: 44px;
+    border-color: transparent;
+  }
+
+  .xp-list[data-view='list'] .xp-queue:not([aria-pressed='true']) {
+    background: none;
+  }
 }
 
 /* A thumb has no room for chips. */
@@ -1547,6 +1629,18 @@
 
   :is(.xp-list, .xp-fading-text)[data-view='list'] .xp-facts {
     flex-wrap: wrap;
+  }
+}
+
+/* On the narrowest phones Up next goes above the disc, or the title would
+   have no room. */
+@container xp (width < 22rem) {
+  .xp-list[data-view='list'] .xp-play {
+    margin: 44px 0 0;
+  }
+
+  .xp-list[data-view='list'] .xp-queue {
+    inset: auto 0 100% auto;
   }
 }
 

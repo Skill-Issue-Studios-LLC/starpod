@@ -1200,6 +1200,62 @@ for (const view of ['grid', 'list']) {
   });
 }
 
+test('adds an episode to Up next from its card, and takes it out', async ({
+  page,
+  browserName
+}) => {
+  const card = cards(page).nth(1);
+  const queue = card.locator('.xp-queue');
+  const opacity = () =>
+    queue.evaluate((el) => Number(getComputedStyle(el).opacity));
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem('starpod:queue'));
+  const id = (await card.getAttribute('data-id'))!;
+  await expect(queue).toHaveAccessibleName(/^Up next, episode \d+: /);
+  expect(await opacity()).toBe(0);
+  await card.hover();
+  await expect.poll(opacity).toBe(1);
+  await queue.click();
+  await expect(queue).toHaveAttribute('aria-pressed', 'true');
+  await expect(queue).toHaveAttribute('title', 'Remove from Up next');
+  expect(await stored()).toContain(id);
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.mouse.move(5, 5);
+  await card.getByRole('button', { name: /^Play episode/ }).focus();
+  // (Safari's Tab skips buttons unless Option is held.)
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(queue).toBeFocused();
+  await expect.poll(opacity).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect(queue).toHaveAttribute('aria-pressed', 'false');
+  expect(await stored()).not.toContain(id);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('Up next shows in the list, and not over a tile’s art', async ({
+    page,
+    browserName
+  }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium can say it has no hover');
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'hover', value: 'none' }]
+    });
+    const queue = cards(page).nth(1).locator('.xp-queue');
+    await expect(queue).toBeHidden();
+    await page.locator('label:has(input[name=view][value=list])').click();
+    await expect(queue).toBeVisible();
+    await expect(queue).toHaveCSS('opacity', '1');
+    const box = (await queue.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await queue.tap();
+    await expect(queue).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 test('plays an episode from its card', async ({ page }) => {
   const card = cards(page).nth(1);
   const title = (await shown(page))[1]!.title;

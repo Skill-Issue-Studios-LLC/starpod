@@ -10,8 +10,12 @@ import { spokenEpisodeLabel } from '../utils/episode-label';
 import { formatClock } from '../utils/playable';
 import {
   currentEpisode,
+  dequeue,
+  enqueue,
   isPlaying,
   playEpisode,
+  queue,
+  queueTitle,
   type PlayableEpisode
 } from './state';
 
@@ -116,8 +120,8 @@ export function playableOf(li: HTMLElement): PlayableEpisode {
   } as PlayableEpisode;
 }
 
-/** A press on a card plays its episode or, anywhere but on a control, goes to
- * its page as its title does. */
+/** A press on a card plays its episode, adds it to Up next or takes it out,
+ * or, anywhere but on a control, goes to its page as its title does. */
 function press(event: MouseEvent) {
   const target = event.target as Element;
   const li = target.closest<HTMLElement>('.xp-card');
@@ -126,6 +130,13 @@ function press(event: MouseEvent) {
   }
   if (target.closest('.xp-disc [data-static]')) {
     playEpisode(playableOf(li));
+  } else if (target.closest('.xp-queue')) {
+    const episode = playableOf(li);
+    if (queue.value.some(({ id }) => id === episode.id)) {
+      dequeue(episode.id);
+    } else {
+      enqueue(episode);
+    }
   } else if (!target.closest('a, button')) {
     // (With its modifier keys, so a new tab is still a new tab.)
     li.querySelector('.xp-title a')!.dispatchEvent(
@@ -135,9 +146,9 @@ function press(event: MouseEvent) {
 }
 
 /**
- * Bring a list of cards to life: what a press does, and the live play
- * control (pause, the on-air levels, buffering; it marks its card current and
- * playing) on the card whose episode is loaded.
+ * Bring a list of cards to life: what a press does, whether each episode is in
+ * Up next, and the live play control (pause, the on-air levels, buffering; it
+ * marks its card current and playing) on the card whose episode is loaded.
  * Every other card's disc is plain markup until it is pressed. `changed` hears
  * which card is live, before its control is made. Returns how to stop.
  */
@@ -147,6 +158,15 @@ export function startCards(
 ): () => void {
   const cards = [...list.querySelectorAll<HTMLElement>('.xp-card')];
   list.addEventListener('click', press);
+  const stopQueue = effect(() => {
+    const ids = new Set(queue.value.map(({ id }) => id));
+    for (const li of cards) {
+      const button = li.querySelector<HTMLElement>('.xp-queue')!;
+      const queued = ids.has(li.dataset.id!);
+      button.setAttribute('aria-pressed', String(queued));
+      button.title = queueTitle(queued);
+    }
+  });
   const byId = new Map(cards.map((li) => [li.dataset.id, li]));
   const playOf = (li: HTMLElement) => li.querySelector<HTMLElement>('.xp-disc')!;
   const resting = new Map<HTMLElement, Element>();
@@ -183,6 +203,7 @@ export function startCards(
     });
   });
   return () => {
+    stopQueue();
     stop();
     if (live) {
       mount(null, playOf(live));
