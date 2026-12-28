@@ -13,6 +13,8 @@
  * being rendered for many episodes.
  */
 
+import { reason } from '../utils/reason';
+
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
 interface PlcService {
@@ -21,35 +23,43 @@ interface PlcService {
   serviceEndpoint?: string;
 }
 
+/** `fetch`, naming the address when it can't be reached. */
+async function fetchFrom(url: string): Promise<Response> {
+  try {
+    return await fetch(url);
+  } catch (error) {
+    throw new Error(`${url} could not be reached (${reason(error)})`, { cause: error });
+  }
+}
+
 async function resolvePds(did: string): Promise<string> {
+  let url: string;
   if (did.startsWith('did:plc:')) {
-    const res = await fetch(`https://plc.directory/${did}`);
-    if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
-    const doc = (await res.json()) as { service?: PlcService[] };
-    const pds = doc.service?.find(
-      (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
+    url = `https://plc.directory/${did}`;
+  } else if (did.startsWith('did:web:')) {
+    url = `https://${did.replace('did:web:', '')}/.well-known/did.json`;
+  } else {
+    throw new Error(
+      `STANDARD_SITE_DID is "${did}", but it has to start with did:plc: or did:web:`
     );
-    if (!pds?.serviceEndpoint) {
-      throw new Error(`No PDS found in DID document for ${did}`);
-    }
-    return pds.serviceEndpoint;
   }
 
-  if (did.startsWith('did:web:')) {
-    const domain = did.replace('did:web:', '');
-    const res = await fetch(`https://${domain}/.well-known/did.json`);
-    if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
-    const doc = (await res.json()) as { service?: PlcService[] };
-    const pds = doc.service?.find(
-      (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
+  const res = await fetchFrom(url);
+  if (!res.ok) {
+    throw new Error(
+      `STANDARD_SITE_DID is "${did}", but looking it up at ${url} answered ${res.status}`
     );
-    if (!pds?.serviceEndpoint) {
-      throw new Error(`No PDS found in DID document for ${did}`);
-    }
-    return pds.serviceEndpoint;
   }
-
-  throw new Error(`Unsupported DID method: ${did}`);
+  const doc = (await res.json()) as { service?: PlcService[] };
+  const pds = doc.service?.find(
+    (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
+  );
+  if (!pds?.serviceEndpoint) {
+    throw new Error(
+      `STANDARD_SITE_DID is "${did}", but ${url} lists no server that holds its records`
+    );
+  }
+  return pds.serviceEndpoint;
 }
 
 async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
@@ -64,9 +74,11 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
     url.searchParams.set('limit', '100');
     if (cursor) url.searchParams.set('cursor', cursor);
 
-    const res = await fetch(url);
+    const res = await fetchFrom(url.href);
     if (!res.ok) {
-      throw new Error(`Failed to list standard.site documents: ${res.status}`);
+      throw new Error(
+        `${pds} answered ${res.status} when asked for the episodes published by STANDARD_SITE_DID "${did}"`
+      );
     }
 
     const data = (await res.json()) as {
@@ -105,9 +117,9 @@ export function getDocumentRkeys(): Promise<Map<string, string>> {
 
   cache = buildDocumentRkeyMap(did).catch((err) => {
     console.warn(
-      `[standard.site] Could not load document records for verification: ${
+      `[starpod] Episode pages are built without their standard.site verification links: ${
         err instanceof Error ? err.message : String(err)
-      }`
+      }. Check STANDARD_SITE_DID, then build again, or unset it if you don't publish to standard.site.`
     );
     return new Map<string, string>();
   });
