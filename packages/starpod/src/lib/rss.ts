@@ -124,21 +124,12 @@ function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
 }
 
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
-function toSeconds(duration: number | string): number {
-  const seconds =
-    typeof duration === 'number'
-      ? duration
-      : duration
-          .split(':')
-          .reduce((total, part) => total * 60 + Number(part), 0);
+function toSeconds(duration: string): number {
+  const seconds = duration
+    .split(':')
+    .reduce((total, part) => total * 60 + Number(part), 0);
   return Number.isFinite(seconds) ? seconds : 0;
 }
-
-// fast-xml-parser turns all-digit text into a number.
-const Text = pipe(
-  union([string(), number()]),
-  transform((text) => `${text}`)
-);
 
 /** The show as the feed has it, its artwork not optimized. */
 export async function readShow(config?: StarpodConfig): Promise<Show> {
@@ -193,17 +184,14 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             )
           })
         ),
-        title: pipe(Text, transform(decodeEntities)),
+        title: pipe(string(), transform(decodeEntities)),
         // Absent without a pubDate, NaN when it doesn't parse.
         published: optional(union([number(), nan()])),
-        description: optional(Text),
-        itunes_summary: optional(Text),
+        description: optional(string()),
+        itunes_summary: optional(string()),
         content_encoded: optional(string()),
         podcast_transcript: array(TranscriptSchema),
-        itunes_duration: optional(
-          pipe(union([number(), string()]), transform(toSeconds)),
-          0
-        ),
+        itunes_duration: optional(pipe(string(), transform(toSeconds)), '0'),
         itunes_episode: optional(number()),
         itunes_episodeType: optional(string(), 'full'),
         itunes_image: optional(object({ href: optional(string()) })),
@@ -256,7 +244,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_image
         }) => {
           const description =
-            feedDescription ?? itunes_summary ?? content_encoded ?? '';
+            feedDescription || itunes_summary || content_encoded || '';
           const episodeContent = content_encoded || description;
           const transcript = pickTranscript(podcast_transcript);
           const audioEnclosure =
