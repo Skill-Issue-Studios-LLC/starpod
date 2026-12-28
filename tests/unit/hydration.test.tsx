@@ -7,6 +7,7 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
+  isBuffering,
   isPlaying,
   setMedium
 } from 'starpod/src/components/state';
@@ -43,6 +44,7 @@ afterEach(() => {
   host.remove();
   currentEpisode.value = null;
   isPlaying.value = false;
+  isBuffering.value = false;
   dequeue(episode.id);
   setMedium('watch');
 });
@@ -69,4 +71,13 @@ it('says Pause, and offers no Up next, on the page of the episode that is playin
   currentEpisode.value = null;
   arrive(<StageControls episode={episode} part="actions" />, play);
   expect(host.querySelector('[aria-pressed]')).toHaveAttribute('inert');
+});
+
+it('shows the ring on a play button whose episode is already waiting for data', () => {
+  arrive(<StageControls episode={episode} part="overlay" />, () => {
+    currentEpisode.value = episode;
+    isPlaying.value = true;
+    isBuffering.value = true;
+  });
+  expect(screen.getByRole('button')).toHaveAttribute('data-buffering');
 });
