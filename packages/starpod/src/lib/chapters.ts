@@ -8,7 +8,7 @@ import { htmlToText } from 'html-to-text';
 import { chapterFrom } from './feed';
 import type { Episode } from './rss';
 import { NOT_TIME_OF_DAY } from './time-of-day';
-import { fetchTranscriptText } from './transcript';
+import { fetchTranscriptText, warnWithout } from './transcript';
 
 export interface Chapter {
   /** Seconds from the episode's start. */
@@ -36,16 +36,19 @@ function tidy(chapters: Array<Chapter>, duration: number): Array<Chapter> {
   return tidied.length > 1 ? tidied : [];
 }
 
-/** A Podcasting 2.0 JSON chapters file. Chapters marked `toc: false` are not for lists. */
-export function parseJsonChapters(raw: string): Array<Chapter> {
+/**
+ * A Podcasting 2.0 JSON chapters file, or null for anything else. Chapters
+ * marked `toc: false` are not for lists.
+ */
+export function parseJsonChapters(raw: string): Array<Chapter> | null {
   let file: { chapters?: unknown } | null;
   try {
     file = JSON.parse(raw);
   } catch {
-    return [];
+    return null;
   }
   if (!Array.isArray(file?.chapters)) {
-    return [];
+    return null;
   }
   return file.chapters.flatMap((chapter) =>
     chapter?.toc === false ? [] : chapterFrom(chapter?.startTime, chapter?.title, chapter?.url)
@@ -255,7 +258,11 @@ async function readChapters(episode: Episode): Promise<EpisodeChapters> {
   const { chapters: feed, content, duration } = episode;
   const list = findNotesChapters(content, duration);
   const file = feed?.url ? await fetchTranscriptText(feed.url) : null;
-  for (const found of [file ? parseJsonChapters(file.raw) : [], feed?.inline ?? []]) {
+  const inFile = file && parseJsonChapters(file.raw);
+  if (feed?.url && !inFile) {
+    warnWithout('chapters file', feed.url, episode, file ? 'is not a JSON chapters file' : undefined);
+  }
+  for (const found of [inFile ?? [], feed?.inline ?? []]) {
     const chapters = tidy(found, duration);
     if (chapters.length) {
       const titles = new Set(chapters.map(({ title }) => title));

@@ -176,8 +176,8 @@ test('parseJsonChapters leaves out hidden and unusable chapters', () => {
       '{"chapters":[{"startTime":{"toString":0},"title":"Bad"},{"startTime":[1],"title":"Bad"},{"startTime":"","title":"Bad"},{"startTime":1.5,"title":"Kept"}]}'
     )
   ).toEqual([{ start: 1.5, title: 'Kept' }]);
-  expect(parseJsonChapters('<html>')).toEqual([]);
-  expect(parseJsonChapters('null')).toEqual([]);
+  expect(parseJsonChapters('<html>')).toBeNull();
+  expect(parseJsonChapters('null')).toBeNull();
 });
 
 describe('getEpisodeChapters', () => {
@@ -242,6 +242,29 @@ describe('getEpisodeChapters', () => {
     fetch.mockClear();
     await read(plain);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('says why a chapters file was left out, once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    answer(async () => new Response('', { status: 404 }));
+    const dead = { url: 'https://example.com/dead.json' };
+    await read({ ...episode(dead), title: 'Dead chapters' });
+    await read({ ...episode(dead), title: 'Dead chapters' });
+    answer(async () => new Response('<html>'));
+    await read({ ...episode({ url: 'https://example.com/page.json' }), title: 'A web page' });
+    answer(async () => Response.json({ chapters: [] }));
+    await read(episode({ url: 'https://example.com/none.json' }));
+    await read(episode({ inline }));
+
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining(
+        'Built "Dead chapters" without its chapters file: https://example.com/dead.json answered 404.'
+      ),
+      expect.stringContaining(
+        'Built "A web page" without its chapters file: https://example.com/page.json is not a JSON chapters file.'
+      )
+    ]);
+    warn.mockRestore();
   });
 
   test('falls back past a file that is no chapters file', async () => {

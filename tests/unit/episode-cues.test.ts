@@ -272,6 +272,35 @@ describe('getEpisodeTranscript', () => {
       expect(fetchMock).toHaveBeenCalledTimes(failures + 1);
     });
 
+    it('warns once, naming the episode, the file and why, when every try fails', async () => {
+      vi.stubEnv('DEV', false);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      cannedFetch(Infinity);
+      const episode = { ...flaky('dead'), title: 'Lost words' };
+
+      expect(await getEpisodeTranscript(episode)).toBeNull();
+      expect(await getEpisodeTranscript(episode)).toBeNull();
+      expect(warn.mock.calls).toEqual([
+        [
+          expect.stringContaining(
+            'Built "Lost words" without its transcript: https://example.com/dead.vtt could not be reached (network down).'
+          )
+        ]
+      ]);
+      warn.mockRestore();
+    });
+
+    it('does not warn when a retry succeeds, or when the feed names no transcript', async () => {
+      vi.stubEnv('DEV', false);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      cannedFetch(2);
+
+      expect(await getEpisodeTranscript(flaky('flaky-quiet'))).not.toBeNull();
+      expect(await getEpisodeTranscript({ episodeNumber: '15' } as Episode)).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
     it('tries once for a dev request', async () => {
       const fetchMock = cannedFetch(Infinity);
 
