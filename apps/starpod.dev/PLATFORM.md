@@ -336,6 +336,44 @@ site on the right (desktop and phone):
 Edits autosave to the draft. One bar says what changed and publishes it;
 deploy progress shows in the bar.
 
+## Moving a site onto Studio
+
+`scripts/import-cast.ts` fills a show's draft with the people and sponsors of
+a Starpod site that has a cast of its own, once, run by us. It works out who
+hosted which run of episodes, uploads photos and logos through the checks the
+settings page makes, and keeps what the draft already says. It prints every
+change and what it couldn't place, and saves nothing without `--apply`. It
+never publishes or removes anyone, and running it again changes nothing.
+
+1. Make the show in Studio from its feed, and close its settings page.
+2. Get the site's cast as JSON (`CastSchema`). `castFile()` sites have it. For
+   a Turso one, run this in the site's folder with
+   `pnpm exec tsx --env-file=.env export-cast.ts > cast.json`:
+
+   ```ts
+   import { createDb } from '@starpod/turso/db';
+
+   const { Person, HostOrGuest, Sponsor, SponsorForEpisode } = createDb(
+     process.env.ASTRO_DB_REMOTE_URL!,
+     process.env.ASTRO_DB_APP_TOKEN
+   ).query;
+   const byEpisode = <Row extends { episodeSlug: string }>(rows: Row[]) =>
+     rows.map((row) => ({ ...row, episode: row.episodeSlug }));
+   const cast = {
+     people: await Person.findMany(),
+     appearances: byEpisode(await HostOrGuest.findMany()),
+     sponsors: await Sponsor.findMany(),
+     sponsorships: byEpisode(await SponsorForEpisode.findMany())
+   };
+   console.log(JSON.stringify(cast));
+   ```
+3. In `apps/starpod.dev`, with Studio's `TURSO_DATABASE_URL`,
+   `TURSO_AUTH_TOKEN` and `BLOB_READ_WRITE_TOKEN` set, run
+   `pnpm exec tsx scripts/import-cast.ts <cast.json> <slug> <the site's src/img>`,
+   read what it prints, then run it again with `--apply`.
+4. Add what a cast doesn't have in settings, such as the hosts' bios and
+   links, and press Publish.
+
 ## Staging
 
 `pnpm test:staging` runs `e2e-staging/` against the real services in their
