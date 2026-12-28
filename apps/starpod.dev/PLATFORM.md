@@ -222,7 +222,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   branch in the settings page's Code section, which only they see
   (`/api/shows/<id>/code` checks `STAFF_EMAILS`): it is not in `ShowSettings`,
   which owners autosave, because the code runs in Studio's Vercel team, in the
-  build and in the site's functions. A claim leaves it in place. `deploy` and
+  build and in the site's functions. A claim leaves it in place, and the new
+  owner can't change it. Staff still can, with a PUT or DELETE to that route
+  for any show, for when a repo or branch goes away. `deploy` and
   `deployPreview` look up the branch's commit (`pinCode`) and `siteFiles` names
   it in `site-code/commit.json`. The build then downloads that commit from
   GitHub and lays only its `src/` and `public/` over the template
@@ -235,8 +237,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   The build records the commit, and the hourly pass rebuilds the site when the
   branch has another. While GitHub can't say what the commit is, that pass
   leaves the site as it is, new episodes included, and logs it, and Publish
-  and Preview fail with the reason. `GITHUB_TOKEN` is optional: a token with
-  no scopes raises GitHub's limit from 60 requests an hour.
+  and Preview fail with the reason. Set `GITHUB_TOKEN` in production, to a
+  token with no scopes. Without one GitHub allows 60 requests an hour from
+  each address, and Vercel's addresses are shared.
 - **Rolling back by hand.** If you roll a show's project back in Vercel,
   promote a build afterward. A rollback
   [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)

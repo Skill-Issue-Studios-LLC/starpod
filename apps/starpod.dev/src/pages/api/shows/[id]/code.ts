@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
-import { setCode } from '../../../../server/db/store';
-import { accountOf, noSuchShow, ownedShow, parseBody, problem } from '../../../../server/http';
+import { getShow, setCode } from '../../../../server/db/store';
+import { accountOf, noSuchShow, parseBody, problem } from '../../../../server/http';
 import { isStaff } from '../../../../server/limits';
 import { SiteCodeSchema, type Show } from '../../../../server/model';
 import { platform } from '../../../../server/platform';
@@ -9,11 +9,14 @@ import { CodeUnavailable } from '../../../../server/platform/types';
 
 export const prerender = false;
 
-/** The signed-in user's show, if they are staff: the code runs in Studio's own Vercel team. */
+/**
+ * The show, for staff only: the code runs in Studio's own Vercel team. Anyone's
+ * show, because a claim leaves its code in place and the new owner can't
+ * change it, so staff have to be able to when its repo or branch goes away.
+ */
 async function staffShow(locals: App.Locals, id: string | undefined): Promise<Show | Response> {
-  const show = await ownedShow(locals, id);
-  if (show instanceof Response || isStaff(accountOf(locals))) return show;
-  return problem('Only Starpod’s staff can connect a repo.', 403);
+  if (!isStaff(accountOf(locals))) return problem('Only Starpod’s staff can connect a repo.', 403);
+  return (id && (await getShow(id))) || noSuchShow();
 }
 
 /** Lays the branch's `src/` and `public/` over the show's site from its next build on. */

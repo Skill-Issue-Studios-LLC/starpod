@@ -97,13 +97,13 @@ const put = (id: string, user: 'staff' | 'host', body: unknown) =>
     request: new Request('https://starpod.dev/api', { method: 'PUT', body: JSON.stringify(body) })
   } as never) as Promise<Response>;
 
-test('only staff set or clear the code, and only on a show they own', async () => {
+test('only staff set or clear the code, on a claimed show too', async () => {
   await store.saveShow(showFor('mine', { ownerId: 'host', code: null }));
   await store.saveShow(showFor('ours', { code: null }));
 
   expect((await put('mine', 'host', code)).status).toBe(403);
   expect((await store.getShow('mine'))!.code).toBeNull();
-  expect((await put('mine', 'staff', code)).status).toBe(404);
+  expect((await put('missing', 'staff', code)).status).toBe(404);
 
   const saved = await put('ours', 'staff', { repo: ' ada/site ', branch: 'main' });
   expect(await saved.json()).toEqual({ code, sha: expect.stringMatching(/^[0-9a-f]{40}$/) });
@@ -114,6 +114,8 @@ test('only staff set or clear the code, and only on a show they own', async () =
   await store.saveShow(showFor('handed-over', { ownerId: 'host' }));
   expect((await remove('handed-over', 'host')).status).toBe(403);
   expect((await store.getShow('handed-over'))!.code).toEqual(code);
+  expect((await remove('handed-over', 'staff')).status).toBe(204);
+  expect(await store.getShow('handed-over')).toMatchObject({ ownerId: 'host', code: null });
   expect((await remove('ours', 'staff')).status).toBe(204);
   expect((await store.getShow('ours'))!.code).toBeNull();
 });
