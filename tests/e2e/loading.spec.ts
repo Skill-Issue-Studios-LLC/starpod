@@ -233,7 +233,11 @@ test('a reload far down a sorted archive comes back to its place', async ({
   await expect
     .poll(() => page.evaluate(() => history.state?.scrollY ?? 0))
     .toBeGreaterThan(2000);
+  const left = await top();
   await page.reload();
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
-  await expect.poll(top).toBeGreaterThan(2000);
+  // WebKit restores it up to a card's height short, whenever the archive starts.
+  await expect
+    .poll(async () => Math.abs((await top()) - left))
+    .toBeLessThan(250);
 });
