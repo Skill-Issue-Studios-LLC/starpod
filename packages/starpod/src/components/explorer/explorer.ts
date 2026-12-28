@@ -603,10 +603,6 @@ export function startExplorer() {
       }
       list.prepend(above);
       list.append(below);
-      // Every row keeps its place as cards come and go, so the browser's
-      // scroll anchoring has nothing to correct; left on, it would chase a
-      // card on its way into or out of a parked block.
-      list.style.overflowAnchor = 'none';
       windowed = true;
       follow(true);
     };

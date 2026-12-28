@@ -5,33 +5,17 @@
 import { computed, effect, signal } from '@preact/signals';
 
 import type { Chapter } from '../../lib/chapters';
+import { loadFile } from '../load-file';
 import { currentEpisode, currentTime, isPlaying } from '../state';
 
 const NONE: Array<Chapter> = [];
-const cache = new Map<string, Promise<Array<Chapter>>>();
 
-function load(slug: string): Promise<Array<Chapter>> {
-  let request = cache.get(slug);
-  if (!request) {
-    request = fetch(`/api/chapters/${slug}.json`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`chapters: ${response.status}`);
-        }
-        return response.json();
-      })
-      .then((file: { chapters: Array<{ startTime: number; title: string }> }) =>
-        file.chapters.map(({ startTime, title }) => ({ start: startTime, title }))
-      )
-      .catch(() => {
-        // Forgotten, so the next play of the episode asks again.
-        cache.delete(slug);
-        return NONE;
-      });
-    cache.set(slug, request);
-  }
-  return request;
-}
+const load = (slug: string): Promise<Array<Chapter>> =>
+  loadFile(
+    `/api/chapters/${slug}.json`,
+    (file: { chapters: Array<{ startTime: number; title: string }> }) =>
+      file.chapters.map(({ startTime, title }) => ({ start: startTime, title }))
+  ).catch(() => NONE);
 
 /** A seek can land a hair before the moment asked for. */
 const LANDING = 0.25;

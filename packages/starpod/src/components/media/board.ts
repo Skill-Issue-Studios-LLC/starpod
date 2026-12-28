@@ -22,6 +22,7 @@ import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip'
 import { trail, type Trail } from '../../motion/trail';
 import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration } from '../../utils/playable';
+import { loadFile } from '../load-file';
 import {
   currentEpisode,
   currentTime,
@@ -78,13 +79,7 @@ function text(el: Element, value: string) {
  * failed request can be made again.
  */
 function loadShelf(): Promise<boolean> {
-  loading ??= fetch('/api/shelf.json')
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error(`Shelf: ${response.status}`);
-      }
-      return response.json() as Promise<Array<PlayableEpisode>>;
-    })
+  loading ??= loadFile<PlayableEpisode>('/api/shelf.json')
     .then((episodes) => {
       for (const playable of episodes) {
         known.set(playable.id, { ...playable, ...known.get(playable.id) });

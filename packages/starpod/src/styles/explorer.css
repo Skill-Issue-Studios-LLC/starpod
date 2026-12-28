@@ -1046,7 +1046,9 @@
   display: none;
 }
 
-.xp-list[data-moving] {
+/* Every row keeps its place as cards come and go, so scroll anchoring has
+   nothing to correct: it would chase a card that sorting or windowing moves. */
+.xp-list {
   overflow-anchor: none;
 }
 
