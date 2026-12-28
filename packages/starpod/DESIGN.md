@@ -365,6 +365,9 @@ Interactive controls are pills or circles (999px): buttons, play discs, the medi
 ### Medium switch (Watch / Listen)
 A pill track on Ground with a Line Strong border and 3px inset. An ink thumb slides under the chosen option on the spring (520ms) and the chosen label turns On Ink. Wears the ring. A compact size is used in the dock.
 
+### When it won't load
+A video that won't load gives way to the episode's audio from the same place: the switch shows Listen until the next episode, and choosing Watch tries the video again. The stage's text button line says so in ink ("The video couldn't load, so this is the audio.", then "Try again"), and the line under the player's title does in few words, in every home, for a Play pressed anywhere else. When the audio won't load either, playback stops, both say the episode couldn't load, and in the player the title and Play, and in the home page's hero its button, become "Try again". One status region in the player tells screen readers. A refused autoplay, a pause and a change of episode say nothing.
+
 ### Inputs
 - **Style:** 1px Line border, Surface fill, 12px radius, 0.75rem × 1rem padding, with a visible label above (0.875rem 600 ink). Placeholders are Muted and only add an example.
 - **Focus:** the border turns Accent and a 4px Accent Wash ring appears (200ms); the outline is removed so the field keeps its radius.

@@ -10,6 +10,7 @@ import { spokenEpisodeLabel } from '../utils/episode-label';
 import { formatClock } from '../utils/playable';
 import {
   currentEpisode,
+  failure,
   isPlaying,
   playEpisode,
   type PlayableEpisode
@@ -71,9 +72,11 @@ export default function FullPlayButton({ episode, look = 'row' }: Props) {
         <span>
           {playing
             ? 'Pause episode'
-            : resume
-              ? `Resume at ${formatClock(resumeAt)}`
-              : 'Play episode'}
+            : isCurrent && failure.value?.of === 'episode'
+              ? 'Try again'
+              : resume
+                ? `Resume at ${formatClock(resumeAt)}`
+                : 'Play episode'}
         </span>
       </button>
     );

@@ -9,6 +9,7 @@ import {
   currentEpisode,
   currentTime,
   enqueue,
+  failure,
   isPlaying,
   miniClosed,
   phoneFloat,
@@ -133,6 +134,23 @@ describe('Island', () => {
     // The video floats because no stage holds it in this test.
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop watching, keep listening' })).toBeNull();
+  });
+
+  it('says what would not load, and the title and Play try again', () => {
+    currentEpisode.value = withVideo;
+    const { rerender } = render(<Island />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    act(() => void (failure.value = { id: withVideo.id, of: 'video' }));
+    expect(screen.getByRole('status')).toHaveTextContent("The video couldn't load");
+
+    act(() => void (failure.value = { id: withVideo.id, of: 'episode' }));
+    expect(screen.getByRole('status')).toHaveTextContent("This episode couldn't load.");
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Video Episode. Try again' }));
+    rerender(<Island />);
+    expect(isPlaying.value).toBe(true);
+    expect(playerExpanded.value).toBe(false);
+    act(() => void (failure.value = null));
   });
 
   it('goes to the home a number key or the home control names, and publishes it', () => {

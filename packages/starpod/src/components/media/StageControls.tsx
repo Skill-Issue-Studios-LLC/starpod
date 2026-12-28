@@ -8,10 +8,13 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
+  failure,
+  FAILED,
   isBuffering,
   isPlaying,
   lengthOf,
   mediaDuration,
+  setMedium,
   playEpisode,
   queue,
   useStored,
@@ -34,6 +37,9 @@ type Props = {
    */
   part: 'overlay' | 'actions';
 };
+
+const LINK =
+  'cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink';
 
 export default function StageControls({ episode, part }: Props) {
   const anchor = useRef<HTMLSpanElement>(null);
@@ -98,6 +104,7 @@ export default function StageControls({ episode, part }: Props) {
     return part === 'overlay' && isCurrent && room ? watchStage(room) : undefined;
   }, [isCurrent, part]);
 
+  const failed = mounted && failure.value?.id === episode.id ? failure.value.of : null;
   const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
   const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
   const resumes = resumeAt > 0 && !isCurrent;
@@ -137,8 +144,9 @@ export default function StageControls({ episode, part }: Props) {
 
   // The way out of the moment, whatever it is doing: past a clip's end, back
   // to its start, or to where the episode would have started without it.
-  const other =
-    ready && !playing
+  const other = failed === 'episode'
+    ? null
+    : ready && !playing
       ? {
           label:
             resumeAt > 0
@@ -204,6 +212,18 @@ export default function StageControls({ episode, part }: Props) {
         <span>Up next</span>
       </button>
       <ShareMenu episode={episode} />
+      {failed && (
+        <span class="flex items-center gap-2 text-sm @max-md/actions:order-last @max-md/actions:basis-full">
+          <span class="text-ink">{FAILED[failed]}</span>
+          <button
+            class={LINK}
+            onClick={() => (failed === 'video' ? setMedium('watch') : playEpisode(episode))}
+            type="button"
+          >
+            Try again
+          </button>
+        </span>
+      )}
       {/* On a page the browser loads at a moment, it keeps its place from the
           first paint until the moment is read (EpisodeStage.astro). */}
       {other && (
@@ -212,7 +232,7 @@ export default function StageControls({ episode, part }: Props) {
         >
           {other.note}
           <button
-            class="cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink"
+            class={LINK}
             onClick={other.go}
             type="button"
           >
