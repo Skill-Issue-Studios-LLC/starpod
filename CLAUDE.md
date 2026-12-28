@@ -167,7 +167,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
   video type), and people from its `<podcast:person>` tags;
-  `src/lib/feed.ts` parses the feed with `fast-xml-parser`.
+  `src/lib/feed.ts` parses the feed with `fast-xml-parser`, for starpod.dev
+  too (`starpod/feed`).
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content
