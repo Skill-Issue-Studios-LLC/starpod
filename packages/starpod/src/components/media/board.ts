@@ -79,7 +79,7 @@ function text(el: Element, value: string) {
  * failed request can be made again.
  */
 function loadShelf(): Promise<boolean> {
-  loading ??= loadFile<Array<PlayableEpisode>>('/api/shelf.json')
+  loading ??= loadFile<PlayableEpisode>('/api/shelf.json')
     .then((episodes) => {
       for (const playable of episodes) {
         known.set(playable.id, { ...playable, ...known.get(playable.id) });

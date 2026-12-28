@@ -23,7 +23,7 @@ export const fetchCues = (slug: string, signal: AbortSignal) =>
  * lines can't be had: the next reader asks again.
  */
 export const loadCues = (slug: string): Promise<Array<TranscriptCue>> =>
-  loadFile<Array<TranscriptCue>>(path(slug)).then(inOrder, () => []);
+  loadFile<TranscriptCue>(path(slug)).then(inOrder, () => []);
 
 /** The index of the line being spoken at `time` (binary search). */
 export function cueIndexAt(cues: Array<TranscriptCue>, time: number) {

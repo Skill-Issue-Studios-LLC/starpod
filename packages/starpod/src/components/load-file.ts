@@ -31,12 +31,15 @@ export async function readFile<T>(
 }
 
 /**
- * One of the site's own JSON files, asked for once a visit and shared by
- * everyone who reads it. It rejects once nothing has arrived for 10 seconds,
- * however long the whole file takes, and the failure is forgotten, so the
- * next reader asks again.
+ * The list in one of the site's own JSON files, asked for once a visit and
+ * shared by everyone who reads it. It rejects when the file holds no list, or
+ * once nothing has arrived for 10 seconds, however long the whole file takes.
+ * The failure is forgotten, so the next reader asks again.
  */
-export function loadFile<T>(path: string): Promise<T> {
+export function loadFile<T, Body = Array<T>>(
+  path: string,
+  listIn = (body: Body) => body as Array<T>
+): Promise<Array<T>> {
   let file = files.get(path);
   if (!file) {
     const silence = new AbortController();
@@ -46,11 +49,17 @@ export function loadFile<T>(path: string): Promise<T> {
       deadline = setTimeout(() => silence.abort(), LONGEST_SILENCE_MS);
     };
     heard();
-    file = readFile(path, silence.signal, heard).finally(() =>
-      clearTimeout(deadline)
-    );
+    file = readFile<Body>(path, silence.signal, heard)
+      .then((body) => {
+        const list = listIn(body);
+        if (!Array.isArray(list)) {
+          throw new Error(`${path}: no list`);
+        }
+        return list;
+      })
+      .finally(() => clearTimeout(deadline));
     file.catch(() => files.delete(path));
     files.set(path, file);
   }
-  return file as Promise<T>;
+  return file as Promise<Array<T>>;
 }

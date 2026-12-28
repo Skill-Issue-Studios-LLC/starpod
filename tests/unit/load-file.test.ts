@@ -80,6 +80,25 @@ it('fails everyone waiting on a file that never answers, then asks again', async
   expect(asked).toEqual(['/a.json', '/a.json']);
 });
 
+it('fails everyone waiting on a file that holds no list, then asks again', async () => {
+  const { loadFile } = await import('starpod/src/components/load-file');
+  for (const body of [{}, null, { chapters: [] }]) {
+    answer = () => body;
+    const waiting = await Promise.allSettled([
+      loadFile('/a.json'),
+      loadFile('/a.json')
+    ]);
+    expect(waiting.map(({ status }) => status)).toEqual([
+      'rejected',
+      'rejected'
+    ]);
+  }
+  answer = () => [];
+  expect(await loadFile('/a.json')).toEqual([]);
+  expect(await loadFile('/a.json')).toEqual([]);
+  expect(times('/a.json')).toBe(4);
+});
+
 it('waits for headers for 10 seconds', async () => {
   const { loadFile } = await import('starpod/src/components/load-file');
   const failed = vi.fn();
@@ -161,6 +180,25 @@ it('asks again on Play for chapters that never answered', async () => {
   );
   expect(times('/api/chapters/stalled.json')).toBe(2);
 });
+
+it.each([{}, { chapters: {} }])(
+  'asks again on Play for chapters that came as %j',
+  async (body) => {
+    const { currentEpisode, isPlaying } =
+      await import('starpod/src/components/state');
+    const { chapters } = await import('starpod/src/components/media/chapters');
+    answer = () => body;
+    currentEpisode.value = episode('odd');
+    await seconds(0);
+    expect(chapters.value).toEqual([]);
+    answer = () => ({ chapters: [{ startTime: 0, title: 'One' }] });
+    isPlaying.value = true;
+    await vi.waitFor(() =>
+      expect(chapters.value).toEqual([{ start: 0, title: 'One' }])
+    );
+    expect(times('/api/chapters/odd.json')).toBe(2);
+  }
+);
 
 it('asks again for a shelf that never answered, once the card opens again', async () => {
   const { currentEpisode, islandHome } =

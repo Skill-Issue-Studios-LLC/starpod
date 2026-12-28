@@ -11,13 +11,11 @@ import { currentEpisode, currentTime, isPlaying } from '../state';
 const NONE: Array<Chapter> = [];
 
 const load = (slug: string): Promise<Array<Chapter>> =>
-  loadFile<{ chapters: Array<{ startTime: number; title: string }> }>(
-    `/api/chapters/${slug}.json`
-  )
-    .then(({ chapters }) =>
-      chapters.map(({ startTime, title }) => ({ start: startTime, title }))
-    )
-    .catch(() => NONE);
+  loadFile(
+    `/api/chapters/${slug}.json`,
+    (file: { chapters: Array<{ startTime: number; title: string }> }) =>
+      file.chapters.map(({ startTime, title }) => ({ start: startTime, title }))
+  ).catch(() => NONE);
 
 /** A seek can land a hair before the moment asked for. */
 const LANDING = 0.25;

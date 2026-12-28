@@ -18,8 +18,8 @@ export type PaletteEpisode = Pick<
 
 /** The palette's episodes. */
 export const loadPaletteEpisodes = () =>
-  loadFile<PaletteEpisode[]>('/api/palette.json');
+  loadFile<PaletteEpisode>('/api/palette.json');
 
 /** The palette's people, most on the show first. */
 export const loadPalettePeople = () =>
-  loadFile<PalettePerson[]>('/api/palette-people.json');
+  loadFile<PalettePerson>('/api/palette-people.json');
