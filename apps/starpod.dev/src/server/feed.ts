@@ -243,12 +243,8 @@ export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
 export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<EpisodeRead> {
   const cached = episodeLists.get(url);
   if (cached && Date.now() - cached.at < maxAgeMs) return cached.read;
-  const read = getFeed(url)
-    .then((response) => {
-      if (!response.ok) throw new FeedError(`The feed answered with an error (${response.status}).`);
-      return response.text();
-    })
-    .then((xml) => {
+  const read = getText(url)
+    .then(({ body: xml }) => {
       // First: it says in words what is wrong with a page that is no feed.
       const { fingerprint } = snapshotOf(xml, url);
       return { episodes: parseEpisodes(xml), fingerprint };

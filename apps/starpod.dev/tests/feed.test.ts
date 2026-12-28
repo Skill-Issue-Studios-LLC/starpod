@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 
@@ -160,4 +160,16 @@ test('episode reads name a private address in words the owner can act on, as the
   const read = readEpisodes('http://10.0.0.1/feed.xml');
   await expect(read).rejects.toBeInstanceOf(FeedError);
   await expect(read).rejects.toThrow('That is not a public web address.');
+});
+
+test('episode reads say what to do when the feed’s host answers with an error', async () => {
+  const { readEpisodes } = await import('../src/server/feed');
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  fetch.mockResolvedValueOnce(new Response('', { status: 503 }));
+  await expect(readEpisodes('https://down.example/feed.xml')).rejects.toThrow(
+    'That address answered with an error (503). Try again in a minute.'
+  );
+  fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+  await expect(readEpisodes('https://moved.example/feed.xml')).rejects.toThrow('Copy the feed link again from your podcast host.');
+  fetch.mockRestore();
 });
