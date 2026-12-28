@@ -13,7 +13,7 @@ import config from 'virtual:starpod/config';
 // The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
 import type { Host } from '../utils/config';
-import { sameName, type CastPerson } from './cast';
+import { sameName, sortCast, type CastPerson } from './cast';
 import { getCast, slugFinder } from './cast-source';
 import { whoIsWho } from './identity';
 import { once } from './once';
@@ -87,12 +87,12 @@ export const peopleBySlug = once(
   }
 );
 
-/** An episode's guests' names, alphabetically, as `peopleBySlug` has them. */
-export async function guestNames(episodeSlug: string): Promise<Array<string>> {
-  return ((await peopleBySlug()).get(episodeSlug) ?? [])
-    .filter((person) => !person.isHost)
-    .map((person) => person.name)
-    .sort((a, b) => a.localeCompare(b));
+/** An episode's hosts and guests, in the order its page credits them. */
+export async function creditsOf(episodeSlug: string): Promise<Array<CastPerson>> {
+  return sortCast(
+    (await peopleBySlug()).get(episodeSlug) ?? [],
+    config.hosts.map(({ name }) => name)
+  );
 }
 
 /** The configured host a person is, by their id, for their profile links. */
