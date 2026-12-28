@@ -210,15 +210,16 @@ describe('questions to Apple', () => {
   test('stop at an account’s limit, which leaves other accounts and pasted feeds alone', async () => {
     web[SEARCH] = () => apple(whiskey);
     const { APPLE_ASKS_PER_ACCOUNT_PER_HOUR: most } = limits;
-    for (let i = 0; i < most; i++) expect((await findShow(account, 'whiskey')).ok).toBe(true);
+    const began = Date.now() - 50 * 60_000;
+    for (let i = 0; i < most; i++) expect(await limits.canAskApple(account, began + i * 60_000)).toEqual({ ok: true });
     expect(await findShow(account, 'whiskey')).toMatchObject({
       ok: false,
-      message: expect.stringMatching(/Try again in about 60 minutes, or paste your show’s RSS feed address/)
+      message: expect.stringMatching(/Try again in about 10 minutes, or paste your show’s RSS feed address/)
     });
 
     web['https://feed.example.com/show.xml'] = () => new Response(feedXml);
     expect(await findShow(account, 'https://feed.example.com/show.xml')).toMatchObject({ ok: true, feed: { title: 'The Fixture Show' } });
-    expect(appleAsked()).toHaveLength(most);
+    expect(appleAsked()).toEqual([]);
     expect((await findShow({ ...ada, id: 'grace' }, 'whiskey')).ok).toBe(true);
   });
 
