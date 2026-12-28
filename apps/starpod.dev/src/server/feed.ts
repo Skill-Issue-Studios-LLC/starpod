@@ -156,30 +156,34 @@ const Episodes = v.array(
  * Every episode, oldest first, in the order and with the ids Starpod gives
  * them: the <guid> as Starpod reads it, else the audio enclosure's URL.
  * Trailers and items with nothing to play are left out, as Starpod leaves
- * them off the site.
+ * them off the site. An id two items share is one episode, the later in the
+ * feed, which is the one a collection on the site gets by that id.
  */
 export function parseEpisodes(xml: string): FeedEpisode[] {
   const items = v.parse(Episodes, parseStarpodFeed(xml).items);
   const dated = items.map(({ published, itunes_episode }) => ({ published, itunes_episode: Number(itunes_episode) || undefined }));
-  return oldestFirst(dated)
-    .map(([index]) => items[index]!)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }) => {
+  const episodes = items.map(
+    ({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }): FeedEpisode | undefined => {
       const files = playable(enclosures);
-      if (itunes_episodeType?.toLowerCase() === 'trailer' || !files.length) return [];
+      if (itunes_episodeType?.toLowerCase() === 'trailer' || !files.length) return undefined;
       const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0]!;
       const id = guid ?? audio.url;
       const keywords = itunes_keywords.split(',').map((word) => word.trim()).filter(Boolean);
-      return [
-        {
-          id,
-          title,
-          ...(itunes_episode && { number: itunes_episode }),
-          published: published || 0,
-          people,
-          ...(keywords.length > 0 && { keywords })
-        }
-      ];
-    });
+      return {
+        id,
+        title,
+        ...(itunes_episode && { number: itunes_episode }),
+        published: published || 0,
+        people,
+        ...(keywords.length > 0 && { keywords })
+      };
+    }
+  );
+  const lastWith = new Map(episodes.map((episode, index) => [episode?.id, index]));
+  return oldestFirst(dated).flatMap(([index]) => {
+    const episode = episodes[index];
+    return episode && lastWith.get(episode.id) === index ? episode : [];
+  });
 }
 
 const AppleSearch = v.object({

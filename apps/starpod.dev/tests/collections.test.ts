@@ -77,6 +77,15 @@ test('an item with nothing to play is no episode, as on the site', () => {
   expect(read(item(3), item(2, '', cover), item(1, '', '')).map(({ id }) => id)).toEqual(['3']);
 });
 
+test('two items with one guid are one episode, the later in the feed', () => {
+  const dated = (id: string, title: string, day: number) =>
+    `<item><guid>${id}</guid><title>${title}</title><pubDate>0${day} Jan 2024 00:00:00 GMT</pubDate><enclosure url="https://a.example/${title}.mp3" type="audio/mpeg"/></item>`;
+  expect(read(dated('a', 'New', 3), dated('b', 'Mid', 2), dated('a', 'Old', 1)).map(({ id, title }) => [id, title])).toEqual([
+    ['a', 'Old'],
+    ['b', 'Mid']
+  ]);
+});
+
 test('a keyword that reads as true or a number is still a word', () => {
   const keywords = read(...['true', 'false', '007'].map((word, i) => item(i + 1, `<itunes:keywords>${word}</itunes:keywords>`)));
   expect(keywords.flatMap((episode) => episode.keywords).toSorted()).toEqual(['007', 'false', 'true']);
@@ -97,10 +106,6 @@ test('sorting by date keeps an episode the feed has lost, where it was', () => {
   const episodes = titled('One', 'Two', 'Three');
   expect(byDate(['3', 'gone', '1', '2'], episodes)).toEqual(['1', 'gone', '2', '3']);
   expect(byDate(['1', 'gone', '3', '2'], episodes, true)).toEqual(['3', 'gone', '2', '1']);
-  // Two items with one guid are one episode to a collection.
-  const twice = [episodes[0]!, episodes[0]!, episodes[1]!];
-  expect(byDate(['2', '1'], twice)).toEqual(['1', '2']);
-  expect(countOf(collection({ episodes: ['2', '1'] }), twice)).toBe(2);
 });
 
 test('an episode moves to another’s place', () => {

@@ -26,9 +26,8 @@ export function countOf(collection: ShowCollection, episodes: readonly FeedEpiso
  */
 export function byDate(ids: readonly string[], episodes: readonly FeedEpisode[], newestFirst = false): string[] {
   const wanted = new Set(ids);
-  // Once each: a feed can use one guid for two items.
-  const known = new Set<string>(episodes.map(({ id }) => id).filter((id) => wanted.has(id)));
-  const sorted = [...known];
+  const sorted: string[] = episodes.map(({ id }) => id).filter((id) => wanted.has(id));
+  const known = new Set(sorted);
   if (newestFirst) sorted.reverse();
   const next = sorted.values();
   return ids.map((id) => (known.has(id) ? next.next().value! : id));

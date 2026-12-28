@@ -43,7 +43,7 @@ export default function CollectionPage(props: {
   const total = listed.length + added.length;
   const place = (id: string, before: string) =>
     change((c) => ({ episodes: moved(c.episodes, c.episodes.indexOf(id), c.episodes.indexOf(before)) }));
-  const { match } = collection;
+  const match = collection.match?.length ? collection.match : undefined;
 
   return (
     <div class="space-y-10 py-8">
