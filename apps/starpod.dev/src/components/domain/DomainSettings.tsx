@@ -8,7 +8,7 @@ import CopyButton from './CopyButton';
 import DomainCard from './DomainCard';
 
 /**
- * The Domain section of a show's settings: the free address, and either the
+ * What the Domain section of a show's settings holds: the free address, and either the
  * domain in use or the form to connect one.
  */
 export default function DomainSettings(props: {
@@ -47,17 +47,7 @@ export default function DomainSettings(props: {
   }, [siteUrl]);
 
   return (
-    <section aria-labelledby="domain-heading" class="space-y-8">
-      <div class="space-y-2">
-        <h2
-          id="domain-heading"
-          class="font-display text-3xl font-semibold tracking-tight"
-        >
-          Domain
-        </h2>
-        <p class="text-soft max-w-2xl">Where listeners find your show.</p>
-      </div>
-
+    <div class="space-y-8">
       <div class="rounded-frame bg-panel ring-hair flex flex-wrap items-center justify-between gap-4 px-5 py-4 ring-1 sm:px-7">
         <div class="min-w-0">
           <p class="text-faint text-[13px] tracking-wide uppercase">
@@ -120,6 +110,6 @@ export default function DomainSettings(props: {
           />
         </div>
       )}
-    </section>
+    </div>
   );
 }
