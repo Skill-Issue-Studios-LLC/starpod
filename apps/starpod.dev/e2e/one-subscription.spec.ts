@@ -30,9 +30,9 @@ test('two tabs lead to one checkout, and a second payment is canceled', async ({
   const press = async (tab: Page) => {
     const button = tab.getByRole('button', { name: 'Start Standard — $19/mo' });
     await expect(button).toBeVisible({ timeout: 15_000 });
-    const answer = tab.waitForResponse(/\/publish$/);
+    const opened = tab.waitForRequest('**/api/dev/checkout/**');
     await button.click();
-    return ((await (await answer).json()) as { checkout: string }).checkout;
+    return new URL((await opened).url()).pathname;
   };
   const [checkout, same] = await Promise.all([press(page), press(other)]);
   expect(same).toBe(checkout);
