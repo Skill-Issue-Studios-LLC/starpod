@@ -47,6 +47,7 @@ test('a site is the template plus its config, cast and theme', () => {
   expect(JSON.parse(byName.get('cast.json') as string)).toEqual({
     people: [{ id: 'ada', name: 'Ada', img: 'https://blob.example/ada.jpg' }],
     appearances: [{ episode: 'ep-1', personId: 'ada', isHost: true }],
+    episodes: ['ep-1'],
     sponsors: [],
     sponsorships: []
   });

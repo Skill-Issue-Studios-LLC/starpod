@@ -49,6 +49,8 @@ export function castFileOf(
   return {
     people: [...people.map((p) => ({ id: p.id, name: p.name, img: p.photo })), ...extra.values()],
     appearances,
+    // Every one, or Starpod gives an episode with no one on it the hosts.
+    episodes: ids,
     sponsors: sponsors.map((s) => ({ id: s.id, name: s.name, url: s.url, img: s.logo })),
     sponsorships: episodes.flatMap((episode) =>
       (sponsored.get(episode.id) ?? []).map((sponsorId) => ({ episode: episode.id, sponsorId }))
