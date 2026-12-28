@@ -83,7 +83,8 @@ async function kept<T>(
  * others; the lines come from the cue files of those that do so most.
  * One that is not among `episodes`, because the site was deployed since they
  * loaded, is left out. Finds nothing, without a request, under `astro dev`,
- * which builds no index.
+ * which builds no index. Rejects if the index fails to load, or if a cue file
+ * does and the others hold no match.
  */
 export async function searchTranscripts(
   query: string,
@@ -143,6 +144,7 @@ export async function searchTranscripts(
   ];
 
   const found: Array<{ hit: SpokenHit; closeness: number }> = [];
+  let unread: { error: unknown } | undefined;
   const read = async (some: Array<PaletteEpisode>) => {
     const lines = await Promise.all(
       some.map(async (episode) => {
@@ -150,7 +152,10 @@ export async function searchTranscripts(
         // One episode's failure is not the others'.
         const lines = await kept(cues, slug, () =>
           fetchCues(slug, signal)
-        ).catch((): Array<TranscriptCue> => []);
+        ).catch((error): Array<TranscriptCue> => {
+          unread = { error };
+          return [];
+        });
         const line = closestLine(lines, terms);
         return line && { episode, ...line };
       })
@@ -173,6 +178,9 @@ export async function searchTranscripts(
   await read(candidates.slice(0, MOST_HITS));
   if (found.length < MOST_HITS) {
     await read(candidates.slice(MOST_HITS, MOST_READ));
+  }
+  if (!found.length && unread) {
+    throw unread.error;
   }
   if (!found.length && candidates.length > MOST_READ) {
     return TOO_MANY;
