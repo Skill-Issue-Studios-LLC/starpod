@@ -14,6 +14,7 @@ import {
   mediaDuration,
   playEpisode,
   queue,
+  useStored,
   type PlayableEpisode
 } from '../state';
 import { spokenEpisodeLabel } from '../../utils/episode-label';
@@ -45,6 +46,7 @@ export default function StageControls({ episode, part }: Props) {
   const playing = isCurrent && isPlaying.value;
   const watching = isCurrent && activeMedium.value === 'watch';
   const buffering = playing && isBuffering.value;
+  const queued = useStored(queue, []).some((item) => item.id === episode.id);
 
   // Read again when it stops being current: it has just been played.
   useLayoutEffect(() => {
@@ -99,7 +101,7 @@ export default function StageControls({ episode, part }: Props) {
   const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
   const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
   const resumes = resumeAt > 0 && !isCurrent;
-  const verb = playing
+  const verb = mounted && playing
     ? 'Pause'
     : inside?.phase === 'over' && !(mediaDuration.value && inside.end >= mediaDuration.value)
       ? 'Keep playing'
@@ -133,7 +135,6 @@ export default function StageControls({ episode, part }: Props) {
     );
   }
 
-  const queued = queue.value.some((item) => item.id === episode.id);
   // The way out of the moment, whatever it is doing: past a clip's end, back
   // to its start, or to where the episode would have started without it.
   const other =
@@ -191,10 +192,10 @@ export default function StageControls({ episode, part }: Props) {
           (unseen, and out of reach) at the end, so the row never changes
           height: on a phone it can be a line of its own. */}
       <button
-        aria-hidden={isCurrent ? 'true' : undefined}
+        aria-hidden={mounted && isCurrent ? 'true' : undefined}
         aria-pressed={queued}
         class="button-secondary inert:order-last"
-        inert={isCurrent}
+        inert={mounted && isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
         title={queued ? 'Remove from Up next' : 'Play after the current episode'}
         type="button"
