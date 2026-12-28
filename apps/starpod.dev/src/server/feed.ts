@@ -255,9 +255,12 @@ export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId
   throw new FeedError('That page doesn’t link to a podcast feed. Type your show’s name, or paste its RSS feed address.');
 }
 
-/** Whether a feed encloses anything but images. A type left out may be audio. */
+/** Whether a feed encloses anything to play. A type left out, or one for any file, may be audio. */
 const hasMedia = (xml: string) =>
-  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => !/\stype\s*=\s*["']image\//i.test(tag));
+  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
+    const type = /\stype\s*=\s*["']([^"']+)/i.exec(tag)?.[1];
+    return !type || /^\s*(audio\/|video\/|application\/octet-stream)/i.test(type);
+  });
 
 const isPage = (body: string) => /<html[\s>]/i.test(body.slice(0, 2000));
 

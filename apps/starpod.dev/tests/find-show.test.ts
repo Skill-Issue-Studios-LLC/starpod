@@ -207,11 +207,11 @@ describe('an address', () => {
     });
   });
 
-  test('of a website passes over a blog that encloses only pictures', async () => {
+  test('of a website passes over a blog that encloses only pictures and documents', async () => {
     const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
     web['https://show.example.com/'] = () => new Response(`<html>${link('/blog.xml')}${link('/show.xml')}</html>`);
     web['https://show.example.com/blog.xml'] = () =>
-      new Response('<rss><channel><title>Blog</title><item><title>Post</title><enclosure url="https://show.example.com/a.jpg" type="image/jpeg" length="1"/></item></channel></rss>');
+      new Response('<rss><channel><title>Blog</title><item><title>Post</title><enclosure url="https://show.example.com/a.jpg" type="image/jpeg" length="1"/></item><item><title>Paper</title><enclosure url="https://show.example.com/a.pdf" type="application/pdf" length="1"/></item></channel></rss>');
     web['https://show.example.com/show.xml'] = () => new Response(feedXml);
     expect(await findShow(account, 'show.example.com')).toMatchObject({ feed: { title: 'The Fixture Show' } });
   });
