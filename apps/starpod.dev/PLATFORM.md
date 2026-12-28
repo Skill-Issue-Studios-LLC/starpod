@@ -342,8 +342,11 @@ deploy progress shows in the bar.
 a Starpod site that has a cast of its own, once, run by us. It works out who
 hosted which run of episodes, uploads photos and logos through the checks the
 settings page makes, and keeps what the draft already says. It prints every
-change and what it couldn't place, and saves nothing without `--apply`. It
-never publishes or removes anyone, and running it again changes nothing.
+change and what it couldn't place, and saves nothing without `--apply`. With
+it, the draft as it was is first written to a file in `.data/`. It
+never publishes or removes anyone. Apply it once, before anyone edits the show
+in Studio: it can't tell what was removed there from what is missing, so a
+second run puts back removed guests, absent hosts and sponsorships.
 
 1. Make the show in Studio from its feed, and close its settings page.
 2. Get the site's cast as JSON (`CastSchema`). `castFile()` sites have it. For

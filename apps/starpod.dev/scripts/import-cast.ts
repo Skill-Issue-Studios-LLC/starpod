@@ -6,8 +6,8 @@
 // <images> is a folder or web address with people/ and sponsors/ in it, as a
 // Starpod site's src/img has. Prints what would change; only --apply uploads
 // the pictures and saves the draft. It never publishes.
-import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { CastSchema } from 'starpod/cast';
@@ -158,6 +158,10 @@ if (!changed) {
   };
   const now = await getShow(show.id);
   if (!now || !sameSettings(now.draft, show.draft)) stop('\nSomeone changed the draft meanwhile. Nothing was saved: run it again.');
+  const backup = resolve(`.data/${slug}-draft-${Date.now()}.json`);
+  await mkdir('.data', { recursive: true });
+  await writeFile(backup, JSON.stringify(show.draft, null, 2));
+  console.log(`\nThe draft as it was is in ${backup}`);
   if (!(await saveDraft(show.id, show.ownerId, next))) stop('\nThe show changed hands meanwhile. Nothing was saved.');
   console.log(`\nSaved to the draft, with ${uploaded.size} pictures. It isn’t published: look it over in settings and press Publish.`);
 }
