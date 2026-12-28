@@ -1354,6 +1354,10 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* Room for a g or y to hang below the last line (0.06em), short of the
+     letters of a line clamped away (0.16em). It takes no space. */
+  margin-block-end: -0.1em;
+  padding-block-end: 0.1em;
   text-decoration: none;
   transition: color 300ms var(--ease-out);
 }

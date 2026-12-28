@@ -1373,3 +1373,28 @@ test('a pause shows how far the episode got, and one near its start leaves the I
   await expect(cards(page)).toHaveCount(0);
   await expect(chip).toContainText('0');
 });
+
+test("a title's last line shows its g and y whole, and none of a line it cuts", async ({ page }) => {
+  // The font's descenders hang below its tight lines, where the title clips.
+  await page.goto('/');
+  const title = page.locator('.xp-title a').first();
+  await expect(title).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const { cut, descender, nextLine } = await title.evaluate((link) => {
+    const style = getComputedStyle(link);
+    const text = document.createElement('canvas').getContext('2d')!;
+    text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const ink = text.measureText('dfghjklpqyT');
+    const line = parseFloat(style.lineHeight);
+    const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = ink;
+    const baseline = (line - ascent - descent) / 2 + ascent;
+    // All from the bottom of the last line.
+    return {
+      cut: parseFloat(style.paddingBottom),
+      descender: baseline + ink.actualBoundingBoxDescent - line,
+      nextLine: baseline - ink.actualBoundingBoxAscent
+    };
+  });
+  expect(cut).toBeGreaterThanOrEqual(descender);
+  expect(cut).toBeLessThanOrEqual(nextLine);
+});
