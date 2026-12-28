@@ -19,15 +19,14 @@ const stripHtml = (html: string) =>
     .trim();
 
 /**
- * A guid or title as fingerprints spell it: `007` is `7` and `3.10` is `3.1`,
- * as in those already saved. Another spelling would rebuild those shows' sites.
+ * Saved fingerprints spell a numeric id as fast-xml-parser 4 read it: `007`
+ * is `7` and `3.10` is `3.1`. Another spelling rebuilds that show's site.
  */
 const inFingerprint = (id: string) => (id && Math.abs(Number(id)) < 1e15 ? String(Number(id)) : id);
 
 /** Parses feed XML. Throws when it is not an RSS feed with a channel title. */
 export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId'> {
   const { format, title, description, image, author, people, items } = parseStarpodFeed(xml);
-  // Starpod reads an Atom feed's entries, but not their audio.
   if (format !== 'rss' || !title) throw new Error('Not an RSS feed with a channel title.');
   const [latest] = items;
   return {

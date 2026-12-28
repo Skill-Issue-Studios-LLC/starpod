@@ -66,7 +66,6 @@ test('a new episode changes the fingerprint', () => {
   expect(after).not.toBe(before);
 });
 
-// Each is how a fingerprint already saved spells the id: another spelling rebuilds that show's site.
 test.each([
   ['Buzzsprout-20291256', 'Buzzsprout-20291256'],
   ['https://example.com/?p=1&#038;b=2', 'https://example.com/?p=1&b=2'],
@@ -78,7 +77,7 @@ test.each([
   ['0x1F', '31'],
   ['12345678901234567', '12345678901234567'],
   ['', 'Two']
-])('the newest episode’s guid %s is %s in the fingerprint', (guid, spelled) => {
+])('a saved fingerprint spells the guid %s as %s', (guid, spelled) => {
   const xml = channelXml.replace('<guid>ep-2</guid>', `<guid isPermaLink="false">${guid}</guid>`);
   expect(parseFeed(xml, 'u').fingerprint).toBe(`${spelled}:2`);
 });
