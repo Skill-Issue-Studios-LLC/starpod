@@ -1044,6 +1044,16 @@ test.describe('the stage, split', () => {
     const box = (await divider.boundingBox())!;
     const y = box.y + 100;
     await page.evaluate(() => {
+      // A steady hand, however slow the machine: an event every 16ms.
+      let at = performance.now();
+      for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+        addEventListener(
+          type,
+          (event) =>
+            Object.defineProperty(event, 'timeStamp', { value: (at += 16) }),
+          true
+        );
+      }
       // The throw's whole flight, stepped through as the hand lets go.
       addEventListener('pointerup', () => {
         const script = document.querySelector('.stage-script')!;
