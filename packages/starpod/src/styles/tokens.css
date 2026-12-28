@@ -54,7 +54,7 @@
     0 24px 60px -18px oklch(20% 0.07 290 / 0.45);
 
   --font-ui: var(--astro-font-familjen), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-ui);
+  --font-display: var(--astro-font-afacad), var(--font-ui);
   --font-voice-0: var(--astro-font-archivo), var(--font-ui);
   --font-voice-1: var(--astro-font-young-serif), ui-serif, Georgia, serif;
 

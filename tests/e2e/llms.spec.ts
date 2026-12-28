@@ -1,4 +1,4 @@
-import { episodes, FEED_ONLY_WORDS } from '../fixture-site/feed/episodes';
+import { episodes, FEED_ONLY_WORDS, show } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 test.describe('llms.txt', () => {
@@ -12,6 +12,7 @@ test.describe('llms.txt', () => {
     expect(body).toContain('## When To Use This Site');
     expect(body).toContain('## Developer Resources');
     expect(body).toContain('/openapi.json');
+    expect(body).toContain(`- [${show.funding.label}](${show.funding.url})`);
   });
 });
 

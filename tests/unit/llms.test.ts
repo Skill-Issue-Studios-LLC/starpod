@@ -219,6 +219,30 @@ describe('LLM Utilities', () => {
       expect(result).toContain('episode-1.html.md');
     });
 
+    it('links to where listeners can support the show, as plain words', () => {
+      const funding = { label: 'Join [the] club', url: 'https://example.com/join' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join \\[the\\] club](https://example.com/join)\n'
+      );
+    });
+
+    it('keeps the whole address of a support link with parentheses', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join(us)?a=)' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join\\(us\\)?a=\\))\n'
+      );
+    });
+
+    it('keeps a support link whose query would read as an entity', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join?a=1&b=2&copy;=3' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join?a=1&b=2\\&copy;=3)\n'
+      );
+    });
+
     it('uses site URL when provided', () => {
       const siteUrl = new URL('https://podcast.example.com');
       const result = generateLlmsTxt(

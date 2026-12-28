@@ -82,6 +82,18 @@ test('a long word in the name wraps inside the sidebar', async ({ page }) => {
   expect(await spill(page.locator('.rail .show-sponsor-name'), '.show-sponsor')).toBeLessThanOrEqual(0);
 });
 
+test('a short sidebar drops the hosts, not the sponsor, and still fits', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/about');
+  const rail = page.locator('.rail');
+  await expect(rail.locator('.show-sponsor')).toBeVisible();
+  await expect(rail.locator('.rail-hosts')).toBeHidden();
+  expect(await rail.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+
+  await page.locator('.rail-toggle').click();
+  await expect(rail.locator('.rail-hosts')).toBeVisible();
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

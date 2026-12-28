@@ -89,6 +89,20 @@
     }
   }
 
+  /* On a short screen the open rail has no room for the hosts as well, unless
+     the playing island has taken the sponsor's place. */
+  @media (max-height: 840px) {
+    :root:not(
+        [data-island='rail'],
+        [data-rail-form='icons'],
+        [data-rail='collapsed']:not([data-rail-form])
+      )
+      .rail-in:has(.show-sponsor)
+      .rail-hosts {
+      display: none;
+    }
+  }
+
   /* The playing island takes the sponsor's room unless there is enough for
      both. */
   @media (max-height: 1060px) {
@@ -199,12 +213,10 @@
   max-width: 12ch;
   color: var(--on-media);
   font-family: var(--font-display);
-  font-size: clamp(2.1rem, 1.2rem + 2.8vw, 4rem);
-  font-stretch: 72%;
-  font-weight: var(--font-weight-extrabold);
+  font-size: var(--text-display);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-snug);
-  line-height: 0.95;
-  text-transform: uppercase;
+  line-height: 1;
 }
 
 .sponsor-band-photo .sponsor-band-blurb {
@@ -242,7 +254,7 @@
   color: var(--on-media);
 }
 
-/* No photo: the name set large, the way the live script sets its line. */
+/* No photo: the name set large. */
 .sponsor-band-type .sponsor-band-copy {
   display: grid;
   gap: 14px;
@@ -253,9 +265,10 @@
   align-items: center;
   gap: 0.28em;
   color: var(--ink);
-  font-size: clamp(2.2rem, 1rem + 4.6vw, 5rem);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 1.1rem + 5vw, 5.5rem);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-snug);
   line-height: 1;
 }
 

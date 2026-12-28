@@ -194,6 +194,10 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/episodes/[page].json.ts'
   },
   {
+    pattern: '/api/chapters/[episode].json',
+    entrypoint: 'api/chapters/[episode].json.ts'
+  },
+  {
     pattern: '/api/cues/[episode].json',
     entrypoint: 'api/cues/[episode].json.ts'
   },
@@ -463,14 +467,24 @@ export default function starpod(
           // elements on separate lines, which Starpod's markup relies on.
           compressHTML: true,
           fonts: [
-            // UI and display.
+            // Everything you read or operate.
             {
               provider: fontProviders.google(),
               name: 'Familjen Grotesk',
               cssVariable: '--astro-font-familjen',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
+              weights: ['400 700']
+            },
+            // The titles.
+            {
+              provider: fontProviders.google(),
+              name: 'Afacad',
+              cssVariable: '--astro-font-afacad',
+              formats: ['woff2'],
+              styles: ['normal'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 700']
             },
             // One face per voice in the live transcript. Archivo's width axis
@@ -481,7 +495,7 @@ export default function starpod(
               cssVariable: '--astro-font-archivo',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 900'],
               options: {
                 experimental: { variableAxis: { wdth: [[62, 125]] } }
@@ -493,7 +507,7 @@ export default function starpod(
               cssVariable: '--astro-font-young-serif',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400']
             }
           ],
