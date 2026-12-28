@@ -158,6 +158,45 @@ describe("an item's text", () => {
   it('keeps episode 0', () => {
     expect(itemOf('<itunes:episode>0</itunes:episode>').itunes_episode).toBe(0);
   });
+
+  it('keeps a title that reads as a number as the feed writes it', () => {
+    expect(itemOf('<title>3.10</title>').title).toBe('3.10');
+    expect(
+      itemOf('<media:group><media:title>3.10</media:title></media:group>').title
+    ).toBe('3.10');
+  });
+
+  it('has no number from an episode field that is not one', () => {
+    expect(itemOf('<itunes:episode>S01E02</itunes:episode>').itunes_episode).toBeUndefined();
+  });
+
+  it('gives the episode type in lower case', () => {
+    expect(itemOf('<itunes:episodeType>Trailer</itunes:episodeType>').itunes_episodeType).toBe(
+      'trailer'
+    );
+  });
+});
+
+describe('the show', () => {
+  const show = (tags: string) => parseFeed(`<rss><channel>${tags}<item/></channel></rss>`);
+
+  it('has its title and description as text, whatever they look like', () => {
+    expect(show('<title>1865</title>').title).toBe('1865');
+    const { description, title } = show(
+      '<title xml:lang="en">Tea</title><description xml:lang="en">About tea</description>'
+    );
+    expect([title, description]).toEqual(['Tea', 'About tea']);
+  });
+
+  it('has the first artwork with an address', () => {
+    const itunes = '<itunes:image href="https://x.test/a.jpg"/><itunes:image href="https://x.test/b.jpg"/>';
+    expect(show(itunes).image).toBe('https://x.test/a.jpg');
+    expect(show(`<image><url/></image>${itunes}`).image).toBe('https://x.test/a.jpg');
+    expect(show(`<image><url>https://x.test/c.jpg</url></image>${itunes}`).image).toBe(
+      'https://x.test/c.jpg'
+    );
+    expect(show('').image).toBe('');
+  });
 });
 
 it('leaves out enclosures without an address', () => {
@@ -254,7 +293,7 @@ describe("an item's chapters", () => {
     expect(
       chaptersOf(
         `<podcast:chapters><url>5</url></podcast:chapters><podcast:chapters url=" https://example.com/c.json "/>
-        <psc:chapters><psc:chapter start="0"><title>7</title></psc:chapter><psc:chapter title="Two starts"><start>1</start><start>2</start></psc:chapter><psc:chapter start="60" title="Kept"/></psc:chapters>`
+        <psc:chapters><psc:chapter start="0"><title>7</title><title>8</title></psc:chapter><psc:chapter title="Two starts"><start>1</start><start>2</start></psc:chapter><psc:chapter start="60" title="Kept"/></psc:chapters>`
       )
     ).toEqual({ url: 'https://example.com/c.json', inline: [{ start: 60, title: 'Kept' }] });
   });

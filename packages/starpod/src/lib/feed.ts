@@ -17,8 +17,9 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
 };
 
 // Text even when it reads as a number: a guid must stay as the feed writes
-// it ("007", 22 digits), since listeners' saved positions are kept under it.
-const TEXT_ONLY = new Set(['guid', 'podcast:funding', 'podcast:person']);
+// it ("007", 22 digits), since listeners' saved positions are kept under it,
+// and so must a title ("3.10").
+const TEXT_ONLY = new Set(['guid', 'media:title', 'podcast:funding', 'podcast:person', 'title']);
 
 const parser = new XMLParser({
   attributeNamePrefix: '',
@@ -150,10 +151,14 @@ export function parseFeed(xml: string) {
   const channel = list(root)[0] ?? {};
 
   return {
-    title: channel.title ?? '',
-    description: channel.description ?? '',
+    title: textIn(channel.title) ?? '',
+    description: textIn(channel.description) ?? '',
     link: channel.link?.href ?? channel.link,
-    image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    image:
+      [
+        ...list(channel.image).map(({ url }) => textIn(url)),
+        ...list(channel['itunes:image']).map(({ href }) => href)
+      ].find(Boolean) ?? '',
     funding: list(channel['podcast:funding']).map((tag) => ({
       label: textIn(tag),
       url: tag?.url
@@ -161,13 +166,12 @@ export function parseFeed(xml: string) {
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      // A field rss-to-json kept only when it was there and not empty.
-      const field = (name: string): Node => item[name] || undefined;
-      // The same for one read for its text, which may be the number 0.
+      // A field's text, which may be the number 0; undefined when it is empty.
       const textField = (name: string): Node => {
         const found = text(item[name]);
         return found === '' ? undefined : found;
       };
+      const number = textField('itunes:episode');
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
@@ -190,12 +194,13 @@ export function parseFeed(xml: string) {
         ].filter((enclosure) => enclosure.url),
         // Show notes are text even when they read as a number.
         content_encoded: textIn(item['content:encoded']),
-        podcast_transcript: field('podcast:transcript'),
+        podcast_transcript: list(item['podcast:transcript']).filter(({ url }) => url),
         itunes_summary: textField('itunes:summary'),
         itunes_duration: textField('itunes:duration'),
-        itunes_episode: textField('itunes:episode'),
-        itunes_episodeType: textField('itunes:episodeType'),
-        itunes_image: field('itunes:image')
+        // Only a number numbers it: not "S01E02".
+        itunes_episode: typeof number === 'number' ? number : undefined,
+        itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
+        itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
     })
   };

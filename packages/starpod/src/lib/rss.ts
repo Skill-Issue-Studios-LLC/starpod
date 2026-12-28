@@ -115,22 +115,11 @@ const TranscriptSchema = object({
 
 // A feed may list zero, one, or several transcripts per episode. Prefer a JSON
 // transcript (Flightcast's format), then VTT, then whatever comes first.
-function pickTranscript(
-  transcript:
-    | { url: string; type?: string }
-    | Array<{ url: string; type?: string }>
-    | undefined
-) {
-  if (!transcript) {
-    return undefined;
-  }
-
-  const list = Array.isArray(transcript) ? transcript : [transcript];
-
+function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
   return (
-    list.find((t) => t.type?.toLowerCase().includes('json')) ??
-    list.find((t) => t.type?.toLowerCase().includes('vtt')) ??
-    list[0]
+    transcripts.find((t) => t.type?.toLowerCase().includes('json')) ??
+    transcripts.find((t) => t.type?.toLowerCase().includes('vtt')) ??
+    transcripts[0]
   );
 }
 
@@ -210,9 +199,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
         description: optional(Text),
         itunes_summary: optional(Text),
         content_encoded: optional(string()),
-        podcast_transcript: optional(
-          union([TranscriptSchema, array(TranscriptSchema)])
-        ),
+        podcast_transcript: array(TranscriptSchema),
         itunes_duration: optional(
           pipe(union([number(), string()]), transform(toSeconds)),
           0
