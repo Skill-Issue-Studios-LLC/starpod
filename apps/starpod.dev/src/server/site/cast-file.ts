@@ -1,6 +1,6 @@
 import type { Cast } from 'starpod/cast';
 
-import { castOf, type Person, personId, type Sponsor, sponsorsOf } from '../cast';
+import { castOf, type Person, personId, type Sponsor, sponsorLinkOn, sponsorsOf } from '../cast';
 import type { FeedEpisode } from '../feed';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -51,7 +51,11 @@ export function castFileOf(
     appearances,
     sponsors: sponsors.map((s) => ({ id: s.id, name: s.name, url: s.url, img: s.logo })),
     sponsorships: episodes.flatMap((episode) =>
-      (sponsored.get(episode.id) ?? []).map((sponsorId) => ({ episode: episode.id, sponsorId }))
+      (sponsored.get(episode.id) ?? []).map((sponsorId) => ({
+        episode: episode.id,
+        sponsorId,
+        url: sponsorLinkOn(sponsors.find((s) => s.id === sponsorId)!, episode.id)
+      }))
     )
   };
 }
