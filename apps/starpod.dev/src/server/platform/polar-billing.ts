@@ -169,7 +169,7 @@ export function polarBilling(options: {
         return status === 'open' || status === 'confirmed' ? payable : 'over';
       } catch (error) {
         // The replica Polar answers from doesn't have one opened just now yet.
-        if (error instanceof errors.ResourceNotFound) return payable;
+        if (error instanceof errors.ResourceNotFound && payable === 'payable') return payable;
         if (longOver) return 'over';
         throw error;
       }

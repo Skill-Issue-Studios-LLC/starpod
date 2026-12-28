@@ -126,6 +126,10 @@ async function ownersSubscriptions({ id, ownerId, plan }: Show): Promise<HeldSub
  * has them now. One that has ended, or is set to end with its period, is
  * neither: whoever cancels may subscribe again. Nor can one be a second that
  * was sold before a show had one checkout at a time.
+ *
+ * Any that has ended is saved as ended: an earlier try may have revoked it
+ * and then failed to save that. An end is final, so a lagging lookup can't
+ * be wrong about one.
  */
 async function firstAndSecond(
   showId: string
@@ -134,7 +138,10 @@ async function firstAndSecond(
   if (!show) return undefined;
   const seen = seenBy(show.plan);
   if (Object.keys(seen).length < 2) return undefined;
-  const [first, ...later] = (await ownersSubscriptions(show))
+  const held = await ownersSubscriptions(show);
+  const ends = held.flatMap((s) => s.changes.filter((c) => c.type === 'ended'));
+  if (ends.length > 0) await apply(showId, ends, show.ownerId);
+  const [first, ...later] = held
     .filter((s) => s.willBill)
     .sort((a, b) => a.boughtAt - b.boughtAt || (a.id < b.id ? -1 : 1));
   const second = later.find((s) => s.revocableAsSecond);

@@ -240,6 +240,15 @@ describe('one checkout', () => {
     expect(polar.opened).toHaveLength(1);
   });
 
+  test('opens none for an hour after its time if Polar’s lookup lacks it', async () => {
+    await press();
+    polar.replica = { subs: [], opened: [] };
+    hoursLater(24.5);
+    await expect(press()).rejects.toThrow();
+    hoursLater(1);
+    expect((await press()).checkout).toBe('https://polar.example/cs_2');
+  });
+
   describe('long over, while Polar can’t say how it stands', () => {
     const longOver = async () => {
       await press();
@@ -474,6 +483,23 @@ describe('a second payment that still gets through', () => {
     expect(await deliver(second)).toBe(503);
     polar.onRevoke = undefined;
     expect(await deliver(second)).toBe(204);
+    expect(polar.revoked).toEqual(['sub_2']);
+    expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
+  });
+
+  test('is canceled, and a paused first is the plan again, though saving that failed at first', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const metadata = await checkoutMetadata();
+    await deliver(polar.sell('sub_1', metadata));
+    const paused = polar.change('sub_1', 'paused', { status: 'paused' });
+    polar.sell('sub_2', metadata);
+    const { revoke } = polar.subscriptions;
+    vi.spyOn(polar.subscriptions, 'revoke').mockImplementationOnce(async (sub) => {
+      await revoke(sub);
+      throw new Error('the answer was lost');
+    });
+    expect(await deliver(paused)).toBe(503);
+    expect(await deliver(paused)).toBe(204);
     expect(polar.revoked).toEqual(['sub_2']);
     expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
   });
