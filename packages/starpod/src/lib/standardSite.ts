@@ -15,6 +15,13 @@
 
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
+// Each request's, body included. A build does without the records rather than
+// wait for a server that stalls.
+const REQUEST_TIMEOUT_MS = 10_000;
+
+const get = (url: string | URL) =>
+  fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+
 interface PlcService {
   id?: string;
   type?: string;
@@ -23,7 +30,7 @@ interface PlcService {
 
 async function resolvePds(did: string): Promise<string> {
   if (did.startsWith('did:plc:')) {
-    const res = await fetch(`https://plc.directory/${did}`);
+    const res = await get(`https://plc.directory/${did}`);
     if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
     const doc = (await res.json()) as { service?: PlcService[] };
     const pds = doc.service?.find(
@@ -37,7 +44,7 @@ async function resolvePds(did: string): Promise<string> {
 
   if (did.startsWith('did:web:')) {
     const domain = did.replace('did:web:', '');
-    const res = await fetch(`https://${domain}/.well-known/did.json`);
+    const res = await get(`https://${domain}/.well-known/did.json`);
     if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
     const doc = (await res.json()) as { service?: PlcService[] };
     const pds = doc.service?.find(
@@ -64,7 +71,7 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
     url.searchParams.set('limit', '100');
     if (cursor) url.searchParams.set('cursor', cursor);
 
-    const res = await fetch(url);
+    const res = await get(url);
     if (!res.ok) {
       throw new Error(`Failed to list standard.site documents: ${res.status}`);
     }

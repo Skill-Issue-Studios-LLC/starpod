@@ -29,7 +29,7 @@ const parser = new XMLParser({
   textNodeName: '$text'
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- parsed XML has any shape
+// Parsed XML has any shape.
 type Node = any;
 
 const list = (value: Node): Array<Node> =>

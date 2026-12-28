@@ -9,3 +9,10 @@ export const CONTACT_LIMITS = {
   email: 254,
   message: 4000
 } as const;
+
+/**
+ * How long the server waits for Discord, and the form for the server. The
+ * form's covers the upload, a cold start and the server's own wait, so it
+ * doesn't give up on a message that is still being delivered.
+ */
+export const CONTACT_TIMEOUTS_MS = { delivery: 10_000, form: 25_000 } as const;

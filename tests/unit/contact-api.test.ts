@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CONTACT_TIMEOUTS_MS } from 'starpod/src/lib/contact';
 import { ALL, POST } from 'starpod/src/pages/api/contact';
 
 type ApiContext = Parameters<typeof POST>[0];
@@ -142,6 +143,31 @@ describe('contact API', () => {
     const body = await response.json();
     expect(body.error.code).toBe('delivery_failed');
     expect(body.error.hint).toBeTruthy();
+  });
+
+  it('does not claim a message was lost when Discord never answers', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK', 'https://discord.example.com/webhook');
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) => {
+      queueMicrotask(() => deadline.abort());
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason))
+      );
+    });
+
+    const response = await POST(postContext(validForm()));
+    timeout.mockRestore();
+
+    expect(response.status).toBe(504);
+    const body = await response.json();
+    expect(body.error.code).toBe('delivery_unconfirmed');
+    expect(body.message).toBe('Your message may not have been delivered');
+  });
+
+  it('gives up on Discord well before the form gives up on it', () => {
+    const { delivery, form } = CONTACT_TIMEOUTS_MS;
+    expect(form).toBeGreaterThanOrEqual(delivery + 10_000);
   });
 
   it('returns JSON success when delivery works', async () => {

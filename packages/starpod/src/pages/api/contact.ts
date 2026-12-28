@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { jsonError } from '../../lib/api-errors';
-import { CONTACT_LIMITS } from '../../lib/contact';
+import { CONTACT_LIMITS, CONTACT_TIMEOUTS_MS } from '../../lib/contact';
 
 export const prerender = false;
 
@@ -65,9 +65,11 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.delivery);
   try {
     const webhookResponse = await fetch(import.meta.env.DISCORD_WEBHOOK, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json'
       },
@@ -99,6 +101,14 @@ export const POST: APIRoute = async ({ request }) => {
       throw new Error(`Webhook responded with ${webhookResponse.status}`);
     }
   } catch {
+    if (signal.aborted) {
+      return jsonError(
+        504,
+        'delivery_unconfirmed',
+        'Your message may not have been delivered',
+        'Delivery took too long to confirm. Sending again may deliver it twice; the hosts’ links on /contact also reach them.'
+      );
+    }
     return jsonError(
       502,
       'delivery_failed',

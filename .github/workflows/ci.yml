@@ -26,13 +26,10 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies
         run: pnpm install
-      - name: Run linting
-        run: pnpm lint
-      - name: Run Astro check
-        run: pnpm astro check
-      # Checked on its own: its content collections aren't the root site's.
-      - name: Run starpod.dev's Astro check
-        run: pnpm --filter starpod.dev exec astro check
+      # Lint, then type-check the root and starpod.dev, whose content
+      # collections aren't the root site's.
+      - name: Lint and check types
+        run: pnpm check
 
   unit:
     timeout-minutes: 10

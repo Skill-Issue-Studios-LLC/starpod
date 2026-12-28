@@ -50,13 +50,17 @@ const WAIT_FOR_SITE = process.env.WAIT_FOR_SITE === 'true';
 
 const PAGE_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
 const PAGE_WAIT_INTERVAL_MS = 15 * 1000;
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 async function waitForPage(url: string) {
   const deadline = Date.now() + PAGE_WAIT_TIMEOUT_MS;
 
   for (;;) {
     try {
-      const response = await fetch(url, { method: 'HEAD' });
+      const response = await fetch(url, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
       if (response.ok) {
         return;
       }
@@ -128,7 +132,9 @@ async function main() {
   );
 
   // Fetch episodes from RSS
-  const response = await fetch(starpodConfig.rssFeed);
+  const response = await fetch(starpodConfig.rssFeed, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
   if (!response.ok) {
     throw new Error(`Fetching ${starpodConfig.rssFeed} failed: ${response.status}`);
   }
