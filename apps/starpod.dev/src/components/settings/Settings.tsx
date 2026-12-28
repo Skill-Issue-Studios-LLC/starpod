@@ -217,7 +217,7 @@ export default function Settings(props: SettingsProps) {
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   // Every field, labeled or not (such as the Apple ID behind the site's app banner).
   const unpublished = published ? !sameSettings(published, draft) : false;
-  const problems = useMemo(() => draftProblems(draft), [draft]);
+  const problems = useMemo(() => draftProblems(draft, props.episodes), [draft, props.episodes]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
 

@@ -106,7 +106,12 @@ test('draft problems name the field to fix', () => {
   expect(draftProblems({ ...draft, links: [{ label: 'About', href: '/about' }] })).toEqual([]);
   expect(draftProblems({ ...draft, rssFeed: 'not a url' }).map((p) => p.field)).toEqual(['rssFeed']);
   const acme = { id: 'acme', name: 'Acme', url: 'https://acme.example', logo: null, episodes: ['e1'], links: { e1: 'nope' } };
-  expect(draftProblems({ ...draft, sponsors: [acme] }).map((p) => p.field)).toEqual(['sponsors.acme.links.e1']);
+  const sponsored = { ...draft, sponsors: [acme] };
+  expect(draftProblems(sponsored).map((p) => p.field)).toEqual(['sponsors.acme.links.e1']);
+  // It names the episode, and one that has left the feed stops nothing.
+  const listed = (id: string) => [{ id, title: 'Oolong', published: 0, people: [] }];
+  expect(draftProblems(sponsored, listed('e1'))[0]?.message).toContain('Acme’s link on “Oolong”');
+  expect(draftProblems(sponsored, listed('e2'))).toEqual([]);
 });
 
 test('changes are listed in the settings page’s words', () => {
