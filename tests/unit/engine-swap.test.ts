@@ -85,3 +85,39 @@ describe('choosing Watch, while hls.js is still on its way', () => {
     expect(media.paused).toBe(false);
   });
 });
+
+describe('going from an hls.js video to another episode', () => {
+  const next = {
+    ...episode,
+    id: 'next',
+    audio: { src: 'https://cdn.example/next.mp3', type: 'audio/mpeg' },
+    video: undefined
+  };
+
+  async function watchThenPlayNext(emptiesCurrentSrc: boolean) {
+    const { media, state } = player;
+    media.emptiesCurrentSrc = emptiesCurrentSrc;
+    state.setMedium('watch');
+    await videoArrives();
+    expect(media.paused).toBe(false);
+
+    state.playEpisode(next);
+    expect(media.src).toBe(next.audio.src);
+  }
+
+  it('asks for play at once in Firefox, where nothing is left to replace', async () => {
+    await watchThenPlayNext(true);
+    expect(player.media.paused).toBe(false);
+
+    await loads();
+    expect(player.media.paused).toBe(false);
+  });
+
+  it('asks for play once the episode is ready elsewhere', async () => {
+    await watchThenPlayNext(false);
+    expect(player.media.paused).toBe(true);
+
+    await loads();
+    expect(player.media.paused).toBe(false);
+  });
+});

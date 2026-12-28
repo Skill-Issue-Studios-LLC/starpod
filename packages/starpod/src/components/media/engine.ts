@@ -87,7 +87,7 @@ interface Load {
    */
   at: number;
   linkedStart: number | undefined;
-  readonly replaces: boolean;
+  replaces: boolean;
   hls: Hls | null;
   /** Handed on from source to source: a failure soon after it is final. */
   lastRetry: { id: string; when: number } | undefined;
@@ -100,7 +100,7 @@ const loading = () => !load?.ready || load.id !== currentEpisode.peek()?.id;
  * begin() (in loadSource), and a play the swap cuts short, or a pause it
  * causes, says nothing about what the visitor wants.
  */
-const swapping = () => Boolean(load?.replaces && !load.ready && !load.failed);
+const swapping = () => Boolean(load?.replaces && !load.ready);
 const startAt = () => load?.at ?? 0;
 
 /** A failed source is reloaded once; another failure this soon stays stopped. */
@@ -133,6 +133,7 @@ function recover(source = load) {
   if (source.lastRetry?.id === episode.id && now - source.lastRetry.when < RETRY_WINDOW_MS) {
     // Stopped: the next Play loads it again (a failed element refuses play()
     // until a new load).
+    source.replaces = false;
     isPlaying.value = false;
     return;
   }
@@ -349,7 +350,7 @@ async function loadSource(episode: PlayableEpisode, medium: Medium) {
     failed: false,
     at: moment ?? left ?? resumePoint(episode.id),
     linkedStart: moment ?? last?.linkedStart,
-    replaces: Boolean(video.currentSrc) || swapping(),
+    replaces: swapping(),
     hls: null,
     lastRetry: previous?.lastRetry
   };
@@ -361,9 +362,11 @@ async function loadSource(episode: PlayableEpisode, medium: Medium) {
   }
   waitAt(source.at);
   delete video.dataset.ready;
+  // Asked only now: Firefox empties currentSrc when hls.js lets go.
   if (video.currentSrc) {
     // The old source's pause on the way out is not the visitor's. Paused
     // now, it can't play on past `at` while hls.js loads.
+    source.replaces = true;
     video.pause();
   }
   if (!sameEpisode && video.currentSrc) {
