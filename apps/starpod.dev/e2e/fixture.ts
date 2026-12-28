@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 import { respond } from '../../../tests/fixture-site/feed/routes.mjs';
 import { previewBridge } from '../../hosted-site/preview-bridge.mjs';
@@ -52,6 +52,35 @@ export async function signIn(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expect.poll(() => latestLink(email)).toBeTruthy();
   await page.goto(latestLink(email)!);
+}
+
+// SHOTS=<dir> saves each state at desktop and phone width, for looking at them.
+export const shot = async (page: Page, name: string, target?: Locator) => {
+  if (!process.env.SHOTS) return;
+  const before = page.viewportSize()!;
+  for (const [size, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await target?.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size}.png` });
+  }
+  await page.setViewportSize(before);
+};
+
+/** Takes a new account's show from its feed to the settings page, its first preview built. */
+export async function createShow(page: Page, feedUrl: string, email: string) {
+  const slug = `errors-${Date.now()}`;
+  await signIn(page, email);
+  await hydrated(page);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
+  await page.getByRole('button', { name: 'Find my show' }).click();
+  await page.getByLabel('Your site’s address').fill(slug);
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create my site' }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
+  await hydrated(page);
+  await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
+  return slug;
 }
 
 export const test = base.extend<{ feedUrl: string }>({
