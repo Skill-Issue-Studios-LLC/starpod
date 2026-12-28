@@ -1,15 +1,3 @@
-/**
- * Plays the player in random order. Each order is a new visit: taps, links,
- * seeks, sources that load late or fail, and another tab, in an order nobody
- * chose. After every step the player is compared with a small model of what
- * the listener asked for, by what a listener can tell: playing or not, the
- * place, the clock and the saved place.
- *
- * A failure prints its seed and the shortest order that still goes wrong.
- *
- *   ORDERS=20000 pnpm exec vitest run tests/unit/engine-order.test.ts   more orders of each mix
- *   SEED=1234 pnpm exec vitest run tests/unit/engine-order.test.ts      one again
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FakeHlsModule, FakeMedia, settled } from './fake-media';
@@ -18,7 +6,8 @@ const ORDERS = Number(process.env.ORDERS ?? 400);
 const SEED = process.env.SEED ? Number(process.env.SEED) : undefined;
 
 const FEED_LENGTH = 1000;
-/** Every episode's saved place, whatever the player keeps it with. */
+const RESUMES_AFTER_SECONDS = 30;
+const RETRY_WINDOW_MS = 10_000;
 const PLACE = 'starpod:pos:';
 
 const show = (id: string, length: number, video?: { src: string; type: string }) => ({
@@ -26,7 +15,6 @@ const show = (id: string, length: number, video?: { src: string; type: string })
   title: id,
   episodeNumber: '1',
   duration: FEED_LENGTH,
-  /** How long its files really are. */
   length,
   audio: { src: `https://cdn.example/${id}.mp3`, type: 'audio/mpeg' },
   video
@@ -34,18 +22,15 @@ const show = (id: string, length: number, video?: { src: string; type: string })
 const EPISODES = {
   file: show('file', FEED_LENGTH, { src: 'https://cdn.example/file.mp4', type: 'video/mp4' }),
   stream: show('stream', FEED_LENGTH, { src: 'https://cdn.example/stream.m3u8', type: 'application/x-mpegURL' }),
-  // Its file is shorter than its feed says, so it ends, and a link can name a time past its end.
   short: show('short', 300)
 };
 type Id = keyof typeof EPISODES;
 const IDS = Object.keys(EPISODES) as Id[];
 const lengthOf = (src: string) => EPISODES[IDS.find((id) => src.includes(`/${id}.`))!].length;
 
-/** A step's numbers are drawn up front, so an order means the same with other steps left out. */
 interface Step {
   kind: Kind;
   id: Id;
-  /** Somewhere every episode has. */
   at: number;
   by: -15 | 30;
   medium: 'watch' | 'listen';
@@ -76,7 +61,6 @@ const SAYS = {
 type Kind = keyof typeof SAYS;
 const say = (step: Step) => SAYS[step.kind](step);
 
-/** Which steps an order is made of. One named twice comes up twice as often. */
 const MIXES: Record<string, Kind[]> = {
   'sources that load late or fail': [
     'play', 'play', 'line', 'scrub', 'skip', 'medium', 'browserPause', 'browserSeek',
@@ -100,7 +84,6 @@ function orderOf(seed: number, kinds: Kind[]): Step[] {
   let id = pick(IDS);
   return Array.from({ length: 3 + (seed % 16) }, () => {
     const start = 60 + upTo(300);
-    // Mostly the same episode again, so that more happens to it than being swapped.
     id = pick([id, id, id, ...IDS]);
     return {
       kind: pick(kinds),
@@ -114,15 +97,12 @@ function orderOf(seed: number, kinds: Kind[]): Step[] {
   });
 }
 
-/** Lets go of what the last visit's player listens to on the page. */
 let leave = new AbortController();
 
-/** A new visit: the player as a page that has just loaded starts it. */
 async function visit() {
   leave.abort();
   leave = new AbortController();
   localStorage.clear();
-  // Spies remember their calls, and so every player before this one.
   vi.clearAllMocks();
   vi.resetModules();
   const media = new FakeMedia(lengthOf);
@@ -140,33 +120,28 @@ interface Fault {
   what: string;
 }
 
-/** Play an order through. Returns the first thing a listener would call wrong, if any. */
 const play = (steps: Step[]) =>
   visitWith(steps).catch((error: Error): Fault => ({ rule: 'error', what: error.message }));
 
 async function visitWith(steps: Step[]): Promise<Fault | undefined> {
   const { engine, hls, media, offerMoment, state } = await visit();
 
-  // What the listener asked for, and so what they expect.
   let id: Id | undefined;
   let playing = false;
   let at = 0;
   let offer: { id: Id; start: number; end?: number } | undefined;
   let clip: { start: number; end: number; phase: 'playing' | 'over' | 'through' } | undefined;
-  /** `at` is where a link said, which the file may turn out not to have. */
   let fromLink = false;
+  let ownPlaceBeforeLink = 0;
   let medium: Step['medium'] = 'watch';
   let queue: Id[] = [];
-  /** The listener has moved in this episode since its place was last saved elsewhere. */
   let moved = false;
-  /** Every place in each episode that was the listener's own. */
   const own = new Map(IDS.map((each) => [each, new Set([0])]));
   const failedAt = new Map<Id, number>();
   let withdraw: (() => void) | undefined;
 
   const savedAt = (of: Id) => Number(localStorage.getItem(PLACE + of) ?? 0);
-  // Under half a minute in, an episode starts over.
-  const resume = (of: Id) => (savedAt(of) > 30 ? savedAt(of) : 0);
+  const resume = (of: Id) => (savedAt(of) > RESUMES_AFTER_SECONDS ? savedAt(of) : 0);
   const waitsForHls = () => id === 'stream' && medium === 'watch' && !hls.arrived;
   const ready = () => media.ready && !media.error && !waitsForHls();
   const over = () => ready() && at >= EPISODES[id!].length;
@@ -185,6 +160,7 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     const { end, start } = offer!;
     clip = end === undefined ? undefined : { start, end, phase: 'playing' };
     offer = undefined;
+    ownPlaceBeforeLink = resume(id!);
     at = start;
     fromLink = true;
     moved = !clip;
@@ -227,7 +203,6 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     }
   };
 
-  /** The page hears of everything so far. */
   const deliver = async () => {
     await media.deliver();
     if (!id || !ready()) {
@@ -235,13 +210,12 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     }
     if (fromLink && at >= EPISODES[id].length) {
       clip = undefined;
-      at = resume(id);
+      at = ownPlaceBeforeLink;
     }
     fromLink = false;
     if (Math.abs(media.time - at) < 0.05) {
       at = media.time;
     }
-    // Past its clip's end, the place is the listener's own again.
     if (clip?.phase === 'through' && at > clip.end) {
       clip = undefined;
     }
@@ -255,7 +229,6 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     }
   };
 
-  /** Each step, done to the player and to what the listener expects. False: it can't happen now. */
   const act: Record<Kind, (step: Step) => unknown> = {
     play(step) {
       if (id !== step.id) {
@@ -315,10 +288,8 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       state.enqueue(EPISODES[step.id]);
     },
     link({ id: to, link }) {
-      // The player has a bug here: a link past the end of a file it has loaded already
-      // starts the episode over, and loses its saved place. Let these in with its fix.
-      const pastLoaded = id === to && link.start >= EPISODES[to].length;
-      if ((playing && id === to) || pastLoaded) {
+      const knownBugLinkPastTheEndOfALoadedFile = id === to && link.start >= EPISODES[to].length;
+      if ((playing && id === to) || knownBugLinkPastTheEndOfALoadedFile) {
         return false;
       }
       withdraw?.();
@@ -341,10 +312,8 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       await deliver();
     },
     async browserSeek(step) {
-      // The player has a bug here: Play forgets this seek in a stream that failed for good.
-      // Let these in with its fix.
-      const failed = !playing && failedAt.has(id!);
-      if (!id || !ready() || media.waiting || failed) {
+      const knownBugPlayForgetsASeekAfterGivingUp = !playing && failedAt.has(id!);
+      if (!id || !ready() || media.waiting || knownBugPlayForgetsASeekAfterGivingUp) {
         return false;
       }
       goTo(step.at);
@@ -352,7 +321,6 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       await deliver();
     },
     async load() {
-      // hls.js, then a source, then the place it starts from.
       for (let wait = 0; wait < 3; wait++) {
         arrive();
         await deliver();
@@ -365,18 +333,18 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       if (!media.src || media.error || waitsForHls() || at >= EPISODES[id!].length) {
         return false;
       }
-      const from = savedAt(id!);
+      const tooEarlyToResume = savedAt(id!);
       if (!hls.fail()) {
         media.fail();
       }
       await deliver();
-      // Failing at 0:00, it may go on from a place too early to resume.
-      if (at === 0 && state.currentTime.value === from) {
-        at = from;
+      const mayGoOnFromThere = at === 0 && tooEarlyToResume <= RESUMES_AFTER_SECONDS;
+      if (mayGoOnFromThere && state.currentTime.value === tooEarlyToResume) {
+        at = tooEarlyToResume;
       }
-      // One failure is tried again. Another so soon may stop the player.
-      if (Date.now() - (failedAt.get(id!) ?? -Infinity) < 10_000) {
-        playing &&= state.isPlaying.value;
+      const mayGiveUp = Date.now() - (failedAt.get(id!) ?? -Infinity) < RETRY_WINDOW_MS;
+      if (mayGiveUp && !state.isPlaying.value) {
+        playing = false;
       }
       failedAt.set(id!, Date.now());
     },
@@ -424,6 +392,9 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       if (!own.get(each)!.has(savedAt(each))) {
         return { rule: 'saved place', what: `"${each}" is saved at ${savedAt(each)}, where the listener never was` };
       }
+      if (savedAt(each) > 1) {
+        own.get(each)!.delete(0);
+      }
     }
     if (!id || media.waiting) {
       return;
@@ -441,8 +412,9 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
     if (media.paused === playing) {
       return { rule: 'play or pause', what: `"${id}" ${playing ? 'stands still' : 'plays on'}` };
     }
-    // (0:00 is saved only once it plays on: a source that starts there has nowhere to seek.)
-    if (!playing && moved && at > 0 && !clip && !media.seeking && Math.abs(savedAt(id) - at) > 1.01) {
+    const stoppedAtOwnPlace = !playing && moved && !clip && !media.seeking;
+    const savedOnlyOncePlayed = at === 0;
+    if (stoppedAtOwnPlace && !savedOnlyOncePlayed && Math.abs(savedAt(id) - at) > 1.01) {
       return { rule: 'saved place', what: `"${id}" is left at ${at}, and saved at ${savedAt(id)}` };
     }
   };
@@ -455,7 +427,6 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
       return fault;
     }
   }
-  // In the end everything arrives, and the player plays what it was asked to.
   await act.load(steps[0]!);
   const fault = check();
   if (fault) {
@@ -470,7 +441,6 @@ async function visitWith(steps: Step[]): Promise<Fault | undefined> {
   }
 }
 
-/** The shortest order, by leaving steps out, that still breaks the same rule. */
 async function shortest(steps: Step[], { rule }: Fault): Promise<Step[]> {
   for (let out = 0; out < steps.length; out++) {
     const without = steps.filter((_, index) => index !== out);
@@ -498,7 +468,7 @@ afterEach(() => {
   history.replaceState({}, '', '/');
 });
 
-describe.each(Object.entries(MIXES))('in any order: %s', (_mix, kinds) => {
+describe.each(Object.entries(MIXES))('in any order: %s', (mix, kinds) => {
   it('plays what the listener asked for', { timeout: ORDERS * 100 + 5000 }, async () => {
     const seeds = SEED === undefined ? Array.from({ length: ORDERS }, (_, index) => index + 1) : [SEED];
     for (const seed of seeds) {
@@ -507,7 +477,8 @@ describe.each(Object.entries(MIXES))('in any order: %s', (_mix, kinds) => {
       if (fault) {
         const short = await shortest(steps, fault);
         const { what } = (await play(short))!;
-        expect.fail(`SEED=${seed}: ${what}\n${short.map((step, index) => `  ${index + 1}. ${say(step)}`).join('\n')}`);
+        const order = short.map((step, index) => `  ${index + 1}. ${say(step)}`).join('\n');
+        expect.fail(`${what}\n${order}\nAgain: SEED=${seed} pnpm exec vitest run tests/unit/engine-order.test.ts -t '${mix}'`);
       }
     }
   });

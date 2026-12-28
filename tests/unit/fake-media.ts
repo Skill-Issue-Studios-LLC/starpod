@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
 
-/** Everything waiting on a promise runs, as it does between two of a browser's tasks. */
 export const settled = () => new Promise<void>((done) => setImmediate(done));
 
 const named = (name: string) => Object.assign(new Error(name), { name });
@@ -23,14 +22,11 @@ export class FakeMedia {
   time = 0;
 
   private currentSrc = '';
-  /** Nothing to load: the element was made, or left, without a source. */
   private empty = true;
   private plays: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
-  /** Where a source still loading was told to start. */
   private start = 0;
   private tasks: Array<{ event: string; run?: () => void; settles?: () => void }> = [];
 
-  /** `lengthOf`: how long the file at an address is, in seconds. */
   constructor(private lengthOf: (src: string) => number) {}
 
   get src() {
@@ -45,12 +41,10 @@ export class FakeMedia {
     return this.ready && this.time >= this.duration;
   }
 
-  /** Events the page has yet to hear. */
   get waiting() {
     return this.tasks.length > 0;
   }
 
-  /** Stand in for the <video> that `make` creates. */
   async within<T>(make: () => T | Promise<T>): Promise<T> {
     const create = document.createElement.bind(document);
     const spy = vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
@@ -97,7 +91,6 @@ export class FakeMedia {
     this.tasks.push({ event, run, settles });
   }
 
-  /** Takes the play() promises made so far, to settle them all. */
   private takePlays(error?: Error) {
     const plays = this.plays.splice(0);
     return () => plays.forEach(({ resolve, reject }) => (error ? reject(error) : resolve()));
@@ -142,7 +135,6 @@ export class FakeMedia {
     return played;
   }
 
-  /** Paused, by the page or by the browser's own controls. */
   pause() {
     if (!this.paused) {
       this.paused = true;
@@ -162,7 +154,6 @@ export class FakeMedia {
     }
   }
 
-  /** Sent to a time, by the page or by the browser's own controls. */
   seek(to: number) {
     if (!this.ready) {
       this.start = to;
@@ -173,7 +164,6 @@ export class FakeMedia {
     this.queue('seeking');
   }
 
-  /** The network brings what the element waits for: its source, or the place it was sent to. */
   arrive() {
     if (this.seeking) {
       this.land();
@@ -199,13 +189,11 @@ export class FakeMedia {
     this.finish();
   }
 
-  /** The source fails for good. */
   fail() {
     this.error = { code: 4 };
     this.queue('error', undefined, this.takePlays(named('NotSupportedError')));
   }
 
-  /** Plays on for a second. False when it stood still. */
   second() {
     if (!this.ready || this.paused || this.error) {
       return false;
@@ -232,7 +220,6 @@ export class FakeMedia {
     }
   }
 
-  /** The page hears of everything that has happened, one task at a time. */
   async deliver() {
     await settled();
     let left = 100;
@@ -267,7 +254,6 @@ export class FakeHlsModule {
     this.arrival.resolve();
   }
 
-  /** The stream fails for good, if one is playing: hls.js says so, and the element does not. */
   fail() {
     const { attached } = this;
     attached?.('hlsError', { fatal: true });
