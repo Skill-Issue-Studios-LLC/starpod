@@ -948,6 +948,15 @@ test.describe('the stage, split', () => {
     // A double-click goes to the other end.
     await divider.dblclick({ position: { x: 0, y: 100 } });
     await at(66);
+    // From the middle, to the widest picture.
+    await divider.focus();
+    await page.keyboard.press('ArrowLeft');
+    await at(52);
+    await expect
+      .poll(() => divider.evaluate((el) => el.getAnimations().length))
+      .toBe(0);
+    await divider.dblclick({ position: { x: 0, y: 100 } });
+    await at(66);
   });
 
   test('a divider thrown outward past its last stop keeps room for the transcript', async ({
