@@ -17,6 +17,7 @@ import {
   updateShow
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
+import { codeVersion, pinCode } from './code';
 import { readEpisodes } from './feed';
 import { releaseLock, waitForLock } from './lock';
 import type { Deployment, Publication, Show, ShowSettings } from './model';
@@ -25,7 +26,7 @@ import { DASHBOARD_ORIGIN, platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
 import { failedRebuild, retryDue, sameInputs, tellOwner } from './rebuilds';
 import { siteFiles } from './site/files';
-import type { SiteFile } from './platform/types';
+import { CodeUnavailable, type SiteFile } from './platform/types';
 
 /** Where the show is served: its live domain, else its starpod subdomain. */
 export async function siteUrl(show: Show): Promise<string> {
@@ -87,9 +88,9 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   let files: SiteFile[];
   try {
     projectId = await projectOf(show);
-    const { episodes } = await readEpisodes(settings.rssFeed);
+    const [{ episodes }, code] = await Promise.all([readEpisodes(settings.rssFeed), pinCode(show.code)]);
     // It counts no visitors: the owner may not have seen the switch yet.
-    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN, code }, { ...settings, analytics: false }, episodes);
   } catch (error) {
     // Nothing was sent, so nothing counts.
     await deleteDeployment(reserved);
@@ -120,7 +121,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
 /**
  * Publishes the show: the given settings, the draft by default, or, given
  * `rebuilds` (the publication they came from, null for none recorded),
- * the published ones again for a new episode or address. It needs a plan
+ * the published ones again for a new episode, address or commit. It needs a plan
  * that may go live, and publishes once the build is ready: see
  * refreshDeployment. `check` runs as the last thing before a rebuild is
  * recorded, under the submit lock, and stops it by throwing.
@@ -135,9 +136,10 @@ export async function deploy(
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
   if (!canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
-  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
+  const [{ episodes, fingerprint }, pinned] = await Promise.all([readEpisodes(settings.rssFeed), pinCode(show.code)]);
+  const code = pinned && codeVersion(pinned);
   let url = await siteUrl(show);
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, code: pinned }, settings, episodes);
 
   // Production is checked and recorded under the show's submit lock, and
   // recorded as pending before the host hears of it, so a rebuild's check
@@ -173,14 +175,14 @@ export async function deploy(
     }
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, code: pinned }, settings, episodes);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
     const failed = rebuilds === undefined ? undefined : failedRebuild(deployments, seq)?.failed;
-    // A new episode or address may be what fixes it, so its waits start over.
-    const failedBefore = failed && { count: sameInputs(failed, { fingerprint, siteUrl: url }) ? failed.count : 0 };
-    const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(failedBefore && { failedBefore }) };
+    // A new episode, address or commit may be what fixes it, so its waits start over.
+    const failedBefore = failed && { count: sameInputs(failed, { fingerprint, siteUrl: url, code }) ? failed.count : 0 };
+    const publishes = { seq, build, settings, siteUrl: url, fingerprint, ...(code && { code }), ...(failedBefore && { failedBefore }) };
     const pending: Deployment = { ...startDeployment(pendingId(token), target, new Date()), publishes };
     await saveDeployment(show.id, pending);
     // Still ours, renewed: a holder that stalled past the lease must not
@@ -395,12 +397,15 @@ export async function syncWithPlan(showId: string): Promise<void> {
 
 /**
  * Rebuilds a live show whose site is out of date: its published feed has a
- * new episode, its address changed since its published build (a domain
- * went live or was removed, and that rebuild failed), or production serves
+ * new episode, its own code a new commit, its address changed since its
+ * published build (a domain went live or was removed, and that rebuild
+ * failed), or production serves
  * something else, such as the offline page, and it may go live again. The fingerprint and address are saved only once
  * the build is ready, so a failed build is tried again on a later pass: each
- * failure in a row waits longer (retryDue), unless there is a newer episode
- * or address to build or the site is offline, and the owner is told once.
+ * failure in a row waits longer (retryDue), unless there is a newer episode,
+ * commit or address to build or the site is offline, and the owner is told once.
+ * While the code host can't say what the latest commit is, the site stays as
+ * it is: it is never rebuilt without its code.
  */
 export async function redeployIfStale(showId: string, fingerprint: string) {
   const show = await getShow(showId);
@@ -408,15 +413,23 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   // One rebuild at a time: the next pass looks again once it settles.
   const deployments = await deploymentsOf(showId);
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
+  let code: string | undefined;
+  try {
+    code = show.code ? codeVersion({ repo: show.code.repo, sha: await platform.code.headOf(show.code) }) : undefined;
+  } catch (error) {
+    if (!(error instanceof CodeUnavailable)) throw error;
+    console.error(`[publish] left ${show.slug} as it is: ${error.message}`);
+    return null;
+  }
   const url = await siteUrl(show);
   const { replaced, offline } = await outOfPlace(show, deployments);
-  const moved = replaced || show.publication?.siteUrl !== url;
+  const moved = replaced || show.publication?.siteUrl !== url || show.publication.code !== code;
   if (show.feed.fingerprint === fingerprint && !moved) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
     // Resend may take a minute to answer, and the other shows and the domains need the pass's time.
     waitUntil(tellOwner(show, last, offline));
-    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
+    if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url, code }, Date.now())) return null;
   }
   return rebuildPublished(show);
 }
