@@ -8,10 +8,11 @@ import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
-import type { Deployment, Plan, ShowSettings } from '../../server/model';
+import type { Deployment, Plan, ShowSettings, SiteCode } from '../../server/model';
 import { useAutosave } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import CodeSection from './CodeSection';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
 import NavigationSection from './NavigationSection';
@@ -55,6 +56,8 @@ export type SettingsProps = {
   view: string;
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
+  /** For staff only: the show's own code, if it has any. */
+  staff: { code: SiteCode | null } | null;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -266,7 +269,7 @@ export default function Settings(props: SettingsProps) {
             </a>
           ) : (
           <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
-            {SECTIONS.map(([id, label]) => (
+            {[...SECTIONS, ...(props.staff ? [['code', 'Code'] as const] : [])].map(([id, label]) => (
               <a
                 key={id}
                 href={`#${id}`}
@@ -386,6 +389,7 @@ export default function Settings(props: SettingsProps) {
           onSubscribe={() => builds.start('production')}
           claimUrl={props.claimUrl}
         />
+        {props.staff && <CodeSection showId={show.id} code={props.staff.code} />}
         </div>
 
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
