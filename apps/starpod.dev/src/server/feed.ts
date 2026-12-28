@@ -8,6 +8,7 @@ import { parseFeed as parseStarpodFeed } from 'starpod/src/lib/feed.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
+import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 
 const parser = new XMLParser({
@@ -174,16 +175,6 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
     .toSorted((a, b) => a.published - b.published);
 }
 
-const AppleSearch = v.object({
-  results: v.array(
-    v.object({
-      collectionId: v.number(),
-      collectionName: v.optional(v.string()),
-      feedUrl: v.optional(v.string())
-    })
-  )
-});
-
 const sameFeed = (a: string, b: string) =>
   a.replace(/^https?:\/\//, '').replace(/\/$/, '') === b.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
@@ -194,18 +185,12 @@ const sameFeed = (a: string, b: string) =>
  */
 async function findAppleId(title: string, url: string): Promise<string | undefined> {
   try {
-    const search = new URL('https://itunes.apple.com/search');
-    search.search = new URLSearchParams({ term: title, media: 'podcast', entity: 'podcast', limit: '25' }).toString();
-    const response = await fetch(search, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return undefined;
-    const { results } = v.parse(AppleSearch, await response.json());
-    const named = results.filter(
-      (result) => result.collectionName?.toLowerCase() === title.toLowerCase()
-    );
-    const match =
-      results.find((result) => result.feedUrl && sameFeed(result.feedUrl, url)) ??
-      (named.length === 1 ? named[0] : undefined);
-    return match && String(match.collectionId);
+    const listed = await platform.directory.search(title);
+    const named = listed.filter((show) => show.title.toLowerCase() === title.toLowerCase());
+    return (
+      listed.find((show) => show.feedUrl && sameFeed(show.feedUrl, url)) ??
+      (named.length === 1 ? named[0] : undefined)
+    )?.appleId;
   } catch {
     // Apple is a nicety; a show without it is still a show.
     return undefined;
