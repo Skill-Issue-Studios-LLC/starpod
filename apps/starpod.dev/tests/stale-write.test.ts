@@ -4,10 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
-import { hue, type Deployment } from '../src/server/model';
+import { hue, type Deployment, type Show } from '../src/server/model';
 
-// Checks of one build that overlap: the host answers one of them late, after
-// another has already recorded what became of the build.
 const migrations = resolve('drizzle');
 let store: typeof import('../src/server/db/store');
 let publish: typeof import('../src/server/publish');
@@ -55,7 +53,7 @@ async function lostAnswer(id: string, rebuild: Partial<typeof publishes & { fail
     projectId: `prj_${id}`,
     claimToken: null,
     plan: { state: 'active', subscriptionId: 'sub_1' }
-  });
+  } as Show);
   const pending: Deployment = {
     state: 'building',
     id: `pending:${id}`,
@@ -117,7 +115,6 @@ test('an owner whose rebuild worked isn’t told that it failed', async () => {
   const mail = vi.spyOn(platform.mailer, 'sendRebuildFailing');
   await publish.refreshDeployment(pending.id);
 
-  // The next hourly pass, with another episode out.
   expect(await publish.redeployIfStale('worked', 'g:3')).toMatchObject({ state: 'building' });
   await Promise.all(left.splice(0));
   expect(mail).not.toHaveBeenCalled();

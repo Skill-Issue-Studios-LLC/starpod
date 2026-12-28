@@ -109,19 +109,15 @@ test('deployments and domains come back as their unions', async () => {
     target: 'preview',
     startedAt: '2026-12-08T00:00:00.000Z'
   });
-  const ready = { state: 'ready', id: 'd1', target: 'preview', url: 'https://d1.example' } as const;
-  expect(await store.moveDeployment('d1', 'building', ready)).toBe(true);
+  await store.moveDeployment('d1', 'building', {
+    state: 'ready',
+    id: 'd1',
+    target: 'preview',
+    url: 'https://d1.example'
+  });
   expect(await store.deploymentsOf('s1')).toEqual([
     { state: 'ready', id: 'd1', target: 'preview', url: 'https://d1.example' }
   ]);
-
-  // It has settled, so nothing decided while it was building still lands.
-  const failed = { state: 'error', id: 'd1', target: 'preview', message: 'm' } as const;
-  expect(await store.moveDeployment('d1', 'building', failed)).toBe(false);
-  await expect(store.saveDeployment('s1', failed)).rejects.toThrow();
-  expect(await store.deploymentsOf('s1')).toEqual([ready]);
-  expect(await store.moveDeployment('gone', 'building', { ...failed, id: 'gone' })).toBe(false);
-  expect(await store.getDeployment('gone')).toBeUndefined();
 
   const records = [{ type: 'A' as const, name: '@', value: '76.76.21.21' }];
   await store.addDomain('s1', 'fixture.fm', { state: 'awaiting_dns', records });
@@ -131,6 +127,21 @@ test('deployments and domains come back as their unions', async () => {
     since: expect.any(Date),
     domain: { state: 'awaiting_dns', records }
   });
+});
+
+test('a build changes only from the state it was read in', async () => {
+  await store.saveShow({ ...show, id: 'moves', slug: 'moves' });
+  const build = { id: 'd2', target: 'preview' } as const;
+  const ready = { ...build, state: 'ready', url: 'https://d2.example' } as const;
+  const failed = { ...build, state: 'error', message: 'm' } as const;
+  await store.saveDeployment('moves', { ...build, state: 'building', startedAt: '2026-12-08T00:00:00.000Z' });
+  expect(await store.moveDeployment('d2', 'building', ready)).toBe(true);
+  expect(await store.moveDeployment('d2', 'building', failed)).toBe(false);
+  await expect(store.saveDeployment('moves', failed)).rejects.toThrow();
+  expect(await store.deploymentsOf('moves')).toEqual([ready]);
+  await store.deleteDeployment('d2');
+  expect(await store.moveDeployment('d2', 'building', failed)).toBe(false);
+  expect(await store.getDeployment('d2')).toBeUndefined();
 });
 
 describe('claim links', () => {

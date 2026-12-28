@@ -284,8 +284,8 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
     await publishIfNewer(showId, deployment.publishes);
   }
   if (await moveDeployment(id, deployment.state, next)) return next;
-  // Another check settled it meanwhile, or found it on the host and recorded
-  // it under the host's ID: that build is the one to answer for.
+  // Settled or deleted meanwhile, or recorded under the host's ID: answer
+  // with what it is now.
   return refreshDeployment((await recordedAs(showId, id)) ?? id);
 }
 

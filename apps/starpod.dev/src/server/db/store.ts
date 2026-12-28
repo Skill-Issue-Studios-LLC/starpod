@@ -105,7 +105,7 @@ const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan 
 /** A plan change: one that leaves trial spends any claim link, so the link ends with the trial. */
 const planChange = (plan: Plan) => ({ ...planColumns(plan), ...(plan.state === 'trial' ? {} : { claimToken: null }) });
 
-/** Writes the whole show, uncounted: for staff's, and fixtures. Changes go through updateShow. */
+/** Writes the whole show, uncounted: for staff's, and fixtures. */
 export async function saveShow(show: Show): Promise<void> {
   const row = { ...show, ...planColumns(show.plan) };
   await db
@@ -114,7 +114,7 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// The rest have writes of their own: changePlan, saveDraft, publishIfNewer and saveTold.
+// The plan, the draft and the publication have guarded writes of their own.
 export type ShowChange = Partial<Pick<Show, 'feed' | 'projectId'>>;
 
 /**
@@ -215,7 +215,7 @@ export async function changePlan(id: string, change: (plan: Plan) => Plan, owner
   }
 }
 
-/** Records a new build. One already recorded changes only through moveDeployment. */
+/** Records a new build, and throws if it is already recorded. */
 export async function saveDeployment(
   showId: string,
   deployment: Deployment
