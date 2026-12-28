@@ -8,6 +8,8 @@ const CLAIM = /^\/api(\/claim\/[^/]+)$/;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
+  // The error page keeps the failed address, whose session lookup may be what failed.
+  if (context.routePattern === '/500') return next();
   const page = APP.test(pathname);
   if (!page && !API.test(pathname)) {
     return next();
