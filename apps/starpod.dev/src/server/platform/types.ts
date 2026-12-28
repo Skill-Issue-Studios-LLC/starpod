@@ -85,8 +85,11 @@ export type HeldSubscription = {
   changes: PlanEvent[];
 };
 
-/** `payable` includes one whose payment is under way: Polar's page shows that, and lets the customer try again. */
-export type CheckoutState = { state: 'payable' | 'over' } | { state: 'paid'; subscriptionId: string | null };
+/**
+ * `payable` includes one whose payment is under way: Polar's page shows that,
+ * and lets the customer try again. `taken` is paid, or was being paid when its time ran out.
+ */
+export type CheckoutState = 'payable' | 'taken' | 'over';
 
 /** The request is not signed by the billing provider: whoever sent it, it is not an event. */
 export class BadSignature extends Error {}
@@ -101,6 +104,8 @@ export interface Billing {
     cancelUrl: string;
   }): Promise<Omit<Checkout, 'ownerId'>>;
   checkoutState(checkout: Checkout): Promise<CheckoutState>;
+  /** The subscription this checkout sold for the show, as an event read now; null while there is none. */
+  boughtWith(showId: string, checkout: Checkout): Promise<BillingEvent | null>;
   /**
    * The event a webhook request carries, or null for ones we ignore. Throws
    * BadSignature when the billing provider didn't sign it; any other error

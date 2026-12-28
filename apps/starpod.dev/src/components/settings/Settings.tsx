@@ -293,7 +293,8 @@ export default function Settings(props: SettingsProps) {
             <p class="display text-xl text-ink">We haven’t heard about your payment yet</p>
             <p class="max-w-prose text-[15px] text-soft">
               If you paid, you don’t need to pay again. Polar can take up to half an hour to tell us. Your plan starts by
-              itself when it does, and then you can press Publish. If it hasn’t started by then,{' '}
+              itself when it does, and then you can press Publish. If it hasn’t started by then, press Start Standard: we ask
+              Polar about your payment and don’t charge you twice. If that doesn’t help,{' '}
               <a class="text-aqua underline-offset-4 hover:underline" href={mail(`My payment for ${show.slug} is not confirmed`)}>
                 email us
               </a>

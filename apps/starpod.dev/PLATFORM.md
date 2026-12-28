@@ -147,9 +147,17 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
   failed, or its 24 hours are up. Polar can't list checkouts by metadata, and
-  its lookup may not have a new one yet, so Studio remembers it. A paid one
-  leads to the page that waits for Polar's event, until its subscription has
-  ended. If a second payment still gets through, `keepFirst` keeps the
+  its lookup may not have a new one yet, so Studio remembers it. For a paid
+  one, Publish reads the subscription it sold from Polar (`boughtWith`) and
+  handles it as its event. That is the subscription whose `checkout_id` is the
+  checkout: the checkout's own `subscription_id` only names one it upgrades,
+  and is null here. So a lost event can't hold the owner up: the plan starts,
+  or, once the subscription has ended, a new checkout opens. Publish leads to
+  the page that waits for the event only while Polar's lookup lacks the
+  subscription. A payment still under way when its checkout's time runs out
+  is waited for an hour more. After that hour, a checkout that Polar can't be
+  asked about makes way too, if the show's subscriptions can be read and none
+  came from it. If a second payment still gets through, `keepFirst` keeps the
   subscription bought first (Polar's `created_at`, which never changes) and
   revokes the later one at once. The log names it, to refund by hand in Polar.
   It reads both again under the domain lock right before, and throws if the
@@ -162,8 +170,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   ```sql
   select slug, plan from show where (select count(*) from json_each(plan, '$.seen')) > 1;
   ```
-  A plan that has had no event since `seen` was added isn't in that list:
-  Polar's API lists every subscription with its `showId`.
+  That list misses two kinds of show: one whose plan has had no event since
+  `seen` was added, and one whose older subscription is from before `seen` and
+  was followed by a newer one before shows had one checkout, since the plan
+  then kept only the newer. Only Polar has those: list its live and paused
+  subscriptions, and look for a `showId` that comes up twice.
   Manage billing opens Polar's portal only when the subscription's
   customer has the owner's sign-in email, since the portal shows all of
   that customer's billing. `ownerId` isn't enough: Polar puts a checkout on

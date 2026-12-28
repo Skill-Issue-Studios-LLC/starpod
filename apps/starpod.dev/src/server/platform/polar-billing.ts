@@ -41,7 +41,7 @@ export type Subscriptions = {
   list(query: {
     metadata: { showId: string };
     product_id: string;
-    status: (Live | 'paused')[];
+    status?: (Live | 'paused')[];
     limit: number;
   }): Promise<{ items: PolarSubscription[] }>;
 };
@@ -52,6 +52,7 @@ type PolarSubscription = {
   created_at: string;
   modified_at: string | null;
   cancel_at_period_end?: boolean;
+  checkout_id?: string | null;
   metadata?: Record<string, unknown>;
 };
 
@@ -124,6 +125,9 @@ async function currentChange(
   return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
 
+/** How long a payment may still be under way once its checkout's time is up. */
+const LAST_PAYMENT_MS = 60 * 60_000;
+
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
 const STANDARD_PRODUCT = {
   production: '8a6c1b3c-b393-4660-b0e1-6a0111329e72',
@@ -156,16 +160,27 @@ export function polarBilling(options: {
     },
 
     async checkoutState({ id, expiresAt }) {
-      const payable = { state: Date.now() < expiresAt ? 'payable' : 'over' } as const;
+      const payable = Date.now() < expiresAt ? 'payable' : 'over';
+      const longOver = Date.now() >= expiresAt + LAST_PAYMENT_MS;
       try {
-        const { status, subscription_id } = await polar.checkouts.get(id, { timeout: 10 });
-        if (status === 'succeeded') return { state: 'paid', subscriptionId: subscription_id };
-        return status === 'open' || status === 'confirmed' ? payable : { state: 'over' };
+        const { status } = await polar.checkouts.get(id, { timeout: 10 });
+        if (status === 'succeeded') return 'taken';
+        if (status === 'confirmed' && payable === 'over' && !longOver) return 'taken';
+        return status === 'open' || status === 'confirmed' ? payable : 'over';
       } catch (error) {
         // The replica Polar answers from doesn't have one opened just now yet.
         if (error instanceof errors.ResourceNotFound) return payable;
+        if (longOver) return 'over';
         throw error;
       }
+    },
+
+    async boughtWith(showId, { id }) {
+      const product = STANDARD_PRODUCT[options.environment];
+      const { items } = await subscriptions.list({ metadata: { showId }, product_id: product, limit: 100 });
+      // The checkout's own subscription_id only names one it upgrades.
+      const sold = items.find((s) => s.checkout_id === id);
+      return sold ? currentChange(subscriptions, product, v.parse(SubscriptionEvent.entries.data, sold)) : null;
     },
 
     async parseWebhook(request) {

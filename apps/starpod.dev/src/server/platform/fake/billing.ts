@@ -29,6 +29,12 @@ export function payFakeCheckout(id: string): Session | undefined {
   return session;
 }
 
+/** The event of a subscription as it is now: only its end, once revoked. */
+const asItStands = (event: BillingEvent): BillingEvent =>
+  fakeRevoked().includes(event.subscriptionId)
+    ? { ...event, changes: [{ type: 'ended', subscriptionId: event.subscriptionId }] }
+    : event;
+
 /** The subscriptions revoked so far. */
 export const fakeRevoked = (): string[] => readJson(FILE, empty).revoked ?? [];
 
@@ -43,8 +49,12 @@ export const fakeBilling: Billing = {
   },
   async checkoutState({ id }) {
     const session = readJson(FILE, empty).sessions[id];
-    if (!session) return { state: 'over' };
-    return session.paidAt ? { state: 'paid', subscriptionId: session.event.subscriptionId } : { state: 'payable' };
+    if (!session) return 'over';
+    return session.paidAt ? 'taken' : 'payable';
+  },
+  async boughtWith(_showId, { id }) {
+    const session = readJson(FILE, empty).sessions[id];
+    return session?.paidAt ? asItStands(session.event) : null;
   },
   /** A fake webhook body is `{ "checkout": "<session id>" }`. */
   async parseWebhook(request) {

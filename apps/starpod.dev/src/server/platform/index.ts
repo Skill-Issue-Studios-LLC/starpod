@@ -37,6 +37,9 @@ const noBilling: Billing = {
   checkoutState: async () => {
     throw new Error('Billing is not set up.');
   },
+  boughtWith: async () => {
+    throw new Error('Billing is not set up.');
+  },
   readSubscriptions: async () => {
     throw new Error('Billing is not set up.');
   },

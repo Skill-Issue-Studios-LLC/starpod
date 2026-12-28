@@ -16,11 +16,12 @@ type Subscription = {
   status: string;
   started_at: string;
   created_at: string;
-  modified_at: string;
+  modified_at: string | null;
   cancel_at_period_end: boolean;
+  checkout_id: string;
   metadata: Metadata;
 };
-type Checkout = { id: string; url: string; status: string; expires_at: string; subscription_id: string | null; metadata: Metadata };
+type Checkout = { id: string; url: string; status: string; expires_at: string; subscription_id: null; metadata: Metadata };
 
 const T = (minute: number) => new Date(Date.parse('2026-12-28T12:00:00Z') + minute * 60_000).toISOString();
 const hoisted = vi.hoisted(() => ({ polar: undefined as unknown }));
@@ -55,8 +56,8 @@ const polar = {
       if (!found) throw new errors.ResourceNotFound(404, { error: 'ResourceNotFound', detail: id });
       return { ...found };
     },
-    list: async ({ metadata, status }: { metadata: { showId: string }; status: string[] }) => ({
-      items: polar.answers().subs.filter((s) => s.metadata.showId === metadata.showId && status.includes(s.status)).map((s) => ({ ...s }))
+    list: async ({ metadata, status }: { metadata: { showId: string }; status?: string[] }) => ({
+      items: polar.answers().subs.filter((s) => s.metadata.showId === metadata.showId && (status?.includes(s.status) ?? true)).map((s) => ({ ...s }))
     }),
     revoke: async (id: string) => {
       polar.onRevoke?.();
@@ -67,16 +68,16 @@ const polar = {
     }
   },
   /** A subscription is sold, and its event is what this answers. */
-  sell(id: string, metadata: Metadata) {
+  sell(id: string, metadata: Metadata, checkout_id = `cs_for_${id}`) {
     const at = polar.tick();
-    polar.subs.push({ id, status: 'active', started_at: at, created_at: at, modified_at: at, cancel_at_period_end: false, metadata });
+    polar.subs.push({ id, status: 'active', started_at: at, created_at: at, modified_at: null, cancel_at_period_end: false, checkout_id, metadata });
     return polar.event('active', id);
   },
   pay(checkoutId: string) {
     const checkout = polar.opened.find((c) => c.id === checkoutId)!;
     const id = checkoutId.replace('cs_', 'sub_');
-    Object.assign(checkout, { status: 'succeeded', subscription_id: id });
-    return polar.sell(id, checkout.metadata);
+    checkout.status = 'succeeded';
+    return polar.sell(id, checkout.metadata, checkoutId);
   },
   change(id: string, type: string, change: Partial<Subscription>) {
     Object.assign(polar.subs.find((s) => s.id === id)!, change, { modified_at: polar.tick() });
@@ -141,6 +142,16 @@ const deliver = async (event: { type: string; data: object }) => {
 };
 const plan = async () => (await store.getShow(id))!.plan;
 
+const handOver = async (from: string, to: string) => {
+  const token = `tok-${id}-${to}`;
+  await store.setClaimToken(id, from, token);
+  await store.takeLock('domain', id, 'claiming');
+  expect(await store.claimShow(token, to, 'claiming')).toBeDefined();
+  await store.releaseLock('domain', id, 'claiming');
+};
+const hoursLater = (hours: number) => vi.useFakeTimers({ now: Date.now() + hours * 3_600_000, toFake: ['Date'] });
+/** The settings page, which waits for the plan to start, then publishes. */
+const waiting = () => `https://starpod.dev/app/${id}?subscribed=1`;
 const checkoutId = (url?: string) => url!.split('/').pop()!;
 const u1 = () => ({ showId: id, ownerId: 'u1' });
 const checkoutMetadata = async () => (await press(), polar.opened.at(-1)!.metadata);
@@ -172,10 +183,38 @@ describe('one checkout', () => {
     expect(polar.opened).toHaveLength(1);
   });
 
-  test('once paid, Publish waits for the event instead of selling again', async () => {
+  test('once paid, Publish waits for the event instead of selling again, while the lookup lacks the subscription', async () => {
     polar.pay(checkoutId((await press()).checkout));
-    expect((await press()).checkout).toBe(`https://starpod.dev/app/${id}?subscribed=1`);
+    polar.replica = { subs: [], opened: polar.opened };
+    expect((await press()).checkout).toBe(waiting());
+    expect(await plan()).toMatchObject({ state: 'trial' });
     expect(polar.opened).toHaveLength(1);
+  });
+
+  test('once paid, Publish starts the plan though the event never comes', async () => {
+    const event = polar.pay(checkoutId((await press()).checkout));
+    expect((await press()).checkout).toBe(waiting());
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_1' });
+    expect(await deliver(event)).toBe(204);
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_1' });
+    expect(polar.opened).toHaveLength(1);
+  });
+
+  test('once paid and paused, Publish says the plan changed though no event came', async () => {
+    polar.pay(checkoutId((await press()).checkout));
+    polar.change('sub_1', 'paused', { status: 'paused' });
+    expect(await press()).toMatchObject({ status: 409 });
+    expect(await plan()).toMatchObject({ state: 'paused', subscriptionId: 'sub_1' });
+  });
+
+  test('one that Publish read is still canceled once an earlier one’s event comes', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = polar.sell('sub_0', await checkoutMetadata());
+    polar.pay('cs_1');
+    expect((await press()).checkout).toBe(waiting());
+    expect(await deliver(first)).toBe(204);
+    expect(polar.revoked).toEqual(['sub_1']);
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_0' });
   });
 
   test.each(['expired', 'failed'])('one that has %s makes way for a new one', async (status) => {
@@ -184,26 +223,54 @@ describe('one checkout', () => {
     expect((await press()).checkout).toBe('https://polar.example/cs_2');
   });
 
-  test('one left in the middle of paying makes way once its time is up', async () => {
+  test('one being paid as its time runs out is waited for, and makes way an hour later', async () => {
     await press();
     polar.opened[0].status = 'confirmed';
-    vi.useFakeTimers({ now: Date.now() + 25 * 3_600_000, toFake: ['Date'] });
+    hoursLater(24.5);
+    expect((await press()).checkout).toBe(waiting());
+    hoursLater(1);
     expect((await press()).checkout).toBe('https://polar.example/cs_2');
   });
 
-  test('opens none while Polar can’t say how the saved one stands', async () => {
+  test.each([0, 24.5])('opens none while Polar can’t say how the saved one stands, %s hours on', async (hours) => {
     await press();
+    hoursLater(hours);
     vi.spyOn(polar.checkouts, 'get').mockRejectedValue(new Error('Polar is down'));
     await expect(press()).rejects.toThrow('Polar is down');
     expect(polar.opened).toHaveLength(1);
   });
 
+  describe('long over, while Polar can’t say how it stands', () => {
+    const longOver = async () => {
+      await press();
+      hoursLater(25);
+      vi.spyOn(polar.checkouts, 'get').mockRejectedValue(new Error('Polar is down'));
+    };
+
+    test('makes way for a new one', async () => {
+      await longOver();
+      expect((await press()).checkout).toBe('https://polar.example/cs_2');
+    });
+
+    test('is still the one if it sold a subscription', async () => {
+      await longOver();
+      polar.pay('cs_1');
+      expect((await press()).checkout).toBe(waiting());
+      expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_1' });
+      expect(polar.opened).toHaveLength(1);
+    });
+
+    test('opens none if the subscriptions can’t be read either', async () => {
+      await longOver();
+      vi.spyOn(polar.subscriptions, 'list').mockRejectedValue(new Error('Polar is down'));
+      await expect(press()).rejects.toThrow('Polar is down');
+      expect(polar.opened).toHaveLength(1);
+    });
+  });
+
   test('isn’t handed to a new owner', async () => {
     const theirs = await press();
-    await store.setClaimToken(id, 'u1', `tok-${id}`);
-    await store.takeLock('domain', id, 'claiming');
-    expect(await store.claimShow(`tok-${id}`, 'u2', 'claiming')).toBeDefined();
-    await store.releaseLock('domain', id, 'claiming');
+    await handOver('u1', 'u2');
     const mine = await press('u2');
     expect(mine.checkout).not.toBe(theirs.checkout);
     expect(polar.opened[1].metadata.ownerId).toBe('u2');
@@ -220,15 +287,60 @@ describe('one checkout', () => {
   });
 });
 
-test('whoever cancels can subscribe again once the first has ended', async () => {
-  await deliver(polar.pay(checkoutId((await press()).checkout)));
-  await deliver(polar.change('sub_1', 'revoked', { status: 'canceled' }));
-  expect(await plan()).toMatchObject({ state: 'canceled' });
-  const again = checkoutId((await press()).checkout);
-  expect(again).toBe('cs_2');
-  expect(await deliver(polar.pay(again))).toBe(204);
-  expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_2' });
-  expect(polar.revoked).toEqual([]);
+describe('an owner whose subscription has ended can subscribe again', () => {
+  const buysAgain = async () => {
+    const again = checkoutId((await press()).checkout);
+    expect(again).toBe('cs_2');
+    expect(checkoutId((await press()).checkout)).toBe(again);
+    expect(await deliver(polar.pay(again))).toBe(204);
+    expect(await plan()).toMatchObject({ state: 'active', subscriptionId: 'sub_2' });
+  };
+  const end = () => polar.change('sub_1', 'revoked', { status: 'canceled' });
+
+  test.each([0, 90 * 24])('%s hours later', async (hours) => {
+    await deliver(polar.pay(checkoutId((await press()).checkout)));
+    await deliver(end());
+    expect(await plan()).toMatchObject({ state: 'canceled' });
+    hoursLater(hours);
+    await buysAgain();
+    expect(polar.revoked).toEqual([]);
+  });
+
+  test('though the lookup still has it', async () => {
+    await deliver(polar.pay(checkoutId((await press()).checkout)));
+    polar.lag();
+    await deliver(end());
+    expect((await press()).checkout).toBe('https://polar.example/cs_2');
+    polar.replica = undefined;
+    await buysAgain();
+  });
+
+  test('though none of its events ever came', async () => {
+    polar.pay(checkoutId((await press()).checkout));
+    end();
+    await buysAgain();
+  });
+
+  test('after Studio canceled it as a second, and the first then ended', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const metadata = await checkoutMetadata();
+    await deliver(polar.sell('sub_0', metadata));
+    await deliver(polar.pay('cs_1'));
+    expect(polar.revoked).toEqual(['sub_1']);
+    await deliver(polar.change('sub_0', 'revoked', { status: 'canceled' }));
+    await buysAgain();
+  });
+
+  test('after paying for a show that was handed over, and getting it back', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await press();
+    await handOver('u1', 'u2');
+    await deliver(polar.pay('cs_1'));
+    expect(polar.revoked).toEqual(['sub_1']);
+    await deliver(polar.event('revoked', 'sub_1'));
+    await handOver('u2', 'u1');
+    await buysAgain();
+  });
 });
 
 describe('a second payment that still gets through', () => {
