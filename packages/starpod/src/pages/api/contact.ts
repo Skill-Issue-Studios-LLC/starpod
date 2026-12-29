@@ -1,9 +1,30 @@
 import type { APIRoute } from 'astro';
+import starpodConfig from 'virtual:starpod/config';
 
 import { jsonError } from '../../lib/api-errors';
 import { CONTACT_LIMITS } from '../../lib/contact';
 
 export const prerender = false;
+
+/** Where the layout's Hosts list links to the hosts, if any has a link. */
+const hostLinks = starpodConfig.hosts.some(
+  (host) => host.website ?? host.twitter ?? host.github
+)
+  ? 'the hosts’ links, under “Hosted by” in the sidebar or the More menu'
+  : undefined;
+
+/**
+ * For the site's owner, in the server's log. Never give it the webhook's URL,
+ * which is a secret, or anything the visitor wrote.
+ */
+const logFailure = (reason: string) =>
+  console.error(`[starpod] The contact form could not send a message: ${reason}`);
+
+/** Why a fetch failed, without its message, which can hold the URL. */
+const networkReason = (error: unknown) => {
+  const { name, cause } = error as Error & { cause?: { code?: unknown } };
+  return typeof cause?.code === 'string' ? cause.code : name;
+};
 
 export const POST: APIRoute = async ({ request }) => {
   let data: FormData;
@@ -57,14 +78,20 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   if (!import.meta.env.DISCORD_WEBHOOK) {
+    logFailure(
+      'DISCORD_WEBHOOK is not set. Set it to a Discord webhook URL, then build and deploy the site again.'
+    );
     return jsonError(
       500,
       'not_configured',
-      'The contact form is not configured on this deployment',
-      'Set the DISCORD_WEBHOOK environment variable, or reach the hosts via the links on /contact.'
+      hostLinks
+        ? `This form isn’t set up to send messages yet. Try ${hostLinks}.`
+        : 'This form isn’t set up to send messages yet, so trying again now won’t help.',
+      'The site’s owner needs to set the DISCORD_WEBHOOK environment variable, then build and deploy the site again.'
     );
   }
 
+  let failure: string | undefined;
   try {
     const webhookResponse = await fetch(import.meta.env.DISCORD_WEBHOOK, {
       method: 'POST',
@@ -96,14 +123,20 @@ export const POST: APIRoute = async ({ request }) => {
     });
 
     if (!webhookResponse.ok) {
-      throw new Error(`Webhook responded with ${webhookResponse.status}`);
+      failure = `Discord answered ${webhookResponse.status}`;
     }
-  } catch {
+  } catch (error) {
+    failure = `Discord could not be reached (${networkReason(error)})`;
+  }
+  if (failure) {
+    logFailure(
+      `${failure}. If this keeps happening, check that DISCORD_WEBHOOK is the URL of a webhook that still exists.`
+    );
     return jsonError(
       502,
       'delivery_failed',
-      'Your message could not be delivered',
-      'Try again in a few minutes, or reach the hosts via the links on /contact.'
+      `We couldn’t deliver your message. Try again in a few minutes${hostLinks ? `, or try ${hostLinks}` : ''}.`,
+      'Retry in a few minutes. If it keeps failing, the site’s owner should check the DISCORD_WEBHOOK environment variable.'
     );
   }
 
