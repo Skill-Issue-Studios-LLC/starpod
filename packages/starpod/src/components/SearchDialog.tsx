@@ -590,7 +590,10 @@ export default function SearchDialog() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const selected = items[selectedIndex];
-        if (selected) {
+        if (selected && (e.metaKey || e.ctrlKey)) {
+          // As on any link: a new tab, with the palette still open here.
+          window.open(hrefFor(selected), '_blank', 'noopener');
+        } else if (selected) {
           choose(selected);
         }
       }
@@ -780,6 +783,10 @@ export default function SearchDialog() {
                             }
                             role="option"
                             aria-selected={selected}
+                            // The field keeps the focus and names the row it
+                            // is on (aria-activedescendant); a tab stop per
+                            // result would be a second way to the same place.
+                            tabIndex={-1}
                             onClick={(e) => {
                               e.preventDefault();
                               choose(item);

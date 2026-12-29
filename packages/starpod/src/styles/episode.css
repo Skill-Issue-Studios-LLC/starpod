@@ -1183,9 +1183,13 @@ p:not(.ep-turn) > .ep-share {
    latest episodes and the way to all of them, and their links. Until the
    color arrives the poster is plain Surface. */
 .ab-host {
+  /* A fifth of the photo's color over the surface. The color goes in at
+     mid lightness, so a light surface comes out a step darker and a dark one
+     a step lighter, by the same step whoever the host is: the fact line and
+     the bio read on it on any surface the site sets. */
   --ab-ground: color-mix(
-    in oklch,
-    var(--live-img, transparent) 20%,
+    in oklab,
+    oklch(from var(--live-img, var(--surface)) 0.5 c h / 1) 20%,
     var(--surface)
   );
   box-shadow:
@@ -1198,7 +1202,12 @@ p:not(.ep-turn) > .ep-share {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 62%, var(--ab-ground));
+  /* From the ground's own color, not `transparent`: Safari fades that
+     through black, which left a dark band across the photo. */
+  background: linear-gradient(
+    oklch(from var(--ab-ground) l c h / 0) 62%,
+    var(--ab-ground)
+  );
   pointer-events: none;
 }
 

@@ -57,13 +57,12 @@ describe('SearchButton', () => {
     vi.doUnmock('starpod/src/components/notes-search');
   });
 
-  it('renders the rail search with its shortcut', () => {
+  it('renders the rail search named by its own words, the shortcut a hint', () => {
     render(<SearchButton />);
 
-    const button = screen.getByRole('button');
-    expect(button).toHaveAttribute('aria-label', 'Search episodes (⌘K)');
-    expect(screen.getByText('Search episodes')).toBeInTheDocument();
-    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Search episodes' });
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(screen.getByText('⌘K')).toHaveAttribute('aria-hidden', 'true');
     // The palette grows out of whichever trigger is on screen.
     expect(button).toHaveAttribute('data-search-trigger');
   });

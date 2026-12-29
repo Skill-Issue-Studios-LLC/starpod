@@ -339,7 +339,9 @@ export function startExplorer() {
     block.className = 'xp-park';
     block.dataset[where] = '';
     block.dataset.empty = '';
-    block.setAttribute('role', 'none');
+    // An item of the list like any other: role="none" here left the archive
+    // a list whose children were not all items, which is how a reader and an
+    // agent see it.
     block.setAttribute('hidden', 'until-found');
     return block;
   };

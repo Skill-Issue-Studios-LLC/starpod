@@ -62,8 +62,11 @@ describe('Island', () => {
     currentEpisode.value = audioOnly;
     render(<Island />);
 
+    // The name says both lines the button shows, then what it does.
     expect(
-      screen.getByRole('button', { name: 'Audio Only Episode. Open the now-playing card' })
+      screen.getByRole('button', {
+        name: 'Audio Only Episode. Ep 1 · Listening. Open the now-playing card'
+      })
     ).toBeInTheDocument();
     expect(screen.getByText(/Listening/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
@@ -146,7 +149,9 @@ describe('Island', () => {
     act(() => void (failure.value = { id: withVideo.id, of: 'episode' }));
     expect(screen.getByRole('status')).toHaveTextContent("This episode couldn't load.");
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Video Episode. Try again' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: "Video Episode. Couldn't load · Try again" })
+    );
     rerender(<Island />);
     expect(isPlaying.value).toBe(true);
     expect(playerExpanded.value).toBe(false);
@@ -195,12 +200,12 @@ describe('Island', () => {
     expect(island()).toHaveAttribute('data-state', 'pill');
 
     // The title is the keyboard's way in, and says where it leads.
-    const name = screen.getByRole('button', { name: /^Video Episode\. Open the now-playing card/ });
+    const name = screen.getByRole('button', { name: /^Video Episode\. .*\. Open the now-playing card$/ });
     expect(name).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(name);
     rerender(<Island />);
     expect(island()).toHaveAttribute('data-state', 'card');
-    fireEvent.click(screen.getByRole('button', { name: /^Video Episode\. Close the now-playing card/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Video Episode\. .*\. Close the now-playing card$/ }));
     rerender(<Island />);
     expect(island()).toHaveAttribute('data-state', 'pill');
     // The card is never the remembered home.
@@ -211,7 +216,7 @@ describe('Island', () => {
     currentEpisode.value = withVideo;
     islandHome.value = 'pill';
     const { rerender } = render(<Island />);
-    const name = screen.getByRole('button', { name: /^Video Episode\. Open the now-playing card/ });
+    const name = screen.getByRole('button', { name: /^Video Episode\. .*\. Open the now-playing card$/ });
     name.focus();
     fireEvent.click(name);
     rerender(<Island />);
