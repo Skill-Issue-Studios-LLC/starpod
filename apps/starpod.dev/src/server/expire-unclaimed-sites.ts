@@ -19,6 +19,8 @@ const PATIENCE_MS = 0;
 /** How long the pass keeps starting removals: the rest of the hourly run shares its function's five minutes. */
 const BUDGET_MS = 60_000;
 
+const HOUR_MS = 60 * 60_000;
+
 /**
  * Removes every unclaimed site that is older than UNCLAIMED_SITE_DAYS, and
  * answers with the addresses that are free again. One whose project or row
@@ -33,7 +35,10 @@ export async function expireUnclaimedSites(now = Date.now()): Promise<string[]> 
   await loaded(platform.hosting);
   const gone: string[] = [];
   const deadline = Date.now() + BUDGET_MS;
-  for (const site of sites) {
+  // Each hour starts one site further on, so a few that fail slowly every time
+  // can't use up every pass's budget and keep the rest from their turn.
+  const first = Math.floor(now / HOUR_MS) % sites.length;
+  for (const site of [...sites.slice(first), ...sites.slice(0, first)]) {
     if (Date.now() >= deadline) break;
     try {
       if (await expire(site, before)) gone.push(site.slug);

@@ -226,10 +226,12 @@ describe('what a site token reaches', () => {
   test('two edits at once to different settings are both kept', async () => {
     expect(await create('both')).toEqual({ ok: true });
     const read = (await agents.agentSiteFor('tok-both')) as Show;
-    await agents.patchAgentSettings(read, { blurb: 'First.' }, 'https://studio.example');
-    // Read before the first one landed.
-    const second = await agents.patchAgentSettings(read, { description: 'Second.' }, 'https://studio.example');
-    expect(second).toMatchObject({ settings: { blurb: 'First.', description: 'Second.' } });
+    // Both have read the draft before either writes.
+    const answers = await Promise.all([
+      agents.patchAgentSettings(read, { blurb: 'First.' }, 'https://studio.example'),
+      agents.patchAgentSettings(read, { description: 'Second.' }, 'https://studio.example')
+    ]);
+    expect(answers).toMatchObject([{ settings: { blurb: 'First.' } }, { settings: { description: 'Second.' } }]);
     expect((await store.getShow('both'))?.draft).toMatchObject({ blurb: 'First.', description: 'Second.' });
   });
 
@@ -393,6 +395,21 @@ describe('sites nobody claims', () => {
     expect((await expire.expireUnclaimedSites(twoWeeksOn())).length).toBe(1);
   });
 
+  test('sites that fail slowly every time do not keep the others from their turn', async () => {
+    for (const [i, id] of ['stuck', 'waiting'].entries()) {
+      await hosted(id);
+      await madeAt(id, NOW - (limits.UNCLAIMED_SITE_DAYS + 5 - i) * DAY);
+    }
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(async ({ slug }) => {
+      clock.mockReturnValue(Date.now() + 5 * MINUTE);
+      if (slug === 'stuck') throw new Error('Vercel timed out');
+    });
+    const gone = [];
+    for (const hour of [0, 1]) gone.push(...(await expire.expireUnclaimedSites(NOW + hour * 60 * MINUTE)));
+    expect(gone).toEqual(['waiting']);
+  });
+
   test('a paid one is never expired', async () => {
     await hosted('paid');
     await store.changePlan('paid', () => ({ state: 'active', subscriptionId: 'sub_1' }));
@@ -456,6 +473,18 @@ describe('creating a site through the API', () => {
     found.mockImplementationOnce(async () => {
       first = (await create(body)) as Record<string, any>;
       return { ok: true, feed };
+    });
+    const second = (await create(body)) as Record<string, any>;
+    expect(first?.token).toBeTruthy();
+    expect(second.token).toBe(first?.token);
+  });
+
+  test('a try refused for room gets the site its twin just made with the last of it', async () => {
+    const body = { show: feed.url, slug: 'last-room', idempotencyKey: uuid() };
+    let first: Record<string, any> | undefined;
+    vi.spyOn(limits, 'roomForAnotherSite').mockImplementationOnce(async () => {
+      first = (await create(body)) as Record<string, any>;
+      return { ok: false, message: 'Too many sites.', retryAfterSeconds: 3600 } as never;
     });
     const second = (await create(body)) as Record<string, any>;
     expect(first?.token).toBeTruthy();

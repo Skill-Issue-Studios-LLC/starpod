@@ -228,9 +228,10 @@ export async function createAgentSite(
   // lookup itself: a pasted address must not make Studio read URLs for free.
   const client = clientOf(request);
   const room = await roomForAnotherSite(client);
-  if (!room.ok) return rateLimited(room);
+  // The same request, tried twice at once, may have made the site with the last of the room.
+  if (!room.ok) return (await replay(key, origin)) ?? rateLimited(room);
   const mayLookUp = await canLookUpShow(client);
-  if (!mayLookUp.ok) return rateLimited(mayLookUp);
+  if (!mayLookUp.ok) return (await replay(key, origin)) ?? rateLimited(mayLookUp);
 
   await ensureAccount(HOUSE_ACCOUNT);
   let found;
@@ -240,7 +241,7 @@ export async function createAgentSite(
     if (error instanceof FeedError) return problem('feed_unreadable', 422, error.message);
     throw error;
   }
-  if (!found.ok) return rateLimited(found);
+  if (!found.ok) return (await replay(key, origin)) ?? rateLimited(found);
   if ('matches' in found) return { matches: found.matches };
 
   const slug = wanted ?? (await suggestSlug(found.feed.title));
