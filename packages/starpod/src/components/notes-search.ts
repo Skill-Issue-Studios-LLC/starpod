@@ -31,6 +31,7 @@ interface NotesData {
 interface PagefindModule {
   options(options: { excerptLength?: number }): Promise<void>;
   init(): Promise<void>;
+  destroy(): Promise<void>;
   search(
     query: string,
     options?: { filters?: { slug: { none: Array<string> } } }
@@ -55,34 +56,38 @@ let loading: Promise<NotesSearch | null> | undefined;
 /**
  * The show-notes search, from the Pagefind index `astro build` writes to
  * `/pagefind/`. Loaded once for the visit when first wanted. Resolves to
- * null, without a request, under `astro dev` (which builds no index), and
- * to null for the rest of the visit if the index fails to load: the
- * palette then searches titles, numbers and people only.
+ * null, without a request, under `astro dev` (which builds no index).
+ * Rejects if the index fails to load; the next search asks for it again.
  */
 export function loadNotesSearch(): Promise<NotesSearch | null> {
   if (import.meta.env.DEV) {
     return Promise.resolve(null);
   }
   loading ??= (async () => {
+    const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+    const pagefind = (await import(
+      /* @vite-ignore */ `${base}pagefind/pagefind.js`
+    )) as PagefindModule;
     try {
-      const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-      const pagefind = (await import(
-        /* @vite-ignore */ `${base}pagefind/pagefind.js`
-      )) as PagefindModule;
       await pagefind.options({ excerptLength: 14 });
       await pagefind.init();
       // init() returns before the index loads. An empty search waits for
       // it, throws if pagefind-entry.json, the meta or the wasm failed,
       // and returns without fetching anything more.
       await pagefind.search('');
-      return {
-        search: (query: string, exclude: Array<string>) =>
-          searchWith(pagefind, query, exclude)
-      };
-    } catch {
-      return null;
+    } catch (error) {
+      // It keeps a failed start, and would fail the next search with it.
+      await pagefind.destroy();
+      throw error;
     }
-  })();
+    return {
+      search: (query: string, exclude: Array<string>) =>
+        searchWith(pagefind, query, exclude)
+    };
+  })().catch((error) => {
+    loading = undefined;
+    throw error;
+  });
   return loading;
 }
 
@@ -102,7 +107,7 @@ export async function searchNotes(
 /** A search of a loaded Pagefind index; each record carries its episode's
  * slug as the `slug` filter. Exported for tests. */
 export async function searchWith(
-  pagefind: PagefindModule,
+  pagefind: Pick<PagefindModule, 'search'>,
   query: string,
   exclude: Array<string>
 ): Promise<Array<NotesHit>> {

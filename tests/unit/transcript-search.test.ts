@@ -184,6 +184,13 @@ describe('searchTranscripts', () => {
     expect(slugs(await search('rye', episodes))).toEqual(['episode-1']);
   });
 
+  it('fails when the only episodes that could answer fail to load', async () => {
+    const { files, episodes } = site([[say('rye')], [say('corn')]]);
+    files.delete('/api/cues/episode-0.json');
+    const search = await load();
+    await expect(search('rye', episodes)).rejects.toThrow('404');
+  });
+
   it('stops when canceled, and the next search still answers', async () => {
     const { episodes, asked } = site([[say('rye')]]);
     const search = await load();

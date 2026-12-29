@@ -32,6 +32,8 @@ spoken.
   `/api/cues/*.json`, for the palette's "Said in episodes" results
   (`src/lib/transcript-index.ts` is the format, and
   `src/components/transcript-search.ts` reads it). `astro dev` has neither.
+- **Before pushing:** `pnpm check`, what CI's lint job runs: `pnpm lint`, then
+  `astro check` for the root and for starpod.dev. Lint does not check types.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
@@ -59,6 +61,22 @@ Starpod ships as the `starpod` Astro integration in `packages/starpod/`.
 `db/seed.ts` and `db/data/`, and a `src/` holding only the sponsor page,
 images and transcripts. Below, `src/...` means `packages/starpod/src/...`
 unless it says the site's `src/`.
+
+### One way to do each
+
+| To do this | Use | Held by |
+| --- | --- | --- |
+| Change what is playing | the `Load` in `src/components/media/engine.ts` | types, `engine-order.test.ts` |
+| Say who is on an episode, or what was said, on a page or in markdown | `episodeRecord()` in `src/lib/episode-record.ts` | types, `starpod/owned-parts` |
+| Read a feed's XML | `parseFeed()` in `src/lib/feed.ts` (`starpod/feed` for starpod.dev) | `starpod/owned-parts`, `odd-feeds.test.ts` |
+| Read one of the site's `/api/*.json` files in the browser | `loadFile()` in `src/components/load-file.ts` | `starpod/owned-parts` |
+| Make any other request | `fetch` with `signal: AbortSignal.timeout(ms)`, or a signal that has a deadline | `starpod/fetch-signal`, which sees only that there is a signal |
+| Change a starpod.dev build's state | `moveDeployment()` in `apps/starpod.dev/src/server/db/store.ts` | types, `stale-write.test.ts` |
+| Run browser tests | `pnpm test:e2e`, which starts its own server | `playwright.config.ts` |
+
+The `starpod/` lint rules are in `eslint-rules/`. `owned-parts.js` lists each
+part and the one file that may import it. When a rule stops you, call what its
+message names instead.
 
 ### Framework Stack
 
@@ -97,9 +115,7 @@ lists the episode, else from the feed's `<podcast:person>` tags, else the
 config's `hosts` (`src/lib/people.ts`); its sponsors come from the cast
 source alone (`src/lib/sponsors.ts`). The show's own sponsor, on every page,
 is the config's `sponsor`, one of the cast's sponsors by id
-(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). An episode's page,
-its markdown twin and `/llms-full.txt` take its people and transcript from one
-`episodeRecord()` (`src/lib/episode-record.ts`). A cast source
+(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). A cast source
 (`src/cast/index.ts`, the `cast` option) names an entrypoint module whose
 default export loads a `Cast`; the integration serves it as
 `virtual:starpod/cast`, and `src/lib/cast-source.ts` loads it once and
@@ -173,9 +189,7 @@ HostOrGuest, Sponsor, SponsorForEpisode; `createDb` is in
   `tailwind.css`; use those named steps rather than arbitrary values, and
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
-  video type), and people from its `<podcast:person>` tags;
-  `src/lib/feed.ts` parses the feed with `fast-xml-parser`, for starpod.dev
-  too (`starpod/feed`).
+  video type), and people from its `<podcast:person>` tags.
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content

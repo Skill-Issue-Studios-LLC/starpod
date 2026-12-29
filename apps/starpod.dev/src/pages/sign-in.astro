@@ -13,19 +13,28 @@ const again = next === '/app' ? '/sign-in' : `/sign-in?next=${encodeURIComponent
 
 let sentTo: string | undefined;
 let problem: string | undefined;
+// Kept in the field when it has to be sent again.
+let typed = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), form.get('email'));
+  typed = String(form.get('email') ?? '');
+  const email = v.safeParse(v.pipe(v.string(), v.trim(), v.email()), typed);
   if (email.success) {
     // Loaded for the POST alone: the form's GET stays clear of the auth
     // and database clients, which a cold start would otherwise load first.
-    const { auth } = await import('../server/auth');
-    if (await sendSignInLink(auth, Astro.request, email.output, next)) {
-      sentTo = email.output;
-    } else {
-      Astro.response.status = 429;
-      problem = 'Too many sign-in requests. Wait a minute and try again.';
+    try {
+      const { auth } = await import('../server/auth');
+      if (await sendSignInLink(auth, Astro.request, email.output, next)) {
+        sentTo = email.output;
+      } else {
+        Astro.response.status = 429;
+        problem = 'Too many sign-in requests. Wait a minute and try again.';
+      }
+    } catch (error) {
+      console.error('[sign-in] could not send a link', error);
+      Astro.response.status = 503;
+      problem = 'We could not send the email. Try again in a minute.';
     }
   } else {
     problem = 'That does not look like an email address.';
@@ -66,6 +75,7 @@ if (Astro.request.method === 'POST') {
               name="email"
               type="email"
               required
+              value={typed}
               autocomplete="email"
               autofocus
               aria-describedby={problem ? 'email-problem' : undefined}

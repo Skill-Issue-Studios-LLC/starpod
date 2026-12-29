@@ -63,7 +63,8 @@ const isLive = (status: string): status is Live => (LIVE as readonly string[]).i
 
 const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
 
-function changesOf(s: PolarSubscription): PlanEvent[] {
+/** What a subscription, as it stands, says of the plan. */
+export function changesOf(s: PolarSubscription): PlanEvent[] {
   const seen = { subscriptionId: s.id, at: changed(s) };
   if (s.status === 'paused') return [{ type: 'paused', ...seen }];
   if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];

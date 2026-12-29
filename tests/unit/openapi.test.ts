@@ -54,7 +54,7 @@ describe('generateOpenApiSpec', () => {
 
     expect(formSchema.required).toEqual(['name', 'email', 'message']);
     expect(Object.keys(contact.responses)).toEqual(
-      expect.arrayContaining(['200', '400', '405', '502'])
+      expect.arrayContaining(['200', '400', '405', '502', '504'])
     );
   });
 

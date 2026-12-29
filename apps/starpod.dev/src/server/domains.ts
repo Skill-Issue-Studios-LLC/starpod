@@ -35,6 +35,7 @@ import { platform, SITES_DOMAIN } from './platform';
 import { loaded } from './platform/on-first-call';
 import type { DomainStatus } from './platform/types';
 import { releaseLock, waitForLock } from './lock';
+import { NO_SUCH_SHOW } from './owner';
 import { Busy, mayServe, projectOf, rebuildPublished } from './publish';
 
 /** One domain as the domain section shows it. */
@@ -328,7 +329,7 @@ export async function connectDomain(
   const outcome = await withDomainLock(show.id, 15_000, async (fence, token) => {
     // A claim takes this lock too, so the owner can't change while it's held.
     const fresh = await getShow(show.id);
-    if (fresh?.ownerId !== show.ownerId) return fail(404, 'No such show.');
+    if (fresh?.ownerId !== show.ownerId) return fail(404, NO_SUCH_SHOW);
     const existing = await getDomain(name);
     if (existing && existing.showId !== show.id) {
       return fail(409, `${name} is already connected to another Starpod show.`);
@@ -401,7 +402,7 @@ export async function removeDomain(
     // domain too, and a plan that ended since may not put a pending one back.
     // A claim takes this lock too, so the owner can't change while it's held.
     const current = await getShow(show.id);
-    if (current?.ownerId !== show.ownerId) return fail(404, 'No such show.');
+    if (current?.ownerId !== show.ownerId) return fail(404, NO_SUCH_SHOW);
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return fail(404, 'Your show has no such domain.');
     if (since !== undefined && entry.since.toISOString() !== since) {
@@ -573,10 +574,10 @@ export async function reconcileDomains(
  * its DNS is the former owner's to finish, which would move the new owner's
  * site. If Vercel won't let go of it, this throws and nothing is claimed.
  * If the claim is refused after all, the domain goes back on.
- * Undefined when the link is spent, or the lock stays busy: the link still
- * works then, so the claim can be pressed again.
+ * Undefined when the link is spent, 'busy' when the lock stays taken: the
+ * link still works then, so the claim can be pressed again.
  */
-export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | undefined> {
+export async function handOver(showId: string, claimToken: string, ownerId: string): Promise<Show | 'busy' | undefined> {
   const claimed = await withDomainLock(showId, 15_000, async (fence, token) => {
     const show = await getShowByClaimToken(claimToken);
     if (show?.id !== showId) return undefined;
@@ -604,5 +605,5 @@ export async function handOver(showId: string, claimToken: string, ownerId: stri
       throw error;
     }
   });
-  return claimed === BUSY ? undefined : claimed;
+  return claimed === BUSY ? 'busy' : claimed;
 }

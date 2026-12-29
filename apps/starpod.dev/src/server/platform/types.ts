@@ -138,8 +138,6 @@ export type RebuildFailing = {
   show: string;
   /** Visitors get the offline page, not an older build. */
   offline: boolean;
-  /** What the build said. */
-  message: string;
   settingsUrl: string;
 };
 
