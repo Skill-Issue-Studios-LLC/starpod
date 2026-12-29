@@ -325,6 +325,40 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the same transaction, and a claim refused at that point puts the domain
   back on Vercel. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
+- **Sites an AI assistant makes.** An agent with no account can build a
+  whole site for a show and hand it over: `POST /api/v1/sites` and the MCP
+  server at `/mcp` both go through `agents.ts`, which calls the same
+  `findShow`, `createShow`, `saveDraft`, `startPreview` and `deployPreview`
+  the dashboard does. The site is an ordinary trial show owned by one house
+  account (`house-account.ts`: a row with a `.invalid` address nobody can
+  receive mail at, never staff), with a claim token from the moment it is
+  created. That token is the agent's only credential, in
+  `Authorization: Bearer` or an MCP tool's `token`, never in a URL;
+  `/api/v1` and `/mcp` are outside the middleware's guard, so no cookie
+  reaches them and a signed-in visitor's session grants nothing.
+  `agentSiteFor` also requires that the show is the house account's, so a
+  link a signed-in owner put out is not an API credential. Claiming or
+  subscribing spends the token and the agent's access ends there, with no
+  second secret and no second table. The agent can never publish, pay,
+  connect a domain or see an email address: it gives the person the claim
+  link, and the claim page says an assistant made the site from the public
+  feed, that the show's own people may not have asked for it, and when it
+  goes. Creating takes an `Idempotency-Key`, stored as
+  `show.agent_key` = HMAC(key, client, the key) with a unique index, so a
+  retry after a lost answer finds the site it already made instead of
+  spending another creation. The client is `ipAddress()` from
+  `@vercel/functions` — Vercel overwrites the forwarding headers, so an
+  external client cannot claim another's address — kept only as
+  `show.agent_client`, a keyed hash. Unclaimed agent sites go 14 days after
+  they were made: the hourly cron runs `expireAgentSites`, which takes the
+  show's submit and domain locks, reads it again under them (a claim may
+  have landed since the list), deletes its Vercel project and then its row,
+  each write re-checking that the show is still the house account's, still
+  a trial and still unclaimed. The create answer states that date.
+  Previews are `target: 'preview'` deployments, which Vercel serves with
+  `x-robots-tag: noindex`; a trial show's `<slug>.starpod.studio` is a
+  production domain and is not, but it only ever serves the
+  `NOT_LIVE_YET` placeholder, which carries its own noindex.
 - **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
   every cap, and only it: an account creates at most 2 shows that are still
   on a trial (claiming one is exempt), and previews of shows that can't go
@@ -348,7 +382,13 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   requests at once can't all pass. They count for the account that asked
   (`show.created_by`, `deployment.counted_for`), whoever owns the show
   since, so a claim neither gives an account a fresh start nor hands a
-  host someone else's count.
+  host someone else's count. Agent traffic is counted apart so it cannot
+  use up what signed-in people may build: the site-wide 200 an hour leaves
+  the house account out (`countPreviews({ exceptFor })`), the Apple
+  questions have their own keys, and `createAgentShowWithin` counts the
+  agent caps in its own INSERT instead of the 2-trial rule — 5 sites an
+  hour and 20 a day for one client, 20 an hour for all agents together,
+  200 unclaimed sites in all, 60 builds an hour and 20 a day for one site.
 - **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
   that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
   looked up by its id, and anything that isn't an address searches Apple's

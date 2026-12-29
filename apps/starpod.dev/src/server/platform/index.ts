@@ -91,5 +91,13 @@ const allFake = !vercel && !polar;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
   payCheckout: allFake ? payFakeCheckout : undefined,
-  revokedSubscriptions: allFake ? fakeRevoked : undefined
+  revokedSubscriptions: allFake ? fakeRevoked : undefined,
+  /** Runs the hourly expiry pass as if every unclaimed agent site were already due. */
+  expireAgentSites: allFake
+    ? async () => {
+        const { expireAgentSites } = await import('../expire-agent-sites');
+        const { AGENT_SITE_DAYS } = await import('../limits');
+        return expireAgentSites(Date.now() + AGENT_SITE_DAYS * 24 * 60 * 60 * 1000 + 1000);
+      }
+    : undefined
 };

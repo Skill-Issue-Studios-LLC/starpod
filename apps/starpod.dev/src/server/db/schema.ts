@@ -112,12 +112,22 @@ export const show = sqliteTable(
      * and signs in takes the show over. Only a trial show has one.
      */
     claimToken: text('claim_token'),
+    /**
+     * An agent-made site's Idempotency-Key, scoped to the client it came
+     * from: a retry of a creation whose answer was lost finds the site it
+     * already made instead of making a second one. See agents.ts.
+     */
+    agentKey: text('agent_key'),
+    /** An agent-made site's client, as a keyed hash of its address: what its creation counts against. */
+    agentClient: text('agent_client'),
     ...timestamps
   },
   (table) => [
     uniqueIndex('show_claim_token_unique').on(table.claimToken),
+    uniqueIndex('show_agent_key_unique').on(table.agentKey),
     index('show_owner_id_created_at_idx').on(table.ownerId, table.createdAt),
-    index('show_created_by_idx').on(table.createdBy)
+    index('show_created_by_idx').on(table.createdBy),
+    index('show_agent_client_created_at_idx').on(table.agentClient, table.createdAt)
   ]
 );
 

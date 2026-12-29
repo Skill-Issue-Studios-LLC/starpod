@@ -1,8 +1,8 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { getShowBySlug } from './db/store';
+import { getShowBySlug, type AgentStamp } from './db/store';
 import { draftFromFeed, findAppleId, findFeed, forgetStale } from './feed';
-import { addShow, canAskApple, startPreview, type Account, type Refusal } from './limits';
+import { addAgentShow, addShow, canAskApple, startPreview, type Account, type AgentRefusal, type Refusal } from './limits';
 import type { FeedSnapshot, Show } from './model';
 import { deployPreview } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
@@ -46,8 +46,18 @@ export async function suggestSlug(title: string): Promise<string> {
   }
 }
 
-/** Creates the show on a trial with its settings drafted from the feed, unless the account has its limit. */
-export async function createShow(account: Account, slug: string, feed: FeedSnapshot): Promise<Show | Refusal> {
+/**
+ * Creates the show on a trial with its settings drafted from the feed, unless
+ * the account has its limit. With `agent`, it is a site an agent made for a
+ * podcaster: it belongs to the house account, its claim link is out from the
+ * start, and the agent caps apply in place of the trial one (limits.ts).
+ */
+export async function createShow(
+  account: Account,
+  slug: string,
+  feed: FeedSnapshot,
+  agent?: AgentStamp
+): Promise<Show | Refusal | AgentRefusal> {
   const show: Show = {
     id: crypto.randomUUID(),
     ownerId: account.id,
@@ -57,10 +67,10 @@ export async function createShow(account: Account, slug: string, feed: FeedSnaps
     published: null,
     publication: null,
     projectId: null,
-    claimToken: null,
+    claimToken: agent?.claimToken ?? null,
     plan: { state: 'trial' }
   };
-  const added = await addShow(account, show);
+  const added = agent ? await addAgentShow(show, agent) : await addShow(account, show);
   return added.ok ? show : added;
 }
 

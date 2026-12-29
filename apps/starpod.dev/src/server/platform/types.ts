@@ -26,6 +26,17 @@ export interface Hosting {
    * still says yes just before it is sent.
    */
   ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /**
+   * Deletes the show's project with its builds and domains: `projectId`, or
+   * the one ensureProject made for `slug` and never answered for. One already
+   * gone is fine. Throws if the project by that name can't be the show's,
+   * such as one linked to a repository or made before the show, or if
+   * `fence`, called right before the deletion, does.
+   */
+  deleteProject(
+    show: { slug: string; projectId: string | null; createdAt: Date },
+    fence: () => Promise<void>
+  ): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
