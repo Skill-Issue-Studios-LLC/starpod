@@ -9,6 +9,7 @@ Allow: /api/v1
 Allow: /mcp
 Disallow: /app
 Disallow: /api/
+Disallow: /preview?
 
 Sitemap: ${new URL('/sitemap.xml', site)}
 `);

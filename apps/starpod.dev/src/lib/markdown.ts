@@ -25,6 +25,10 @@ ${features.map((f) => `- **${f.title}.** ${f.body}`).join('\n')}
 
 A live example is https://whiskey.fm.
 
+## See it first
+
+Type a show's name or paste its feed at ${new URL('/preview', site)} and it draws that show as a Starpod site, in any of the colors on offer. No account, and nothing is built or kept.
+
 ## How it works
 
 ${steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.body}`).join('\n')}

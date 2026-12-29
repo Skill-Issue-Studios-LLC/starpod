@@ -3,27 +3,11 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { artworkHues, contrast, parseOklch } from '../../lib/color';
+import { ACCENTS, MODES } from '../../lib/looks';
 import { hue, type ShowSettings, type Theme } from '../../server/model';
 import { schemes } from '../../server/site/theme';
 import type { Update } from './ShowSection';
 import { Section } from './ui';
-
-const PRESETS = [
-  { name: 'Iris', hue: 292 },
-  { name: 'Sky', hue: 235 },
-  { name: 'Aqua', hue: 200 },
-  { name: 'Mint', hue: 165 },
-  { name: 'Lime', hue: 125 },
-  { name: 'Amber', hue: 70 },
-  { name: 'Coral', hue: 35 },
-  { name: 'Rose', hue: 355 }
-];
-
-const MODES: Array<{ value: Theme['mode']; label: string; hint: string }> = [
-  { value: 'system', label: 'Match the device', hint: 'Light or dark, as each listener’s device is set' },
-  { value: 'light', label: 'Light', hint: 'Always light' },
-  { value: 'dark', label: 'Dark', hint: 'Always dark' }
-];
 
 const swatch = (h: number) => schemes.dark(h)['--accent'];
 
@@ -145,7 +129,7 @@ export default function LookSection(props: {
           </div>
         )}
         <div class="flex flex-wrap gap-3">
-          {PRESETS.map((preset) => (
+          {ACCENTS.map((preset) => (
             <Swatch
               key={preset.name}
               h={preset.hue}

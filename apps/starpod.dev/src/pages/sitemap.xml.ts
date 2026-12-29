@@ -8,6 +8,7 @@ export const GET: APIRoute = async ({ site }) => {
     { path: '/', updated: undefined },
     { path: '/about', updated: undefined },
     { path: '/agents', updated: undefined },
+    { path: '/preview', updated: undefined },
     { path: '/guides', updated: undefined },
     { path: '/privacy', updated: undefined },
     { path: '/terms', updated: undefined },
