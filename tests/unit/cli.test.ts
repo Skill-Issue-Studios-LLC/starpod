@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,6 +44,28 @@ function scaffold(name: string, ...flags: Array<string>) {
   );
   return { dir, read, files, pkg: JSON.parse(read('package.json')) };
 }
+
+/** Runs the CLI for a mistake: what it prints, and that it exits with 1. */
+function refusal(...args: Array<string>) {
+  const { status, stderr } = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+  expect(status).toBe(1);
+  expect(stderr).not.toMatch(/^\s+at /m);
+  return stderr;
+}
+
+describe('starpod', () => {
+  it('names an unknown command, and the one to run', () => {
+    expect(refusal('nwe')).toMatch(/✖ Unknown command "nwe"\..*npx starpod new/);
+  });
+
+  it('says what to do about a folder it cannot use', () => {
+    const { dir } = scaffold('taken');
+    expect(refusal('new', dir, '--yes')).toMatch(/not empty\.\n {2}Choose a new folder/);
+    expect(refusal('new', join(dir, 'package.json'), '--yes')).toMatch(
+      /✖ Could not create the site in .*\n {2}Part of that path is a file/
+    );
+  });
+});
 
 describe('starpod new', () => {
   it('keeps a local database and its .env out of git', () => {

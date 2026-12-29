@@ -44,7 +44,7 @@ describe('rehypeTranscriptTimestamps', () => {
 
     expect(button.tagName).toBe('button');
     expect(button.properties?.['data-seek']).toBe('83');
-    expect(button.properties?.['aria-label']).toBe('Play from 1:23');
+    expect(button.properties?.['aria-label']).toBe('Play from 00:01:23');
     // The shared seek chip: same class and clock label as show notes and
     // feed transcripts.
     expect(button.properties?.className).toEqual([SEEK_CHIP_CLASS]);

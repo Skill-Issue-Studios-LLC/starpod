@@ -19,7 +19,7 @@ We make Starpod, so read this with that in mind. The facts about other tools com
 
 ## The comparison
 
-| | Starpod | PodView | Podpage | Beamly | Transistor | Buzzsprout |
+| Feature | Starpod | PodView | Podpage | Beamly | Transistor | Buzzsprout |
 | --- | --- | --- | --- | --- | --- | --- |
 | Lowest monthly price with your own domain | $19, or free if you host it | $5.99, billed yearly | $12, billed yearly | $18, billed yearly | $19, with podcast hosting | Included with every paid hosting plan |
 | Video on the site | HLS from your feed | HLS and YouTube | HLS and YouTube | HLS and MP4 from your feed, and YouTube | Yes, with one theme | Not documented |
@@ -47,4 +47,4 @@ PodView costs less and offers AI transcripts. Podpage and PodView can use the vi
 - Buzzsprout: [custom website URL](https://www.buzzsprout.com/help/11-custom-website-url), the transcript on [Podnews Weekly Review's site](https://weekly.podnews.net/)
 - Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [example site](https://whiskey.fm)
 
-If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.
+If something here is out of date, email [hello@starpod.studio](mailto:hello@starpod.studio) and we will fix it.

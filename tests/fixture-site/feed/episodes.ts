@@ -562,6 +562,8 @@ ${QUOTES}`
   25: { duration: 303, feedChapters: { json: 'missing' } },
   24: { duration: 304, notes: `<p>Nothing here is a chapter.</p>${QUOTES}` },
   29: { title: 'It’s the Café’s 😀 Hour', written: { title: 'numeric-entities' } },
+  // The guid of the episode before it, as a feed copied by hand can have.
+  12: { guid: 'fixture-archive-11' },
   // No itunes:episode, on the first of Robin Row's episodes.
   3: { number: undefined }
 };
@@ -632,6 +634,8 @@ export const caseyArchive = archived(30);
 
 export const show = {
   title: 'The Fixture Show',
+  language: 'en',
+  categories: ['Technology', 'Society & Culture', 'Society & Culture > Personal Journals'],
   description:
     'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
   link: 'https://fixture.starpod.dev',

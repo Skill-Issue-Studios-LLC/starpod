@@ -52,19 +52,30 @@ describe('castFile()', () => {
     );
   });
 
-  it('fails the build on a malformed file, naming it', async () => {
+  it('fails the build on a malformed file, listing each problem by path', async () => {
     const root = project({
       'cast.json': JSON.stringify({ ...cast, sponsors: [{ id: 'acme' }] })
     });
     await expect(
       loadCastFile({ path: './cast.json' }, { root })
-    ).rejects.toThrow(/The cast file .*cast\.json could not be read/);
+    ).rejects.toThrow(
+      /cast file .*cast\.json has values Starpod can't use:\n {2}- sponsors\.0\.name: /
+    );
   });
 
-  it('fails the build on a missing file', async () => {
+  it('fails the build on a file that is not JSON, saying where', async () => {
+    const root = project({ 'cast.json': '{\n  "people": [1 2]\n}' });
+    await expect(
+      loadCastFile({ path: './cast.json' }, { root })
+    ).rejects.toThrow(/cast\.json is not valid JSON: .*line 2/);
+  });
+
+  it('fails the build on a missing file, naming the option to correct', async () => {
     const root = project({});
     await expect(
       loadCastFile({ path: './cast.json' }, { root })
-    ).rejects.toThrow(/could not be read/);
+    ).rejects.toThrow(
+      /There is no cast file at .*cast\.json\.\n.*castFile\('\.\/cast\.json'\)/
+    );
   });
 });

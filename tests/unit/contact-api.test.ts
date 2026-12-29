@@ -121,27 +121,92 @@ describe('contact API', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('returns structured JSON 500 when the webhook is not configured', async () => {
+  const WEBHOOK = 'https://discord.example.com/api/webhooks/1/s3cret';
+  /** Posts the form; gives the answer's body and what the server logged. */
+  async function failedPost() {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const response = await POST(postContext(validForm()));
+    const logged = log.mock.calls.flat().map(String).join('\n');
+    log.mockRestore();
+    const text = await response.text();
+    for (const secret of [
+      's3cret',
+      'discord.example.com',
+      'Test Person',
+      'test@example.com',
+      'Hello!'
+    ]) {
+      expect(logged + text).not.toContain(secret);
+    }
+    return { status: response.status, body: JSON.parse(text), logged };
+  }
 
-    expect(response.status).toBe(500);
-    const body = await response.json();
+  it('tells the visitor where else to go, and the owner why, when the webhook is not set', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK', '');
+    const { status, body, logged } = await failedPost();
+
+    expect(status).toBe(500);
     expect(body.error.code).toBe('not_configured');
+    expect(body.message).toContain('“Hosted by”');
+    expect(body.message).not.toContain('DISCORD_WEBHOOK');
+    expect(body.error.hint).toContain('DISCORD_WEBHOOK');
+    expect(logged).toMatch(/^\[starpod\] .*DISCORD_WEBHOOK is not set/);
   });
 
-  it('returns structured JSON 502 when delivery fails', async () => {
-    vi.stubEnv('DISCORD_WEBHOOK', 'https://discord.example.com/webhook');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response('nope', { status: 500 }))
-    );
+  it.each([
+    [
+      'Discord refuses it',
+      () => Promise.resolve(new Response('nope', { status: 404 })),
+      '404'
+    ],
+    [
+      'the network fails',
+      () =>
+        Promise.reject(
+          new TypeError(`fetch failed: ${WEBHOOK}`, {
+            cause: Object.assign(new Error(WEBHOOK), { code: 'ENOTFOUND' })
+          })
+        ),
+      'ENOTFOUND'
+    ],
+    [
+      'the URL is not one',
+      () => Promise.reject(new TypeError(`Failed to parse URL from ${WEBHOOK}`)),
+      'TypeError'
+    ]
+  ])('tells the visitor and the owner when %s', async (_, answer, reason) => {
+    vi.stubEnv('DISCORD_WEBHOOK', WEBHOOK);
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(answer));
+    const { status, body, logged } = await failedPost();
 
-    const response = await POST(postContext(validForm()));
-
-    expect(response.status).toBe(502);
-    const body = await response.json();
+    expect(status).toBe(502);
     expect(body.error.code).toBe('delivery_failed');
+    expect(body.message).toContain('Try again in a few minutes');
     expect(body.error.hint).toBeTruthy();
+    expect(logged).toMatch(/^\[starpod\] /);
+    expect(logged).toContain(reason);
+    expect(logged).toContain('DISCORD_WEBHOOK');
+  });
+
+  it('does not claim a message was lost when Discord never answers', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK', WEBHOOK);
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) => {
+      queueMicrotask(() => deadline.abort());
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason))
+      );
+    });
+
+    const { status, body, logged } = await failedPost();
+    timeout.mockRestore();
+
+    expect(status).toBe(504);
+    expect(body.error.code).toBe('delivery_unconfirmed');
+    expect(body.message).toBe('Your message may not have been delivered');
+    expect(body.error.hint).toContain('“Hosted by”');
+    expect(logged).toMatch(/^\[starpod\] .*may still have arrived/);
   });
 
   it('returns JSON success when delivery works', async () => {

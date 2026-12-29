@@ -31,6 +31,8 @@ import { formatClock } from '../utils/playable';
 export interface PalettePerson {
   value: string;
   label: string;
+  /** Their page, or the archive filtered to them (`personHrefs`). */
+  href: string;
   count: number;
   avatar?: string;
   host?: boolean;
@@ -160,6 +162,7 @@ function findTrigger() {
 export default function SearchDialog() {
   const [query, setQuery] = useState('');
   const [episodes, setEpisodes] = useState<PaletteEpisode[]>();
+  const [episodesFailed, setEpisodesFailed] = useState(false);
   // Empty if the show names no one, or they failed to load.
   const [people, setPeople] = useState<PalettePerson[]>([]);
   // Whether the people have answered. Before typing the list waits for them,
@@ -167,13 +170,19 @@ export default function SearchDialog() {
   const [peopleState, setPeopleState] = useState<'waiting' | 'late' | 'done'>(
     'waiting'
   );
-  // The show-notes search: undefined while it loads, false if this visit
-  // has none (`astro dev`, or the index failed to load).
+  // The show-notes search: undefined until it loads, false if the site has
+  // none (`astro dev`).
   const [notesReady, setNotesReady] = useState<boolean>();
   // The latest show-notes answer, and the query it answers.
-  const [notes, setNotes] = useState<{ query: string; hits: NotesHit[] }>();
+  const [notes, setNotes] = useState<{
+    query: string;
+    hits: NotesHit[];
+    failed?: boolean;
+  }>();
   // The latest answer from the transcripts, and the query it answers.
-  const [spoken, setSpoken] = useState<{ query: string } & SpokenAnswer>();
+  const [spoken, setSpoken] = useState<
+    { query: string; failed?: boolean } & SpokenAnswer
+  >();
   // The highlighted row, by key, so it stays put as rows land around it.
   const [selectedKey, setSelectedKey] = useState<string>();
   // Mounted from opening until the panel has flown back into its trigger.
@@ -185,6 +194,16 @@ export default function SearchDialog() {
   const rowsBefore = useRef(new Map<string, DOMRect>());
   const leaving = useRef(false);
   const open = isSearchOpen.value;
+
+  const loadEpisodes = () => {
+    setEpisodesFailed(false);
+    loadPaletteEpisodes()
+      .then(setEpisodes)
+      .catch((error) => {
+        console.error(error);
+        setEpisodesFailed(true);
+      });
+  };
 
   // Load the people and episodes when the palette first opens, unless a
   // trigger already has. Whatever was typed by the time they land is matched
@@ -201,12 +220,12 @@ export default function SearchDialog() {
           clearTimeout(timer);
           setPeopleState('done');
         });
-      loadPaletteEpisodes().then(setEpisodes).catch(console.error);
-      void loadNotesSearch().then((notesSearch) =>
-        setNotesReady(notesSearch !== null)
-      );
-      // Here before the first query has been still for SPOKEN_DELAY. If it
-      // fails, the search that wants it answers with nothing.
+      loadEpisodes();
+      // Here before the first query is still. If either fails, the search
+      // that wants it asks again, and says so if that fails too.
+      loadNotesSearch()
+        .then((notesSearch) => setNotesReady(notesSearch !== null))
+        .catch(() => {});
       loadTranscriptSearch().catch(() => {});
       return () => clearTimeout(timer);
     }
@@ -260,8 +279,11 @@ export default function SearchDialog() {
         typed,
         found.map((episode) => episode.episodeSlug)
       )
-        .catch(() => [])
-        .then((hits) => current && setNotes({ query: typed, hits }));
+        .then(
+          (hits) => ({ hits }),
+          () => ({ hits: [], failed: true })
+        )
+        .then((answer) => current && setNotes({ query: typed, ...answer }));
     }, NOTES_DELAY);
     return () => {
       current = false;
@@ -284,7 +306,7 @@ export default function SearchDialog() {
         .then(({ searchTranscripts }) =>
           searchTranscripts(typed, episodes, stale.signal)
         )
-        .catch((): SpokenAnswer => ({ hits: [] }))
+        .catch(() => ({ hits: [], failed: true }))
         .then(
           (answer) =>
             !stale.signal.aborted && setSpoken({ query: typed, ...answer })
@@ -387,6 +409,23 @@ export default function SearchDialog() {
     !episodes ||
     (notesReady !== false && notes?.query !== typed) ||
     spoken?.query !== typed;
+  // What an empty list could not look in for this query.
+  const unsearched =
+    typed && !searching && !items.length && !tooMany
+      ? [
+          notes?.query === typed && notes.failed && 'show notes',
+          spoken?.failed && 'transcripts'
+        ]
+          .filter(Boolean)
+          .join(' and ')
+      : '';
+  const failure = episodesFailed
+    ? 'The episodes couldn’t be loaded. Check your connection and try again.'
+    : unsearched &&
+      `The ${unsearched} couldn’t be searched just now. Try your search again in a moment.`;
+
+  // "0 results" would say that there are none.
+  const counted = typed && (items.length > 0 || !failure);
 
   const keyIndex = items.findIndex((item) => item.key === selectedKey);
   const selectedIndex = Math.max(keyIndex, 0);
@@ -508,11 +547,11 @@ export default function SearchDialog() {
     setSelectedKey(undefined);
   };
 
-  // Leaving for an episode, or for a person's episodes in the explorer:
-  // close at once, the page is changing anyway.
+  // Leaving for an episode or a person: close at once, the page is changing
+  // anyway.
   const hrefFor = (item: Item) =>
     item.kind === 'person'
-      ? `/#guest=${encodeURIComponent(item.person.value)}`
+      ? item.person.href
       : item.kind === 'spoken'
         ? `/${item.episode.episodeSlug}?t=${item.hit.seconds}`
         : `/${item.episode.episodeSlug}`;
@@ -551,7 +590,10 @@ export default function SearchDialog() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const selected = items[selectedIndex];
-        if (selected) {
+        if (selected && (e.metaKey || e.ctrlKey)) {
+          // As on any link: a new tab, with the palette still open here.
+          window.open(hrefFor(selected), '_blank', 'noopener');
+        } else if (selected) {
           choose(selected);
         }
       }
@@ -647,21 +689,46 @@ export default function SearchDialog() {
             </button>
           </div>
 
+          {/* Beside the list, not in it: a listbox holds only options. */}
+          {episodesFailed && (
+            <div
+              class={
+                items.length
+                  ? 'border-line flex items-center justify-between gap-3 border-b px-4 py-2 text-sm'
+                  : 'flex h-[min(20rem,46dvh)] flex-col items-center justify-center gap-4 p-4 text-center text-balance'
+              }
+            >
+              <p class="text-text m-0">{failure}</p>
+              <button
+                class="text-button pointer-coarse:min-h-11 flex-none"
+                onClick={() => {
+                  // The button goes while they load.
+                  inputRef.current?.focus();
+                  loadEpisodes();
+                }}
+                type="button"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {/* Results */}
           <div
             ref={resultsRef}
             id="search-results"
             class="sp-results relative h-[min(20rem,46dvh)] overflow-y-auto overscroll-contain p-2"
+            hidden={episodesFailed && !items.length}
             role="listbox"
             aria-label="Results"
           >
             {items.length === 0 && !tooMany ? (
-              <div class="text-text p-4 text-center">
+              <div class="text-text p-4 text-center text-balance">
                 {typed
                   ? searching
                     ? 'Searching...'
-                    : 'Nothing found'
-                  : peopleState === 'done'
+                    : failure || 'Nothing found'
+                  : peopleState === 'done' && episodes
                     ? 'Start typing to search episodes...'
                     : 'Loading...'}
               </div>
@@ -716,6 +783,10 @@ export default function SearchDialog() {
                             }
                             role="option"
                             aria-selected={selected}
+                            // The field keeps the focus and names the row it
+                            // is on (aria-activedescendant); a tab stop per
+                            // result would be a second way to the same place.
+                            tabIndex={-1}
                             onClick={(e) => {
                               e.preventDefault();
                               choose(item);
@@ -838,9 +909,14 @@ export default function SearchDialog() {
             </div>
             {/* A count only once there is something asked. */}
             <span aria-live="polite">
-              {typed &&
+              {counted &&
                 `${items.length} ${items.length === 1 ? 'result' : 'results'}`}
-              {tooMany && <span class="sr-only">. {tooMany}</span>}
+              {(tooMany || failure) && (
+                <span class="sr-only">
+                  {counted && '. '}
+                  {tooMany || failure}
+                </span>
+              )}
             </span>
           </div>
         </div>

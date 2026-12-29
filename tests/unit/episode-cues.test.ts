@@ -4,7 +4,7 @@ import { getCollection } from 'astro:content';
 
 import {
   getEpisodeCues,
-  getEpisodeTranscriptText,
+  getEpisodeTranscript,
   prefetchFeedTranscripts
 } from 'starpod/src/lib/episode-cues';
 import type { Episode } from 'starpod/src/lib/rss';
@@ -169,7 +169,23 @@ describe('getEpisodeCues', () => {
   });
 });
 
-describe('getEpisodeTranscriptText', () => {
+describe('getEpisodeTranscript', () => {
+  it("gives the site's markdown transcript, its text keeping the timestamps", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const episode = {
+      episodeNumber: '7',
+      transcriptUrl: 'https://example.com/unused-7.vtt'
+    } as Episode;
+
+    expect(await getEpisodeTranscript(episode)).toEqual({
+      from: 'site',
+      entry: expect.objectContaining({ id: '7' }),
+      text: '[00:00:05] **Al:** Timed and named.'
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('gives no transcript when the feed transcript cannot be parsed', async () => {
     vi.stubGlobal(
       'fetch',
@@ -181,7 +197,7 @@ describe('getEpisodeTranscriptText', () => {
       transcriptType: 'application/json'
     } as unknown as Episode;
 
-    expect(await getEpisodeTranscriptText(episode)).toBe('');
+    expect(await getEpisodeTranscript(episode)).toBeNull();
   });
 
   it('falls back to the feed transcript when the markdown one cleans to nothing', async () => {
@@ -199,28 +215,11 @@ describe('getEpisodeTranscriptText', () => {
       transcriptType: 'text/vtt'
     } as unknown as Episode;
 
-    expect(await getEpisodeTranscriptText(episode)).toContain('From the feed.');
-  });
-
-  it('gives every page of one build the same answer, even after a failed download', async () => {
-    vi.stubEnv('DEV', false);
-    const fetchMock = vi.fn(async () => {
-      throw new Error('network down');
+    expect(await getEpisodeTranscript(episode)).toMatchObject({
+      from: 'feed',
+      paragraphs: [{ text: 'From the feed.' }],
+      text: '[00:00:01] From the feed.'
     });
-    vi.stubGlobal('fetch', fetchMock);
-    const episode = {
-      episodeNumber: '13',
-      episodeSlug: 'flaky-13',
-      transcriptUrl: 'https://example.com/flaky-13.vtt',
-      transcriptType: 'text/vtt'
-    } as unknown as Episode;
-
-    const first = await getEpisodeTranscriptText(episode);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nToo late.\n', { headers: { 'content-type': 'text/vtt' } }))
-    );
-    expect(await getEpisodeTranscriptText(episode)).toBe(first);
   });
 
   it('gives the feed transcript when it parses', async () => {
@@ -234,6 +233,79 @@ describe('getEpisodeTranscriptText', () => {
       transcriptType: 'text/vtt'
     } as unknown as Episode;
 
-    expect(await getEpisodeTranscriptText(episode)).toContain('Hello there.');
+    expect(await getEpisodeTranscript(episode)).toMatchObject({
+      from: 'feed',
+      paragraphs: [{ text: 'Hello there.' }],
+      text: '[00:00:01] Hello there.'
+    });
+  });
+
+  describe('when downloads fail', () => {
+    const cannedFetch = (failures: number) => {
+      const fetchMock = vi.fn(async () => {
+        if (fetchMock.mock.calls.length <= failures) {
+          throw new Error('network down');
+        }
+        return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nAt last.\n', {
+          headers: { 'content-type': 'text/vtt' }
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const flaky = (name: string) =>
+      ({
+        episodeNumber: '14',
+        transcriptUrl: `https://example.com/${name}.vtt`,
+        transcriptType: 'text/vtt'
+      }) as Episode;
+
+    it.each([1, 2])('keeps what a build downloads after %i failed tries', async (failures) => {
+      vi.stubEnv('DEV', false);
+      const fetchMock = cannedFetch(failures);
+
+      expect(await getEpisodeTranscript(flaky(`flaky-build-${failures}`))).toMatchObject({
+        from: 'feed',
+        paragraphs: [{ text: 'At last.' }],
+        text: '[00:00:01] At last.'
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(failures + 1);
+    });
+
+    it('warns once, naming the episode, the file and why, when every try fails', async () => {
+      vi.stubEnv('DEV', false);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      cannedFetch(Infinity);
+      const episode = { ...flaky('dead'), title: 'Lost words' };
+
+      expect(await getEpisodeTranscript(episode)).toBeNull();
+      expect(await getEpisodeTranscript(episode)).toBeNull();
+      expect(warn.mock.calls).toEqual([
+        [
+          expect.stringContaining(
+            'Built "Lost words" without its transcript: https://example.com/dead.vtt could not be reached (network down).'
+          )
+        ]
+      ]);
+      warn.mockRestore();
+    });
+
+    it('does not warn when a retry succeeds, or when the feed names no transcript', async () => {
+      vi.stubEnv('DEV', false);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      cannedFetch(2);
+
+      expect(await getEpisodeTranscript(flaky('flaky-quiet'))).not.toBeNull();
+      expect(await getEpisodeTranscript({ episodeNumber: '15' } as Episode)).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('tries once for a dev request', async () => {
+      const fetchMock = cannedFetch(Infinity);
+
+      expect(await getEpisodeTranscript(flaky('flaky-dev'))).toBeNull();
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
   });
 });

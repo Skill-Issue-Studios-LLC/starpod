@@ -9,17 +9,14 @@ export interface Props {
   /** Rendered size in px (the ring and gap included); leave it out to size
    * it from CSS (`--person-size`, 64px by default). */
   size?: number;
-  /** Transcript voice 0 or 1 wears that voice's ring color. */
-  voice?: number;
   loading?: 'eager' | 'lazy';
 }
 
-const { loading = 'lazy', size, src, voice } = Astro.props;
+const { loading = 'lazy', size, src } = Astro.props;
 ---
 
 <span
   class="person-face"
-  data-voice={voice}
   style={size ? `--person-size: ${size}px` : undefined}
   ><img
     alt=""

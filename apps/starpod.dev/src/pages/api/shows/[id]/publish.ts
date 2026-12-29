@@ -2,12 +2,12 @@ import type { APIRoute } from 'astro';
 
 import { CONTACT } from '../../../../lib/product';
 import { sameSettings } from '../../../../lib/same-settings';
+import { checkoutUrl } from '../../../../server/checkout';
 import { getShow } from '../../../../server/db/store';
 import { build, ownedShow, parseBody, problem } from '../../../../server/http';
 import { ShowSettingsSchema } from '../../../../server/model';
 import { deploy } from '../../../../server/publish';
 import { canGoLive } from '../../../../server/plan';
-import { platform } from '../../../../server/platform';
 
 export const prerender = false;
 
@@ -23,15 +23,8 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
     return problem(`Your subscription is paused. Resume it in the billing portal, or write to ${CONTACT}, then publish.`, 409);
   }
   if (!canGoLive(show.plan)) {
-    const page = `${url.origin}/app/${show.slug}`;
-    const checkout = await platform.billing.checkoutSubscription({
-      showId: show.id,
-      ownerId: show.ownerId,
-      email: locals.signedIn.user.email,
-      successUrl: `${page}?subscribed=1`,
-      cancelUrl: page
-    });
-    return Response.json({ checkout: checkout.url });
+    const checkout = await checkoutUrl(show, locals.signedIn.user.email, `${url.origin}/app/${show.slug}`);
+    return checkout ? Response.json({ checkout }) : problem('Your plan changed meanwhile. Reload the page.', 409);
   }
   const settings = await parseBody(request, ShowSettingsSchema);
   if (settings instanceof Response) return settings;

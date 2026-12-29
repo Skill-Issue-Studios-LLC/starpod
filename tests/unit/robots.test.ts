@@ -28,13 +28,15 @@ describe('Robots.txt', () => {
       expect(robotsTxt).toContain('/llms-full.txt');
       expect(robotsTxt).toContain('/for-llms');
       expect(robotsTxt).toContain('/episodes-index.html.md');
+      expect(robotsTxt).toContain('/people.html.md');
+      expect(robotsTxt).toContain('/openapi.json');
     });
 
-    it('should describe available content types', () => {
-      expect(robotsTxt).toContain('Podcast metadata');
-      expect(robotsTxt).toContain('Episode information');
-      expect(robotsTxt).toContain('Full transcripts');
-      expect(robotsTxt).toContain('Guest information');
+    it('says how to cite a moment, and claims no transcript it may not have', () => {
+      expect(robotsTxt).toContain('?t=754 opens it at 12:34');
+      expect(robotsTxt).toContain('when it has one, its transcript');
+      expect(robotsTxt).toContain('every transcript paragraph that has one');
+      expect(robotsTxt).not.toContain('Full transcripts');
     });
 
     it('should include encouraging closing message', () => {

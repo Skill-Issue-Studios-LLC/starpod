@@ -51,6 +51,14 @@ describe('the ATProto publisher’s feed', () => {
     expect(items[0].published).toBeNaN();
   });
 
+  it.each(['', '<description/>', '<description></description>'])(
+    'publishes an episode with no notes: "%s"',
+    (description) => {
+      const xml = feed('').replace('<description>Notes</description>', description);
+      expect(readEpisodes(xml).map((episode) => episode.description)).toEqual(['']);
+    }
+  );
+
   it('links each episode to the page the site has for it', async () => {
     const item = (title: string, day: number, rest = '<enclosure url="https://show.example/1.mp3"/>') =>
       `<item><title>${title}</title><description>Notes</description>

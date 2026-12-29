@@ -31,7 +31,7 @@ To check your own feed, open its URL in a browser and search the page for `alter
 
 ## What Starpod does with it
 
-[Starpod](https://starpod.dev) builds a podcast website from your RSS feed. When an episode carries an `alternateEnclosure` with a video or HLS type:
+[Starpod](https://starpod.studio) builds a podcast website from your RSS feed. When an episode carries an `alternateEnclosure` with a video or HLS type:
 
 - The episode page opens on the video, with a switch to audio for people who would rather listen.
 - The transcript plays beside the video and highlights the line being spoken.

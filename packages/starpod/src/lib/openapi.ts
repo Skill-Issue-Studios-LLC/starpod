@@ -30,6 +30,9 @@ export function generateOpenApiSpec(
         (vercel
           ? `Content pages also serve markdown via the Accept header (Accept: text/markdown) or at their .html.md twin URL. `
           : `Content pages also serve markdown at their .html.md twin URL. `) +
+        `To cite the show, name the speaker, the episode, the show, the publish date, and link the moment: ` +
+        `an episode's page is ${baseUrl}/{episode-slug}, and ?t= takes the seconds from its start, so ?t=754 opens it at 12:34. ` +
+        `An episode's markdown twin lists its chapters and names the [HH:MM:SS] of every transcript paragraph that has one. ` +
         `See ${baseUrl}/llms.txt for a structured overview of all resources.`,
       version: '1.0.0',
       contact: {
@@ -174,6 +177,15 @@ export function generateOpenApiSpec(
             },
             '502': {
               description: 'Message could not be delivered upstream',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/Error' }
+                }
+              }
+            },
+            '504': {
+              description:
+                'Delivery timed out: the message may or may not have arrived',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/Error' }

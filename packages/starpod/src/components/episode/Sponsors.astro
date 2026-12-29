@@ -1,5 +1,5 @@
 ---
-import SponsorLogo from './SponsorLogo.astro';
+import SponsorLogo from '../sponsor/SponsorLogo.astro';
 
 export interface Props {
   sponsors: Array<{
@@ -23,7 +23,7 @@ const { sponsors } = Astro.props;
             <a
               class="text-ink flex items-center gap-2.5 font-semibold"
               href={sponsor.url}
-              rel="noopener"
+              rel="sponsored noopener"
               target="_blank"
             >
               <SponsorLogo sponsor={sponsor} />

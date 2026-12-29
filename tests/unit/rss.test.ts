@@ -113,6 +113,37 @@ describe('the feed', () => {
     );
   });
 
+  it('names the address and the cause when it cannot be reached', async () => {
+    fetchMock.mockRejectedValue(
+      new TypeError('fetch failed', {
+        cause: new Error('getaddrinfo ENOTFOUND feed.example')
+      })
+    );
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /https:\/\/feed\.example\/podcast\.xml could not be reached: getaddrinfo ENOTFOUND feed\.example\.\nCheck rssFeed in starpod\.config\.ts/
+    );
+  });
+
+  it('says which address to use when there is no feed at this one', async () => {
+    fetchMock.mockImplementation(async () => new Response('', { status: 404 }));
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /failed: 404\.\nThere is no feed at that address\./
+    );
+  });
+
+  it('names the address of a web page given in place of a feed', async () => {
+    fetchMock.mockImplementation(async () => new Response('<html><body>Hi</body></html>'));
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /What https:\/\/feed\.example\/podcast\.xml sent could not be read as a podcast feed: .*\nSet rssFeed/
+    );
+  });
+
   describe('items real feeds send', () => {
     async function episodesOf(...items: Array<string>) {
       const feed = FEED.replace(
@@ -249,6 +280,43 @@ describe('the feed', () => {
       );
 
       expect(episodes[1].episodeNumber).toBeUndefined();
+    });
+
+    it('takes an episode number that is not one, and tags without an address', async () => {
+      const episodes = await episodesOf(
+        item('odd', (xml) =>
+          xml
+            .replace(/<itunes:episode>.*<\/itunes:episode>/, '<itunes:episode>S01E02</itunes:episode>')
+            .replace(
+              '</item>',
+              `<podcast:transcript type="application/json"/>
+              <podcast:transcript url="https://show.example/odd.vtt" type="text/vtt"/>
+              <itunes:image/><itunes:image href="https://show.example/odd.jpg"/></item>`
+            )
+        ),
+        item('bare', (xml) => xml.replace('</item>', '<podcast:transcript/></item>'))
+      );
+
+      expect(
+        episodes
+          .slice(1)
+          .map(({ episodeImage, episodeNumber, transcriptUrl }) => [
+            episodeNumber,
+            transcriptUrl,
+            episodeImage
+          ])
+      ).toEqual([
+        [undefined, 'https://show.example/odd.vtt', 'https://show.example/odd.jpg'],
+        ['2', undefined, undefined]
+      ]);
+    });
+
+    it('knows a bonus and a trailer however their type is capitalized', async () => {
+      const typed = (type: string) =>
+        item(type, (xml) => xml.replace('>full<', `>${type}<`));
+      const episodes = await episodesOf(typed('Bonus'), typed('Trailer'));
+
+      expect(episodes.map(({ episodeNumber }) => episodeNumber)).toEqual(['1', 'Bonus']);
     });
 
     it('falls back to itunes:summary when an item has no description', async () => {

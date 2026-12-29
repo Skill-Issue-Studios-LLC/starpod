@@ -16,22 +16,19 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
-// Text even when it reads as a number: a guid must stay as the feed writes
-// it ("007", 22 digits), since listeners' saved positions are kept under it.
-const TEXT_ONLY = new Set(['guid', 'podcast:funding', 'podcast:person']);
-
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
+  // Text stays as the feed writes it, even when it reads as a number or as
+  // `true`: a title ("3.10"), or a guid ("007", 22 digits), since listeners'
+  // saved positions are kept under it.
+  parseTagValue: false,
   processEntities,
-  // null leaves the text as it is; the value itself lets it become a number.
-  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- parsed XML has any shape
 type Node = any;
 
 const list = (value: Node): Array<Node> =>
@@ -39,18 +36,17 @@ const list = (value: Node): Array<Node> =>
 
 /**
  * An element's text, whether or not it has attributes: '' when it is empty,
- * undefined when it isn't there. The first one's when it is repeated.
+ * undefined when it isn't there. The first with some when it is repeated.
  */
 const text = (value: Node) => {
-  const [node] = list(value);
-  return typeof node === 'object' ? (node.$text ?? '') : node;
+  const texts = list(value).map((node) =>
+    typeof node === 'object' ? (node.$text ?? '') : node
+  );
+  return texts.find(Boolean) ?? texts[0];
 };
 
 /** An element's text if it has some. */
-const textIn = (value: Node): string | undefined => {
-  const found = `${text(value) ?? ''}`;
-  return found === '' ? undefined : found;
-};
+const textIn = (value: Node): string | undefined => text(value) || undefined;
 
 export interface FeedVideo {
   src: string;
@@ -111,9 +107,9 @@ function videoOf(item: Node): FeedVideo | undefined {
     .find(({ src, type }) => src && isVideoType(type));
 }
 
-/** An item's `<podcast:person>` tags that give a name. */
-function peopleOf(item: Node): Array<FeedPerson> | undefined {
-  const people = list(item['podcast:person']).flatMap((person) => {
+/** The `<podcast:person>` tags of the show or an item that give a name. */
+function peopleOf(node: Node): Array<FeedPerson> | undefined {
+  const people = list(node['podcast:person']).flatMap((person) => {
     const name = textIn(person)?.trim();
     return name
       ? [
@@ -127,6 +123,24 @@ function peopleOf(item: Node): Array<FeedPerson> | undefined {
       : [];
   });
   return people.length ? people : undefined;
+}
+
+/**
+ * A channel's iTunes categories, each a subcategory under the parent it is
+ * written inside ("Society & Culture > Personal Journals").
+ */
+function categoriesOf(channel: Node): Array<string> {
+  return list(channel['itunes:category']).flatMap((category) => {
+    const name = category?.text;
+    if (typeof name !== 'string' || !name.trim()) {
+      return [];
+    }
+    const under = list(category['itunes:category'])
+      .map((child) => child?.text)
+      .filter((child): child is string => typeof child === 'string' && Boolean(child.trim()))
+      .map((child) => `${name} > ${child}`);
+    return [name, ...under];
+  });
 }
 
 /** Where an item gives its chapters, if it does. */
@@ -150,10 +164,23 @@ export function parseFeed(xml: string) {
   const channel = list(root)[0] ?? {};
 
   return {
-    title: channel.title ?? '',
-    description: channel.description ?? '',
-    link: channel.link?.href ?? channel.link,
-    image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    format: parsed.rss?.channel === undefined ? 'atom' : 'rss',
+    title: textIn(channel.title) ?? '',
+    description: textIn(channel.description) ?? textIn(channel['itunes:summary']) ?? '',
+    author: textIn(channel['itunes:author']),
+    language: textIn(channel.language) || undefined,
+    categories: categoriesOf(channel),
+    people: peopleOf(channel),
+    // RSS gives the address as the tag's text, Atom as its href.
+    link:
+      list(channel.link)
+        .map((link) => webUrl(link.href ?? textIn(link)))
+        .find(Boolean) ?? '',
+    image:
+      [
+        ...list(channel.image).map(({ url }) => textIn(url)),
+        ...list(channel['itunes:image']).map(({ href }) => href)
+      ].find(Boolean) ?? '',
     funding: list(channel['podcast:funding']).map((tag) => ({
       label: textIn(tag),
       url: tag?.url
@@ -161,13 +188,8 @@ export function parseFeed(xml: string) {
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      // A field rss-to-json kept only when it was there and not empty.
-      const field = (name: string): Node => item[name] || undefined;
-      // The same for one read for its text, which may be the number 0.
-      const textField = (name: string): Node => {
-        const found = text(item[name]);
-        return found === '' ? undefined : found;
-      };
+      const field = textIn(item['itunes:episode'])?.trim() ?? '';
+      const number = /^\d+$/.test(field) ? Number(field) : NaN;
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
@@ -180,7 +202,7 @@ export function parseFeed(xml: string) {
         description:
           textIn(group?.['media:description']) ??
           textIn(item.summary?.$text) ??
-          text(item.description) ??
+          textIn(item.description) ??
           textIn(item.summary),
         published: date ? Date.parse(date) : undefined,
         enclosures: [
@@ -188,14 +210,14 @@ export function parseFeed(xml: string) {
           ...list(item['media:thumbnail']),
           ...list(item['media:content'])
         ].filter((enclosure) => enclosure.url),
-        // Show notes are text even when they read as a number.
         content_encoded: textIn(item['content:encoded']),
-        podcast_transcript: field('podcast:transcript'),
-        itunes_summary: textField('itunes:summary'),
-        itunes_duration: textField('itunes:duration'),
-        itunes_episode: textField('itunes:episode'),
-        itunes_episodeType: textField('itunes:episodeType'),
-        itunes_image: field('itunes:image')
+        podcast_transcript: list(item['podcast:transcript']).filter(({ url }) => url),
+        itunes_summary: textIn(item['itunes:summary']),
+        itunes_duration: textIn(item['itunes:duration']),
+        // Only a whole number numbers it: not "S01E02", "1.5" or "1e3".
+        itunes_episode: Number.isSafeInteger(number) ? number : undefined,
+        itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
+        itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
     })
   };

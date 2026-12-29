@@ -26,7 +26,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
   const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
-    { url: 'https://fixture.starpod.dev' },
+    { url: 'https://fixture.starpod.studio' },
     {
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',
@@ -40,7 +40,14 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
           hosting: { until: idOf('35') },
           exceptions: {}
         },
-        { id: 'jane', name: 'Jane Guest', bio: '', photo: null, exceptions: { [idOf('70')]: 'guest' } }
+        {
+          id: 'jane',
+          name: 'Jane Guest',
+          bio: 'Jane draws maps.',
+          photo: null,
+          twitter: 'https://x.com/jane',
+          exceptions: { [idOf('70')]: 'guest' }
+        }
       ],
       sponsors: [
         { id: 'acme', name: 'Acme Hosting', url: 'https://acme.example', logo: LOGO, episodes: [idOf('70')] }
@@ -100,4 +107,8 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   expect(page('20')).toContain('Grace Byte');
   expect(page('20')).not.toContain('Acme Hosting');
   expect(page('40')).not.toContain('Grace Byte');
+  // A guest on one episode, with a bio and a link but no photo, has a page.
+  expect(page('70')).toContain('href="/people/jane"');
+  expect(html('people/jane')).toContain('Jane draws maps.');
+  expect(html('people/jane')).toContain('href="https://x.com/jane"');
 });

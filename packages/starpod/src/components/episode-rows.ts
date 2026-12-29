@@ -1,7 +1,7 @@
-/** The episode rows on a person's page: play one, or go to it. Client-only. */
-import { keepLiveDisc, playableOf } from './FullPlayButton';
+/** Episode rows outside the explorer, on a person's or a collection's page: play one, or go to it. Client-only. */
+import { playableOf, startCards } from './FullPlayButton';
 import { resumePoint } from './media/position';
-import { playEpisode, seekToEpisode } from './state';
+import { seekToEpisode } from './state';
 
 export function startEpisodeRows() {
   const root = document.querySelector<HTMLElement>('[data-episode-rows]');
@@ -20,7 +20,7 @@ export function startEpisodeRows() {
   // The card that is live follows the media clock instead.
   const progressOf = (li: HTMLElement) => li.querySelector<HTMLElement>('.xp-progress')!;
   let live: HTMLElement | null = null;
-  const stop = keepLiveDisc(cards, (li) => {
+  const stop = startCards(root, (li) => {
     if (live) {
       delete progressOf(live).dataset.propsFor;
       showProgress(live);
@@ -33,19 +33,9 @@ export function startEpisodeRows() {
   document.addEventListener('astro:before-swap', stop, { once: true });
 
   root.addEventListener('click', (event) => {
-    const target = event.target as Element;
-    const li = target.closest<HTMLElement>('.xp-card');
-    if (!li) {
-      return;
-    }
-    const chip = target.closest<HTMLElement>('[data-seek]');
+    const chip = (event.target as Element).closest<HTMLElement>('[data-seek]');
     if (chip) {
-      seekToEpisode(playableOf(li), Number(chip.dataset.seek));
-    } else if (target.closest('.xp-play [data-static]')) {
-      playEpisode(playableOf(li));
-    } else if (!target.closest('a, button')) {
-      // The rest of a card goes to its episode, as its title does.
-      li.querySelector<HTMLElement>('.xp-title a')!.click();
+      seekToEpisode(playableOf(chip.closest('.xp-card')!), Number(chip.dataset.seek));
     }
   });
 }

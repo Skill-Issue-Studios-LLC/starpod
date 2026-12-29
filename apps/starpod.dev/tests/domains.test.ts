@@ -44,7 +44,7 @@ vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit)
   String(input) === growingFeed
     ? Promise.resolve(onGrowingRead?.()).then(() => new Response(growingPage ?? growingXml()))
     : String(input) === cancelFeed
-    ? store.updateShow('canceling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } }).then(() => new Response(feedXml))
+    ? store.changePlan('canceling', () => ({ state: 'canceled', subscriptionId: 'sub_1' })).then(() => new Response(feedXml))
     : String(input) === cronFeed && cronFeedDown
     ? Promise.resolve(new Response('', { status: 503 }))
     : String(input) === settings.rssFeed || String(input) === cronFeed
@@ -166,7 +166,7 @@ test('an own apex domain shows its records, goes live once verified, and moves t
   ).toEqual({ ok: true, value: null });
   expect(fakeDeployments().at(-1)).toMatchObject({
     target: 'production',
-    siteUrl: 'https://own.starpod.dev'
+    siteUrl: 'https://own.starpod.studio'
   });
 });
 
@@ -281,6 +281,36 @@ test('a claim waits for a domain change, and the former owner can change none af
   expect(await domains.removeDomain(now, 'claimedshow.com')).toEqual({ ok: true, value: null });
   expect(await domains.connectDomain(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
   expect(await store.getDomain('lateclaim.com')).toBeUndefined();
+});
+
+test('a claim that never gets its turn says so, and its link still works', async () => {
+  await store.saveShow(showFor('busyclaim', { state: 'trial' }));
+  await store.setClaimToken('busyclaim', 'u1', 'tok-busyclaim');
+  const { POST } = await import('../src/pages/api/claim/[token]');
+  const press = async () =>
+    (await POST({
+      params: { token: 'tok-busyclaim' },
+      locals: { signedIn: { user: { id: 'u2' } } },
+      redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
+    } as never)) as Response;
+
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    expect(await store.takeLock('domain', 'busyclaim', 'connecting')).toBe(true);
+    // It has begun to wait once it has asked for the lock.
+    const asked = vi.spyOn(store, 'takeLock');
+    const pressed = press();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    asked.mockRestore();
+    vi.setSystemTime(Date.now() + 16_000);
+    expect((await pressed).headers.get('location')).toBe('/claim/tok-busyclaim?again');
+  } finally {
+    vi.useRealTimers();
+  }
+  await store.releaseLock('domain', 'busyclaim', 'connecting');
+  expect((await press()).headers.get('location')).toBe('/app/busyclaim');
+  // Spent now, which the claim page says without `again`.
+  expect(await domains.handOver('busyclaim', 'tok-busyclaim', 'u3')).toBeUndefined();
 });
 
 test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
@@ -517,7 +547,7 @@ test('a revocation that lands while the project is set up stops the connect', as
   await store.saveShow(show);
   const real = platform.platform.hosting.ensureProject;
   const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
-    await store.updateShow('revoked', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await store.changePlan('revoked', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
     return real(slug, mayDeploy);
   });
   const add = vi.spyOn(platform.platform.hosting, 'addDomain');
@@ -535,7 +565,7 @@ test('a restored live domain whose status read fails is checked again by refresh
   platform.fakeControls.verifyDomain!('keptlive.com');
   expect(await domains.refreshDomain(show, 'keptlive.com')).toMatchObject({ state: 'live' });
   // Lapsed and published, then its binding is lost.
-  await store.updateShow('keptlive', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('keptlive', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const fresh = (await store.getShow('keptlive'))!;
   await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptlive.com');
   const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
@@ -581,7 +611,7 @@ test('a kept address whose reattach failed is retried by the hourly pass on a la
   expect(await domains.connectDomain(show, 'keptretry.com')).toMatchObject({ ok: true });
   platform.fakeControls.verifyDomain!('keptretry.com');
   expect(await domains.refreshDomain(show, 'keptretry.com')).toMatchObject({ state: 'live' });
-  await store.updateShow('keptretry', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('keptretry', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const fresh = (await store.getShow('keptretry'))!;
   await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptretry.com');
   const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
@@ -607,7 +637,7 @@ test('a resumed connect refused late lets Vercel go of what it attached', async 
   await store.addDomain('lateresume', 'lateresume.com', { state: 'awaiting_dns', records: [], attaching: true });
   const real = platform.platform.hosting.ensureProject;
   const setup = vi.spyOn(platform.platform.hosting, 'ensureProject').mockImplementation(async (slug, mayDeploy) => {
-    await store.updateShow('lateresume', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await store.changePlan('lateresume', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
     return real(slug, mayDeploy);
   });
   const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
@@ -692,7 +722,7 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     episodes = 2;
     expect(await passes(1, 60)).toEqual([1, 2, 4, 8, 16, 32, 56]);
     expect(mail).toHaveBeenCalledTimes(1);
-    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture', message: 'exit code 1' }));
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture' }));
 
     // A new episode doesn't wait, starts the waits over, and is no new failure to write about.
     episodes = 3;
@@ -746,10 +776,10 @@ test('an owner told that builds fail is told again once the site has gone offlin
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
 
     vi.setSystemTime(Date.now() + 60_000);
-    await store.updateShow('toldtwice', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await store.changePlan('toldtwice', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
     await takeOffline('toldtwice');
     await settle(ready);
-    await store.updateShow('toldtwice', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+    await store.changePlan('toldtwice', () => ({ state: 'active', subscriptionId: 'sub_2' }));
     for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
@@ -819,10 +849,10 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
     await deploy(show, settings);
     await settle(ready);
     vi.setSystemTime(start + 60_000);
-    await store.updateShow('paidagain', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await store.changePlan('paidagain', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
     await takeOffline('paidagain');
     await settle(ready);
-    await store.updateShow('paidagain', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+    await store.changePlan('paidagain', () => ({ state: 'active', subscriptionId: 'sub_2' }));
 
     for (let hour = 1; hour <= 6; hour++) {
       vi.setSystemTime(start + hour * 60 * 60_000);
@@ -841,7 +871,7 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
 
 test('the fake mailer, like Resend, delivers a notice once', async () => {
   const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
-  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.dev/app/fixture' };
+  const notice = { show: 'Fixture', offline: false, settingsUrl: 'https://starpod.studio/app/fixture' };
   for (const id of ['once', 'once', 'other']) await fakeMailer.sendRebuildFailing('ada@example.com', { id, ...notice });
   const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { id: string }[];
   expect(notices.map((n) => n.id).filter((id) => /once|other/.test(id))).toEqual(['once', 'other']);
@@ -901,9 +931,9 @@ test('a takedown whose answer was lost still counts: the site paid for again is 
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
 
-    await store.updateShow('losttakedown', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    await store.changePlan('losttakedown', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
     await expect(takeOffline('losttakedown')).rejects.toThrow('socket hang up');
-    await store.updateShow('losttakedown', { plan: { state: 'active', subscriptionId: 'sub_2' } });
+    await store.changePlan('losttakedown', () => ({ state: 'active', subscriptionId: 'sub_2' }));
     expect(await passes(4, 9)).toEqual([4, 5, 6, 7, 8, 9]);
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
@@ -1056,7 +1086,7 @@ test('Update from feed builds the published settings from the feed as it is now,
   expect((await update('updating')).status).toBe(409);
   const status = vi.spyOn(platform.platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://updating.example' });
   await refreshDeployment((await deploy(show, { ...settings, rssFeed: growingFeed })).id);
-  await store.updateShow('updating', { draft: { ...settings, blurb: 'not published' } });
+  await store.saveDraft('updating', 'u1', { ...settings, blurb: 'not published' });
 
   // Read when the settings page opened, just before the feed changed.
   await readEpisodes(growingFeed);
@@ -1133,7 +1163,7 @@ test('a Publish the host took but Studio never recorded holds off rebuilds, then
     id: `pending:${startedAt.getTime()}`,
     target: 'production' as const,
     startedAt: startedAt.toISOString(),
-    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.dev', fingerprint: READ }
+    publishes: { seq: 99, build: 99, settings, siteUrl: 'https://unrecorded.starpod.studio', fingerprint: READ }
   });
   const fresh = pending(new Date());
   await store.saveDeployment('unrecorded', fresh);
@@ -1158,7 +1188,7 @@ test('a Publish the host refuses holds off rebuilds, not the next Publish, and c
   expect(await deploy(show, settings)).toMatchObject({ state: 'building' });
   // Vercel may have built it with the answer lost: a lapsed show gains no new domain.
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
-  await store.updateShow('refused', { plan: lapsed.plan });
+  await store.changePlan('refused', () => lapsed.plan);
   expect(await domains.connectDomain(lapsed, 'refused.com')).toMatchObject({ ok: false, status: 402 });
 });
 
@@ -1200,7 +1230,7 @@ test('a production build not yet recorded as published still counts as a site', 
   await store.saveShow(show);
   await deploy(show, settings);
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
-  await store.updateShow('pending', { plan: lapsed.plan });
+  await store.changePlan('pending', () => lapsed.plan);
   expect(await domains.connectDomain(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
 });
 
@@ -1268,9 +1298,9 @@ test('publishing on a paused plan says to resume it, and sells no second subscri
   const checkout = vi.spyOn(platform.platform.billing, 'checkoutSubscription');
   const response = await POST({
     params: { id: show.id },
-    request: new Request('https://starpod.dev/api', { method: 'POST', body: JSON.stringify(settings) }),
+    request: new Request('https://starpod.studio/api', { method: 'POST', body: JSON.stringify(settings) }),
     locals: { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } },
-    url: new URL('https://starpod.dev/api')
+    url: new URL('https://starpod.studio/api')
   } as unknown as Parameters<typeof POST>[0]);
   expect(response.status).toBe(409);
   expect((await response.json()).error).toContain('paused');
@@ -1298,7 +1328,7 @@ test('an offline page waits for production to settle, and is sent again until pr
   let current: string | undefined = site;
   const production = serves(async () => current);
   const building = await deploy(show, settings);
-  await store.updateShow('settling', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('settling', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   expect(await takeOffline('settling')).toBeNull();
 
   await refreshDeployment(building.id);
@@ -1354,7 +1384,7 @@ test('the weekly release asks Vercel nothing for a lapsed site, or for a binding
   const lapsed = showFor('lapsedsquat', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(lapsed);
   expect(await domains.connectDomain(lapsed, 'lapsedsquat.com')).toMatchObject({ ok: true });
-  await store.updateShow('lapsedsquat', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('lapsedsquat', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const half = showFor('halfreleased', { state: 'trial' });
   await store.saveShow(half);
   expect(await domains.connectDomain(half, 'halfreleased.com')).toMatchObject({ ok: true });
@@ -1416,7 +1446,7 @@ test('a lapsed site whose first Publish was never recorded is still taken offlin
     target: 'production',
     message: 'This build could not be started. Publish again.'
   });
-  await store.updateShow('unrecordedfirst', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('unrecordedfirst', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const production = vi
     .spyOn(platform.platform.hosting, 'productionDeployment')
     .mockResolvedValue({ id: 'dpl_lostfirst', state: 'ready' });
@@ -1534,10 +1564,8 @@ test('an offline page that failed on the host is sent again, not taken as offlin
   const { takeOffline } = await import('../src/server/publish');
   const show = { ...showFor('failedoffline', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  await store.updateShow('failedoffline', {
-    projectId: 'prj_failedoffline',
-    plan: { state: 'canceled', subscriptionId: 'sub_1' }
-  });
+  await store.updateShow('failedoffline', { projectId: 'prj_failedoffline' });
+  await store.changePlan('failedoffline', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   // Recorded as the offline page, settled as a failure.
   await store.saveDeployment('failedoffline', {
     state: 'ready',
@@ -1552,9 +1580,10 @@ test('an offline page that failed on the host is sent again, not taken as offlin
   expect(await takeOffline('failedoffline')).toMatchObject({ target: 'production', offline: true });
   // Ready, the same page counts as offline, and nothing more is sent.
   production.mockResolvedValue({ id: 'dpl_offline_failed', state: 'ready' });
-  await store.saveDeployment('failedoffline', {
+  const { id } = (await store.deploymentsOf('failedoffline')).find((d) => d.id !== 'dpl_offline_failed')!;
+  await store.moveDeployment(id, 'building', {
     state: 'ready',
-    id: (await store.deploymentsOf('failedoffline')).find((d) => d.id !== 'dpl_offline_failed')!.id,
+    id,
     target: 'production',
     url: 'https://failedoffline.example',
     offline: true
@@ -1568,13 +1597,13 @@ test('a renewal saved while the weekly pass lists domains keeps a week-old domai
   await store.saveShow(show);
   expect(await domains.connectDomain(show, 'renewedmid.com')).toMatchObject({ ok: true });
   // Lapsed, and a published site, so barred when the pass starts.
-  await store.updateShow('renewedmid', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('renewedmid', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const fresh = (await store.getShow('renewedmid'))!;
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
   const { hosting } = platform.platform;
   const list = hosting.listDomains.bind(hosting);
   const listing = vi.spyOn(hosting, 'listDomains').mockImplementation(async (projectId) => {
-    await store.updateShow('renewedmid', { plan: { state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] } });
+    await store.changePlan('renewedmid', () => ({ state: 'active', subscriptionId: 'sub_2', ended: ['sub_1'] }));
     return list(projectId);
   });
   const status = vi.spyOn(hosting, 'domainStatus');

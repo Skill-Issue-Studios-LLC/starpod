@@ -42,7 +42,8 @@ export function seekChipAttributes(seconds) {
     type: 'button',
     class: SEEK_CHIP_CLASS,
     'data-seek': String(Math.floor(seconds)),
-    'aria-label': `Play from ${formatClock(seconds)}`,
+    // Named by the time it shows, so what is said matches what is read.
+    'aria-label': `Play from ${chipLabel(seconds)}`,
     label: chipLabel(seconds)
   };
 }

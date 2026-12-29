@@ -19,6 +19,7 @@ import { supportLink } from './funding';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
+import { reason } from '../utils/reason';
 import { reservedPaths } from '../utils/reserved-paths';
 import { truncate } from '../utils/truncate';
 
@@ -27,30 +28,45 @@ import { truncate } from '../utils/truncate';
 // it gets longer than the optional transcripts' 10s.
 const FEED_TIMEOUT_MS = 30_000;
 
-async function fetchFeedXml(url: string) {
+export async function fetchFeedXml(url: string) {
+  let status: number;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS)
     });
-    if (!response.ok) {
-      throw new Error(
-        `[starpod] Fetching the feed ${url} failed: ${response.status}`
-      );
+    if (response.ok) {
+      return await response.text();
     }
-    return await response.text();
+    status = response.status;
   } catch (error) {
     // An abort is a DOMException, which isn't an Error in every runtime.
-    if ((error as { name?: unknown } | null)?.name === 'TimeoutError') {
-      throw new Error(
-        `[starpod] Fetching the feed ${url} timed out after ${FEED_TIMEOUT_MS / 1000}s`,
-        { cause: error }
-      );
-    }
-    throw error;
+    const timedOut = (error as { name?: unknown } | null)?.name === 'TimeoutError';
+    throw new Error(
+      timedOut
+        ? `[starpod] Fetching the feed ${url} timed out after ${FEED_TIMEOUT_MS / 1000}s.\nYour podcast host is slow or down. Try again in a few minutes.`
+        : `[starpod] The feed ${url} could not be reached: ${reason(error)}.\nCheck rssFeed in starpod.config.ts for a typo, and your internet connection, then try again.`,
+      { cause: error }
+    );
   }
+  throw new Error(
+    `[starpod] Fetching the feed ${url} failed: ${status}.\n` +
+      (status === 404 || status === 410
+        ? "There is no feed at that address. Copy your show's RSS address from your podcast host into rssFeed in starpod.config.ts."
+        : 'The podcast host did not send the feed. Try again later; if it keeps failing, open the address in a browser and ask your podcast host about it.')
+  );
 }
 
-const readFeed = once(async (url: string) => parseFeed(await fetchFeedXml(url)));
+const readFeed = once(async (url: string) => {
+  const xml = await fetchFeedXml(url);
+  try {
+    return parseFeed(xml);
+  } catch (error) {
+    throw new Error(
+      `[starpod] What ${url} sent could not be read as a podcast feed: ${reason(error).replace('[starpod] ', '')}\nSet rssFeed in starpod.config.ts to the RSS address from your podcast host, not your show's web page.`,
+      { cause: error }
+    );
+  }
+});
 
 // Inside Astro (dev, build, vitest) the config comes from the integration's
 // virtual module. Standalone scripts (e.g. `db/seed.ts` under tsx) have no
@@ -73,6 +89,10 @@ export interface Show {
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
+  /** The feed's `<language>`, a BCP 47 tag, when it gives one. */
+  language?: string;
+  /** The feed's iTunes categories, a subcategory under its parent. */
+  categories?: Array<string>;
   /** Where listeners can support the show (src/lib/funding.ts). */
   funding?: Required<Funding>;
 }
@@ -122,48 +142,36 @@ const TranscriptSchema = object({
 
 // A feed may list zero, one, or several transcripts per episode. Prefer a JSON
 // transcript (Flightcast's format), then VTT, then whatever comes first.
-function pickTranscript(
-  transcript:
-    | { url: string; type?: string }
-    | Array<{ url: string; type?: string }>
-    | undefined
-) {
-  if (!transcript) {
-    return undefined;
-  }
-
-  const list = Array.isArray(transcript) ? transcript : [transcript];
-
+function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
   return (
-    list.find((t) => t.type?.toLowerCase().includes('json')) ??
-    list.find((t) => t.type?.toLowerCase().includes('vtt')) ??
-    list[0]
+    transcripts.find((t) => t.type?.toLowerCase().includes('json')) ??
+    transcripts.find((t) => t.type?.toLowerCase().includes('vtt')) ??
+    transcripts[0]
   );
 }
 
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
-function toSeconds(duration: number | string): number {
-  const seconds =
-    typeof duration === 'number'
-      ? duration
-      : duration
-          .split(':')
-          .reduce((total, part) => total * 60 + Number(part), 0);
+function toSeconds(duration: string): number {
+  const seconds = duration
+    .split(':')
+    .reduce((total, part) => total * 60 + Number(part), 0);
   return Number.isFinite(seconds) ? seconds : 0;
 }
-
-// fast-xml-parser turns all-digit text into a number.
-const Text = pipe(
-  union([string(), number()]),
-  transform((text) => `${text}`)
-);
 
 /** The show as the feed has it, its artwork not optimized. */
 export async function readShow(config?: StarpodConfig): Promise<Show> {
   const { funding, rssFeed } = await resolveConfig(config);
   const feed = await readFeed(rssFeed);
-  const { title, description, image, link } = feed;
-  return { title, description, image, link, funding: supportLink(feed.funding, funding) };
+  const { categories, description, image, language, link, title } = feed;
+  return {
+    title,
+    description,
+    image,
+    link,
+    language,
+    categories,
+    funding: supportLink(feed.funding, funding)
+  };
 }
 
 export const getShowInfo = once(async (config?: StarpodConfig) => {
@@ -211,19 +219,14 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             )
           })
         ),
-        title: pipe(Text, transform(decodeEntities)),
+        title: pipe(string(), transform(decodeEntities)),
         // Absent without a pubDate, NaN when it doesn't parse.
         published: optional(union([number(), nan()])),
-        description: optional(Text),
-        itunes_summary: optional(Text),
+        description: optional(string()),
+        itunes_summary: optional(string()),
         content_encoded: optional(string()),
-        podcast_transcript: optional(
-          union([TranscriptSchema, array(TranscriptSchema)])
-        ),
-        itunes_duration: optional(
-          pipe(union([number(), string()]), transform(toSeconds)),
-          0
-        ),
+        podcast_transcript: array(TranscriptSchema),
+        itunes_duration: optional(pipe(string(), transform(toSeconds)), '0'),
         itunes_episode: optional(number()),
         itunes_episodeType: optional(string(), 'full'),
         itunes_image: optional(object({ href: optional(string()) })),
@@ -276,7 +279,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_image
         }) => {
           const description =
-            feedDescription ?? itunes_summary ?? content_encoded ?? '';
+            feedDescription || itunes_summary || content_encoded || '';
           const episodeContent = content_encoded || description;
           const transcript = pickTranscript(podcast_transcript);
           const audioEnclosure =

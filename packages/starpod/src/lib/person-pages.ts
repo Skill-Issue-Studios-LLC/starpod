@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { matchNames, personFact } from './cast';
 import { getEpisodeCues } from './episode-cues';
+import { once } from './once';
 import { configuredHost, peopleBySlug } from './people';
 import { personLink, sameAddress, type PersonLink } from './person-link';
 import { getAllEpisodes, type Episode } from './rss';
@@ -121,8 +122,6 @@ async function gather(): Promise<Map<string, PersonPage>> {
   return new Map(pages.flat());
 }
 
-let pages: Promise<Map<string, PersonPage>> | undefined;
-
 /**
  * Everyone with a page, by id. Someone on a single episode with no photo,
  * link or bio has none: it could only repeat that episode's own page. A photo
@@ -130,9 +129,7 @@ let pages: Promise<Map<string, PersonPage>> | undefined;
  * build takes no one's page away.
  * Gathered once.
  */
-export function personPages(): Promise<Map<string, PersonPage>> {
-  return (pages ??= gather());
-}
+export const personPages = once(gather);
 
 /**
  * Where a person's name leads: their page, or the archive filtered to them
@@ -144,6 +141,17 @@ export async function personHrefs(): Promise<(id: string) => string> {
     const page = pages.get(id);
     return page ? `/people/${page.slug}` : `/#guest=${encodeURIComponent(id)}`;
   };
+}
+
+/**
+ * The same addresses as `personHrefs`, absolute, and only for someone who has
+ * a page: what a markdown twin links a name to.
+ */
+export async function personUrls(
+  site: URL | undefined
+): Promise<(id: string) => string | undefined> {
+  const [pages, hrefOf] = await Promise.all([personPages(), personHrefs()]);
+  return (id) => (site && pages.has(id) ? new URL(hrefOf(id), site).href : undefined);
 }
 
 // Each episode's speakers, read once for everyone on it.

@@ -189,6 +189,28 @@
     }
   }
 
+  /* The credit goes before anything makes the open rail scroll. */
+  @media (max-height: 719px) {
+    .rail-credit {
+      display: none;
+    }
+  }
+
+  @media (max-height: 919px) {
+    :root[data-island='rail'] .rail-credit {
+      display: none;
+    }
+  }
+
+  /* Sooner on a site with collections: their link is a row more. */
+  @media (max-height: 959px) {
+    :root[data-island='rail']
+      .rail-in:has(.rail-nav a[href='/collections'])
+      .rail-credit {
+      display: none;
+    }
+  }
+
   /* The island's home in the rail takes no room until the player sizes it. */
   .rail-island-slot {
     display: block;
@@ -387,6 +409,11 @@
 
     /* The follow flyout carries it here. */
     .rail .support-link {
+      display: none;
+    }
+
+    /* Words only, so the icon column has no room for it. */
+    .rail-credit {
       display: none;
     }
 

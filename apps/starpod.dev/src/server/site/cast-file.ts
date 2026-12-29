@@ -1,9 +1,14 @@
 import type { Cast } from 'starpod/cast';
+import { personLink } from 'starpod/src/lib/person-link.ts';
 
-import { castOf, type Person, personId, type Sponsor, sponsorsOf } from '../cast';
+import { castOf, type Person, personId, type Sponsor, sponsorLinkOn, sponsorsOf } from '../cast';
 import type { FeedEpisode } from '../feed';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The first http(s) address, since a person in the cast has one link. */
+const linkOf = (...urls: Array<string | undefined>) =>
+  urls.map((url) => personLink(url)?.href).find(Boolean);
 
 /**
  * The site's cast.json: every episode's people and sponsors, worked out from
@@ -33,7 +38,7 @@ export function castFileOf(
       }
       let record = [...extra.values()].find((p) => sameName(p.name, tag.name));
       if (!record) {
-        record = { id: personId(tag.name, taken), name: tag.name, img: tag.img ?? null };
+        record = { id: personId(tag.name, taken), name: tag.name, img: tag.img ?? null, url: linkOf(tag.href) };
         taken.add(record.id);
         extra.set(record.id, record);
       }
@@ -47,11 +52,24 @@ export function castFileOf(
 
   const sponsored = sponsorsOf(sponsors, ids);
   return {
-    people: [...people.map((p) => ({ id: p.id, name: p.name, img: p.photo })), ...extra.values()],
+    people: [
+      ...people.map((p) => ({
+        id: p.id,
+        name: p.name,
+        img: p.photo,
+        bio: p.bio || undefined,
+        url: linkOf(p.website, p.twitter, p.github)
+      })),
+      ...extra.values()
+    ],
     appearances,
     sponsors: sponsors.map((s) => ({ id: s.id, name: s.name, url: s.url, img: s.logo })),
     sponsorships: episodes.flatMap((episode) =>
-      (sponsored.get(episode.id) ?? []).map((sponsorId) => ({ episode: episode.id, sponsorId }))
+      (sponsored.get(episode.id) ?? []).map((sponsorId) => ({
+        episode: episode.id,
+        sponsorId,
+        url: sponsorLinkOn(sponsors.find((s) => s.id === sponsorId)!, episode.id)
+      }))
     )
   };
 }

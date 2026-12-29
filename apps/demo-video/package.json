@@ -4,9 +4,13 @@
   "type": "module",
   "scripts": {
     "capture": "node capture/capture.mjs",
+    "tour": "node capture/tour.mjs",
     "studio": "remotion studio src/index.ts",
+    "look": "node look.mjs",
+    "sound": "node sound/score.mjs",
+    "film": "node film.mjs",
     "stills": "node stills.mjs",
-    "render": "remotion render src/index.ts StarpodDemo out/starpod-demo.mp4"
+    "cuts": "node cuts.mjs"
   },
   "dependencies": {
     "@remotion/cli": "4.0.548",
@@ -16,6 +20,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.60.0",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
     "@types/react": "19.2.0",
     "typescript": "5.9.3"
   }

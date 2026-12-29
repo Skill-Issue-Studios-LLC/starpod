@@ -57,7 +57,7 @@ beforeAll(async () => {
 
 async function payFor(checkout: { url: string }) {
   const id = checkout.url.split('/').pop()!;
-  const session = platform.fakeControls.checkoutSession!(id)!;
+  const session = platform.fakeControls.payCheckout!(id)!;
   await billing.handleBillingEvent(session.event);
   // A repeated webhook changes nothing.
   await billing.handleBillingEvent(session.event);
@@ -79,7 +79,7 @@ test('a checkout the former owner finishes after a claim grants nothing, and is 
   await store.releaseLock('domain', 's2', 'claiming');
   await payFor(checkout);
   expect((await store.getShow('s2'))!.plan).toEqual({ state: 'trial' });
-  const { subscriptionId } = platform.fakeControls.checkoutSession!(checkout.url.split('/').pop()!)!.event;
+  const { subscriptionId } = platform.fakeControls.payCheckout!(checkout.url.split('/').pop()!)!.event;
   expect(platform.fakeControls.revokedSubscriptions!()).toContain(subscriptionId);
 });
 
@@ -180,7 +180,7 @@ test('a legacy subscription revoked on a claimed trial show can’t become the p
 test('a former owner’s paused subscription doesn’t become the plan of the show they handed over', async () => {
   await claimedShow('s8');
   const canceled = { state: 'canceled', subscriptionId: 'sub_u2_s8' } as const;
-  await store.updateShow('s8', { plan: canceled });
+  await store.changePlan('s8', () => canceled);
   // The lookup lags: it still has the new owner's own subscription, which has ended.
   await billing.handleBillingEvent({
     showId: 's8',

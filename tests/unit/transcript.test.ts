@@ -274,7 +274,7 @@ describe('getRssTranscriptText', () => {
     });
 
     expect(await getRssTranscriptText(makeEpisode({ transcriptType: 'text/vtt' }))).toBe(
-      'Use &lt;img src=x onerror=alert(1)&gt; &amp; see'
+      '[00:00:01] Use &lt;img src=x onerror=alert(1)&gt; &amp; see'
     );
   });
 

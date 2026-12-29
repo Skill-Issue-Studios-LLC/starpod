@@ -6,7 +6,10 @@ export const GET: APIRoute = () => {
   const publicationRkey = import.meta.env.STANDARD_SITE_PUBLICATION_RKEY;
 
   if (!did || !publicationRkey) {
-    return new Response('standard.site not configured', { status: 404 });
+    return new Response(
+      'standard.site is not set up for this site. To set it up, set STANDARD_SITE_DID and STANDARD_SITE_PUBLICATION_RKEY, then build again.',
+      { status: 404 }
+    );
   }
 
   return new Response(
