@@ -1183,18 +1183,14 @@ p:not(.ep-turn) > .ep-share {
    latest episodes and the way to all of them, and their links. Until the
    color arrives the poster is plain Surface. */
 .ab-host {
-  /* The tint comes from the host's photo, so its lightness is whatever the
-     photo's is. Held near the surface's, so the fact line and the bio read
-     on it whoever the host is. */
-  --ab-tint: color-mix(
-    in oklch,
-    var(--live-img, transparent) 20%,
+  /* A fifth of the photo's color over the surface. The color goes in at
+     mid lightness, so a light surface comes out a step darker and a dark one
+     a step lighter, by the same step whoever the host is: the fact line and
+     the bio read on it on any surface the site sets. */
+  --ab-ground: color-mix(
+    in oklab,
+    oklch(from var(--live-img, var(--surface)) 0.5 c h / 1) 20%,
     var(--surface)
-  );
-  --ab-floor: 0.92;
-  --ab-ceiling: 1;
-  --ab-ground: oklch(
-    from var(--ab-tint) clamp(var(--ab-floor), l, var(--ab-ceiling)) c h
   );
   box-shadow:
     inset 0 0 0 1px var(--line),
@@ -1202,18 +1198,16 @@ p:not(.ep-turn) > .ep-share {
   transition: --ab-ground 600ms var(--ease-out);
 }
 
-@media (prefers-color-scheme: dark) {
-  .ab-host {
-    --ab-floor: 0;
-    --ab-ceiling: 0.26;
-  }
-}
-
 .ab-host-photo::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 62%, var(--ab-ground));
+  /* From the ground's own color, not `transparent`: Safari fades that
+     through black, which left a dark band across the photo. */
+  background: linear-gradient(
+    oklch(from var(--ab-ground) l c h / 0) 62%,
+    var(--ab-ground)
+  );
   pointer-events: none;
 }
 

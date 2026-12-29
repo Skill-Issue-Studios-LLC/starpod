@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { featured, guests } from '../fixture-site/feed/episodes';
 import { expect, rendered, test } from './fixture';
 
-const { markdownAndFeed } = featured;
+const { hero, markdownAndFeed } = featured;
 
 /** Every page a generated show site has. */
 const PAGES = [
@@ -199,7 +199,9 @@ test.describe('a playing episode', () => {
   test('passes axe with the dock and the live transcript up', async ({
     page
   }) => {
-    await open(page, markdownAndFeed.path);
+    // Video: it plays in all three browsers, where CI's Firefox has no sound
+    // output and an MP3 there fails instead (player.spec.ts).
+    await open(page, hero.path);
     await page
       .locator('.stage')
       .getByRole('button', { name: 'Play episode', exact: true })
@@ -209,6 +211,7 @@ test.describe('a playing episode', () => {
     await expect(page.getByRole('region', { name: 'Player' })).toBeVisible();
     const { violations } = await scan(page);
     expect(await report(page, violations)).toEqual([]);
+    await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
   });
 });
 
@@ -241,7 +244,8 @@ test.describe('names say what is on screen', () => {
 
 test.describe('the keyboard', () => {
   test('the palette hands its arrow keys the results, not Tab', async ({
-    page
+    page,
+    browserName
   }) => {
     await page.goto('/');
     const trigger = page.getByRole('button', { name: 'Search episodes' }).first();
@@ -252,9 +256,10 @@ test.describe('the keyboard', () => {
     await field.fill('fixtures');
     await expect(page.getByRole('option').first()).toBeVisible();
 
-    // Tab leaves the combobox rather than walking into the list.
-    await page.keyboard.press('Tab');
-    await expect(page.getByRole('option').first()).not.toBeFocused();
+    // Tab does not walk into the list.
+    // WebKit reaches links with Option-Tab, as Safari does by default.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(page.locator('[role="option"]:focus')).toHaveCount(0);
 
     await field.focus();
     await page.keyboard.press('ArrowDown');
@@ -267,6 +272,24 @@ test.describe('the keyboard', () => {
 
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
+  });
+
+  test('Ctrl or Command with Enter opens a result in a new tab', async ({
+    page
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Search episodes' }).first().click();
+    const field = page.getByRole('combobox', { name: 'Search episodes' });
+    await field.fill('fixtures');
+    const chosen = page.getByRole('option', { selected: true });
+    await expect(chosen).toHaveCount(1);
+    const href = (await chosen.getAttribute('href'))!;
+    const opened = page.context().waitForEvent('page');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(await opened).toHaveURL(href);
+    // The palette stays, on the same result, for the next one.
+    await expect(page).toHaveURL('/');
+    await expect(field).toBeVisible();
   });
 
   test('a filter menu opens, chooses and gives focus back', async ({
@@ -286,13 +309,60 @@ test.describe('the keyboard', () => {
   });
 
   test('player keys stay out of what is being typed', async ({ page }) => {
-    await page.goto('/contact');
+    // With an episode loaded: without one the keys do nothing anywhere.
+    await page.goto(hero.path);
+    await page
+      .locator('.stage')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .first()
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+    await page.getByRole('link', { name: 'Contact' }).first().click();
+    await expect(page).toHaveURL(/\/contact$/);
+    await expect(page.getByRole('region', { name: 'Player' })).toBeVisible();
     const message = page.getByRole('textbox', { name: /message/i });
     await message.fill('');
     await message.pressSequentially('kjlmwf');
     await expect(message).toHaveValue('kjlmwf');
   });
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`a site with its own surface, ${scheme}`, () => {
+    test.use({
+      colorScheme: scheme,
+      contextOptions: { reducedMotion: 'reduce' }
+    });
+
+    test('a host poster stays near the surface, whatever the photo', async ({
+      page
+    }) => {
+      await page.goto('/about');
+      for (const surface of [0.2, 0.55, 0.98]) {
+        for (const photo of [0.05, 0.95]) {
+          await page.addStyleTag({
+            content: `:root { --surface: oklch(${surface} 0.01 250) !important; }
+              .ab-host { --live-img: oklch(${photo} 0.1 30) !important; }`
+          });
+          await expect
+            .poll(() =>
+              page
+                .locator('.ab-host')
+                .first()
+                .evaluate((el) =>
+                  Number(
+                    getComputedStyle(el)
+                      .getPropertyValue('--ab-ground')
+                      .match(/okl(?:ch|ab)\(([\d.]+)/)?.[1]
+                  )
+                )
+            )
+            .toBeCloseTo(0.8 * surface + 0.1, 2);
+        }
+      }
+    });
+  });
+}
 
 /** The words of a transcript line, as a regular expression. */
 function asPattern(text: string) {

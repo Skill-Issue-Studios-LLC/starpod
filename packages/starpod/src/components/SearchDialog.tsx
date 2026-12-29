@@ -590,7 +590,10 @@ export default function SearchDialog() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const selected = items[selectedIndex];
-        if (selected) {
+        if (selected && (e.metaKey || e.ctrlKey)) {
+          // As on any link: a new tab, with the palette still open here.
+          window.open(hrefFor(selected), '_blank', 'noopener');
+        } else if (selected) {
           choose(selected);
         }
       }
