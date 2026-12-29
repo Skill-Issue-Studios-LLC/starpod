@@ -19,7 +19,7 @@ vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
 type Owner = 'u1' | 'u2';
 type Status = 'active' | 'past_due' | 'paused' | 'canceled';
 type Change = { do: 'hand over' } | { do: 'change'; which: number; to: Status };
-type Step = Change | { do: 'pay'; formerOwner: boolean } | { do: 'deliver'; which: number; meanwhile?: Change };
+type Step = Change | { do: 'pay'; formerOwner: boolean } | { do: 'send again'; which: number } | { do: 'deliver'; which: number; meanwhile?: Change };
 
 let store: typeof import('../src/server/db/store');
 let billing: typeof import('../src/server/billing');
@@ -53,6 +53,7 @@ const change: fc.Arbitrary<Change> = fc.oneof(
 const step: fc.Arbitrary<Step> = fc.oneof(
   change,
   fc.record({ do: fc.constant('pay' as const), formerOwner: fc.boolean() }),
+  fc.record({ do: fc.constant('send again' as const), which }),
   fc.record({ do: fc.constant('deliver' as const), which, meanwhile: fc.option(change, { nil: undefined }) })
 );
 
@@ -90,6 +91,7 @@ test('whoever holds the show has at most one subscription, which is its plan, an
       const held = new Set<Owner>(['u1']);
       const boughtBy = new Map<string, Owner>();
       const onTheirWay: PolarEvent[] = [];
+      const accepted: PolarEvent[] = [];
 
       const make = async (to: Change) => {
         pass(MINUTE);
@@ -112,6 +114,7 @@ test('whoever holds the show has at most one subscription, which is its plan, an
           if (meanwhile) await make(meanwhile);
           await billing.handleBillingEvent(read!);
           onTheirWay.splice(onTheirWay.indexOf(event), 1);
+          accepted.push(event);
         } catch (error) {
           if (!triedAgain(error)) throw error;
         }
@@ -128,6 +131,8 @@ test('whoever holds the show has at most one subscription, which is its plan, an
           const event = polar.sellAnother();
           boughtBy.set(event.data.id, owner);
           onTheirWay.push(event);
+        } else if (next.do === 'send again') {
+          if (accepted.length > 0) onTheirWay.push(accepted[next.which % accepted.length]);
         } else if (next.do === 'deliver') {
           if (onTheirWay.length > 0) await deliver(onTheirWay[next.which % onTheirWay.length], next.meanwhile);
         } else {

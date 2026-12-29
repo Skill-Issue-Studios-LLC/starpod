@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 
 import type { Plan } from '../src/server/model';
 import { nextPlan, type PlanEvent } from '../src/server/plan';
+import { changesOf } from '../src/server/platform/polar-billing';
 import { fc, TIMEOUT } from './properties';
 
 type State = Exclude<Plan['state'], 'trial'>;
@@ -13,23 +14,24 @@ type Sent = { subscriptionId: string; at: number; state: State; changes: PlanEve
 const TRIAL: Plan = { state: 'trial' };
 const after = (sent: Sent[], plan: Plan = TRIAL) => sent.flatMap((s) => s.changes).reduce(nextPlan, plan);
 
-/** What a subscription in this state is read as (changesOf, in polar-billing.ts). */
-function changesOf(subscriptionId: string, state: State, at: number): PlanEvent[] {
-  const seen = { subscriptionId, at };
-  if (state === 'canceled') return [{ type: 'ended', subscriptionId }];
-  if (state === 'paused') return [{ type: 'paused', ...seen }];
-  return [{ type: 'subscribed', ...seen }, ...(state === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
+/** Polar's statuses, and the plan's state in each. */
+const STATES = { active: 'active', trialing: 'active', past_due: 'past_due', paused: 'paused', canceled: 'canceled', unpaid: 'canceled' } as const satisfies Record<string, State>;
+type Status = keyof typeof STATES;
+
+function sentOf(subscriptionId: string, status: Status, at: number): Sent {
+  const when = new Date(at).toISOString();
+  const changes = changesOf({ id: subscriptionId, status, started_at: when, created_at: when, modified_at: when });
+  return { subscriptionId, at, state: STATES[status], changes };
 }
 
-/** One subscription's states, oldest first. Nothing follows its end. */
+/** One subscription's statuses, oldest first. Nothing follows its end. */
 const historyOf = (subscriptionId: string) =>
   fc
-    .tuple(fc.array(fc.constantFrom<State>('active', 'past_due', 'paused'), { minLength: 1, maxLength: 5 }), fc.boolean())
-    .map(([states, ends]) =>
-      [...states, ...(ends ? (['canceled'] as const) : [])].map(
-        (state, at): Sent => ({ subscriptionId, at, state, changes: changesOf(subscriptionId, state, at) })
-      )
-    );
+    .tuple(
+      fc.array(fc.constantFrom<Status>('active', 'trialing', 'past_due', 'paused'), { minLength: 1, maxLength: 5 }),
+      fc.constantFrom<Status | undefined>(undefined, 'canceled', 'unpaid')
+    )
+    .map(([statuses, end]) => [...statuses, ...(end ? [end] : [])].map((status, at) => sentOf(subscriptionId, status, at)));
 
 /** Every event at least once, some again, in any order. */
 const deliveriesOf = (history: Sent[]) =>
