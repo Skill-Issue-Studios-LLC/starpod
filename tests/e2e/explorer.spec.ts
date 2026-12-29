@@ -964,13 +964,15 @@ test('an old address opens its episode without stopping the one that plays', asy
     document.addEventListener('astro:after-swap', () => came.push(location.pathname));
   });
   // On the archive's own page, and from another.
+  // (Drawing this page as an episode plays, for one page change, takes WebKit up
+  // to 6s on CI, which has no GPU.)
   for (const from of ['/', '/about']) {
     if (from !== '/') {
       await follow(from);
-      await expect(page).toHaveURL(/\/about$/);
+      await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
     }
     await follow(`/${hash}`);
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 });
     await expect(page.locator('[data-stage][data-variant="page"]')).toBeVisible();
     expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
     await expect.poll(playing).toBe(true);
@@ -983,7 +985,7 @@ test('an old address opens its episode without stopping the one that plays', asy
   ]);
   // Neither old address is in the way of Back.
   await page.goBack();
-  await expect(page).toHaveURL(/\/about$/);
+  await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
 });
 
 test('an old address naming no episode, followed from another page, shows the archive', async ({
