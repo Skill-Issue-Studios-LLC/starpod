@@ -74,6 +74,31 @@ test('a failed save says why, and is tried again only where that can help', asyn
   await expect(saveState(page)).toHaveText('Saved');
 });
 
+test('a refused save isn’t tried again, though the one before it would have been', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  await createShow(page, feedUrl, `queued-${Date.now()}@example.com`);
+  const tagline = page.getByLabel('Tagline');
+  let fail = () => {};
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  let tries = 0;
+  await page.route('**/draft', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    if (++tries > 1) return route.fulfill({ status: 400, json: {} });
+    await failed;
+    return route.fulfill({ status: 500, json: {} });
+  });
+
+  await tagline.fill('One');
+  await expect.poll(() => tries).toBe(1);
+  await tagline.fill('Two');
+  // The second save is waiting for the first by now.
+  await page.waitForTimeout(1_000);
+  fail();
+  await expect(problem(page, 'Starpod could not accept your last change, so it isn’t saved.')).toBeVisible();
+  await page.waitForTimeout(4_000);
+  expect(tries).toBe(2);
+});
+
 test('requests that never reach Starpod say it was the connection', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   const slug = await createShow(page, feedUrl, `unreached-${Date.now()}@example.com`);

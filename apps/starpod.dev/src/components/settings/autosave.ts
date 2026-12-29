@@ -54,6 +54,8 @@ export function useAutosave(showId: string, draft: ShowSettings) {
   function save(): Promise<Flushed> {
     clearTimeout(timer.current);
     chain.current = chain.current.then(async (): Promise<Flushed> => {
+      // The save before this one may have set a retry, which this one is.
+      clearTimeout(timer.current);
       const current = latest.current;
       const body = JSON.stringify(current);
       if (body === stored.current) {
