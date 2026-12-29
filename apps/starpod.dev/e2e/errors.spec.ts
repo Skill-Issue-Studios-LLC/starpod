@@ -78,6 +78,7 @@ test('a refused save isn’t tried again, though the one before it would have be
   test.setTimeout(90_000);
   await createShow(page, feedUrl, `queued-${Date.now()}@example.com`);
   const tagline = page.getByLabel('Tagline');
+  await page.clock.install();
   let fail = () => {};
   const failed = new Promise<void>((resolve) => (fail = resolve));
   let tries = 0;
@@ -89,13 +90,16 @@ test('a refused save isn’t tried again, though the one before it would have be
   });
 
   await tagline.fill('One');
+  await page.clock.runFor(1_000);
   await expect.poll(() => tries).toBe(1);
   await tagline.fill('Two');
-  // The second save is waiting for the first by now.
-  await page.waitForTimeout(1_000);
+  // Past its debounce, the second save waits for the first.
+  await page.clock.runFor(1_000);
   fail();
   await expect(problem(page, 'Starpod could not accept your last change, so it isn’t saved.')).toBeVisible();
-  await page.waitForTimeout(4_000);
+  // Past the time of a retry, which would be asked for before this is.
+  await page.clock.runFor(4_000);
+  await page.evaluate(() => fetch('/'));
   expect(tries).toBe(2);
 });
 
