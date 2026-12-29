@@ -194,6 +194,9 @@ test('says so when the show notes can’t be searched, and searches them once th
     'The show notes couldn’t be searched just now. Try your search again in a moment.'
   );
   await page.unroute('**/pagefind/pagefind-entry.json*');
-  await input.fill('zzyzxq');
-  await expect(page.getByText('Nothing found')).toBeVisible();
+  // Only in the show notes.
+  await input.fill('formatting');
+  await expect(
+    page.getByRole('group', { name: 'In show notes' }).getByRole('option').first()
+  ).toContainText(/formatting/i);
 });
