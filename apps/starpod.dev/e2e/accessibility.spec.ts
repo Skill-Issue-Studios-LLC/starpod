@@ -18,6 +18,14 @@ const EXCLUDED: Record<string, string> = {
 
 /** axe's violations on the page, as `<rule>: <target> — <why>` lines. */
 async function violations(page: Page) {
+  // The page's entrance resolves out of a blur, and axe reads the color it
+  // sees: half-faded text is not what anybody ends up reading. Endless ones,
+  // the spinners, are left running.
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+    }
+  });
   const { violations } = await new AxeBuilder({ page })
     .withTags(TAGS)
     .disableRules(Object.keys(EXCLUDED))
