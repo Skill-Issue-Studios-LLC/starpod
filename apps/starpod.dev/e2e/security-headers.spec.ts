@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
-import { createShow, expect, test } from './fixture';
+import { expect, onboard, signIn, test } from './fixture';
 
 type Headers = { source: string; headers: { key: string; value: string }[] }[];
 const { headers } = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: Headers };
@@ -31,9 +31,16 @@ async function withHeaders(page: Page, baseURL: string) {
 
 test('the pages open to anyone work under the security headers, the live demo included', async ({ page, baseURL }) => {
   const blocked = await withHeaders(page, baseURL!);
-  for (const path of ['/agents', '/terms', '/sign-in', '/guides/podcast-website-with-transcripts']) {
+  for (const [path, heading] of [
+    ['/agents', 'Starpod Studio API and MCP server'],
+    ['/terms', 'Terms'],
+    ['/sign-in', 'Start your Starpod site'],
+    ['/guides/podcast-website-with-transcripts', 'Podcast websites with transcripts that follow along']
+  ]) {
     const response = await page.goto(path);
-    expect(response?.headers()['x-frame-options'], path).toBe('DENY');
+    expect(response?.ok(), path).toBe(true);
+    expect(response?.headers(), path).toMatchObject(everyPage);
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible();
   }
   await page.goto('/');
   const demo = page.locator('[data-demo] iframe');
@@ -44,7 +51,17 @@ test('the pages open to anyone work under the security headers, the live demo in
 
 test('so do sign-in, the settings page and its preview', async ({ page, baseURL, feedUrl }) => {
   const blocked = await withHeaders(page, baseURL!);
-  await createShow(page, feedUrl, `headers-${Date.now()}@example.com`);
+  await signIn(page, `headers-${Date.now()}@example.com`);
+  // A route only sees a navigation's first request, and the sign-in link
+  // redirects: onboarding is opened again, by its own address, to get the headers.
+  const onboarding = await page.goto(page.url());
+  expect(onboarding?.ok()).toBe(true);
+  expect(onboarding?.headers()).toMatchObject(everyPage);
+  const settings = page.waitForResponse(
+    (response) => response.request().resourceType() === 'document' && new URL(response.url()).pathname.startsWith('/app/')
+  );
+  await onboard(page, feedUrl);
+  expect((await settings).headers()).toMatchObject(everyPage);
   await expect(page.frameLocator('iframe').first().getByRole('heading', { name: 'Stub site' })).toBeAttached({ timeout: 30_000 });
   expect(blocked).toEqual([]);
 });
