@@ -37,7 +37,7 @@ export const features = [
   {
     clip: 'search',
     title: 'Search the whole back catalog',
-    body: 'Press ⌘K on any page to find an episode or a guest as you type.'
+    body: 'Press ⌘K on any page to find an episode, a guest or something someone said, then play it from that moment.'
   },
   {
     clip: 'follow',
@@ -52,7 +52,7 @@ export const features = [
 ];
 
 export const steps = [
-  { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
+  { title: 'Type your show’s name', body: 'Or paste its Apple Podcasts or RSS link. Starpod reads the feed you already publish, from any podcast host. Nothing moves.' },
   { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
   { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
 ];
@@ -80,7 +80,7 @@ export const faqs = [
   },
   {
     q: 'Can I try it before I pay?',
-    a: `Yes. Sign in, paste your feed and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
+    a: `Yes. Sign in, find your show by name and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
   },
   {
     q: 'How does billing work?',
