@@ -33,7 +33,8 @@ With the site served as in step 1, `SITE=http://localhost:4410 pnpm tour`
 records the short clips on starpod.studio's landing page, their first frames,
 the three theme pictures and the picture behind the live demo. It writes them
 to `apps/starpod.dev/src/assets/landing/`. Name some to record only those:
-`pnpm tour people quote themes`. Run it again whenever the site's look changes.
+`SITE=http://localhost:4410 pnpm tour people quote themes`. Run it again
+whenever the site's look changes.
 
 `capture/tour.mjs` holds what each clip does. The words beside it are
 `features` in `apps/starpod.dev/src/lib/product.ts`.
