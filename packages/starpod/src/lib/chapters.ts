@@ -269,6 +269,13 @@ async function readChapters(episode: Episode): Promise<EpisodeChapters> {
       episode,
       file ? 'has no JSON chapters with a start time and a title' : undefined
     );
+  } else if (feed?.url && inFile && inFile.length > 1 && !tidy(inFile, duration).length) {
+    warnWithout(
+      'chapters file',
+      feed.url,
+      episode,
+      'has fewer than two chapters that start at different times within the episode'
+    );
   }
   for (const found of [inFile ?? [], feed?.inline ?? []]) {
     const chapters = tidy(found, duration);

@@ -258,6 +258,19 @@ describe('getEpisodeChapters', () => {
     await read(episode({ url: 'https://example.com/hidden.json' }));
     answer(async () => Response.json({ chapters: [null, { startTime: 0 }] }));
     await read({ ...episode({ url: 'https://example.com/untitled.json' }), title: 'No titles' });
+    answer(async () => Response.json({ chapters: [{ startTime: 0, title: 'All of it' }] }));
+    await read(episode({ url: 'https://example.com/lone.json' }));
+    answer(async () =>
+      Response.json({
+        chapters: [
+          { startTime: 90_000, title: 'Late' },
+          { startTime: 90_060, title: 'Later' }
+        ]
+      })
+    );
+    expect(
+      await read({ ...episode({ url: 'https://example.com/late.json', inline }), title: 'Too late' })
+    ).toEqual(['Podlove one', 'Podlove two']);
     await read(episode({ inline }));
 
     expect(warn.mock.calls.map(([message]) => message)).toEqual([
@@ -269,6 +282,9 @@ describe('getEpisodeChapters', () => {
       ),
       expect.stringContaining(
         'Built "No titles" without its chapters file: https://example.com/untitled.json has no JSON chapters with a start time and a title.'
+      ),
+      expect.stringContaining(
+        'Built "Too late" without its chapters file: https://example.com/late.json has fewer than two chapters that start at different times within the episode.'
       )
     ]);
     warn.mockRestore();
