@@ -52,7 +52,7 @@ export function openApi(origin: string): object {
             'Needs no token. Send a random UUID as the Idempotency-Key header: the same one with the same body again ' +
             'within ten minutes answers with the site it already made, so a lost answer costs nothing. After that it is ' +
             `refused and you start again with a new UUID. At most ${SITES_PER_CLIENT_PER_HOUR} sites an hour and ` +
-            `${SITES_PER_CLIENT_PER_DAY} a day from one address, which everyone using the same hosted assistant shares.`,
+            `${SITES_PER_CLIENT_PER_DAY} a day from one address, which everyone using the same hosted assistant shares, and fewer while many are being made.`,
           security: [],
           parameters: [
             {

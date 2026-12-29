@@ -7,8 +7,11 @@ import {
   SETTINGS_FIELDS,
   SITES_PER_CLIENT_PER_DAY,
   SITES_PER_CLIENT_PER_HOUR,
+  SITES_PER_CLIENT_PER_HOUR_WHEN_BUSY,
   SITES_WITHOUT_ACCOUNT_PER_HOUR,
-  UNCLAIMED_SITE_DAYS
+  UNCLAIMED_SITE_DAYS,
+  UNCLAIMED_SITES,
+  UNCLAIMED_SITES_PER_CLIENT_WHEN_BUSY
 } from './agent-api';
 import { CONTACT, GITHUB, PRICE } from './product';
 
@@ -168,7 +171,8 @@ curl -X POST ${origin}/api/v1/sites \\
         list([
           `**${SITES_PER_CLIENT_PER_HOUR} sites an hour and ${SITES_PER_CLIENT_PER_DAY} a day** from one network address.`,
           `**${LOOKUPS_PER_CLIENT_PER_HOUR} show lookups an hour** from one network address, counted before any feed is read.`,
-          `**${SITES_WITHOUT_ACCOUNT_PER_HOUR} sites an hour** for every such caller together.`,
+          `**${SITES_WITHOUT_ACCOUNT_PER_HOUR} sites an hour** for every such caller together. Once half of them are used, an address that has made ${SITES_PER_CLIENT_PER_HOUR_WHEN_BUSY} in the hour waits.`,
+          `**${UNCLAIMED_SITES} unclaimed sites** at once, for every such caller together. Once half of them are taken, an address with ${UNCLAIMED_SITES_PER_CLIENT_WHEN_BUSY} unclaimed waits.`,
           '**128 KB a request**, and 64 KB of settings a site.',
           `**${UNCLAIMED_SITE_DAYS} days.** A site nobody claims is removed, along with its address. The creation answer states the date.`,
           '**No search engines.** A preview is served with `x-robots-tag: noindex` until the podcaster puts the site live.'
