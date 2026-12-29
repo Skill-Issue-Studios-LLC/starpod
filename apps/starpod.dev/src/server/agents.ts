@@ -206,7 +206,7 @@ export async function createAgentSite(
     return problem(
       'duplicate_request',
       409,
-      'That Idempotency-Key has already been used. A retry answers with the same site for ten minutes; after that, send a new random UUID to create another site.'
+      'That Idempotency-Key has already been used. A retry answers with the same site for ten minutes; after that, send a new random UUID to create another site, and leave out the address you asked for or ask for a different one.'
     );
   }
 
