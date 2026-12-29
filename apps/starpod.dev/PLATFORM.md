@@ -119,9 +119,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   of the name once public DNS has that record, and only then does the owner
   see the records that point it here. The record is checked once: a domain
   Vercel had before this rule, pending or live, needs none. A reservation
-  can't keep out a show that has proved the name is its own. A connect that
-  stops before Vercel has the domain leaves it `attaching`, and the next
-  check finishes the job. A domain that has not verified a week after it
+  can't keep out a show that has proved the name is its own, unless Vercel
+  already has the name for the holder. A connect that stops or fails partway
+  leaves the name `attaching`, and the next check finishes the job, with no
+  TXT record needed if the show's project has the name by then. A domain that has not verified a week after it
   was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
   nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
   until the plan may go live again, but a `kept` one (live before, and its
