@@ -59,8 +59,9 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
     const response = await fetch(endpoint, { method }).catch(() => null);
     const withdrawn = response?.status === 204;
     const body = response?.ok && !withdrawn ? ((await response.json().catch(() => null)) as { url: string } | null) : null;
-    if (body || withdrawn) setUrl(body?.url ?? null);
-    else setProblem(await errorOf(response?.ok ? null : response));
+    // Even when its answer is cut off, a new link has replaced the old one.
+    if (response?.ok) setUrl(body?.url ?? null);
+    if (!body && !withdrawn) setProblem(await errorOf(response?.ok ? null : response));
     setBusy(false);
   };
 

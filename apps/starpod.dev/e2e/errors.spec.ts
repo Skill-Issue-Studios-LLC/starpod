@@ -99,6 +99,25 @@ test('a refused save isn’t tried again, though the one before it would have be
   expect(tries).toBe(2);
 });
 
+test('a new claim link whose answer is cut off takes the old, dead one away', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  await createShow(page, feedUrl, `cut-off-${Date.now()}@example.com`);
+  const plan = page.locator('#plan');
+  const link = plan.getByRole('textbox', { name: 'Claim link' });
+  await plan.getByRole('button', { name: 'Create link' }).click();
+  await expect(link).toHaveValue(/\/claim\//);
+
+  await page.route('**/claim', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"url":"ht' }));
+  await plan.getByRole('button', { name: 'Make a new link' }).click();
+  await expect(plan.getByRole('alert')).toHaveText('We could not reach Starpod. Check your connection and try again.');
+  await expect(link).toHaveCount(0);
+
+  await page.unroute('**/claim');
+  await plan.getByRole('button', { name: 'Create link' }).click();
+  await expect(link).toHaveValue(/\/claim\//);
+  await expect(plan.getByRole('alert')).toHaveCount(0);
+});
+
 test('requests that never reach Starpod say it was the connection', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   const slug = await createShow(page, feedUrl, `unreached-${Date.now()}@example.com`);
