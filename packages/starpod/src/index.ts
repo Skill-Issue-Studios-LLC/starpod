@@ -23,6 +23,7 @@ import { writeShards, type TranscriptManifest } from './lib/transcript-index';
 import { withTranscriptTimestamps } from './markdown-processor';
 import { readOnDemandData } from './on-demand';
 import type { SearchRecord } from './pages/_starpod/search-records.json';
+import { limitImageHosts } from './vercel-image-hosts';
 import {
   OVERRIDABLE_COMPONENTS,
   validateStarpodConfig,
@@ -247,6 +248,9 @@ function warnOnVercelImageSizes(
 // Built by `astro build` only: the episodes the show-notes index is made
 // from. The build hook indexes it, then deletes it so it does not ship.
 const SEARCH_RECORDS = '_starpod/search-records.json';
+
+// Where @astrojs/node sends `/_image` unless the site says otherwise.
+const NODE_IMAGE_ENDPOINT = 'astro/assets/endpoint/node';
 
 /**
  * Write the Pagefind index the search palette's "In show notes" results come
@@ -517,8 +521,20 @@ export default function starpod(
               weights: ['400']
             }
           ],
+          // Any host, for the build: its images come from the feed. What a
+          // deployed site resizes on request is limited to its own images, by
+          // image-endpoint.ts on Node and limitImageHosts() on Vercel.
           image: {
-            remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }]
+            remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }],
+            ...(command === 'build' &&
+              config.image?.endpoint?.entrypoint === NODE_IMAGE_ENDPOINT && {
+                endpoint: {
+                  ...config.image.endpoint,
+                  entrypoint: fileURLToPath(
+                    new URL('./image-endpoint.ts', import.meta.url)
+                  )
+                }
+              })
           },
           integrations: [
             preact({
@@ -595,13 +611,26 @@ export default function starpod(
         // twin paths are derived from the build's generated assets, not the
         // filesystem.
         const outputBase = fileURLToPath(dir);
+        const vercelOutput = fileURLToPath(
+          new URL('./.vercel/output', projectRoot)
+        );
         const generated = [...assets.values()]
           .flat()
           .map((url) => fileURLToPath(url).slice(outputBase.length));
         applyVercelMarkdownNegotiation(
-          fileURLToPath(new URL('./.vercel/output', projectRoot)),
+          vercelOutput,
           pagesToMarkdownPaths(generated),
           numberRedirectRoutes(aliases, base)
+        );
+        // The pages rendered on demand show the hosts and the sponsor too.
+        const { hosts, sponsor } = starpodConfig;
+        await limitImageHosts(
+          vercelOutput,
+          outputBase,
+          [...hosts.map(({ img }) => img), sponsor?.photo, sponsor?.cutout].filter(
+            (src) => src !== undefined
+          ),
+          logger
         );
       }
     }

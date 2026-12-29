@@ -91,3 +91,25 @@ test.describe('the 404 page’s way back', () => {
     }
   });
 });
+
+test('a running site resizes its own images only', async ({ page, request }) => {
+  test.skip(!!process.env.E2E_DEV, 'The dev server resizes any image.');
+  const ask = async (href: string) =>
+    (
+      await request.get(`/_image?href=${encodeURIComponent(href)}&w=100&f=webp`)
+    ).status();
+  expect(await ask('https://elsewhere.fixture.example/a.png')).toBe(403);
+  expect(await ask('http://127.0.0.1/a.png')).toBe(403);
+
+  // The ones the 404 page shows are let through to be fetched.
+  await page.goto('/this-page-does-not-exist');
+  const own = await page
+    .locator('img[src*="/_image?href=http"]')
+    .evaluateAll((images) =>
+      images.map((image) => new URL((image as HTMLImageElement).src).searchParams.get('href')!)
+    );
+  expect(own.length).toBeGreaterThan(0);
+  for (const href of new Set(own)) {
+    expect(await ask(href), href).not.toBe(403);
+  }
+});
