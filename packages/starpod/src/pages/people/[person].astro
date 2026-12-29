@@ -76,6 +76,7 @@ const icons: Record<string, typeof LinkIcon> = { GitHub: GithubIcon, Twitter: XI
   crumb={name}
   description={bio ?? introduction(person, show.title)}
   imageUrl={image}
+  markdown
   title={title}
 >
   <JsonLd item={profile} slot="head" />

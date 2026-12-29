@@ -82,6 +82,10 @@ export interface Show {
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
+  /** The feed's `<language>`, a BCP 47 tag, when it gives one. */
+  language?: string;
+  /** The feed's iTunes categories, a subcategory under its parent. */
+  categories?: Array<string>;
   /** Where listeners can support the show (src/lib/funding.ts). */
   funding?: Required<Funding>;
 }
@@ -151,8 +155,16 @@ function toSeconds(duration: string): number {
 export async function readShow(config?: StarpodConfig): Promise<Show> {
   const { funding, rssFeed } = await resolveConfig(config);
   const feed = await readFeed(rssFeed);
-  const { title, description, image, link } = feed;
-  return { title, description, image, link, funding: supportLink(feed.funding, funding) };
+  const { categories, description, image, language, link, title } = feed;
+  return {
+    title,
+    description,
+    image,
+    link,
+    language,
+    categories,
+    funding: supportLink(feed.funding, funding)
+  };
 }
 
 export const getShowInfo = once(async (config?: StarpodConfig) => {

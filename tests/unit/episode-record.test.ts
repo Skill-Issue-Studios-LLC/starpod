@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { episodeRecord } from 'starpod/src/lib/episode-record';
+import { countTranscripts, episodeRecord } from 'starpod/src/lib/episode-record';
 import type { Episode } from 'starpod/src/lib/rss';
 
 const people = [{ id: 'al', img: null, isHost: true, name: 'Al' }];
@@ -45,6 +45,25 @@ it('reads afresh for each request in dev', async () => {
   vi.stubGlobal('fetch', vi.fn(up));
   expect(await episodeRecord(episode)).toMatchObject({
     people,
-    transcript: { from: 'feed', text: 'Hello there.' }
+    transcript: { from: 'feed', text: '[00:00:01] Hello there.' }
   });
+});
+
+it('counts transcripts one download at a time', async () => {
+  let running = 0;
+  let most = 0;
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    most = Math.max(most, ++running);
+    await new Promise((done) => setTimeout(done, 5));
+    running--;
+    return up();
+  }));
+  const episodes = ['a', 'b', 'c'].map((slug) => ({
+    ...episode,
+    episodeSlug: `count-${slug}`,
+    transcriptUrl: `https://example.com/count-${slug}.vtt`
+  }));
+
+  expect(await countTranscripts(episodes)).toBe(3);
+  expect(most).toBe(1);
 });

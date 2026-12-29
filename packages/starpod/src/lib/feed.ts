@@ -125,6 +125,24 @@ function peopleOf(node: Node): Array<FeedPerson> | undefined {
   return people.length ? people : undefined;
 }
 
+/**
+ * A channel's iTunes categories, each a subcategory under the parent it is
+ * written inside ("Society & Culture > Personal Journals").
+ */
+function categoriesOf(channel: Node): Array<string> {
+  return list(channel['itunes:category']).flatMap((category) => {
+    const name = category?.text;
+    if (typeof name !== 'string' || !name.trim()) {
+      return [];
+    }
+    const under = list(category['itunes:category'])
+      .map((child) => child?.text)
+      .filter((child): child is string => typeof child === 'string' && Boolean(child.trim()))
+      .map((child) => `${name} > ${child}`);
+    return [name, ...under];
+  });
+}
+
 /** Where an item gives its chapters, if it does. */
 function chaptersOf(item: Node): FeedChapters | undefined {
   const url = list(item['podcast:chapters']).map((file) => webUrl(file.url)).find(Boolean);
@@ -150,6 +168,8 @@ export function parseFeed(xml: string) {
     title: textIn(channel.title) ?? '',
     description: textIn(channel.description) ?? textIn(channel['itunes:summary']) ?? '',
     author: textIn(channel['itunes:author']),
+    language: textIn(channel.language) || undefined,
+    categories: categoriesOf(channel),
     people: peopleOf(channel),
     // RSS gives the address as the tag's text, Atom as its href.
     link:

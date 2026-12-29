@@ -1,8 +1,10 @@
-import { htmlToText } from 'html-to-text';
+import { htmlToText, type FormatCallback } from 'html-to-text';
 import { vercel } from 'virtual:starpod/config';
 
+import type { Chapter } from './chapters';
 import type { EpisodeRecord } from './episode-record';
 import { episodesPerWeek } from './episodes-per-week';
+import { momentUrl, parseTime } from './moment';
 import type { Episode, Show } from './rss';
 import { formatClock } from './seek-chip.mjs';
 import type { StarpodConfig } from '../utils/config';
@@ -22,21 +24,95 @@ export function formatDate(timestamp: number): string {
 }
 
 /**
- * Clean transcript by removing timestamps and extra whitespace
+ * A bracketed transcript timestamp, `[MM:SS]` or `[HH:MM:SS]`. The markdown
+ * transcripts write them, and `rehype-transcript-timestamps.mjs` turns the
+ * same ones into seek chips on the page.
  */
-export function cleanTranscript(markdown: string): string {
-  // Remove timestamp patterns like [00:34] or [01:23:45]
-  let cleaned = markdown.replace(/\[\d{1,2}:\d{2}(?::\d{2})?\]/g, '');
+const TRANSCRIPT_TIME = /\[(?:\d{1,2}:)?\d{1,2}:\d{2}\]/g;
 
-  // Remove extra whitespace while preserving paragraph structure
-  cleaned = cleaned
+/** The same time, for asking whether a paragraph names one. */
+const HAS_TRANSCRIPT_TIME = new RegExp(TRANSCRIPT_TIME.source);
+
+/**
+ * Markdown with each line trimmed and runs of blank lines collapsed, so its
+ * paragraphs survive but its indentation doesn't.
+ */
+export function tidyMarkdown(markdown: string): string {
+  return markdown
     .split('\n')
     .map((line) => line.trim())
     .join('\n')
-    .replace(/\n{3,}/g, '\n\n');
-
-  return cleaned.trim();
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
+
+/**
+ * A transcript's words alone, without its timestamps: empty for a file that
+ * is nothing but times.
+ */
+export function cleanTranscript(markdown: string): string {
+  return tidyMarkdown(markdown.replace(TRANSCRIPT_TIME, ''));
+}
+
+/** How much of an episode one linked timestamp stands for. */
+const LINKED_TIME_SECONDS = 60;
+
+/**
+ * A transcript with its timestamps linked to the moment each names, one link
+ * for every minute of the episode. Every line keeps its time, so any of them
+ * can be cited; linking them all would more than double a long transcript.
+ */
+export function linkTranscriptTimes(text: string, page: string): string {
+  let linked: number | undefined;
+  return text.replace(TRANSCRIPT_TIME, (stamp) => {
+    const start = parseTime(stamp.slice(1, -1));
+    const slot = start === undefined ? undefined : Math.floor(start / LINKED_TIME_SECONDS);
+    if (start === undefined || slot === linked) {
+      return stamp;
+    }
+    linked = slot;
+    return `[${stamp.slice(1, -1)}](${momentUrl(page, { start })})`;
+  });
+}
+
+/**
+ * A link's address as a markdown target: in angle brackets when it holds
+ * anything that would end the link early, and with an `&copy;` in its query
+ * kept from turning into a character.
+ */
+const linkTarget = (href: string) => {
+  const url = href
+    .replace(/[<>]/g, encodeURIComponent)
+    .replace(/\\|&(?=#?\w+;)/g, '\\$&');
+  return /[()\s]/.test(url) ? `<${url}>` : url;
+};
+
+/**
+ * An `<a>` as a markdown link, so a reader of the markdown can follow it.
+ * html-to-text's own anchor format writes `text [url]`, which is only text.
+ * A link around nothing but an image has no text of its own, so its address
+ * stands in; a bracket or a backslash in the text is escaped, as it would
+ * end the link early or keep it from ending.
+ */
+const markdownLink: FormatCallback = (elem, walk, builder) => {
+  const href = (elem.attribs?.href as string | undefined) ?? '';
+  if (!href) {
+    walk(elem.children, builder);
+    return;
+  }
+  let text = '';
+  builder.addInline('[', { noWordTransform: true });
+  builder.pushWordTransform((word) => {
+    text += word;
+    return word.replace(/[\\[\]]/g, '\\$&');
+  });
+  walk(elem.children, builder);
+  builder.popWordTransform();
+  if (!text.trim()) {
+    builder.addInline(href.replace(/[\\[\]]/g, '\\$&'), { noWordTransform: true });
+  }
+  builder.addInline(`](${linkTarget(href)})`, { noWordTransform: true });
+};
 
 /**
  * Convert HTML to clean markdown/text
@@ -45,8 +121,9 @@ export function htmlToMarkdown(html: string): string {
   return htmlToText(html, {
     wordwrap: false,
     preserveNewlines: true,
+    formatters: { markdownLink },
     selectors: [
-      { selector: 'a', options: { ignoreHref: false } },
+      { selector: 'a', format: 'markdownLink' },
       { selector: 'img', format: 'skip' }
     ]
   });
@@ -99,6 +176,24 @@ export function generateWhenToUseSection(show: Show, siteUrl?: URL): string {
 }
 
 /**
+ * Generate the "How to Cite" guidance shared by llms.txt, the for-llms page
+ * and the OpenAPI description: the parts of a citation and the link form that
+ * takes a reader to the moment a quote was said.
+ */
+export function generateHowToCiteSection(show: Show, siteUrl?: URL): string {
+  const baseUrl = siteUrl?.origin || '';
+
+  let content = `## How to Cite\n\n`;
+  content += `Credit a quote with the speaker, the episode, the show, the publish date, and a link to the moment:\n\n`;
+  content += `> "QUOTED WORDS" — SPEAKER, "EPISODE TITLE" (${show.title}, PUBLISH DATE), ${baseUrl}/EPISODE-SLUG?t=754\n\n`;
+  content += `- An episode's page is \`${baseUrl}/{episode-slug}\`, and its markdown twin \`${baseUrl}/{episode-slug}.html.md\`\n`;
+  content += `- \`?t=\` takes the seconds from the episode's start, so \`?t=754\` opens it at 12:34; \`?t=754&end=790\` names a clip\n`;
+  content += `- The markdown twin lists the episode's chapters, and names the \`[HH:MM:SS]\` of every transcript paragraph that has one, so that moment can be cited\n\n`;
+
+  return content;
+}
+
+/**
  * Generate the "Developer Resources" section listing every machine-readable
  * endpoint by name, so the resources are discoverable in search and in
  * llms.txt.
@@ -138,15 +233,17 @@ export function generateLlmsTxt(
   content += `${config.description}\n\n`;
   content += `Hosted by: ${hostNames}\n\n`;
 
-  // Agent guidance: when this site is the right source and how to call it
+  // Agent guidance: when this site is the right source, how to call it, and
+  // how to credit what it quotes
   content += generateWhenToUseSection(show, siteUrl);
+  content += generateHowToCiteSection(show, siteUrl);
 
   // Main Documentation
   content += `## Main Documentation\n\n`;
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
-  content += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
+  content += `- [People](${baseUrl}/people.html.md): The hosts and guests with a page of their own, which lists their episodes\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
 
@@ -196,19 +293,41 @@ export function literalLine(text: string) {
 const labeledTitle = ({ episodeNumber, title }: Episode) =>
   [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
 
+/**
+ * What an episode's markdown needs, beyond its record, for a reader to credit
+ * it: where its page is, where its people are, and what happens when.
+ */
+export interface EpisodeCitation {
+  /** The episode's page, absolute: what its moment links are built on. */
+  page: string;
+  /** Where someone on it leads, by id; absolute, or none for nowhere. */
+  personUrl?: (id: string) => string | undefined;
+  /** Its chapters, and its notes without the list they were read from. */
+  chapters?: { chapters: Array<Chapter>; notes: string };
+}
+
 /** A single episode's markdown up to its transcript. */
 function episodeIntro(
   { episode, people }: EpisodeRecord,
-  show: Show
+  show: Show,
+  cite?: EpisodeCitation
 ): string {
   const namesOf = (hosts: boolean) =>
-    people.filter(({ isHost }) => isHost === hosts).map(({ name }) => literalLine(name));
+    people
+      .filter(({ isHost }) => isHost === hosts)
+      .map(({ id, name }) => {
+        const url = cite?.personUrl?.(id);
+        return url ? `[${literalLine(name)}](${linkTarget(url)})` : literalLine(name);
+      });
   const hosts = namesOf(true);
   const guests = namesOf(false);
-  const episodeContent = htmlToMarkdown(episode.content);
+  const episodeContent = htmlToMarkdown(cite?.chapters?.notes ?? episode.content);
 
   let markdown = `# ${labeledTitle(episode)}\n\n`;
   markdown += `**Show**: ${show.title}\n`;
+  if (cite) {
+    markdown += `**Episode page**: ${cite.page}\n`;
+  }
   markdown += `**Published**: ${formatDate(episode.published)}\n`;
   markdown += `**Duration**: ${formatClock(episode.duration)}\n`;
   if (episode.episodeNumber) {
@@ -227,7 +346,16 @@ function episodeIntro(
 
   markdown += `## Description\n\n${episodeContent}\n\n`;
 
-  markdown += `## Audio\n\n[Download or listen to episode](${episode.audio.src})\n\n`;
+  const chapters = cite?.chapters?.chapters ?? [];
+  if (chapters.length) {
+    markdown += `## Chapters\n\n`;
+    for (const { start, title } of chapters) {
+      markdown += `- [${formatClock(start)}](${momentUrl(cite!.page, { start })}) ${literalLine(title)}\n`;
+    }
+    markdown += `\n`;
+  }
+
+  markdown += `## Audio\n\n[Download or listen to episode](${linkTarget(episode.audio.src)})\n\n`;
 
   return markdown;
 }
@@ -235,13 +363,42 @@ function episodeIntro(
 const NO_TRANSCRIPT = 'Transcript not available for this episode.';
 
 /**
- * Generate markdown for a single episode
+ * Says how to turn a line of the transcript below into a citation, promising
+ * only the times the transcript really has: a transcript with none, such as a
+ * plain-text one from the feed, gets no such line at all.
+ */
+function howToQuote(page: string, text: string): string {
+  const paragraphs = text.split(/\n{2,}/).filter((paragraph) => paragraph.trim());
+  const timed = paragraphs.filter((paragraph) =>
+    HAS_TRANSCRIPT_TIME.test(paragraph)
+  ).length;
+  if (!timed) {
+    return '';
+  }
+  const which =
+    timed === paragraphs.length
+      ? 'Each paragraph names the `[HH:MM:SS]` it is spoken at.'
+      : 'Some paragraphs name the `[HH:MM:SS]` they are spoken at.';
+  return `${which} To cite one, link \`${page}?t=\` and that time in seconds.\n\n`;
+}
+
+/**
+ * Generate markdown for a single episode. With `cite`, its times link to the
+ * moments they name and its people to their pages.
  */
 export function generateEpisodeMarkdown(
   record: EpisodeRecord,
-  show: Show
+  show: Show,
+  cite?: EpisodeCitation
 ): string {
-  return `${episodeIntro(record, show)}## Transcript\n\n${record.transcript?.text ?? NO_TRANSCRIPT}\n`;
+  const text = record.transcript?.text;
+  const transcript =
+    text === undefined
+      ? NO_TRANSCRIPT
+      : cite
+        ? `${howToQuote(cite.page, text)}${linkTranscriptTimes(text, cite.page)}`
+        : text;
+  return `${episodeIntro(record, show, cite)}## Transcript\n\n${transcript}\n`;
 }
 
 /**
@@ -277,7 +434,8 @@ export function generateForLlmsMarkdown(
   show: Show,
   episodes: Episode[],
   config: StarpodConfig,
-  siteUrl?: URL
+  siteUrl: URL | undefined,
+  transcripts: number
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
@@ -287,6 +445,7 @@ export function generateForLlmsMarkdown(
   markdown += `${config.description}\n\n`;
 
   markdown += generateWhenToUseSection(show, siteUrl);
+  markdown += generateHowToCiteSection(show, siteUrl);
 
   markdown += `## Hosts\n\n`;
   for (const host of config.hosts) {
@@ -325,8 +484,12 @@ export function generateForLlmsMarkdown(
   }
 
   markdown += `\n## Transcript Availability\n\n`;
-  markdown += `Transcripts are available for many episodes and are included in the individual episode markdown files. `;
-  markdown += `Access any episode at \`/{episode-slug}.html.md\` to view the full transcript if available.\n\n`;
+  markdown += transcriptCoverage(transcripts, episodes.length);
+  if (transcripts) {
+    markdown += ` Each one is in that episode's markdown twin at \`/{episode-slug}.html.md\`, `;
+    markdown += `which names the \`[HH:MM:SS]\` of every transcript paragraph that has one.`;
+  }
+  markdown += `\n\n`;
 
   markdown += `## How to Listen\n\n`;
   markdown += platformList(config);
@@ -340,6 +503,25 @@ export function generateForLlmsMarkdown(
   markdown += `For a complete list of all episodes with descriptions, see [Episodes Index](${baseUrl}/episodes-index.html.md).\n`;
 
   return markdown;
+}
+
+/**
+ * How many of a show's episodes have a transcript, said plainly, so a reader
+ * knows what the archive covers instead of guessing.
+ */
+export function transcriptCoverage(withTranscript: number, total: number): string {
+  if (!total) {
+    return 'The show has no episodes yet.';
+  }
+  if (!withTranscript) {
+    return 'No episode has a transcript yet.';
+  }
+  if (withTranscript === total) {
+    return total === 1
+      ? 'The one episode has a transcript.'
+      : `All ${total} episodes have a transcript.`;
+  }
+  return `${withTranscript} of the ${total} episodes have a transcript.`;
 }
 
 /**
@@ -400,7 +582,7 @@ export function generateHomeMarkdown(
   markdown += `## Explore\n\n`;
   markdown += `- [About the Show](${baseUrl}/about.html.md)\n`;
   markdown += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Every episode with descriptions\n`;
-  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
+  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests with a page of their own, which lists their episodes\n`;
   markdown += `- [Contact](${baseUrl}/contact.html.md)\n`;
   markdown += `- [Guide for AI Assistants](${baseUrl}/for-llms.html.md)\n`;
   markdown += `- [llms.txt](${baseUrl}/llms.txt)\n`;
@@ -457,17 +639,19 @@ export function generateLlmsFullTxt(
   show: Show,
   records: Array<EpisodeRecord>,
   config: StarpodConfig,
-  siteUrl?: URL
+  siteUrl?: URL,
+  personUrl?: EpisodeCitation['personUrl']
 ): string {
   const baseUrl = siteUrl?.origin || '';
 
   let content = `${generateLlmsTxt(show, [], config, siteUrl)}\n`;
 
   for (const record of records) {
+    const slug = record.episode.episodeSlug;
     const transcript = record.transcript
-      ? `[Full transcript](${baseUrl}/${record.episode.episodeSlug}.html.md)`
+      ? `[Full transcript](${baseUrl}/${slug}.html.md)`
       : NO_TRANSCRIPT;
-    content += `---\n\n${episodeIntro(record, show)}`;
+    content += `---\n\n${episodeIntro(record, show, { page: `${baseUrl}/${slug}`, personUrl })}`;
     content += `## Transcript\n\n${transcript}\n\n`;
   }
 

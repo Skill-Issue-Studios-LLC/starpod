@@ -277,6 +277,7 @@ const documentLinkTag =
   crumb={episode.title}
   description={episode.description}
   imageUrl={episode.episodeImage}
+  markdown
   ogType="article"
   title={title}
 >
@@ -293,8 +294,12 @@ const documentLinkTag =
       url: canonicalURL.toString(),
       image: artwork,
       duration,
+      ...(show.language && { inLanguage: show.language }),
       associatedMedia: {
-        '@type': 'MediaObject',
+        // An item with no audio falls back to whatever file it has.
+        '@type': /^(?!audio\/)./.test(episode.audio?.type ?? '')
+          ? 'MediaObject'
+          : 'AudioObject',
         contentUrl: episode.audio?.src,
         encodingFormat: episode.audio?.type || 'audio/mpeg',
         ...(!episode.video && keyMoments)

@@ -215,6 +215,25 @@ describe('the show', () => {
     expect(people).toEqual([{ name: 'Pat', role: 'guest' }]);
   });
 
+  it('has the language it is written in', () => {
+    expect(show('<language>en-us</language>').language).toBe('en-us');
+    expect(show('').language).toBeUndefined();
+  });
+
+  it('has its iTunes categories, a subcategory under its parent', () => {
+    expect(
+      show(
+        '<itunes:category text="Technology"></itunes:category>' +
+          '<itunes:category text="Society &amp; Culture">' +
+          '<itunes:category text="Personal Journals"/></itunes:category>'
+      ).categories
+    ).toEqual(['Technology', 'Society & Culture', 'Society & Culture > Personal Journals']);
+  });
+
+  it('has no categories when the feed gives none', () => {
+    expect(show('').categories).toEqual([]);
+  });
+
   it('says whether it is RSS or Atom', () => {
     expect(show('').format).toBe('rss');
     expect(parseFeed('<feed><title>Tea</title></feed>').format).toBe('atom');

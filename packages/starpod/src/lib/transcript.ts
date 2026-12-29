@@ -222,8 +222,9 @@ export async function getRssTranscriptParagraphs(
 
 /**
  * Same as `getRssTranscriptParagraphs`, but joined into a single markdown/plain
- * text string (paragraphs separated by blank lines). Returns `null` when no
- * usable transcript is available.
+ * text string (paragraphs separated by blank lines), each opening with the
+ * `[HH:MM:SS]` it is spoken at, so a reader can cite the moment. Returns
+ * `null` when no usable transcript is available.
  */
 export async function getRssTranscriptText(
   episode: Episode
@@ -232,8 +233,20 @@ export async function getRssTranscriptText(
   // Cue text comes back decoded, so a transcript's escaped `&lt;img …&gt;` is
   // a real `<` by now: escape it again so the markdown can't carry HTML.
   return paragraphs?.length
-    ? paragraphs.map((paragraph) => escapeHtml(paragraph.text)).join('\n\n')
+    ? paragraphs
+        .map(({ start, text }) => {
+          const stamp = start === undefined ? '' : `[${clockTime(start)}] `;
+          return `${stamp}${escapeHtml(text)}`;
+        })
+        .join('\n\n')
     : null;
+}
+
+/** `HH:MM:SS` of whole seconds, the form transcript timestamps are written in. */
+function clockTime(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const parts = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+  return parts.map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 function parseTranscript(

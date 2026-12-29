@@ -3,6 +3,7 @@ import type { APIRoute } from 'astro';
 import { prefetchFeedTranscripts } from '../lib/episode-cues';
 import { episodeRecord, type EpisodeRecord } from '../lib/episode-record';
 import { generateLlmsFullTxt } from '../lib/llms';
+import { personUrls } from '../lib/person-pages';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
 
@@ -19,7 +20,13 @@ export const GET: APIRoute = async ({ site }) => {
     records.push(await episodeRecord(episode));
   }
 
-  const content = generateLlmsFullTxt(show, records, starpodConfig, site);
+  const content = generateLlmsFullTxt(
+    show,
+    records,
+    starpodConfig,
+    site,
+    await personUrls(site)
+  );
 
   return new Response(content, {
     headers: {

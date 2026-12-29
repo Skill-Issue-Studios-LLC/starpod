@@ -143,6 +143,17 @@ export async function personHrefs(): Promise<(id: string) => string> {
   };
 }
 
+/**
+ * The same addresses as `personHrefs`, absolute, and only for someone who has
+ * a page: what a markdown twin links a name to.
+ */
+export async function personUrls(
+  site: URL | undefined
+): Promise<(id: string) => string | undefined> {
+  const [pages, hrefOf] = await Promise.all([personPages(), personHrefs()]);
+  return (id) => (site && pages.has(id) ? new URL(hrefOf(id), site).href : undefined);
+}
+
 // Each episode's speakers, read once for everyone on it.
 const talks = new Map<string, Promise<Map<string, Talk>>>();
 

@@ -170,7 +170,7 @@ describe('getEpisodeCues', () => {
 });
 
 describe('getEpisodeTranscript', () => {
-  it("gives the site's markdown transcript, its text without the timestamps", async () => {
+  it("gives the site's markdown transcript, its text keeping the timestamps", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const episode = {
@@ -181,7 +181,7 @@ describe('getEpisodeTranscript', () => {
     expect(await getEpisodeTranscript(episode)).toEqual({
       from: 'site',
       entry: expect.objectContaining({ id: '7' }),
-      text: '**Al:** Timed and named.'
+      text: '[00:00:05] **Al:** Timed and named.'
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -218,7 +218,7 @@ describe('getEpisodeTranscript', () => {
     expect(await getEpisodeTranscript(episode)).toMatchObject({
       from: 'feed',
       paragraphs: [{ text: 'From the feed.' }],
-      text: 'From the feed.'
+      text: '[00:00:01] From the feed.'
     });
   });
 
@@ -236,7 +236,7 @@ describe('getEpisodeTranscript', () => {
     expect(await getEpisodeTranscript(episode)).toMatchObject({
       from: 'feed',
       paragraphs: [{ text: 'Hello there.' }],
-      text: 'Hello there.'
+      text: '[00:00:01] Hello there.'
     });
   });
 
@@ -267,7 +267,7 @@ describe('getEpisodeTranscript', () => {
       expect(await getEpisodeTranscript(flaky(`flaky-build-${failures}`))).toMatchObject({
         from: 'feed',
         paragraphs: [{ text: 'At last.' }],
-        text: 'At last.'
+        text: '[00:00:01] At last.'
       });
       expect(fetchMock).toHaveBeenCalledTimes(failures + 1);
     });
