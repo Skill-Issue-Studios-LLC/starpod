@@ -177,5 +177,26 @@ test('searches everything else when the index is missing', async ({ page }) => {
   await input.fill('css');
   await expect(page.getByRole('option').first()).toContainText(/css/i);
   await input.fill('zzyzx');
-  await expect(page.getByText('Nothing found')).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveText(
+    'The transcripts couldn’t be searched just now. Try your search again in a moment.'
+  );
+});
+
+test('says so when the show notes can’t be searched, and searches them once they can', async ({
+  page
+}) => {
+  await page.route('**/pagefind/pagefind-entry.json*', (route) =>
+    route.fulfill({ status: 503, body: '' })
+  );
+  const { input } = await openPalette(page);
+  await input.fill('zzyzx');
+  await expect(page.getByRole('listbox')).toHaveText(
+    'The show notes couldn’t be searched just now. Try your search again in a moment.'
+  );
+  await page.unroute('**/pagefind/pagefind-entry.json*');
+  // Only in the show notes.
+  await input.fill('formatting');
+  await expect(
+    page.getByRole('group', { name: 'In show notes' }).getByRole('option').first()
+  ).toContainText(/formatting/i);
 });
