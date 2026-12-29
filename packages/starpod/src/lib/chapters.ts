@@ -37,8 +37,9 @@ function tidy(chapters: Array<Chapter>, duration: number): Array<Chapter> {
 }
 
 /**
- * A Podcasting 2.0 JSON chapters file, or null for anything else. Chapters
- * marked `toc: false` are not for lists.
+ * A Podcasting 2.0 JSON chapters file, or null for anything else, such as one
+ * whose every chapter lacks a time or a title. Chapters marked `toc: false`
+ * are not for lists.
  */
 export function parseJsonChapters(raw: string): Array<Chapter> | null {
   let file: { chapters?: unknown } | null;
@@ -50,9 +51,11 @@ export function parseJsonChapters(raw: string): Array<Chapter> | null {
   if (!Array.isArray(file?.chapters)) {
     return null;
   }
-  return file.chapters.flatMap((chapter) =>
-    chapter?.toc === false ? [] : chapterFrom(chapter?.startTime, chapter?.title, chapter?.url)
+  const listed = file.chapters.filter((chapter) => chapter?.toc !== false);
+  const chapters = listed.flatMap((chapter) =>
+    chapterFrom(chapter?.startTime, chapter?.title, chapter?.url)
   );
+  return listed.length && !chapters.length ? null : chapters;
 }
 
 // A tag that ends one line of the notes and starts another.
@@ -260,7 +263,12 @@ async function readChapters(episode: Episode): Promise<EpisodeChapters> {
   const file = feed?.url ? await fetchTranscriptText(feed.url) : null;
   const inFile = file && parseJsonChapters(file.raw);
   if (feed?.url && !inFile) {
-    warnWithout('chapters file', feed.url, episode, file ? 'is not a JSON chapters file' : undefined);
+    warnWithout(
+      'chapters file',
+      feed.url,
+      episode,
+      file ? 'has no JSON chapters with a start time and a title' : undefined
+    );
   }
   for (const found of [inFile ?? [], feed?.inline ?? []]) {
     const chapters = tidy(found, duration);

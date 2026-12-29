@@ -254,6 +254,10 @@ describe('getEpisodeChapters', () => {
     await read({ ...episode({ url: 'https://example.com/page.json' }), title: 'A web page' });
     answer(async () => Response.json({ chapters: [] }));
     await read(episode({ url: 'https://example.com/none.json' }));
+    answer(async () => Response.json({ chapters: [{ startTime: 0, title: 'Ad', toc: false }] }));
+    await read(episode({ url: 'https://example.com/hidden.json' }));
+    answer(async () => Response.json({ chapters: [null, { startTime: 0 }] }));
+    await read({ ...episode({ url: 'https://example.com/untitled.json' }), title: 'No titles' });
     await read(episode({ inline }));
 
     expect(warn.mock.calls.map(([message]) => message)).toEqual([
@@ -261,7 +265,10 @@ describe('getEpisodeChapters', () => {
         'Built "Dead chapters" without its chapters file: https://example.com/dead.json answered 404.'
       ),
       expect.stringContaining(
-        'Built "A web page" without its chapters file: https://example.com/page.json is not a JSON chapters file.'
+        'Built "A web page" without its chapters file: https://example.com/page.json has no JSON chapters with a start time and a title.'
+      ),
+      expect.stringContaining(
+        'Built "No titles" without its chapters file: https://example.com/untitled.json has no JSON chapters with a start time and a title.'
       )
     ]);
     warn.mockRestore();
