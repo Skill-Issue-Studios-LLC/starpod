@@ -113,8 +113,8 @@ The show:
   hide it. Only `http(s)` URLs are linked.
 
 The site's options, all optional, are described under
-[Site options](#site-options): `cast`, `components`, `customCss` and
-`head`.
+[Site options](#site-options): `cast`, `sponsor`, `components`, `customCss`
+and `head`.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -162,6 +162,8 @@ export default defineStarpodConfig({
   // Where each episode's guests and sponsors come from (see Guests and
   // sponsors below): a JSON file, or tursoCast() from @starpod/turso.
   cast: castFile('./cast.json'),
+  // The show's own sponsor, on every page (see The show's sponsor below).
+  sponsor: { id: 'acme', role: 'Glassware sponsor' },
   // Replace built-in components with your own.
   components: { Hosts: './src/components/MyHosts.astro' },
   // Stylesheets loaded after the built-in ones — set the theme's CSS
@@ -463,6 +465,43 @@ redrawing it, widen its `viewBox` evenly on the short side.
 A sponsor links to its `url` on every episode it sponsored. A sponsorship
 may carry its own `url`, such as a per-episode tracking link, used on that
 episode instead.
+
+### The show's sponsor
+
+A sponsor of the show, rather than of one episode, can appear on every page.
+Set `sponsor` to one of your cast's sponsors by `id`; its name, logo and link
+come from the cast:
+
+```ts
+sponsor: {
+  id: 'acme',
+  role: 'Glassware sponsor',
+  // 'sidebar', 'band', or both (the default).
+  placements: ['sidebar', 'band'],
+  photo: 'acme-photo.jpg',
+  cutout: 'acme-glass.png',
+  blurb: 'Hand-blown crystal, shaped for whiskey.',
+  action: 'See the glasses',
+  link: { label: 'Hear them on the show', href: '/their-episode' },
+  until: '2027-06-30'
+}
+```
+
+- `sidebar` puts it above the follow links, and in the More sheet on phones.
+  With a `cutout`, a transparent PNG or WebP trimmed to the product, the
+  product stands beside the name; without one, the logo does.
+- `band` is a large feature at the end of each page. With a `photo`, a wide
+  one with the subject right of center (the text sits on the left), it fills
+  the band, and on phones sits above the text, cropped to 3:2; without one,
+  the logo and name are set large. The home page has it under the latest
+  episode, on phones only when the sponsor is in the sidebar too.
+
+Only `id` and `role` are required. `photo` and `cutout` are filenames in
+`src/img/sponsors/` or URLs. `role` always shows beside the name, and every
+outside link here carries `rel="sponsored"`. `url` replaces the cast's link
+here, and `until` is the last day (UTC) it shows. The site checks that date
+when it builds, so the sponsor goes with the first build after it. Pages
+rendered on demand, such as the 404, leave the sponsor out.
 
 ### People pages
 
