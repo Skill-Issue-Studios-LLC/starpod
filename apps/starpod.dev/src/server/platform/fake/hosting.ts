@@ -14,6 +14,8 @@ type State = {
     { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true; ref?: string }
   >;
   domains: Record<string, { projectId: string; verified: boolean; redirectTo?: string }>;
+  /** TXT records in public DNS, by full host name. */
+  txt?: Record<string, string[]>;
 };
 const empty: State = { projects: {}, deployments: {}, domains: {} };
 const read = () => readJson(FILE, empty);
@@ -54,6 +56,14 @@ export function verifyFakeDomain(name: string): boolean {
   return true;
 }
 
+/** Adds a TXT record to the fake DNS: what the customer does at their registrar. */
+export function addFakeTxtRecord(host: string, value: string): void {
+  update((state) => ({
+    ...state,
+    txt: { ...state.txt, [host]: [...(state.txt?.[host] ?? []), value] }
+  }));
+}
+
 /**
  * Public DNS for the fake host. A verified domain answers with its records.
  * Until then, a few name prefixes act out what goes wrong for real, for
@@ -63,8 +73,9 @@ export function verifyFakeDomain(name: string): boolean {
  */
 export const fakeDns: Dns = {
   async lookup(host) {
-    const entry = read().domains[host];
-    const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: [] as string[] };
+    const { domains, txt } = read();
+    const entry = domains[host];
+    const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: txt?.[host] ?? [] };
     if (entry?.verified) {
       for (const record of recordsFor(host)) {
         if (record.type === 'A') answer.a.push(record.value);

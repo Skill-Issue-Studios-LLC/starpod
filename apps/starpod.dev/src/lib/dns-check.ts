@@ -216,6 +216,8 @@ export type StatusInput =
       records: RecordCheck[];
       issues: Issue[];
       provider: DnsProvider | null;
+      /** Still to be shown to be the customer's: the one record is the TXT that does. */
+      proving?: boolean;
     }
   | { state: 'live'; name: string; canGoLive: boolean; paused: boolean };
 
@@ -249,6 +251,20 @@ export function domainStatus(input: StatusInput): Status {
     case 'awaiting_dns': {
       if (input.issues.length > 0) return issueStatus(input.issues[0]);
       const found = input.records.filter((record) => record.found).length;
+      if (input.proving) {
+        return found > 0
+          ? {
+              tone: 'waiting',
+              title: 'The domain is yours — setting it up…',
+              detail: 'We found your TXT record. The records that point the domain here come next.'
+            }
+          : {
+              tone: 'waiting',
+              title: 'Waiting for your TXT record…',
+              detail:
+                'It shows us the domain is yours. This usually takes a few minutes, sometimes longer. We keep checking every 10 seconds, so you can close this page and come back.'
+            };
+      }
       if (input.records.length > 0 && found === input.records.length) {
         return {
           tone: 'waiting',

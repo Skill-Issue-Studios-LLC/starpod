@@ -153,14 +153,41 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   const apex = staging.env('STAGING_DOMAIN');
   const label = tag('show');
   const domain = `${label}.${apex}`;
-  const recordId = await test.step('a domain connects once its DNS record is made', async () => {
+  const recordIds = await test.step('a domain connects once its DNS records are made', async () => {
     await host.getByLabel('Your domain').fill(domain);
     await host.getByRole('button', { name: 'Connect', exact: true }).click();
     const status = host.getByTestId('domain-status');
     await expect(status).toBeVisible({ timeout: 60_000 });
 
-    // The record Vercel recommends for this subdomain, made where its DNS lives.
     const client = vercel();
+    // Vercel may answer an accepted create with no uid: found by its name
+    // then, paging back through the zone (`until` = the page's `next`).
+    const idOf = async (uid: string | undefined, name: string, type: string) => {
+      let id = uid;
+      let until: string | undefined;
+      while (!id) {
+        const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100', until });
+        if (typeof page !== 'object') break;
+        id = page.records.find((r) => r.name === name && r.type === type)?.id;
+        const next = 'pagination' in page ? page.pagination.next : null;
+        if (next === null) break;
+        until = String(next);
+      }
+      expect(id, `the ${type} record made for the domain is found`).toBeTruthy();
+      return id!;
+    };
+
+    // First the TXT record that shows the domain is theirs.
+    const shown = host.getByText(/^starpod-verify=/).filter({ visible: true });
+    const proof = await client.dns.createRecord({
+      domain: apex,
+      teamId: teamId(),
+      requestBody: { name: `_starpod.${label}`, type: 'TXT', value: (await shown.innerText()).trim(), ttl: 60 }
+    });
+    await expect(status).toHaveText('Waiting for your DNS…', { timeout: 10 * 60_000 });
+    const proofId = await idOf(proof.uid, `_starpod.${label}`, 'TXT');
+
+    // The record Vercel recommends for this subdomain, made where its DNS lives.
     const config = await client.domains.getDomainConfig({ domain, projectIdOrName: projectName, teamId: teamId() });
     const [cname] = [...config.recommendedCNAME].sort((a, b) => a.rank - b.rank);
     expect(cname?.value, 'Vercel recommends a CNAME').toBeTruthy();
@@ -171,20 +198,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     });
     await expect(status).toHaveText('Connected — goes live when you start Standard', { timeout: 10 * 60_000 });
 
-    // Vercel may answer an accepted create with no uid: found by its name
-    // then, paging back through the zone (`until` = the page's `next`).
-    let id = record.uid;
-    let until: string | undefined;
-    while (!id) {
-      const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100', until });
-      if (typeof page !== 'object') break;
-      id = page.records.find((r) => r.name === label && r.type === 'CNAME')?.id;
-      const next = 'pagination' in page ? page.pagination.next : null;
-      if (next === null) break;
-      until = String(next);
-    }
-    expect(id, 'the record made for the domain is found').toBeTruthy();
-    return id!;
+    return [await idOf(record.uid, label, 'CNAME'), proofId];
   });
 
   const free = `https://${slug}.${staging.env('SITES_DOMAIN')}`;
@@ -298,9 +312,9 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   });
 
   await test.step('the domain is removed', async () => {
-    // The record goes before Studio lets the name go: removed while the show
+    // The records go before Studio lets the name go: removed while the show
     // still claims it, nothing can claim the name and inherit its routing.
-    await vercel().dns.removeRecord({ domain: apex, recordId, teamId: teamId() });
+    for (const recordId of recordIds) await vercel().dns.removeRecord({ domain: apex, recordId, teamId: teamId() });
     await hydrated(host);
     await host.getByRole('button', { name: 'Remove', exact: true }).click();
     await host.getByRole('button', { name: 'Yes, remove it' }).click();

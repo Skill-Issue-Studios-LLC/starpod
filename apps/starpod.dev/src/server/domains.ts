@@ -15,6 +15,7 @@ import {
   type Status
 } from '../lib/dns-check';
 import { apexOf, isApex, parseDomain } from '../lib/domain-name';
+import { CONTACT } from '../lib/product';
 import {
   claimShow,
   getShowByClaimToken,
@@ -29,6 +30,7 @@ import {
   type NamedDomain
 } from './db/store';
 import { nextDomain } from './domain';
+import { isProven, proofRecord } from './domain-proof';
 import type { DnsRecord, Domain, Show } from './model';
 import { canGoLive } from './plan';
 import { platform, SITES_DOMAIN } from './platform';
@@ -44,6 +46,8 @@ export type DomainView = {
   /** The www twin that redirects to an apex. */
   www: string | null;
   state: Domain['state'];
+  /** Still to be shown to be the owner's: `records` is the TXT record that does. */
+  proving: boolean;
   /** While waiting for DNS: what to set, each marked found or not. */
   records: RecordCheck[];
   issues: Issue[];
@@ -167,6 +171,7 @@ async function viewOf(
     name,
     www: wwwOf(name),
     state: domain.state,
+    proving: domain.state === 'awaiting_dns' && Boolean(domain.attaching),
     records: [] as RecordCheck[],
     issues: [] as Issue[],
     provider: null as DnsProvider | null,
@@ -176,8 +181,9 @@ async function viewOf(
   };
   switch (domain.state) {
     case 'awaiting_dns': {
-      const observed = await observe(name, domain.records);
-      const { records, issues } = checkRecords(name, domain.records, observed);
+      const wanted = domain.attaching ? [proofRecord(show, name)] : domain.records;
+      const observed = await observe(name, wanted);
+      const { records, issues } = checkRecords(name, wanted, observed);
       const provider = dnsProviderOf(observed.nameservers);
       return {
         ...base,
@@ -189,7 +195,8 @@ async function viewOf(
           state: 'awaiting_dns',
           records,
           issues,
-          provider
+          provider,
+          proving: base.proving
         })
       };
     }
@@ -265,6 +272,13 @@ async function currentView(show: Show, name: string): Promise<DomainView | null>
   return viewOf((await getShow(show.id)) ?? show, latest);
 }
 
+/** The TXT record is right, but the host did not take the domain. */
+const NOT_SET_UP: Status = {
+  tone: 'waiting',
+  title: 'The domain is yours, but setting it up failed',
+  detail: `We keep trying while this page is open. If it stays this way, write to ${CONTACT}.`
+};
+
 /**
  * Asks the host how a domain is doing and applies the answer. Tabs poll it
  * every few seconds: one at a time checks with the host, the others wait a
@@ -278,11 +292,22 @@ export async function refreshDomain(
     const entry = await getDomain(name);
     if (!entry || entry.showId !== show.id) return 'gone';
     const { domain } = entry;
-    if (domain.state !== 'awaiting_dns' || domain.attaching) return 'checked';
+    if (domain.state !== 'awaiting_dns') return 'checked';
     // Checking asks Vercel to verify, which would let a lapsed site gain
     // the address: it waits until the plan may go live again.
     const fresh = await getShow(show.id);
     if (!fresh || (!domain.kept && (await barredFromNewDomains(fresh)))) return 'checked';
+    if (domain.attaching) {
+      if (!(await isProven(fresh, name))) return 'checked';
+      try {
+        await attachProven(fresh, name, false, fence, token);
+      } catch (error) {
+        // Still reserved, so the next check tries again.
+        console.error(`[domains] could not attach ${name}`, error);
+        return 'refused';
+      }
+      return 'checked';
+    }
     const projectId = await projectOf(fresh);
     // Reading the status can ask Vercel to verify: a write there too.
     await fence();
@@ -295,7 +320,8 @@ export async function refreshDomain(
   });
   if (outcome === 'gone') return null;
   if (outcome === 'live') await republish(show.id);
-  return currentView(show, name);
+  const view = await currentView(show, name);
+  return view?.proving && outcome === 'refused' ? { ...view, status: NOT_SET_UP } : view;
 }
 
 export async function listDomains(show: Show): Promise<DomainView[]> {
@@ -319,6 +345,71 @@ async function barredFromNewDomains(show: Show): Promise<boolean> {
 const noNewDomain = (show: Show) =>
   fail(402, `${show.plan.state === 'paused' ? 'Resume' : 'Renew'} Standard to connect a domain to your site.`);
 
+/**
+ * Gives the host a reserved domain whose owner has proved it is theirs, and
+ * records what DNS it wants. False if the plan ended meanwhile. Then, or if
+ * it fails, what it attached comes off again, and `release` says whether the
+ * name is let go too or stays reserved for another try.
+ */
+async function attachProven(show: Show, name: string, release: boolean, fence: Fence, token: string): Promise<boolean> {
+  const projectId = await projectOf(show);
+  // Entitled still, right before Vercel hears of it: a revocation may
+  // have landed while the project was set up.
+  const latest = await getShow(show.id);
+  if (!latest || (await barredFromNewDomains(latest))) {
+    // An attach that stopped halfway may have left a binding.
+    await detach(projectId, name, fence);
+    if (release) await deleteDomain(show.id, name, token);
+    return false;
+  }
+  try {
+    await attach(projectId, name, fence);
+    // Reading the status can ask Vercel to verify: a write there too.
+    await fence();
+    const { records } = await hostStatus(projectId, name);
+    if (!(await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token))) {
+      // The lease lapsed and another request took over: what this
+      // attached, the hourly reconcileDomains takes back if it's stray.
+      throw new Busy('Your domain was changed by another request. Reload to see it.');
+    }
+    return true;
+  } catch (error) {
+    // Taken back, still holding the lock. If that fails too, the row
+    // stays, for Remove or another try to finish.
+    try {
+      await detach(projectId, name, fence);
+      if (release) await deleteDomain(show.id, name, token);
+    } catch (cleanup) {
+      console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Lets go of a name another show has only reserved, for a show that has
+ * proved the name is its own. Not if the holder has proved it too, or the
+ * host has it already. Called holding the asking show's lock, so it doesn't
+ * wait for the holder's: two shows after each other's names can't deadlock.
+ */
+async function releaseReservation({ showId, name }: NamedDomain): Promise<boolean> {
+  const outcome = await withDomainLock(showId, 0, async (fence, token) => {
+    const entry = await getDomain(name);
+    if (!entry) return true;
+    if (entry.showId !== showId || entry.domain.state !== 'awaiting_dns' || !entry.domain.attaching) return false;
+    const holder = await getShow(showId);
+    if (holder && (await isProven(holder, name))) return false;
+    if (holder?.projectId) await detach(holder.projectId, name, fence);
+    return deleteDomain(showId, name, token);
+  });
+  return outcome === true;
+}
+
+/**
+ * Reserves the name for the show and shows the TXT record that proves it is
+ * the owner's. Vercel hears of it once that record is found, here or by
+ * refreshDomain.
+ */
 export async function connectDomain(
   show: Show,
   input: string
@@ -330,11 +421,14 @@ export async function connectDomain(
     // A claim takes this lock too, so the owner can't change while it's held.
     const fresh = await getShow(show.id);
     if (fresh?.ownerId !== show.ownerId) return fail(404, NO_SUCH_SHOW);
-    const existing = await getDomain(name);
-    if (existing && existing.showId !== show.id) {
+    const holder = await getDomain(name);
+    const taken = holder && holder.showId !== show.id ? holder : undefined;
+    const existing = taken ? undefined : holder;
+    const reservedOnly = taken?.domain.state === 'awaiting_dns' && taken.domain.attaching;
+    if (taken && !reservedOnly) {
       return fail(409, `${name} is already connected to another Starpod show.`);
     }
-    // Connected already, unless connecting stopped before the host had it.
+    // Connected already, unless the host doesn't have it yet.
     const unfinished = existing?.domain.state === 'awaiting_dns' && existing.domain.attaching;
     if (existing && !unfinished) return null;
     if (await barredFromNewDomains(fresh)) {
@@ -345,45 +439,28 @@ export async function connectDomain(
       if (current) {
         return fail(409, `Your show already uses ${current.name}. Remove it first to use another domain.`);
       }
+      if (taken) {
+        // Reserving a name proves nothing, so it can't keep its owner out.
+        if (!(await isProven(fresh, name))) {
+          const record = proofRecord(fresh, name);
+          return fail(
+            409,
+            `Another Starpod show has asked for ${name}. If it is yours, add a TXT record at ${hostOf(record, name)} with the value ${record.value}, then connect it again.`
+          );
+        }
+        if (!(await releaseReservation(taken))) {
+          return fail(409, `${name} is being connected to another Starpod show.`);
+        }
+      }
       // Recorded before the host hears of it, so any address attached is
       // one Studio can list and remove.
       if (!(await reserveDomain(show.id, name, { state: 'awaiting_dns', records: [], attaching: true }, token))) {
         return fail(409, `${name} was just connected to another Starpod show.`);
       }
     }
-    const projectId = await projectOf(fresh);
-    // Entitled still, right before Vercel hears of it: a revocation may
-    // have landed while the project was set up.
-    const latest = await getShow(show.id);
-    if (!latest || (await barredFromNewDomains(latest))) {
-      // A resumed connect may have attached before it stopped: let Vercel
-      // go of it first, keeping the row until it has.
-      if (existing) await detach(projectId, name, fence);
-      await deleteDomain(show.id, name, token);
-      return noNewDomain(latest ?? fresh);
-    }
-    try {
-      await attach(projectId, name, fence);
-      // Reading the status can ask Vercel to verify: a write there too.
-      await fence();
-      const { records } = await hostStatus(projectId, name);
-      if (!(await moveDomain(show.id, name, 'awaiting_dns', { state: 'awaiting_dns', records }, token))) {
-        // The lease lapsed and another request took over: what this
-        // attached, the hourly reconcileDomains takes back if it's stray.
-        throw new Busy('Your domain was changed by another request. Reload to see it.');
-      }
-    } catch (error) {
-      // Taken back, still holding the lock. If that fails too, the row
-      // stays, for Remove or another try to finish.
-      try {
-        await detach(projectId, name, fence);
-        await deleteDomain(show.id, name, token);
-      } catch (cleanup) {
-        console.error(`[domains] could not take ${name} back; Remove finishes it`, cleanup);
-      }
-      throw error;
-    }
-    return null;
+    if (!(await isProven(fresh, name))) return null;
+    if (await attachProven(fresh, name, true, fence, token)) return null;
+    return noNewDomain((await getShow(show.id)) ?? fresh);
   });
   if (outcome === BUSY) return busy();
   if (outcome) return outcome;
@@ -523,7 +600,7 @@ export async function reconcileDomains(
       const www = wwwOf(name);
       known.add(name);
       if (www) known.add(www);
-      // One still attaching is finished by connecting again.
+      // One still attaching waits for its owner's TXT record; refresh attaches it.
       // A kept one was live: the site keeps it whatever the plan.
       const pending = domain.state === 'awaiting_dns';
       if (!(pending && (domain.attaching || (barred && !domain.kept)))) wanted.push(entry);

@@ -242,7 +242,13 @@ export default function DomainCard({
                 'Usually that is where you bought it. Look for “DNS”, “DNS records” or “Advanced DNS”.'
               )}
             </p>
-            {view.provider?.tip && (
+            {view.proving && (
+              <p class="text-soft text-[15px]">
+                Step 1 of 2: this record shows the domain is yours. Once we find it, we show you the records that point
+                the domain at your site.
+              </p>
+            )}
+            {view.provider?.tip && !view.proving && (
               <p class="text-soft text-[15px]">{view.provider.tip}</p>
             )}
           </div>
