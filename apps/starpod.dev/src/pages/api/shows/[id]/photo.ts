@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 
-import { ownedShow, problem } from '../../../../server/http';
+import { accountOf, ownedShow, problem, tooMany } from '../../../../server/http';
 import { checkImage } from '../../../../server/images';
+import { canStoreImage } from '../../../../server/limits';
 import { platform } from '../../../../server/platform';
 
 export const prerender = false;
@@ -17,6 +18,9 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const checked = checkImage(kind, file.type, bytes);
   if (!checked.ok) return problem(checked.problem, checked.status);
+  // Counted last, so a file that was turned away uses nothing up.
+  const verdict = await canStoreImage(accountOf(locals));
+  if (!verdict.ok) return tooMany(verdict);
   const url = await platform.storage.putImage(
     `${kind === 'logo' ? 'logos' : 'people'}/${show.id}/${crypto.randomUUID()}.${checked.extension}`,
     bytes,

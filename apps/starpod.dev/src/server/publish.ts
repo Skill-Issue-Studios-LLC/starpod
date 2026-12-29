@@ -124,7 +124,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
  * `rebuilds` (the publication they came from, null for none recorded),
  * the published ones again for a new episode or address. It needs a plan
  * that may go live, and publishes once the build is ready: see
- * refreshDeployment. `check` runs as the last thing before a rebuild is
+ * refreshDeployment. `check` runs as the last thing before the build is
  * recorded, under the submit lock, and stops it by throwing.
  */
 export async function deploy(
@@ -171,8 +171,8 @@ export async function deploy(
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
       if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-      await check?.();
     }
+    await check?.();
     if (nowUrl !== url) {
       url = nowUrl;
       files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);

@@ -115,6 +115,65 @@ describe('trial shows', () => {
   });
 });
 
+test('an account may upload two hundred pictures a day, and staff any number', async () => {
+  for (let n = 0; n < limits.IMAGES_PER_ACCOUNT_PER_DAY; n++) {
+    expect(await limits.canStoreImage(ada, NOW)).toEqual({ ok: true });
+  }
+  expect(await limits.canStoreImage(ada, NOW)).toEqual({
+    ok: false,
+    message: 'You’ve uploaded 200 pictures today. Try again in about 24 hours.',
+    retryAfterSeconds: 24 * 60 * 60
+  });
+  expect(await limits.canStoreImage(bot, NOW)).toEqual({ ok: true });
+  expect(await limits.canStoreImage(staff, NOW)).toEqual({ ok: true });
+  expect(await limits.canStoreImage(ada, NOW + 24 * 60 * MINUTE)).toEqual({ ok: true });
+});
+
+test('the Publish and upload routes answer 429 past the limit, and start and store nothing', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  const feed = '<rss><channel><title>Fixture</title><item><guid>ep-1</guid><title>One</title></item></channel></rss>';
+  vi.stubGlobal('fetch', async () => new Response(feed));
+  const put = vi.spyOn(platform.storage, 'putImage');
+  const build = vi.spyOn(platform.hosting, 'deploy');
+  try {
+    const { POST: publish } = await import('../src/pages/api/shows/[id]/publish');
+    const { POST: upload } = await import('../src/pages/api/shows/[id]/photo');
+    const show = await makeShow('routes', 'ada', paid);
+    // A site needs a host before it can be built.
+    show.draft.people = [{ id: 'ada', name: 'Ada', bio: 'Hosts.', photo: null, hosting: {}, exceptions: {} }];
+    await store.saveShow(show);
+    const url = new URL('https://studio.example/api');
+    const send = (route: typeof publish, body: BodyInit, headers?: HeadersInit) =>
+      route({
+        params: { id: show.id },
+        url,
+        request: new Request(url, { method: 'POST', body, headers }),
+        locals: { signedIn: { user: ada } }
+      } as unknown as Parameters<typeof publish>[0]) as Promise<Response>;
+
+    await previews('routes', limits.BUILDS_BEFORE_NO_PUBLISH, 5, 'ready', 'production');
+    const refused = await send(publish, JSON.stringify(show.draft), { 'content-type': 'application/json' });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(build).not.toHaveBeenCalled();
+    expect((await store.deploymentsOf('routes')).filter((d) => d.state === 'building')).toEqual([]);
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const form = new FormData();
+    form.set('photo', new File([png], 'ada.png', { type: 'image/png' }));
+    const day = NOW + 2 * 24 * 60 * MINUTE;
+    vi.setSystemTime(day);
+    for (let n = 0; n < limits.IMAGES_PER_ACCOUNT_PER_DAY; n++) await limits.canStoreImage(ada, day);
+    expect((await send(upload, form)).status).toBe(429);
+    expect(put).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    put.mockRestore();
+    build.mockRestore();
+  }
+});
+
 describe('updates from the feed', () => {
   test('ten production builds in a day, whatever started them, and previews don’t count', async () => {
     const show = await makeShow('live', 'ada', paid);
@@ -135,6 +194,20 @@ describe('updates from the feed', () => {
     expect(await limits.canUpdate(ada, show, NOW)).toMatchObject({ ok: false, retryAfterSeconds: (24 * 60 - 5) * 60 });
     // Another show has its own.
     expect(await limits.canUpdate(ada, await makeShow('second', 'ada', paid), NOW)).toEqual({ ok: true });
+  });
+
+  test('Publish stops only at a hundred in a day, on that show alone', async () => {
+    const show = await makeShow('live', 'ada', paid);
+    await previews('live', limits.BUILDS_BEFORE_NO_PUBLISH - 1, 5, 'ready', 'production');
+    expect(await limits.underPublishCap(ada, show, NOW)).toEqual({ ok: true });
+    await previews('live', 1, 23 * 60, 'ready', 'production');
+    expect(await limits.underPublishCap(ada, show, NOW)).toEqual({
+      ok: false,
+      message: 'Your site has been built 100 times today. Try again in about 60 minutes. New episodes still appear on their own.',
+      retryAfterSeconds: 60 * 60
+    });
+    expect(await limits.underPublishCap(staff, show, NOW)).toEqual({ ok: true });
+    expect(await limits.underPublishCap(ada, await makeShow('second', 'ada', paid), NOW)).toEqual({ ok: true });
   });
 
   test('one waits for a build under way, but not for one that finished with nobody watching', async () => {

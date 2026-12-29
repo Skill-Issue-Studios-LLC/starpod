@@ -39,6 +39,13 @@ export const TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR = 10;
 export const TRIAL_PREVIEWS_PER_HOUR = 200;
 /** Production builds a show may have had in a day, Publishes and hourly rebuilds included, before Update from feed is refused. */
 export const BUILDS_BEFORE_NO_UPDATE = 10;
+/**
+ * Production builds a show may have had in a day before Publish is refused too. Far past
+ * a day's editing, even with a rebuild every hour: it stops a script, not an owner.
+ */
+export const BUILDS_BEFORE_NO_PUBLISH = 100;
+/** Photos and logos one account may upload a day, across its shows: enough for a long archive's guests in one sitting. */
+export const IMAGES_PER_ACCOUNT_PER_DAY = 200;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
@@ -344,7 +351,7 @@ async function buildsWithoutAccount(houseId: string, showId: string, now: number
 
 /**
  * Whether `account` may rebuild `show` from its feed with nothing to publish,
- * and why not. Publish has no cap, so a day's many edits never hold back a fix.
+ * and why not. Publish's own cap is far higher, so a day's many edits don't hold back a fix.
  * The route asks underUpdateCap again as the build is recorded.
  */
 export async function canUpdate(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
@@ -358,16 +365,36 @@ export async function canUpdate(account: Account, show: Show, now = Date.now()):
 }
 
 /** Whether the show has had fewer builds today than stop an update. */
-export async function underUpdateCap(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
+export const underUpdateCap = (account: Account, show: Show, now = Date.now()) =>
+  underBuildCap(account, show, BUILDS_BEFORE_NO_UPDATE, now);
+
+/** Whether the show has had fewer builds today than stop a Publish. */
+export const underPublishCap = (account: Account, show: Show, now = Date.now()) =>
+  underBuildCap(account, show, BUILDS_BEFORE_NO_PUBLISH, now);
+
+async function underBuildCap(account: Account, show: Show, max: number, now: number): Promise<Verdict> {
   if (isStaff(account)) return OK;
   const builds = await productionBuildsSince(show.id, since(now).day);
-  // Publish has no cap, so there can be more than the limit: the one whose end leaves room.
-  const last = builds.at(-BUILDS_BEFORE_NO_UPDATE);
+  // Other builds can take it past this limit: the one whose end leaves room.
+  const last = builds.at(-max);
   if (!last) return OK;
   const wait = secondsUntil(last, DAY_MS, now);
   return {
     ok: false,
     message: `Your site has been built ${builds.length} times today. Try again ${inAbout(wait)}. New episodes still appear on their own.`,
+    retryAfterSeconds: wait
+  };
+}
+
+/** Counts one picture `account` is about to store, and says whether it may. */
+export async function canStoreImage(account: Account, now = Date.now()): Promise<Verdict> {
+  if (isStaff(account)) return OK;
+  const { count, endsAt } = await countUse(`image:${account.id}`, DAY_MS, now);
+  if (count <= IMAGES_PER_ACCOUNT_PER_DAY) return OK;
+  const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+  return {
+    ok: false,
+    message: `You’ve uploaded ${IMAGES_PER_ACCOUNT_PER_DAY} pictures today. Try again ${inAbout(wait)}.`,
     retryAfterSeconds: wait
   };
 }
