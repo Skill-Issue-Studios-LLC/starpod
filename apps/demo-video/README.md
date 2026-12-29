@@ -27,6 +27,19 @@ its launch, made from real recordings of both.
    landing page's copies, the small icons, and the screenshot sets for Astro's
    theme page and BetaList.
 
+## The landing page's feature tour
+
+With the site served as in step 1, `SITE=http://localhost:4410 pnpm tour`
+records the short clips on starpod.studio's landing page, their first frames,
+the three theme pictures and the picture behind the live demo. It writes them
+to `apps/starpod.dev/src/assets/landing/`. Name some to record only those:
+`pnpm tour people quote themes`. Run it again whenever the site's look changes.
+
+`capture/tour.mjs` holds what each clip does. The words beside it are
+`features` in `apps/starpod.dev/src/lib/product.ts`.
+
+## Look at the film
+
 `pnpm look` puts two frames of each second on one sheet, `out/look.jpg`, in a
 few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
 0:24 to 0:32. `pnpm studio` opens the film in Remotion.
@@ -36,6 +49,7 @@ few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
 - `capture/recorder.mjs` slows the page's own clock while it records, so a clip
   has many more frames than a screen recording could catch. `clip.json` holds
   the time of each frame and of every click.
+- `capture/pages.mjs` opens the site for both recorders.
 - `src/Film.tsx` is the edit: a list of shots, each a clip, the pace it plays
   at, and the camera's poses over it. Cuts sit on a grid of half seconds, the
   music's beat.

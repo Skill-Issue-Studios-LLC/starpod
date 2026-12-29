@@ -2,26 +2,19 @@
 // Usage: node capture/capture.mjs [clip ...]
 // SITE is a served build of whiskey.fm (capture/serve.mjs), and STUDIO the
 // Studio app on its fakes, for the clips that need it. See README.md.
-import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { themeCss } from '../../starpod.dev/src/server/site/theme.ts';
-import { prepare, Recorder, SLOWER, SLOWEST } from './recorder.mjs';
+import { cue, DESK, EPISODE, launch, LINE, media, mediaTime, PHONE, SITE, stagePlay } from './pages.mjs';
+import { Recorder, SLOWER, SLOWEST } from './recorder.mjs';
 
-const SITE = process.env.SITE ?? 'http://localhost:4341';
 const STUDIO = process.env.STUDIO ?? 'http://localhost:4322';
 const OUT = fileURLToPath(new URL('../public/captures/', import.meta.url));
 const MAIL = fileURLToPath(new URL('../../starpod.dev/.data/mail.json', import.meta.url));
 
-const EPISODE = '/bot-vs-dot-the-ai-agent-wars-begin';
-// "But yes, this is Whiskey Web and Whatnot", then at 72.3s "Yo, yo, I'm here."
-const LINE = 65.9;
 // "I'd rather it be 200 small PRs that I can understand"
 const QUOTE = 1207;
-
-const DESK = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 };
-const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 4, isMobile: true, hasTouch: true };
 
 // Hues from Studio's own presets.
 const THEMES = [
@@ -38,39 +31,6 @@ const WIDE = { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 };
 const FOUR_BY_THREE = { viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 };
 
 mkdirSync(OUT, { recursive: true });
-
-const quiet = `
-  astro-dev-toolbar { display: none !important; }
-  ::-webkit-scrollbar { display: none; }
-  /* Studio's account line, which holds the test address. */
-  p:has(> .text-soft):not(:has(p)).hidden { visibility: hidden; }
-`;
-
-const media = 'video.starpod-media';
-const stagePlay = '.stage[data-variant="page"] .stage-play';
-
-/** Has the episode's video at `at` seconds, at its sharpest, paused or playing. */
-async function cue(page, at, { playing = false } = {}) {
-  await page.locator(stagePlay).click();
-  // Sharp before the seek too: a far one can leave the player on a soft picture.
-  const sharp = () => page.waitForFunction((media) => document.querySelector(media)?.videoWidth >= 1920, media, { timeout: 45_000 });
-  await sharp();
-  await page.waitForTimeout(1000);
-  await page.evaluate(([media, at]) => (document.querySelector(media).currentTime = at), [media, at - (playing ? 0 : 0.2)]);
-  await sharp();
-  await page.waitForTimeout(1500);
-  await page.evaluate(
-    ([media, at, playing]) => {
-      const video = document.querySelector(media);
-      if (!playing) video.pause();
-      video.currentTime = at;
-    },
-    [media, at, playing]
-  );
-  await page.waitForTimeout(1500);
-}
-
-const mediaTime = (page) => page.evaluate((media) => document.querySelector(media).currentTime, media);
 
 /** Studio's first page, for someone new. */
 async function signIn(open, options) {
@@ -348,37 +308,11 @@ const clips = {
 };
 
 async function record(name) {
-  const device = name === 'phone' ? PHONE : DESK;
-  // Chrome's screencast follows the window, not the emulated viewport, so the
-  // window has to match the device.
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    args: [
-      '--autoplay-policy=no-user-gesture-required',
-      `--force-device-scale-factor=${device.deviceScaleFactor}`,
-      `--window-size=${device.viewport.width},${device.viewport.height}`
-    ]
-  });
-  const open = async (url, options = {}) => {
-    const context = await browser.newContext({ ...DESK, colorScheme: 'dark', ...options });
-    await prepare(context);
-    await context.addInitScript((css) => {
-      addEventListener('DOMContentLoaded', () => {
-        const style = document.createElement('style');
-        style.textContent = css;
-        document.head.append(style);
-      });
-    }, quiet);
-    const page = await context.newPage();
-    await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
-    await page.waitForTimeout(1500);
-    return page;
-  };
+  const { open, close } = await launch(name === 'phone' ? PHONE : DESK);
   try {
     await clips[name]({ open });
   } finally {
-    // A slowed page can hold up a clean close; leaving the process ends Chrome.
-    await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 3000))]);
+    await close();
   }
 }
 
