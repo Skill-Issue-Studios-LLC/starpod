@@ -33,7 +33,7 @@ test('the band ends a page, and the home page leaves it to the sidebar', async (
   await expect(band.getByRole('link', { name: 'Meet the show' })).toHaveAttribute('href', '/about');
   await band.scrollIntoViewIfNeeded();
   await drawn(band.locator('img'));
-  await expect(page.locator('main > :last-child')).toHaveAttribute('aria-label', role);
+  await expect(page.locator('main > section').last()).toHaveAttribute('aria-label', role);
 
   await page.goto('/');
   await expect(page.getByRole('region', { name: role })).toHaveCount(0);
