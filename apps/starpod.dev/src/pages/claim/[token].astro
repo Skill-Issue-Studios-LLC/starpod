@@ -4,7 +4,9 @@
 import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { auth } from '../../server/auth';
-import { deploymentsOf, getShowByClaimToken } from '../../server/db/store';
+import { expiresAt } from '../../server/agents';
+import { createdAtOf, deploymentsOf, getShowByClaimToken } from '../../server/db/store';
+import { isHouseAccount } from '../../server/house-account';
 import { refreshDeployment } from '../../server/publish';
 
 export const prerender = false;
@@ -25,6 +27,13 @@ const preview = show
   : undefined;
 const src = preview?.state === 'ready' ? (/^https?:/.test(preview.url) ? preview.url : `https://${preview.url}`) : null;
 const host = src ? new URL(src).host : null;
+// A site an AI assistant or tool made, which the show's own people never
+// asked for: the page says so, and when it goes if nobody claims it.
+const madeByAgent = show ? isHouseAccount(show.ownerId) : false;
+const made = madeByAgent ? await createdAtOf(show!.id) : undefined;
+const goes = made
+  ? expiresAt(made).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  : null;
 const action = `/api/claim/${encodeURIComponent(token)}`;
 // The claim was pressed, but the show was being changed just then.
 const again = signedIn && Astro.url.searchParams.has('again');
@@ -78,6 +87,19 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
             </p>
           </div>
         </div>
+
+        {
+          madeByAgent && (
+            <aside aria-label="How this site was made" class="mt-8 rounded-card bg-panel p-5 ring-1 ring-hair">
+              <p class="text-[15px] text-soft">
+                An AI assistant or tool made this site from this show’s public RSS feed. The show’s own people may not
+                have asked for it. Nothing has been published: the preview below is all there is, and search engines are
+                asked not to index it.
+                {goes && ` Unless someone claims it, this site is removed on ${goes}, and its address goes with it.`}
+              </p>
+            </aside>
+          )
+        }
 
         <figure class="mt-10">
           <div class="frame">
