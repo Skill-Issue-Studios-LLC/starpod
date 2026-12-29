@@ -619,6 +619,55 @@ test.describe('desktop rail', () => {
     ).toBeVisible();
   });
 
+  test('credits Starpod at the foot of the open rail', async ({ page }) => {
+    await page.goto('/');
+    await settled(page);
+    const credit = page.getByRole('link', { name: 'Website by Starpod' });
+    // The page's own is for screens without the rail.
+    await expect(credit).toHaveCount(1);
+    await expect(credit).toBeInViewport({ ratio: 1 });
+    await expect(credit).toHaveAttribute('href', 'https://starpod.studio');
+    await expect(credit).toHaveAttribute('rel', 'nofollow noopener');
+
+    await toggle(page).click();
+    await settled(page);
+    await expect(credit).toHaveCount(0);
+  });
+
+  test('gives up the Starpod credit before the rail has to scroll', async ({
+    page
+  }) => {
+    const credit = page.locator('.rail-credit');
+    // How much taller the credit makes the rail's scrolling content.
+    const added = () =>
+      rail(page).evaluate((el) => {
+        const link = el.querySelector<HTMLElement>('.rail-credit')!;
+        const height = el.scrollHeight;
+        link.style.display = 'none';
+        const without = el.scrollHeight;
+        link.style.display = '';
+        return height - without;
+      });
+    const at = async (height: number, shown: boolean) => {
+      await page.setViewportSize({ width: 1440, height });
+      await expect(credit).toBeVisible({ visible: shown });
+      await expect.poll(added).toBe(0);
+    };
+    await page.goto('/');
+    await settled(page);
+    await at(720, true);
+    await at(700, false);
+
+    // The player's home in the rail takes more of it.
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.getByRole('button', { name: /^play/i }).first().click();
+    await expect(page.locator('#player')).toHaveAttribute('data-state', /./);
+    await page.keyboard.press('4');
+    await expect(page.locator('html')).toHaveAttribute('data-island', 'rail');
+    await at(920, true);
+    await at(900, false);
+  });
+
   test('keeps its groups whole whatever the components render', async ({
     page
   }) => {
@@ -1347,6 +1396,19 @@ test.describe('phone shell', () => {
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: show.funding.label })
     ).toBeVisible();
+  });
+
+  test('credits Starpod at the end of the page, clear of the tab bar', async ({
+    page
+  }) => {
+    await page.goto('/about');
+    const credit = page.getByRole('link', { name: 'Website by Starpod' });
+    await expect(credit).toHaveCount(1);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await rendered(page);
+    const box = (await credit.boundingBox())!;
+    const bar = (await page.locator('.tabbar').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
   });
 
   test('holds the page still under an open sheet', async ({ page }) => {

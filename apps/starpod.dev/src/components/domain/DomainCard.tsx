@@ -97,6 +97,16 @@ export default function DomainCard({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Remove is replaced by the question it asks, so focus moves to the
+  // question, and back to Remove when the answer is no.
+  const question = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (confirming) question.current?.focus();
+    else if (asked.current) removeButton.current?.focus();
+    asked.current = confirming;
+  }, [confirming]);
   const { checkedAt, settled } = usePolling(view, api, onChange, removing, onRemoved);
   const seconds = useSecondsSince(checkedAt);
   const [problem, setProblem] = useState<string | null>(null);
@@ -166,6 +176,7 @@ export default function DomainCard({
           {!confirming && (
             <button
               type="button"
+              ref={removeButton}
               onClick={() => setConfirming(true)}
               class="text-muted ring-hair-strong hover:text-ink hover:ring-iris rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition"
             >
@@ -177,11 +188,14 @@ export default function DomainCard({
 
       {confirming && (
         <div
-          class="bg-night ring-hair-strong space-y-3 rounded-xl p-4 ring-1"
+          ref={question}
+          tabIndex={-1}
+          class="bg-night ring-hair-strong space-y-3 rounded-xl p-4 ring-1 outline-none"
           role="group"
           aria-label="Confirm removal"
+          aria-describedby="remove-domain-question"
         >
-          <p class="text-soft text-[15px]">
+          <p id="remove-domain-question" class="text-soft text-[15px]">
             {live
               ? `Remove ${view.name}? Your site goes back to ${freeAddress}. You can connect it again any time.`
               : `Stop connecting ${view.name}? Remove the records you added for it, too.`}
