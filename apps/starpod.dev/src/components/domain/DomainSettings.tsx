@@ -29,7 +29,9 @@ export default function DomainSettings(props: {
   const [removed, setRemoved] = useState(false);
   const connect = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (removed) connect.current?.focus();
+    if (!removed) return;
+    connect.current?.focus();
+    setRemoved(false);
   }, [removed]);
 
   useEffect(() => {

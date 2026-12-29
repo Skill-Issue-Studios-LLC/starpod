@@ -218,9 +218,16 @@ test.describe('the app', () => {
     await page.getByRole('button', { name: 'Keep it' }).click();
     await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
 
-    // Removing it for real lands on what takes its place.
+    // Removing it for real lands on what takes its place, each time.
+    const connect = page.getByRole('heading', { name: 'Connect a domain you own' });
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await page.getByRole('button', { name: 'Yes, remove it' }).click();
-    await expect(page.getByRole('heading', { name: 'Connect a domain you own' })).toBeFocused();
+    await expect(connect).toBeFocused();
+
+    await page.getByLabel('Your domain').fill(`again${Date.now().toString(36)}.fm`);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, remove it' }).click();
+    await expect(connect).toBeFocused();
   });
 });
