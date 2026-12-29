@@ -11,7 +11,28 @@
  * (unauthenticated — listRecords is public), and returns a `path -> rkey` map.
  * The result is memoized so the lookup runs once per build despite the page
  * being rendered for many episodes.
+ *
+ * None of this fails a build: a lookup that fails, or a response that is
+ * malformed as a whole, warns and leaves every page without the tag, and a
+ * malformed record warns and leaves out that record alone.
  */
+
+import {
+  array,
+  type GenericSchema,
+  type InferOutput,
+  nullish,
+  object,
+  optional,
+  pipe,
+  regex,
+  safeParse,
+  string,
+  summarize,
+  transform,
+  unknown,
+  url
+} from 'valibot';
 
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
@@ -20,47 +41,95 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const get = (url: string | URL) =>
   fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
-interface PlcService {
-  id?: string;
-  type?: string;
-  serviceEndpoint?: string;
+// Only the fields used here are checked, and only the PDS's own entry in full:
+// other services in a DID document may have endpoints that aren't strings.
+const DidDocumentSchema = object({
+  service: optional(
+    array(
+      object({
+        id: optional(unknown()),
+        type: optional(unknown()),
+        serviceEndpoint: optional(unknown())
+      })
+    ),
+    []
+  )
+});
+const PdsSchema = object({ serviceEndpoint: pipe(string(), url()) });
+
+// Each record is checked on its own, so a malformed one costs only itself.
+const RecordPageSchema = object({
+  records: array(unknown()),
+  cursor: nullish(string())
+});
+const DocumentRecordSchema = pipe(
+  object({
+    uri: pipe(
+      string(),
+      regex(
+        /^at:\/\/did:[a-z]+:[^/]+\/[^/]+\/[^/]+$/,
+        'Expected at://<did>/<collection>/<rkey>'
+      )
+    ),
+    // The lexicon leaves `path` optional: not every document has a page.
+    value: object({ path: nullish(string()) })
+  }),
+  transform(({ uri, value }) => ({
+    path: value.path,
+    rkey: uri.slice(uri.lastIndexOf('/') + 1)
+  }))
+);
+
+function check<Schema extends GenericSchema>(
+  schema: Schema,
+  input: unknown,
+  what: string
+): InferOutput<Schema> {
+  const result = safeParse(schema, input);
+  if (!result.success) {
+    throw new Error(`${what} is malformed:\n${summarize(result.issues)}`);
+  }
+  return result.output;
+}
+
+async function readJson(res: Response, what: string): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch (cause) {
+    throw new Error(`${what} could not be read as JSON: ${cause}`, { cause });
+  }
+}
+
+function didDocumentUrl(did: string): string {
+  if (did.startsWith('did:plc:')) {
+    return `https://plc.directory/${did}`;
+  }
+  if (did.startsWith('did:web:')) {
+    return `https://${did.replace('did:web:', '')}/.well-known/did.json`;
+  }
+  throw new Error(`Unsupported DID method: ${did}`);
 }
 
 async function resolvePds(did: string): Promise<string> {
-  if (did.startsWith('did:plc:')) {
-    const res = await get(`https://plc.directory/${did}`);
-    if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
-    const doc = (await res.json()) as { service?: PlcService[] };
-    const pds = doc.service?.find(
-      (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
-    );
-    if (!pds?.serviceEndpoint) {
-      throw new Error(`No PDS found in DID document for ${did}`);
-    }
-    return pds.serviceEndpoint;
-  }
+  const res = await get(didDocumentUrl(did));
+  if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
 
-  if (did.startsWith('did:web:')) {
-    const domain = did.replace('did:web:', '');
-    const res = await get(`https://${domain}/.well-known/did.json`);
-    if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
-    const doc = (await res.json()) as { service?: PlcService[] };
-    const pds = doc.service?.find(
-      (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
-    );
-    if (!pds?.serviceEndpoint) {
-      throw new Error(`No PDS found in DID document for ${did}`);
-    }
-    return pds.serviceEndpoint;
-  }
-
-  throw new Error(`Unsupported DID method: ${did}`);
+  const what = `The DID document for ${did}`;
+  const { service } = check(DidDocumentSchema, await readJson(res, what), what);
+  const pds = service.find(
+    (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
+  );
+  if (!pds) throw new Error(`No PDS found in DID document for ${did}`);
+  return check(PdsSchema, pds, `The PDS in the DID document for ${did}`)
+    .serviceEndpoint;
 }
 
 async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
   const pds = await resolvePds(did);
   const map = new Map<string, string>();
-  let cursor: string | undefined;
+  const cursors = new Set<string>();
+  let cursor: string | null | undefined;
+  let page = 1;
 
   do {
     const url = new URL(`${pds}/xrpc/com.atproto.repo.listRecords`);
@@ -74,19 +143,34 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
       throw new Error(`Failed to list standard.site documents: ${res.status}`);
     }
 
-    const data = (await res.json()) as {
-      records: { uri: string; value: { path?: string } }[];
-      cursor?: string;
-    };
+    const what = `Page ${page} of the document records`;
+    const data = check(RecordPageSchema, await readJson(res, what), what);
 
-    for (const record of data.records) {
-      const path = record.value.path;
-      const rkey = record.uri.split('/').pop();
+    for (const [index, record] of data.records.entries()) {
+      const result = safeParse(DocumentRecordSchema, record);
+      if (!result.success) {
+        const uri = (record as { uri?: unknown } | null)?.uri;
+        console.warn(
+          `[standard.site] Left out a malformed document record, ${
+            typeof uri === 'string' ? uri : `records.${index} on page ${page}`
+          }, so its page has no verification tag:\n${summarize(result.issues)}`
+        );
+        continue;
+      }
+      const { path, rkey } = result.output;
       // Slugs are NFC; a record from before they were may not be.
-      if (path && rkey) map.set(path.normalize(), rkey);
+      if (path) map.set(path.normalize(), rkey);
     }
 
     cursor = data.cursor;
+    if (cursor) {
+      // Following it again would never end.
+      if (cursors.has(cursor)) {
+        throw new Error(`${what} has a cursor that an earlier page had`);
+      }
+      cursors.add(cursor);
+    }
+    page++;
   } while (cursor);
 
   return map;
