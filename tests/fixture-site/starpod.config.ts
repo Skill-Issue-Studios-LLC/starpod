@@ -1,7 +1,7 @@
 import { castFile } from 'starpod/cast';
 import { defineStarpodConfig } from 'starpod/config';
 
-import { hosts, ORIGINS, show } from './feed/episodes';
+import { hosts, ORIGINS, show, sponsor } from './feed/episodes';
 
 export default defineStarpodConfig({
   blurb: 'A made-up show for testing Starpod.',
@@ -36,6 +36,15 @@ export default defineStarpodConfig({
   rssFeed: `${ORIGINS.feed}/show.xml`,
   links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }],
   cast: castFile('./cast.json'),
+  sponsor: {
+    id: sponsor.id,
+    role: 'Fixture sponsor',
+    photo: 'acme-photo.webp',
+    cutout: 'acme-cutout.webp',
+    blurb: 'Fixtures for every occasion.',
+    action: 'See the fixtures',
+    link: { label: 'Meet the show', href: '/about' }
+  },
   head: [
     { tag: 'meta', attrs: { name: 'fixture-head', content: 'from the head option' } },
     { tag: 'script', content: "document.documentElement.dataset.fixtureHead = 'ran';" }

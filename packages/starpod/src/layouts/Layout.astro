@@ -14,6 +14,8 @@ import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
+import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
+import SponsorBand from '../components/sponsor/SponsorBand.astro';
 import SupportLink from '../components/SupportLink.astro';
 import UiFont from '../components/UiFont.astro';
 import {
@@ -25,6 +27,7 @@ import {
 } from '../components/icons';
 
 import { getShowInfo } from '../lib/rss';
+import { getShowSponsor } from '../lib/show-sponsor';
 import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
@@ -34,6 +37,9 @@ import '../styles/global.css';
 import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
+// Built pages only: an on-demand page such as the 404 would load the cast on
+// every request.
+const sponsor = Astro.isPrerendered ? await getShowSponsor() : undefined;
 
 export interface Props {
   /**
@@ -302,6 +308,8 @@ const publicationLinkTag =
           <i class="rail-island-slot" {...{ 'data-⚓️-name': '--home-rail' }}
           ></i>
 
+          {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
+
           <div class="rail-follow mt-auto">
             <p
               class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted"
@@ -397,6 +405,8 @@ const publicationLinkTag =
           )
         }
         <slot />
+        {/* The home page places its own, above the archive. */}
+        {!isHome && sponsor?.inBand && <SponsorBand sponsor={sponsor} />}
       </main>
     </div>
 
@@ -496,6 +506,7 @@ const publicationLinkTag =
       <nav aria-label="More" class="sheet-nav">
         <InfoCard />
       </nav>
+      {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
       <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted">Follow the show</p>
       <Platforms />
       <SupportLink class="-mt-2 mb-3 min-h-11 w-fit gap-2 text-md" />
