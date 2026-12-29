@@ -6,6 +6,8 @@ import { safeParse } from 'valibot';
 import loadCast, { keys, name } from 'virtual:starpod/cast';
 
 import { CastSchema, type Cast } from '../cast';
+import { listProblems } from '../utils/list-problems';
+import { once } from './once';
 import type { Episode } from './rss';
 
 const EMPTY: Cast = {
@@ -15,34 +17,25 @@ const EMPTY: Cast = {
   sponsorships: []
 };
 
-let cast: Promise<Cast> | undefined;
-
 /**
  * The cast source's cast, checked; empty without a source. Loaded once. A
  * source that returns something other than a cast, null included, fails the
  * build.
  */
-export function getCast(): Promise<Cast> {
-  cast ??= (async () => {
+export const getCast = once(
+  async (): Promise<Cast> => {
     if (name === null) {
       return EMPTY;
     }
     const result = safeParse(CastSchema, await loadCast());
     if (!result.success) {
-      const problems = result.issues
-        .map((issue) => {
-          const path = issue.path?.map((segment) => segment.key).join('.');
-          return `  - ${path ? `${path}: ` : ''}${issue.message}`;
-        })
-        .join('\n');
       throw new Error(
-        `[starpod] The ${name} cast source returned a malformed cast:\n${problems}`
+        `[starpod] The ${name} cast source returned a malformed cast:\n${listProblems(result.issues)}`
       );
     }
     return result.output;
-  })();
-  return cast;
-}
+  }
+);
 
 /**
  * The slug of the episode a cast's `episode` names: by feed id first, then

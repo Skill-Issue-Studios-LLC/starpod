@@ -30,6 +30,9 @@ export function generateOpenApiSpec(
         (vercel
           ? `Content pages also serve markdown via the Accept header (Accept: text/markdown) or at their .html.md twin URL. `
           : `Content pages also serve markdown at their .html.md twin URL. `) +
+        `To cite the show, name the speaker, the episode, the show, the publish date, and link the moment: ` +
+        `an episode's page is ${baseUrl}/{episode-slug}, and ?t= takes the seconds from its start, so ?t=754 opens it at 12:34. ` +
+        `An episode's markdown twin lists its chapters and names the [HH:MM:SS] of every transcript paragraph that has one. ` +
         `See ${baseUrl}/llms.txt for a structured overview of all resources.`,
       version: '1.0.0',
       contact: {
@@ -179,6 +182,15 @@ export function generateOpenApiSpec(
                   schema: { $ref: '#/components/schemas/Error' }
                 }
               }
+            },
+            '504': {
+              description:
+                'Delivery timed out: the message may or may not have arrived',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/Error' }
+                }
+              }
             }
           }
         }
@@ -215,6 +227,43 @@ export function generateOpenApiSpec(
           responses: {
             '200': {
               description: 'Markdown listing of every episode',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
+      '/people.html.md': {
+        get: {
+          operationId: 'getPeopleMarkdown',
+          summary: 'The hosts and guests with a page of their own, as markdown',
+          responses: {
+            '200': {
+              description: 'Markdown listing of people, linking each page',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            }
+          }
+        }
+      },
+      '/people/{person}.html.md': {
+        get: {
+          operationId: 'getPersonMarkdown',
+          summary: 'One host or guest as markdown: bio, links and episodes',
+          parameters: [
+            {
+              name: 'person',
+              in: 'path',
+              required: true,
+              description: 'The end of their page address, as listed in /people.html.md',
+              schema: { type: 'string' }
+            }
+          ],
+          responses: {
+            '200': {
+              description: 'Who they are and every episode they are on',
+              content: { 'text/markdown': { schema: { type: 'string' } } }
+            },
+            '404': {
+              description: 'Unknown person, or one without a page',
               content: { 'text/markdown': { schema: { type: 'string' } } }
             }
           }

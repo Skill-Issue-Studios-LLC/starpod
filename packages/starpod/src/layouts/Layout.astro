@@ -14,6 +14,11 @@ import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
+import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
+import SponsorBand from '../components/sponsor/SponsorBand.astro';
+import StarpodCredit from '../components/StarpodCredit.astro';
+import SupportLink from '../components/SupportLink.astro';
+import UiFont from '../components/UiFont.astro';
 import {
   CloseIcon,
   FollowIcon,
@@ -23,7 +28,8 @@ import {
 } from '../components/icons';
 
 import { getShowInfo } from '../lib/rss';
-import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
+import { getShowSponsor } from '../lib/show-sponsor';
+import { metaDescription, pageTitle, seriesJsonLd, siteJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
 import '../styles/global.css';
@@ -32,6 +38,9 @@ import '../styles/global.css';
 import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
+// Built pages only: an on-demand page such as the 404 would load the cast on
+// every request.
+const sponsor = Astro.isPrerendered ? await getShowSponsor() : undefined;
 
 export interface Props {
   /**
@@ -46,9 +55,14 @@ export interface Props {
   title: string;
   /** The last breadcrumb, when it should be shorter than the title. */
   crumb?: string;
+  /**
+   * The page has a markdown twin at its own path + `.html.md`, which it
+   * advertises. Pages without one leave it out.
+   */
+  markdown?: boolean;
 }
 
-const { crumb, imageUrl, ogType = 'website' } = Astro.props;
+const { crumb, imageUrl, markdown, ogType = 'website' } = Astro.props;
 const title = pageTitle(Astro.props.title, show.title);
 
 const canonicalURL =
@@ -113,6 +127,24 @@ const publicationLinkTag =
       href={starpodConfig.rssFeed}
     />
 
+    {
+      markdown && (
+        <link
+          rel="alternate"
+          type="text/markdown"
+          title={`${title} (markdown)`}
+          href={path === '/' ? '/index.html.md' : `${path}.html.md`}
+        />
+      )
+    }
+    {/* llms.txt is the site's own index for agents, so only the home page
+        offers it as an alternate of itself. */}
+    {
+      isHome && (
+        <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+      )
+    }
+
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
     <meta content={ogType} property="og:type" />
@@ -158,11 +190,15 @@ const publicationLinkTag =
 
     <meta property="og:site_name" content={show.title} />
 
-    <Font cssVariable="--astro-font-familjen" preload />
-    <Font cssVariable="--astro-font-archivo" preload />
+    <UiFont>
+      <Font cssVariable="--astro-font-familjen" preload={[{ subset: 'latin' }]} />
+    </UiFont>
+    <Font cssVariable="--astro-font-afacad" preload={[{ subset: 'latin' }]} />
+    <Font cssVariable="--astro-font-archivo" />
     <Font cssVariable="--astro-font-young-serif" />
 
     <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
+    <JsonLd item={siteJsonLd(show, Astro.site)} />
 
     {publicationLinkTag && <Fragment set:html={publicationLinkTag} />}
 
@@ -252,7 +288,7 @@ const publicationLinkTag =
 
           <div class="rail-about lg:flex lg:w-[calc(var(--rail-open)-44px)] lg:origin-top-left lg:flex-col lg:gap-5 lg:[transition:opacity_calc(0.3s*var(--slomo))_ease_calc(0.2s*var(--slomo)),scale_calc(0.5s*var(--slomo))_var(--ease-out)_calc(0.15s*var(--slomo)),filter_calc(0.4s*var(--slomo))_ease_calc(0.15s*var(--slomo))]">
             <p
-              class="rail-title font-display text-3xl leading-tight font-bold tracking-snug text-ink"
+              class="rail-title font-display text-ink"
             >
               <a class="no-underline" href="/">{show.title}</a>
             </p>
@@ -297,9 +333,11 @@ const publicationLinkTag =
           <i class="rail-island-slot" {...{ 'data-⚓️-name': '--home-rail' }}
           ></i>
 
+          {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
+
           <div class="rail-follow mt-auto">
             <p
-              class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted"
+              class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted"
               {...{
                 'data-⚓️-to': '--rail-platforms',
                 'data-⚓️-above': '',
@@ -318,6 +356,7 @@ const publicationLinkTag =
               {...{ 'data-⚓️-name': '--rail-platforms' }}
             >
               <Platforms anchored />
+              <SupportLink class="mt-3 w-fit gap-2 text-sm" />
             </div>
             <button
               aria-label="Follow the show"
@@ -345,6 +384,8 @@ const publicationLinkTag =
               popovertarget="rail-hosts-fly"
               type="button"></button>
           </div>
+
+          <StarpodCredit class="rail-credit" />
         </div>
       </aside>
 
@@ -356,7 +397,7 @@ const publicationLinkTag =
              the home link. The title goes home too, for a pointer; to the
              keyboard and assistive tech it's the same link, so it stays out
              of their way. */}
-        <div class="topbar-show flex min-w-0 items-center gap-2.5 font-bold text-ink">
+        <div class="topbar-show flex min-w-0 items-center gap-2.5 font-display text-xl font-semibold text-ink">
           <span class="w-9 flex-none"
             ><ShowArtwork image={show.image} sizes="36px" srcset={show.imageSrcset} /></span
           >
@@ -391,6 +432,10 @@ const publicationLinkTag =
           )
         }
         <slot />
+        {/* The home page places its own, above the archive. */}
+        {!isHome && sponsor?.inBand && <SponsorBand sponsor={sponsor} />}
+        {/* From lg up, the rail has it. */}
+        <StarpodCredit class="mx-auto mt-10 min-h-11 lg:hidden" />
       </main>
     </div>
 
@@ -472,6 +517,7 @@ const publicationLinkTag =
         </button>
       </div>
       <Platforms />
+      <SupportLink class="-mt-2 mb-3 min-h-11 w-fit gap-2 text-md" />
     </div>
     <div class="sheet" id="more-sheet" popover>
       <div class="sheet-head -mt-2 mb-3 flex items-center justify-between gap-3">
@@ -489,8 +535,10 @@ const publicationLinkTag =
       <nav aria-label="More" class="sheet-nav">
         <InfoCard />
       </nav>
-      <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-[0.04em] text-muted">Follow the show</p>
+      {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
+      <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted">Follow the show</p>
       <Platforms />
+      <SupportLink class="-mt-2 mb-3 min-h-11 w-fit gap-2 text-md" />
       <Hosts />
     </div>
 
@@ -518,7 +566,10 @@ const publicationLinkTag =
     >
       <div class="rail-fly-box relative flex max-h-[calc(100dvh-16px)] w-60 flex-col rounded-card border border-line bg-surface p-2 shadow-float [transition:opacity_calc(0.2s*var(--slomo))_ease,scale_calc(0.4s*var(--slomo))_var(--ease-spring),translate_calc(0.3s*var(--slomo))_var(--ease-out)] *:last:min-h-0 *:last:overflow-y-auto *:last:overscroll-contain">
         <p class="rail-fly-title mx-2.5 mt-1.5 mb-1 text-xs font-semibold text-muted">Follow the show</p>
-        <Platforms />
+        <div>
+          <Platforms />
+          <SupportLink class="min-h-11 w-full gap-4.75 rounded-[calc(var(--r-card)-8px)] px-4.25 text-md hover:bg-raised focus-visible:-outline-offset-2" />
+        </div>
       </div>
     </div>
     <div
@@ -868,6 +919,18 @@ const publicationLinkTag =
         document.fonts.ready.then(() =>
           requestAnimationFrame(() => rail?.setAttribute('data-ready', ''))
         );
+      });
+    </script>
+
+    <script>
+      // The router runs a page's own scripts only after the browser may have
+      // laid it out, so an episode linked to at a moment is marked here
+      // (EpisodeStage.astro does it on a full load).
+      document.addEventListener('astro:after-swap', () => {
+        const stage = document.querySelector<HTMLElement>('[data-stage][data-split]');
+        if (stage && new URLSearchParams(location.search).has('t')) {
+          stage.dataset.opensLater = '';
+        }
       });
     </script>
 

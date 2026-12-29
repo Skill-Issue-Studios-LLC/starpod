@@ -9,3 +9,11 @@ export const CONTACT_LIMITS = {
   email: 254,
   message: 4000
 } as const;
+
+const DISCORD_ANSWERS_MS = 10_000;
+const UPLOAD_AND_COLD_START_MS = 15_000;
+
+export const CONTACT_TIMEOUTS_MS = {
+  serverForDiscord: DISCORD_ANSWERS_MS,
+  formForServer: DISCORD_ANSWERS_MS + UPLOAD_AND_COLD_START_MS
+} as const;

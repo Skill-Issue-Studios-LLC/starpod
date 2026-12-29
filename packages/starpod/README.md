@@ -8,6 +8,7 @@ and it generates your whole site:
 - a transcript that highlights the line being spoken, with timestamps that
   seek the player
 - a player that keeps playing as people move between pages
+- chapters, listed on the episode's page and marked on the player's timeline
 - search across episodes, people and show notes
 - markdown copies of every page, `llms.txt` and an OpenAPI-documented JSON
   API for AI assistants
@@ -104,10 +105,19 @@ The show:
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+- `funding` (optional) — the "Support the show" link that sits with the
+  follow links and in `llms.txt`. It comes from your feed's
+  `<podcast:funding>` tag, its text and its URL, with nothing to set up. Set
+  `{ url: 'https://example.com/support', label: 'Become a member' }` to use
+  another (without a `label` it reads "Support the show"), or `false` to
+  hide it. Only `http(s)` URLs are linked.
+- `credit` (optional) — `true` shows a small "Website by Starpod" link to
+  [starpod.studio](https://starpod.studio) at the foot of the sidebar, and at
+  the end of each page on phones. It is off unless you turn it on.
 
 The site's options, all optional, are described under
-[Site options](#site-options): `cast`, `components`, `customCss` and
-`head`.
+[Site options](#site-options): `cast`, `sponsor`, `components`, `customCss`
+and `head`.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -132,6 +142,26 @@ Both come from the feed, with nothing to set:
 - When episodes carry more than one `<itunes:season>` number, the home page's
   episodes can be filtered by season, and `/#season=2` links to one.
 
+## Links to a moment
+
+Any episode page opens at a time named in its link:
+
+- `/<episode>?t=754` is ready to play from 12:34. `754`, `754s`, `12m34s`,
+  `1h2m3s` and `12:34` all work.
+- `/<episode>?t=754&end=790` is a clip. It plays to 13:10 and pauses, with a
+  button to keep playing.
+- `/<episode>?t=754&end=790#transcript` also opens the transcript with the
+  lines said in that time highlighted.
+
+Nothing plays until the visitor presses play, and the place they left the
+episode at last time stays saved until then. The page's canonical link never
+carries the time.
+
+Visitors make these links from the Share button beside the play button, by
+selecting words in the transcript, or from the link button on each
+transcript line. A quote's times come from the transcript, so an episode
+whose transcript has no timestamps offers no quotes.
+
 ## Site options
 
 They go in the same object as the show's details:
@@ -145,6 +175,8 @@ export default defineStarpodConfig({
   // Where each episode's guests and sponsors come from (see Guests and
   // sponsors below): a JSON file, or tursoCast() from @starpod/turso.
   cast: castFile('./cast.json'),
+  // The show's own sponsor, on every page (see The show's sponsor below).
+  sponsor: { id: 'acme', role: 'Glassware sponsor' },
   // Replace built-in components with your own.
   components: { Hosts: './src/components/MyHosts.astro' },
   // Stylesheets loaded after the built-in ones — set the theme's CSS
@@ -267,8 +299,8 @@ Write colors in OKLCH, as the built-in palette does.
 
 ### Type
 
-- **Fonts:** `--font-ui` (everything), `--font-display` (the large display
-  titles, the UI font by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
+- **Fonts:** `--font-ui` (everything), `--font-display` (the titles,
+  Afacad by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
   transcript lines).
 - **Sizes:** `--text-3xs` (10px), `--text-2xs` (11px), `--text-xs` (12px),
   `--text-sm` (13px, most UI text), `--text-md` (14px), `--text-base` (15px),
@@ -348,6 +380,32 @@ file, Starpod falls back to the transcript referenced by the feed's
 the two most frequent speakers each get their own typeface in the live
 transcript beside the player.
 
+## Chapters
+
+Each episode's chapters come from the first of these that has two or more:
+
+1. the JSON file of the feed's `<podcast:chapters>` tag (chapters with
+   `"toc": false` are left out)
+2. Podlove Simple Chapters (`<psc:chapters>`) in the feed
+3. a list of timestamps in the show notes
+
+A list in the notes counts only when it is plainly a list of chapters: three
+or more lines in a row that open with a timestamp, in order, starting in the
+first five minutes and reaching the second half of the episode, each with a
+title of up to 100 characters. Quotes with timestamps stay notes, and so does
+a list when the feed gives no `<itunes:duration>`, or when two lists could be
+the one. An episode with no chapters shows none, and a chapters file that
+can't be fetched never fails a build.
+
+The episode's page shows the chapters in their own section, and leaves a list
+that says the same out of the show notes there. A list with a link in it, or
+with a title the feed's chapters don't have, stays in the notes.
+
+The chapters are also marked on the player's timeline, given to the system's
+media controls where the browser supports it, listed as key moments in the
+page's structured data, and served as `/api/chapters/<episode>.json` in the
+Podcasting 2.0 format.
+
 ## Search
 
 The search palette (⌘K) answers from three places:
@@ -421,6 +479,80 @@ A sponsor links to its `url` on every episode it sponsored. A sponsorship
 may carry its own `url`, such as a per-episode tracking link, used on that
 episode instead.
 
+### The show's sponsor
+
+A sponsor of the show, rather than of one episode, can appear on every page.
+Set `sponsor` to one of your cast's sponsors by `id`; its name, logo and link
+come from the cast:
+
+```ts
+sponsor: {
+  id: 'acme',
+  role: 'Glassware sponsor',
+  // 'sidebar', 'band', or both (the default).
+  placements: ['sidebar', 'band'],
+  photo: 'acme-photo.jpg',
+  cutout: 'acme-glass.png',
+  blurb: 'Hand-blown crystal, shaped for whiskey.',
+  action: 'See the glasses',
+  link: { label: 'Hear them on the show', href: '/their-episode' },
+  until: '2027-06-30'
+}
+```
+
+- `sidebar` puts it above the follow links, and in the More sheet on phones.
+  With a `cutout`, a transparent PNG or WebP trimmed to the product, the
+  product stands beside the name; without one, the logo does.
+- `band` is a large feature at the end of each page. With a `photo`, a wide
+  one with the subject right of center (the text sits on the left), it fills
+  the band, and on phones sits above the text, cropped to 3:2; without one,
+  the logo and name are set large. The home page has it under the latest
+  episode, on phones only when the sponsor is in the sidebar too.
+
+Only `id` and `role` are required. `photo` and `cutout` are filenames in
+`src/img/sponsors/` or URLs. `role` always shows beside the name, and every
+outside link here carries `rel="sponsored"`. `url` replaces the cast's link
+here, and `until` is the last day (UTC) it shows. The site checks that date
+when it builds, so the sponsor goes with the first build after it. Pages
+rendered on demand, such as the 404, leave the sponsor out.
+
+### People pages
+
+Everyone the show says something about has a page at `/people/<id>`: their
+photo, bio, links and episodes, and on each episode when a guest first
+speaks, if its transcript has times and names them. It stops at their latest
+12 and links to the archive for the rest. `/people` lists them all, and both
+have markdown twins. An episode's names link there.
+
+- **Who has one.** Anyone on two or more episodes, or with a photo, link or
+  bio. A guest known only by name on a single episode has none; their name
+  links to the archive filtered to them.
+- **Where it comes from.** The cast's `bio` and `url`, the feed tag's `img`
+  and `href`, and for a host the config. `tursoCast()` has no column for a bio
+  or link.
+- **Who is who.** A person is their cast `id`, or for the feed's people their
+  name as a slug, so an address changes only when the id does. A slug that is
+  someone else's cast `id` gets a `~`. Characters that don't belong in a URL
+  are replaced, with a short hash added (`j-doe~d50cd4b1`) to keep two such ids
+  apart. The feed can't tell two people of one name apart: give them ids in the
+  cast. A name with two links in the feed gets a build warning, and its page
+  shows neither.
+- **Moving a guest from the feed to the cast.** Give them their name's slug as
+  their cast `id` ("Jane Guest" is `jane-guest`), or the address of their page
+  changes.
+- **Two spellings.** A name in the feed or the config that is close to a cast
+  name ("Jen Lee" and "Jennifer Lee"), and to no other, counts as that person,
+  with a build warning that names both. So does a feed host's that is close to
+  a configured host's. Their page takes no link from the feed's spelling. When
+  both spellings have links and none agree they are two people, unless both are
+  hosts, whom feeds often link to the network's site. To part two people
+  yourself, add both to the cast.
+
+`/people` is one of Starpod's own pages, so an episode titled exactly "People"
+has its number in its address (`/people-18`), as one titled "About" or
+"Contact" does. A transcript file or cast entry named after its old slug needs
+the new one.
+
 ### Cast file
 
 To keep guests and sponsors in a file, for example when another tool
@@ -439,7 +571,15 @@ The path is resolved from the project root when the site builds:
 
 ```json
 {
-  "people": [{ "id": "ada", "name": "Ada Host", "img": "https://example.com/ada.jpg" }],
+  "people": [
+    {
+      "id": "ada",
+      "name": "Ada Host",
+      "img": "https://example.com/ada.jpg",
+      "bio": "Ada hosts the show.",
+      "url": "https://example.com/ada"
+    }
+  ],
   "appearances": [{ "episode": "episode-guid-42", "personId": "ada", "isHost": true }],
   "sponsors": [{ "id": "acme", "name": "Acme", "url": "https://acme.com", "img": null }],
   "sponsorships": [
@@ -449,8 +589,8 @@ The path is resolved from the project root when the site builds:
 ```
 
 The schema is `CastSchema` in [`src/cast/index.ts`](./src/cast/index.ts);
-a sponsorship's `url` is optional. A file that's missing or doesn't match
-the schema fails the build.
+a person's `bio` and `url` and a sponsorship's `url` are optional. A file
+that's missing or doesn't match the schema fails the build.
 
 ### Turso database
 
@@ -466,8 +606,10 @@ export default defineStarpodConfig({
 Install `@starpod/turso`, set `ASTRO_DB_REMOTE_URL` and
 `ASTRO_DB_APP_TOKEN`, and seed the database with Drizzle; its
 [README](../turso/README.md) has the schema, the seed and the upgrade notes.
-When the database is out of reach, the build warns and episodes fall back
-to the feed's people and the hosts.
+When the URL isn't set, the build warns and episodes fall back to the feed's
+people and the hosts. When it is set and the database can't be read in
+three tries, the build fails, so an outage can't publish your site without its guests and
+sponsors.
 
 ### Your own source
 
@@ -732,7 +874,7 @@ are unchanged. With `tablesFilter` in place, run `pnpm db:push` once and
 read the changes it proposes before you accept them. For a database that
 predates `SponsorForEpisode.url`, it should only add that column; decline
 anything that drops a column your site still uses. Without the column, `tursoCast()` can't read the database,
-so it logs a warning and the site builds without its guests and sponsors.
+so the build fails.
 If your seed doesn't write `SponsorForEpisode.url` either, see
 [Per-episode sponsor links](../turso/README.md#per-episode-sponsor-links).
 
@@ -782,10 +924,10 @@ places it can be, then run `pnpm install`:
 
 ### What else changed
 
-- **Turso failures warn.** When the database is out of reach or
-  `ASTRO_DB_REMOTE_URL` isn't set, the build warns and the site builds
-  without its guests and sponsors. In 2.x a sponsors query that failed
-  failed the build.
+- **Turso failures.** When `ASTRO_DB_REMOTE_URL` isn't set, the build warns
+  and the site builds without its guests and sponsors. When it is set and
+  the database can't be read, the build fails; `@starpod/turso` 1.0.0 warned
+  then too.
 - **Sponsor counts.** The number of episodes shown for each sponsor counts
   only episodes in the feed. With Turso it used to count every
   `SponsorForEpisode` row.

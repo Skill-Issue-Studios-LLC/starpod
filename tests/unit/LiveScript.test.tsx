@@ -16,6 +16,7 @@ vi.mock('starpod/src/components/media/cue-cache', async (original) => ({
 
 import LiveScript from 'starpod/src/components/media/LiveScript';
 import { loadCues } from 'starpod/src/components/media/cue-cache';
+import { offerMoment } from 'starpod/src/components/media/linked';
 import { currentEpisode, currentTime } from 'starpod/src/components/state';
 
 const episode = (slug: string) => ({
@@ -103,6 +104,36 @@ describe('LiveScript', () => {
     });
     expect(script).toHaveAttribute('data-state', 'preview');
     expect(liveLine(container)).toBe('Line zero');
+  });
+
+  it('waits on the line a link names while its episode is paused somewhere else', async () => {
+    currentEpisode.value = episode('a');
+    currentTime.value = 25;
+    const { container } = await mount('a');
+    expect(liveLine(container)).toBe('Line two');
+
+    let withdraw: ReturnType<typeof offerMoment>;
+    act(() => {
+      withdraw = offerMoment('a', { start: 10 });
+    });
+    expect(liveLine(container)).toBe('Line one');
+    act(() => withdraw!());
+    expect(liveLine(container)).toBe('Line two');
+  });
+
+  it('waits on the line a link names though the line starts within that second', async () => {
+    vi.mocked(loadCues).mockResolvedValueOnce([
+      { s: 0, t: 'Before' },
+      { s: 10.9, t: 'Linked' },
+      { s: 12, t: 'After' }
+    ]);
+    const { container } = await mount('fraction');
+    let withdraw: ReturnType<typeof offerMoment>;
+    act(() => {
+      withdraw = offerMoment('fraction', { start: 10 });
+    });
+    expect(liveLine(container)).toBe('Linked');
+    act(() => withdraw!());
   });
 
   it('renders only when the live line changes, and never for another episode’s clock', async () => {

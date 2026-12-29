@@ -10,7 +10,7 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   // The builder onboards the show and waits for its first preview.
   await signIn(page, builder);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
@@ -90,7 +90,7 @@ test('a withdrawn claim link is not found', async ({ page, feedUrl }) => {
   const slug = `fixture-withdrawn-${Date.now()}`;
   await signIn(page, `withdraws-${Date.now()}@example.com`);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();

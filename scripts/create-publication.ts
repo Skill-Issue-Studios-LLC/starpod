@@ -14,6 +14,7 @@
  */
 
 import { StandardSitePublisher } from '@bryanguffey/astro-standard-site';
+import { reason } from 'starpod/src/utils/reason';
 import starpodConfig from '../starpod.config';
 
 async function main() {
@@ -22,8 +23,13 @@ async function main() {
   const siteUrl = process.env.STANDARD_SITE_URL;
 
   if (!identifier || !password || !siteUrl) {
+    const missing = Object.entries({
+      ATPROTO_HANDLE: identifier,
+      ATPROTO_APP_PASSWORD: password,
+      STANDARD_SITE_URL: siteUrl
+    }).flatMap(([name, value]) => (value ? [] : name));
     console.error(
-      'Missing required environment variables. Need: ATPROTO_HANDLE, ATPROTO_APP_PASSWORD, STANDARD_SITE_URL'
+      `❌ Not set: ${missing.join(', ')}. The top of scripts/create-publication.ts says what each one is. Set them, then run this again.`
     );
     process.exit(1);
   }
@@ -33,14 +39,26 @@ async function main() {
     password
   });
 
-  await publisher.login();
+  await publisher.login().catch((error) => {
+    throw new Error(
+      `Could not log in as ${identifier}, whose handle is looked up at https://public.api.bsky.app: ${reason(error)}.\nCheck ATPROTO_HANDLE, ATPROTO_APP_PASSWORD and your internet connection, then run this again.`,
+      { cause: error }
+    );
+  });
   console.log(`✅ Logged in as ${publisher.getDid()}`);
 
-  const result = await publisher.publishPublication({
-    name: starpodConfig.blurb,
-    url: siteUrl,
-    description: starpodConfig.description
-  });
+  const result = await publisher
+    .publishPublication({
+      name: starpodConfig.blurb,
+      url: siteUrl,
+      description: starpodConfig.description
+    })
+    .catch((error) => {
+      throw new Error(
+        `Could not create the publication at ${publisher.getPdsUrl()}: ${reason(error)}.\nCheck that STANDARD_SITE_URL is your site's full address, then run this again.`,
+        { cause: error }
+      );
+    });
 
   console.log('\n🎉 Publication created!');
   console.log(`AT-URI: ${result.uri}`);
@@ -49,6 +67,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Fatal error:', err);
+  console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
 });

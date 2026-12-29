@@ -1,13 +1,14 @@
 /** @jsxImportSource preact */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { goesLive } from '../../lib/product';
 import { domainsApi, type DomainView, SITE_URL_EVENT } from './api';
 import ConnectForm from './ConnectForm';
 import CopyButton from './CopyButton';
 import DomainCard from './DomainCard';
 
 /**
- * The Domain section of a show's settings: the free address, and either the
+ * What the Domain section of a show's settings holds: the free address, and either the
  * domain in use or the form to connect one.
  */
 export default function DomainSettings(props: {
@@ -15,8 +16,9 @@ export default function DomainSettings(props: {
   slug: string;
   sitesDomain: string;
   canGoLive: boolean;
+  paused: boolean;
 }) {
-  const { showId, slug, sitesDomain, canGoLive } = props;
+  const { showId, slug, sitesDomain, canGoLive, paused } = props;
   const api = useMemo(() => domainsApi(showId), [showId]);
   const freeAddress = `${slug}.${sitesDomain}`;
 
@@ -45,17 +47,7 @@ export default function DomainSettings(props: {
   }, [siteUrl]);
 
   return (
-    <section aria-labelledby="domain-heading" class="space-y-8">
-      <div class="space-y-2">
-        <h2
-          id="domain-heading"
-          class="font-display text-3xl font-semibold tracking-tight"
-        >
-          Domain
-        </h2>
-        <p class="text-soft max-w-2xl">Where listeners find your show.</p>
-      </div>
-
+    <div class="space-y-8">
       <div class="rounded-frame bg-panel ring-hair flex flex-wrap items-center justify-between gap-4 px-5 py-4 ring-1 sm:px-7">
         <div class="min-w-0">
           <p class="text-faint text-[13px] tracking-wide uppercase">
@@ -93,6 +85,7 @@ export default function DomainSettings(props: {
           api={api}
           freeAddress={freeAddress}
           canGoLive={canGoLive}
+          paused={paused}
           onChange={(view) => setDomains((all) => (all ?? []).map((d) => (d.name === view.name ? view : d)))}
           onRemoved={() => setDomains((all) => (all ?? []).filter((d) => d.name !== current.name))}
         />
@@ -107,7 +100,7 @@ export default function DomainSettings(props: {
               own: you buy and renew it with any registrar, and we show you
               the exact records to add, then check them for you until it
               works and HTTPS is on.
-              {!canGoLive && ' Your site moves to it when you start Standard.'}
+              {!canGoLive && ` Your site moves to it ${goesLive(paused)}.`}
             </p>
           </div>
           <ConnectForm
@@ -117,6 +110,6 @@ export default function DomainSettings(props: {
           />
         </div>
       )}
-    </section>
+    </div>
   );
 }

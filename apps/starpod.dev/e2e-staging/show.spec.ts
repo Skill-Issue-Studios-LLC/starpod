@@ -8,12 +8,14 @@ import {
   createShow,
   fetchSite,
   hydrated,
+  onboard,
   payWithTestCard,
   polar,
   productionTarget,
   readyDeployment,
   signIn,
   storedPlan,
+  subscriptionsOf,
   swapSubscription,
   tag,
   teamId,
@@ -23,14 +25,16 @@ import {
 // One show's whole life, because every build is a real one on Vercel: one
 // preview and one production build, plus two static pages (the project's
 // placeholder and the offline page). A new check belongs on those; a new show
-// costs its own.
+// costs its own, as the host's second one does: a preview, which has to finish
+// before it can be paid for, and a production build, which nothing waits for.
 //
 // The rebuilds when a domain goes live or is removed on a published site send
 // the same production build again, so tests/domains.test.ts covers them. The
 // sandbox has no clock to fast-forward a renewal, so a failed renewal (past
 // due) is covered by tests/polar.test.ts with signed payloads.
 //
-// The host's tag starts with the builder's, so this sweeps both.
+// The tags of the host and the second show start with the builder's, so this
+// sweeps them all.
 test.afterAll(() => cleanUp({ prefix: tag('show') }));
 
 // A 1×1 PNG.
@@ -66,7 +70,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   browser,
   baseURL
 }) => {
-  test.setTimeout(2 * BUILD_MS + 20 * 60_000);
+  test.setTimeout(3 * BUILD_MS + 20 * 60_000);
   const { slug, projectName, email: builderEmail } = await createShow(builder, 'show');
   const { id: showId } = await storedPlan(slug);
 
@@ -92,6 +96,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
 
   const context = await browser.newContext({ baseURL });
   const host = await context.newPage();
+  let hostEmail = '';
 
   await test.step('the host claims it while the builder has a checkout open', async () => {
     const plan = builder.locator('#plan');
@@ -102,7 +107,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     await builder.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
     await expect(builder).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
 
-    await signIn(host, 'showhost');
+    hostEmail = await signIn(host, 'showhost');
     await host.goto(claimUrl);
     await host.getByRole('button', { name: 'Claim this site' }).click();
     await expect(host).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
@@ -230,6 +235,52 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     await expect(host).toHaveURL(/sandbox\.polar\.sh\/.*portal/, { timeout: 60_000 });
   });
 
+  const second = await test.step('the host pays for a second show, and keeps both', async () => {
+    await host.goto('/app/new');
+    const { slug: secondSlug } = await onboard(host, 'show2');
+    // Shown once the first preview is built.
+    await host.getByRole('button', { name: 'Start Standard — $19/mo' }).click({ timeout: BUILD_MS });
+    await payWithTestCard(host);
+    await expect(host).toHaveURL(new RegExp(`/app/${secondSlug}`), { timeout: 60_000 });
+    await expect.poll(async () => (await storedPlan(secondSlug)).state, { timeout: 2 * 60_000 }).toBe('active');
+
+    const bought = await storedPlan(secondSlug);
+    expect(bought.subscriptionId).not.toBe(subscriptionId);
+    const [one, two] = await Promise.all(
+      [subscriptionId!, bought.subscriptionId!].map((id) => polar().subscriptions.get(id))
+    );
+    expect([one.status, two.status]).toEqual(['active', 'active']);
+    expect(two.customer_id, 'Polar has them as one customer').toBe(one.customer_id);
+    expect(await storedPlan(slug)).toMatchObject({ state: 'active', subscriptionId });
+    return { slug: secondSlug, id: bought.id, subscriptionId: bought.subscriptionId! };
+  });
+
+  await test.step('a second payment for one show is canceled, and the first stays', async () => {
+    // Studio opens one checkout at a time, so this one is made as Studio makes them.
+    const first = await polar().subscriptions.get(subscriptionId!);
+    const back = new URL(`/app/${slug}`, baseURL).href;
+    const checkout = await polar().checkouts.create({
+      products: [first.product_id],
+      customer_email: hostEmail,
+      success_url: back,
+      return_url: back,
+      metadata: first.metadata
+    });
+    await host.goto(checkout.url);
+    await payWithTestCard(host);
+
+    // The builder's late one, this one, and the first.
+    await expect
+      .poll(async () => Object.values(await subscriptionsOf(showId)).sort(), {
+        timeout: 3 * 60_000,
+        intervals: [3_000]
+      })
+      .toEqual(['active', 'canceled', 'canceled']);
+    expect((await subscriptionsOf(showId))[subscriptionId!]).toBe('active');
+    expect(await storedPlan(slug)).toMatchObject({ state: 'active', subscriptionId });
+    expect(await subscriptionsOf(second.id)).toEqual({ [second.subscriptionId]: 'active' });
+  });
+
   await test.step('Polar ending the subscription takes the site offline', async () => {
     const revokedAt = Date.now();
     await polar().subscriptions.revoke(subscriptionId!);
@@ -242,6 +293,8 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     await serves(free, 'site is offline');
     await serves(own, 'site is offline');
     expect(await productionTarget(projectName)).toBe(offline.id);
+    // The host's other show is still paid for.
+    expect(await storedPlan(second.slug)).toMatchObject({ state: 'active', subscriptionId: second.subscriptionId });
   });
 
   await test.step('the domain is removed', async () => {

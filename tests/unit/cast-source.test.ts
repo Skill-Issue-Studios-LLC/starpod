@@ -163,6 +163,35 @@ describe('a cast source that returns something else', () => {
   });
 });
 
+describe('a cast source that fails once', () => {
+  it('is loaded again for the next page, so a dev server recovers', async () => {
+    vi.resetModules();
+    const load = vi
+      .fn(async () => cast)
+      .mockRejectedValueOnce(new Error('database is down'));
+    vi.doMock('virtual:starpod/cast', () => ({
+      name: 'flaky',
+      keys: undefined,
+      default: load
+    }));
+    const { peopleBySlug } = await import('starpod/src/lib/people');
+    const { episodeSponsors } = await import('starpod/src/lib/sponsors');
+    const { loadPeople } =
+      await import('starpod/src/components/explorer/archive');
+    const page = () =>
+      Promise.all([peopleBySlug(), episodeSponsors(), loadPeople()]);
+    await expect(page()).rejects.toThrow('database is down');
+
+    const [people, sponsors, everyone] = await page();
+    expect(people.get('one')).toHaveLength(3);
+    expect(sponsors.bySlug.get('one')).toHaveLength(1);
+    expect(everyone.map(({ label }) => label)).toContain('Jane Guest');
+    // One failed load and one that worked, shared by both.
+    expect(load).toHaveBeenCalledTimes(2);
+    vi.doUnmock('virtual:starpod/cast');
+  });
+});
+
 describe('a cast naming one episode by feed id and by slug', () => {
   it('lists each person and sponsor on it once, with the first own link in cast order', async () => {
     vi.resetModules();

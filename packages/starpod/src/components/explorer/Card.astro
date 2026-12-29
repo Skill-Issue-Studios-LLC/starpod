@@ -3,6 +3,7 @@ import type { Show } from '../../lib/rss';
 import { dasherize } from '../../utils/dasherize';
 import { shortEpisodeLabel, spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration, toPlayable } from '../../utils/playable';
+import { queueTitle } from '../state';
 import type { ArchiveCard } from './archive';
 
 export interface Props {
@@ -16,11 +17,10 @@ const date = new Date(episode.published);
 // Sentence case under the title: "Ep 254 · Sep 24, 2026 · 1 hr 21 min".
 const number = shortEpisodeLabel(episode.episodeNumber);
 const spoken = spokenEpisodeLabel(episode.episodeNumber);
-const detailId = `xp-detail-${card.index}`;
 const length = formatDuration(episode.duration);
 const playable = toPlayable(episode, show);
-// The episode's playable slice, once, on the card itself: the play disc, Up
-// next and the close-up all read it from here (explorer.ts, playableOf).
+// The episode's playable slice, once, on the card itself: the play disc and
+// Up next both read it from here (playableOf, FullPlayButton.tsx).
 // Media types are only written when they aren't the usual ones.
 const media = {
   'data-audio': playable.audio.src,
@@ -33,16 +33,13 @@ const media = {
       : undefined,
   'data-thumb': playable.image
 };
-const ids = (people: typeof card.people) =>
-  people.map((person) => encodeURIComponent(person.id)).join(' ');
 ---
 
 {
   /*
-  A card is loose parts, as in the Close-Up: the artwork, the facts line
-  and the title each travel on their own, and the detail (description,
-  cast, Up next, the episode link) is laid out wherever the card is shown:
-  a list row's text, or the close-up's column.
+  A card is loose parts, which travel on their own as the archive changes:
+  the artwork, the text and the play disc. The artwork and the title link to
+  the episode, and so does anywhere else on the card (FullPlayButton.tsx).
 */
 }
 <li
@@ -51,58 +48,47 @@ const ids = (people: typeof card.people) =>
   data-episode-row
   data-id={episode.id}
   data-index={card.index}
-  data-hosts={ids(card.people.filter((person) => person.isHost)) || undefined}
   data-number={episode.episodeNumber}
-  data-people={ids(card.people)}
+  data-people={card.people.map(({ id }) => encodeURIComponent(id)).join(' ')}
   {...media}
   data-vt={dasherize(episode.title)}
   data-year={card.year}
   data-season={episode.season}
 >
   <div class="xp-art-box aspect-square min-w-0 [grid-area:art]">
-    <button
-      aria-controls={detailId}
-      aria-expanded="false"
+    {/* The title links there too: once is enough for the keyboard. */}
+    <a
+      aria-hidden="true"
       class="xp-art PropFLIP"
       data-props-for="img"
-      type="button"
+      href={`/${episode.episodeSlug}`}
+      tabindex="-1"
     >
-      {
-        /* Depth lives one level below the box that travels, so its rect
-          stays honest: the tilt leans to the pointer, the turn turns over. */
-      }
-      <span class="xp-tilt">
-        <span class="xp-turn">
-          <span class="xp-face">
-            <span aria-hidden="true" class="xp-skeleton"></span>
-            <img
-              alt=""
-              data-vt-art
-              decoding="async"
-              height="320"
-              loading="lazy"
-              sizes="(min-width: 1024px) 280px, 48vw"
-              src={card.art.src}
-              srcset={card.art.srcset}
-              width="320"
-            />
-            {/* Tinted glass, not blurred: a backdrop filter made every chip a
-                 composited layer of its own (about sixty on the archive). */}
-            <span aria-hidden="true" class="xp-chip xp-chip-kind absolute top-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
-              >{episode.video ? 'Video' : 'Audio'}</span
-            >
-            <span aria-hidden="true" class="xp-chip absolute bottom-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
-              >{length}</span
-            >
-            <span aria-hidden="true" class="xp-progress"></span>
-          </span>
-        </span>
-      </span>
-      <span class="sr-only">Details for {spoken}: {episode.title}</span>
-    </button>
+      <span class="xp-skeleton"></span>
+      <img
+        alt=""
+        data-vt-art
+        decoding="async"
+        height="320"
+        loading="lazy"
+        sizes="(min-width: 1024px) 280px, 48vw"
+        src={card.art.src}
+        srcset={card.art.srcset}
+        width="320"
+      />
+      {/* Tinted glass, not blurred: a backdrop filter made every chip a
+           composited layer of its own (about sixty on the archive). */}
+      <span class="xp-chip xp-chip-kind absolute top-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
+        >{episode.video ? 'Video' : 'Audio'}</span
+      >
+      <span class="xp-chip absolute bottom-2 left-2 inline-flex items-center gap-1.25 rounded-full bg-(--xp-glass) px-2 py-0.75 text-2xs leading-snug font-demibold text-(--xp-on-glass) tabular-nums"
+        >{length}</span
+      >
+      <span class="xp-progress"></span>
+    </a>
   </div>
   <div class="xp-text PropFLIP">
-    <p class="xp-facts PropFLIP">
+    <p class="xp-facts">
       {number && <span class="text-ink font-demibold">{number}</span>}
       <time datetime={date.toISOString()}
         >{
@@ -114,46 +100,49 @@ const ids = (people: typeof card.people) =>
       >
       <span class="xp-facts-length">{length}</span>
       {episode.video && <span class="xp-facts-kind text-accent-ink font-demibold">Video</span>}
+      <slot name="fact" />
     </p>
-    <h3 class="xp-title PropFLIP">
+    <h3 class="xp-title">
       <a data-vt-title href={`/${episode.episodeSlug}`}>{episode.title}</a>
     </h3>
   </div>
-  <div class="xp-detail" id={detailId}>
-    <div class="xp-read">
-      <p
-        class="xp-desc text-text m-0 line-clamp-2 text-base leading-normal"
-        data-props-for="truncated" data-props-to=".xp-detail">
-        {episode.description}
-      </p>
-      <span
-        aria-hidden="true"
-        class="xp-more text-accent-ink absolute right-0 bottom-0 hidden items-center gap-0.5 bg-[linear-gradient(to_right,transparent,color-mix(in_oklch,var(--raised)_calc(var(--xp-lit)*100%),var(--ground))_2rem)] pl-10 text-sm leading-(--xp-desc-lh) font-demibold transition-[--xp-lit] duration-[calc(240ms*var(--slomo))] ease-[ease]"
-        >More</span
-      >
-    </div>
-    {
-      /* The cast, where to resume and the actions are made when the card
-        opens (explorer.ts): only the open card shows them. */
-    }
+  <div class="xp-detail">
+    <p
+      class="xp-desc text-text m-0 line-clamp-2 text-base leading-normal"
+      data-props-for="truncated" data-props-to=".xp-detail">
+      {episode.description}
+    </p>
+    <span
+      aria-hidden="true"
+      class="xp-more text-accent-ink absolute right-0 bottom-0 hidden bg-[linear-gradient(to_right,transparent,color-mix(in_oklch,var(--raised)_calc(var(--xp-lit)*100%),var(--ground))_2rem)] pl-10 text-sm leading-(--xp-desc-lh) font-demibold transition-[--xp-lit] duration-[calc(240ms*var(--slomo))] ease-[ease]"
+      >More</span
+    >
   </div>
   <div class="xp-play PropFLIP">
     {
       /* At rest the disc is plain markup; the card that is playing gets the
-        live control (explorer.ts). */
+        live control (FullPlayButton.tsx). */
     }
+    <div class="xp-disc">
+      <button
+        aria-label={`Play ${spoken}: ${episode.title}`}
+        class="play-toggle row-play halo"
+        data-static
+        type="button"
+        ><span class="glyph grid place-items-center"
+          ><svg aria-hidden="true" height="18" viewBox="0 0 24 24" width="18"
+            ><path
+              d="M7.5 4.8v14.4a.8.8 0 0 0 1.2.7l11.6-7.2a.8.8 0 0 0 0-1.4L8.7 4.1a.8.8 0 0 0-1.2.7Z"
+              fill="currentColor"></path></svg
+          ></span
+        ></button
+      >
+    </div>
     <button
-      aria-label={`Play ${spoken}: ${episode.title}`}
-      class="play-toggle row-play halo"
-      data-static
-      type="button"
-      ><span class="glyph grid place-items-center"
-        ><svg aria-hidden="true" height="18" viewBox="0 0 24 24" width="18"
-          ><path
-            d="M7.5 4.8v14.4a.8.8 0 0 0 1.2.7l11.6-7.2a.8.8 0 0 0 0-1.4L8.7 4.1a.8.8 0 0 0-1.2.7Z"
-            fill="currentColor"></path></svg
-        ></span
-      ></button
-    >
+      aria-label={`Up next, ${spoken}: ${episode.title}`}
+      aria-pressed="false"
+      class="xp-queue halo"
+      title={queueTitle(false)}
+      type="button"></button>
   </div>
 </li>

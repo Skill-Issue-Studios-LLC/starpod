@@ -16,9 +16,9 @@ const images = import.meta.glob<ImageMetadata>('../assets/landing/*.jpg', { eage
 const videos = import.meta.glob<string>('../assets/landing/*.mp4', { eager: true, import: 'default' });
 const image = (name: string) => images[`../assets/landing/${name}.jpg`];
 
-const clipOf = async (name: string) => {
+const clipOf = async (name: string, widest = 1440) => {
   const poster = image(name);
-  const width = Math.min(poster.width, 1440);
+  const width = Math.min(poster.width, widest);
   const [avif, webp] = await Promise.all(
     (['avif', 'webp'] as const).map((format) => getImage({ src: poster, format, width }))
   );
@@ -31,8 +31,12 @@ const clipOf = async (name: string) => {
   };
 };
 const clips = Object.fromEntries(
-  await Promise.all([...features.map((f) => f.clip), 'film'].map(async (name) => [name, await clipOf(name)]))
+  await Promise.all(features.map(async ({ clip }) => [clip, await clipOf(clip)]))
 );
+// The film fills the page's width, so a sharp screen shows all of its 2560 pixels.
+const film = await clipOf('film', 2560);
+// Under half the download, where it plays.
+const filmAv1 = videos['../assets/landing/film-av1.mp4'];
 
 const [demoAvif, demoWebp] = await Promise.all(
   (['avif', 'webp'] as const).map((format) => getImage({ src: image('whiskey-poster'), format, width: 1440 }))
@@ -42,7 +46,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
 
 <Site title={TITLE} description={DESCRIPTION} markdown="/index.html.md" schema={landingSchema(Astro.site!)}>
   <link slot="head" rel="preconnect" href="https://whiskey.fm" />
-    <main>
+    <main id="main" tabindex="-1" class="outline-none">
       <!-- Hero: the product itself, live. -->
       <section class="relative px-6 pt-20 pb-24 md:pt-28">
         <div class="glow pointer-events-none absolute inset-x-0 top-40 h-[900px]" aria-hidden="true"></div>
@@ -87,10 +91,14 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
               <span class="w-12"></span>
             </div>
             <div class="demo-viewport" style={demoPoster} data-demo>
+              <!-- tabindex="-1" keeps the whole site inside out of the tab
+                   order: Tab passes the demo in one step, the mouse still
+                   reaches into it, and the caption's link opens it for good. -->
               <iframe
                 class="opacity-0 transition-opacity duration-500 data-ready:opacity-100 motion-reduce:transition-none"
                 data-src="https://whiskey.fm/"
                 title="whiskey.fm, a podcast site built with Starpod"
+                tabindex="-1"
               ></iframe>
             </div>
           </div>
@@ -258,6 +266,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
               <span class="font-mono text-[13px] text-faint">Terminal</span>
             </div>
             <pre
+              tabindex="0"
               class="overflow-x-auto p-6 font-mono text-[13.5px] leading-[1.75] text-muted md:p-8 md:text-[14.5px]"><code><span class="text-aqua">$</span> <span class="text-ink">curl https://whiskey.fm/llms.txt</span>
 <span class="text-ink"># Whiskey Web and Whatnot</span>
 
@@ -282,15 +291,17 @@ Hosted by: RobbieTheWagner, Adam Argyle
           <div class="frame mt-14">
             <video
               class="block h-auto w-full"
-              src={clips.film.src}
-              data-poster={clips.film.poster}
-              data-poster-webp={clips.film.posterWebp}
-              width={clips.film.width}
-              height={clips.film.height}
+              data-poster={film.poster}
+              data-poster-webp={film.posterWebp}
+              width={film.width}
+              height={film.height}
               controls
               preload="none"
               playsinline
-            ></video>
+            >
+              <source src={filmAv1} type='video/mp4; codecs="av01.0.12M.08, mp4a.40.2"' />
+              <source src={film.src} type="video/mp4" />
+            </video>
           </div>
         </div>
       </section>

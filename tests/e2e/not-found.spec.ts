@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { show } from '../fixture-site/feed/episodes';
 import { expect, test } from './fixture';
 
 test.describe('agent-friendly 404s', () => {
@@ -10,6 +11,10 @@ test.describe('agent-friendly 404s', () => {
     expect(response?.status()).toBe(404);
     await expect(
       page.getByRole('link', { name: 'All episodes' })
+    ).toBeVisible();
+    // It has the feed's words though it never reads the feed.
+    await expect(
+      page.locator('.rail-follow').getByRole('link', { name: show.funding.label })
     ).toBeVisible();
   });
 

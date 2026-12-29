@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  closest,
   factGivesCount,
   hostVoices,
-  matchEach,
   matchNames,
   matchPageNames,
   ordinal,
   personFact,
   sortCast,
-  speakerFor,
   voiceFor
 } from 'starpod/src/lib/cast';
 
@@ -158,7 +157,9 @@ describe('factGivesCount', () => {
   });
 });
 
-describe('speakerFor', () => {
+describe('matchNames, for one name', () => {
+  const speakerFor = (name: string, speakers: Array<string>) =>
+    matchNames([name], speakers).get(name);
   const speakers = ['Robbie Wagner', 'Jason', 'Shruti Kapoor'];
 
   it("finds a host by the configured name or id the transcript doesn't use", () => {
@@ -241,27 +242,30 @@ describe('matchNames', () => {
   });
 });
 
-describe('matchEach', () => {
+describe('closest', () => {
+  const closestNames = (name: string, names: Array<string>) =>
+    closest(name, names.map((name) => ({ name }))).map(({ name }) => name);
+
   it('gives every spelling of one person their record', () => {
-    const records = matchEach(
-      ['Robbie Wagner', 'RobbieTheWagner', 'Chuck Carpenter'],
-      ['Robbie Wagner', 'Chuck Carpenter', 'Adam Argyle']
-    );
-    expect(Object.fromEntries(records)).toEqual({
-      'Robbie Wagner': 'Robbie Wagner',
-      RobbieTheWagner: 'Robbie Wagner',
-      'Chuck Carpenter': 'Chuck Carpenter'
-    });
+    const names = ['Robbie Wagner', 'Chuck Carpenter', 'Adam Argyle'];
+    expect(closestNames('Robbie Wagner', names)).toEqual(['Robbie Wagner']);
+    expect(closestNames('RobbieTheWagner', names)).toEqual(['Robbie Wagner']);
+    expect(closestNames('Chuck Carpenter', names)).toEqual(['Chuck Carpenter']);
+    expect(closestNames('Travis Wagner', names)).toEqual([]);
   });
 
-  it('leaves a name that could be either of two records unmatched', () => {
-    const records = matchEach(
-      ['Adam', 'Adam Argyle'],
-      ['Adam Argyle', 'Adam Rackis']
-    );
-    expect(Object.fromEntries(records)).toEqual({
-      'Adam Argyle': 'Adam Argyle'
-    });
+  it('gives all of those a name could equally be, and no one less sure', () => {
+    const names = ['Adam Argyle', 'Adam Rackis'];
+    expect(closestNames('Adam', names)).toEqual(names);
+    expect(closestNames('Adam Argyle', names)).toEqual(['Adam Argyle']);
+    expect(closestNames('Sam Lee', ['Sam Lee', 'sam lee', 'Sammy Lee'])).toEqual([
+      'Sam Lee',
+      'sam lee'
+    ]);
+  });
+
+  it('takes initials written with and without periods as one name', () => {
+    expect(closestNames('A.J. Smith', ['AJ Smith', 'A. Smith'])).toEqual(['AJ Smith']);
   });
 });
 

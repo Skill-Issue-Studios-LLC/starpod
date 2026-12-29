@@ -11,7 +11,7 @@ export default function TrailerButton({ trailer }: { trailer: PlayableEpisode })
 
   return (
     <button
-      class="relative flex cursor-pointer items-center gap-1 text-muted transition-colors hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3"
+      class="relative -my-1 flex cursor-pointer items-center gap-1 py-1 text-muted transition-colors hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2"
       onClick={() => playEpisode(trailer)}
       type="button"
     >

@@ -27,9 +27,15 @@ Set these in `.env` or your host's environment:
 | `ASTRO_DB_REMOTE_URL` | The database URL, e.g. `libsql://your-db.turso.io`, or `file:local.db` for a local file |
 | `ASTRO_DB_APP_TOKEN` | Its auth token (not needed for a local file) |
 
-When the URL isn't set or the database is out of reach, the build warns and
-the cast is empty: episodes show the people their feed names, else the
-show's hosts, and no sponsors.
+When the URL isn't set, the build warns and the cast is empty: episodes show
+the people their feed names, else the show's hosts, and no sponsors.
+
+When the URL is set but the database can't be read (it's out of reach, the
+token is wrong, or a table or column is missing), the build tries three
+times, a few seconds apart, and then fails. It waits 15 seconds for each
+answer. A rebuild during an outage then leaves your live site as it is instead of publishing
+one without its guests and sponsors. In 1.0.0 it only warned. To build
+without the database, unset the URL.
 
 ## Tables
 
@@ -145,9 +151,8 @@ the site, so upgrading doesn't change them. Make these changes yourself:
    `sql` comes from `drizzle-orm`, which the seed already imports.
 
 3. Run `pnpm db:push` to add the `url` column to `SponsorForEpisode`. Do this
-   before you deploy the upgrade, or the build warns
-   `no such column: SponsorForEpisode.url` and the site builds without its
-   guests and sponsors.
+   before you deploy the upgrade, or the build fails with
+   `no such column: SponsorForEpisode.url`.
 
 4. Run `pnpm db:seed`.
 

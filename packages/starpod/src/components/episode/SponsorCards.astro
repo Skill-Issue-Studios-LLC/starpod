@@ -1,6 +1,6 @@
 ---
 import { ArrowOutIcon } from '../icons';
-import SponsorLogo from './SponsorLogo.astro';
+import SponsorLogo from '../sponsor/SponsorLogo.astro';
 
 export interface Props {
   sponsors: Array<{
@@ -23,7 +23,7 @@ const { sponsors } = Astro.props;
           class="ep-sponsor halo flex items-center gap-3.5 rounded-card border border-line bg-surface py-3 pr-3 pl-3.5 text-muted no-underline"
           data-props-for="pointer-local"
           href={sponsor.url}
-          rel="noopener"
+          rel="sponsored noopener"
           target="_blank"
         >
           <SponsorLogo sponsor={sponsor} />

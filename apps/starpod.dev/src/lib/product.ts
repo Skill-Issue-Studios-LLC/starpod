@@ -2,7 +2,7 @@
 // and llms.txt.
 
 // Custom work is quoted by email; Standard signs up through /app.
-export const CONTACT = 'hello@starpod.dev';
+export const CONTACT = 'hello@starpod.studio';
 export const GITHUB = 'https://github.com/Skill-Issue-Studios-LLC/starpod';
 export const PRICE = 19;
 
@@ -14,6 +14,9 @@ export const PREVIEW_CTA = 'Preview your show free';
 export const GO_LIVE = `$${PRICE}/mo from when you check out to go live`;
 
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
+
+/** What puts a site online whose plan may not go live: a paused plan resumes, it isn’t bought again. */
+export const goesLive = (paused: boolean) => (paused ? 'when you resume Standard' : 'when you start Standard');
 
 export const features = [
   {
@@ -32,9 +35,19 @@ export const features = [
     body: 'Click anywhere in the transcript and the player jumps straight to that moment.'
   },
   {
+    clip: 'quote',
+    title: 'Quotes that link to the moment',
+    body: 'Select what someone said to share it, with a link that opens the episode at those words.'
+  },
+  {
     clip: 'search',
     title: 'Search the whole back catalog',
-    body: 'Press ⌘K on any page to find an episode or a guest as you type.'
+    body: 'Press ⌘K on any page to find an episode, a guest or something someone said, then play it from that moment.'
+  },
+  {
+    clip: 'people',
+    title: 'A page for every guest',
+    body: 'The hosts and guests in your feed each get a page with their episodes. When your transcripts name who is speaking, one tap plays their first words.'
   },
   {
     clip: 'follow',
@@ -49,7 +62,7 @@ export const features = [
 ];
 
 export const steps = [
-  { title: 'Paste your feed', body: 'Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
+  { title: 'Type your show’s name', body: 'Or paste its Apple Podcasts or RSS link. Starpod reads the feed you already publish, from any podcast host. Nothing moves.' },
   { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
   { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
 ];
@@ -73,11 +86,11 @@ export const faqs = [
   },
   {
     q: 'Can I use my own domain?',
-    a: 'Yes. Your site starts at yourshow.starpod.dev, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
+    a: 'Yes. Your site starts at yourshow.starpod.studio, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
   },
   {
     q: 'Can I try it before I pay?',
-    a: `Yes. Sign in, paste your feed and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
+    a: `Yes. Sign in, find your show by name and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
   },
   {
     q: 'How does billing work?',
@@ -86,6 +99,10 @@ export const faqs = [
   {
     q: 'What happens if I cancel?',
     a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
+  },
+  {
+    q: 'Can my AI assistant set it up?',
+    a: 'Yes. Starpod Studio has an MCP server and a REST API, so an assistant like Claude or ChatGPT can read your feed, build the site, fill in your hosts and links and show you a free preview, then hand you a link that makes it yours. It cannot publish, pay or connect a domain: you do that. See starpod.studio/agents for the exact setup.'
   },
   {
     q: 'Can I host Starpod myself?',

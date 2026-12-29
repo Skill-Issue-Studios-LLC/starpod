@@ -8,6 +8,8 @@ import { CheckIcon, primaryButton, quietButton, Spinner } from './ui';
 
 type Props = {
   build: Build;
+  /** The build is for the feed's changes, not the draft's. */
+  updating: boolean;
   changes: string[];
   /** The draft differs from what is published, in a field `changes` names or not. */
   unpublished: boolean;
@@ -17,6 +19,7 @@ type Props = {
   siteUrl: string;
   onPreview: () => void;
   onPublish: () => void;
+  onUpdate: () => void;
   onDismiss: () => void;
   /** Shows a settings section, from a person's or sponsor's page too. */
   onShowSection: (section: string) => void;
@@ -56,7 +59,9 @@ export default function PublishBar(props: Props) {
     status = (
       <div class="flex items-center gap-3" role="status">
         <Spinner />
-        <span class="text-[15px] text-ink">{publishing ? 'Publishing your site…' : 'Updating your preview…'}</span>
+        <span class="text-[15px] text-ink">
+          {props.updating ? 'Updating your site from your feed…' : publishing ? 'Publishing your site…' : 'Updating your preview…'}
+        </span>
         {build.state === 'building' && <Elapsed since={build.startedAt} />}
       </div>
     );
@@ -75,7 +80,7 @@ export default function PublishBar(props: Props) {
   } else if (build.state === 'error') {
     status = (
       <p class="text-[15px] text-iris" role="alert">
-        {build.target === 'production' ? 'Publishing' : 'The preview'} failed: {build.message}
+        {props.updating ? 'The update' : build.target === 'production' ? 'Publishing' : 'The preview'} failed: {build.message}
       </p>
     );
   } else if (live && !pending) {
@@ -174,7 +179,7 @@ export default function PublishBar(props: Props) {
             <button
               type="button"
               class={primaryButton}
-              onClick={build.target === 'production' ? props.onPublish : props.onPreview}
+              onClick={props.updating ? props.onUpdate : build.target === 'production' ? props.onPublish : props.onPreview}
             >
               Try again
             </button>

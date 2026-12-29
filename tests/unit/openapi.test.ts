@@ -30,6 +30,13 @@ describe('generateOpenApiSpec', () => {
     expect(spec.servers).toEqual([{ url: 'https://podcast.example.com' }]);
   });
 
+  it('says how to cite a moment, claiming no time it may not have', () => {
+    expect(spec.info.description).toContain('?t=754 opens it at 12:34');
+    expect(spec.info.description).toContain(
+      'every transcript paragraph that has one'
+    );
+  });
+
   it('documents every public endpoint', () => {
     expect(Object.keys(spec.paths)).toEqual(
       expect.arrayContaining([
@@ -39,6 +46,8 @@ describe('generateOpenApiSpec', () => {
         '/llms.txt',
         '/llms-full.txt',
         '/episodes-index.html.md',
+        '/people.html.md',
+        '/people/{person}.html.md',
         '/{episodeSlug}.html.md',
         '/openapi.json'
       ])
@@ -52,7 +61,7 @@ describe('generateOpenApiSpec', () => {
 
     expect(formSchema.required).toEqual(['name', 'email', 'message']);
     expect(Object.keys(contact.responses)).toEqual(
-      expect.arrayContaining(['200', '400', '405', '502'])
+      expect.arrayContaining(['200', '400', '405', '502', '504'])
     );
   });
 

@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 
 import CopyButton from '../domain/CopyButton';
+import { errorOf } from '../../lib/api-error';
+import { CONTACT } from '../../lib/product';
 import type { Plan } from '../../server/model';
 import { inputClass, quietButton, Section, textButton } from './ui';
 
@@ -8,6 +10,7 @@ const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
   active: 'Standard, $19 a month. Your card, receipts and canceling are in the billing portal.',
   past_due: 'Your last payment didn’t go through. Update your card to keep your site live.',
+  paused: `Your subscription is paused, so your site is offline. Resume it in the billing portal, or write to ${CONTACT}, and it comes back as you left it.`,
   canceled: 'Standard has ended, so your site is offline. Start it again and it comes back as you left it.'
 };
 
@@ -20,7 +23,7 @@ export default function PlanSection(props: {
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
 }) {
-  const subscribed = props.plan === 'active' || props.plan === 'past_due';
+  const subscribed = props.plan === 'active' || props.plan === 'past_due' || props.plan === 'paused';
   return (
     <Section id="plan" title="Plan" lede="Sold by Skill Issue Studios through Polar, which handles payment and sales tax.">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -53,16 +56,13 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
   const call = async (method: 'POST' | 'DELETE') => {
     setBusy(true);
     setProblem(null);
-    try {
-      const response = await fetch(endpoint, { method });
-      const body = response.status === 204 ? null : ((await response.json().catch(() => null)) as { url?: string; error?: string } | null);
-      if (!response.ok) throw new Error(body?.error ?? 'Something went wrong on our side. Try again in a moment.');
-      setUrl(body?.url ?? null);
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
+    const response = await fetch(endpoint, { method }).catch(() => null);
+    const withdrawn = response?.status === 204;
+    const body = response?.ok && !withdrawn ? ((await response.json().catch(() => null)) as { url: string } | null) : null;
+    // Even when its answer is cut off, a new link has replaced the old one.
+    if (response?.ok) setUrl(body?.url ?? null);
+    if (!body && !withdrawn) setProblem(await errorOf(response?.ok ? null : response));
+    setBusy(false);
   };
 
   return (

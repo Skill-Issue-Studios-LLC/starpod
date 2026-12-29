@@ -14,7 +14,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 ## The comparison
 
-| | Starpod | PodView |
+| Feature | Starpod | PodView |
 | --- | --- | --- |
 | Free plan | Free if you host it yourself, and a free hosted preview | Yes, on a podview.com address |
 | Lowest monthly price with your own domain | $19 | $5.99, billed yearly at $71.88 |
@@ -53,4 +53,4 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 - Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [pricing](/#pricing), [example site](https://whiskey.fm)
 - More tools: [podcast website builders compared](/guides/podcast-website-builders)
 
-If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.
+If something here is out of date, email [hello@starpod.studio](mailto:hello@starpod.studio) and we will fix it.

@@ -4,31 +4,23 @@
    heard swells; spoken lines settle back into the page.
    ===================================================================== */
 
-:root {
-  --font-display: var(--astro-font-archivo), var(--font-ui);
-}
-
 .stage-title,
 .section-title,
 .rail-title {
-  font-stretch: 72%;
-  font-weight: var(--font-weight-extrabold);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: proportional-nums;
   letter-spacing: var(--tracking-snug);
-  text-transform: uppercase;
 }
 
 .stage-title {
-  font-size: clamp(2rem, 1.2rem + 3vw, 4rem);
+  font-size: var(--text-display);
   line-height: var(--leading-none);
   max-width: var(--container-headline);
 }
 
 .rail-title {
-  font-size: 2.6rem;
-  font-stretch: 62%;
-  font-weight: var(--font-weight-black);
-  line-height: 0.86;
-  letter-spacing: -0.005em;
+  font-size: 2.3rem;
+  line-height: var(--leading-none);
 }
 
 .cast {
@@ -171,6 +163,21 @@
 
 .script[data-state='empty'] {
   display: none;
+}
+
+/* The script opens on other lines than the page came with (a link to a
+   moment): bars hold their place until those arrive. */
+.stage[data-opens-later] .script:not([data-loaded]) {
+  background: repeating-linear-gradient(
+    transparent 0 22px,
+    var(--line) 22px 34px,
+    transparent 34px 52px
+  );
+  opacity: 0.6;
+
+  > * {
+    visibility: hidden;
+  }
 }
 
 /* Size, width, and case change instantly in the layout; LiveScript animates
@@ -392,7 +399,7 @@
   }
 
   .cast-member .cast-name {
-    font-size: 0.95rem !important;
+    font-size: var(--text-base) !important;
   }
 
   .stage {
