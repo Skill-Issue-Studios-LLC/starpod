@@ -72,9 +72,14 @@ export async function hydrated(page: Page) {
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
+/** Signs in, which leads a new account to onboarding, and makes its first show. */
 export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
+  return { email, ...(await onboard(page, label)) };
+}
+
+/** From /app/new, onboards the staging feed under a tagged slug, and lands on its settings. */
+export async function onboard(page: Page, label: string) {
   const slug = tag(label);
   await expect(page).toHaveURL(/\/app\/new$/);
   // Typing before the island hydrates is lost when it does: Astro drops `ssr` once hydrated.
@@ -87,7 +92,13 @@ export async function createShow(page: Page, label: string) {
   await page.getByRole('button', { name: 'Create my site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
   await hydrated(page);
-  return { email, slug, projectName: `starpod-${slug}` };
+  return { slug, projectName: `starpod-${slug}` };
+}
+
+/** A show's subscriptions at Polar: each one's status, by id. */
+export async function subscriptionsOf(showId: string) {
+  const { items } = await polar().subscriptions.list({ metadata: { showId }, limit: 10 });
+  return Object.fromEntries(items.map((s) => [s.id, s.status]));
 }
 
 /**
