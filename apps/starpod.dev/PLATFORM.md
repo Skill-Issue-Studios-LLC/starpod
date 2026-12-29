@@ -484,7 +484,7 @@ because the sweep deletes anything there that's more than a day old.
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
-to run on a later commit). Each run makes up to seven Vercel deployments. Its
+to run on a later commit). Each run makes up to eight Vercel deployments. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
@@ -492,6 +492,6 @@ so the file stays the one place they are edited.
 Cost: Polar's sandbox is free. `show.spec.ts` takes one show
 through its whole life, which makes four Vercel deployments: two site
 builds (the preview and production) and two static pages (the new project's
-placeholder and the offline page). Its owner's second show makes up to three
-more. A new check goes on the first show where it can. Resend's free tier covers the
+placeholder and the offline page). Its owner's second show makes up to four
+more: its offline page too, if cleanup ends its subscription once it is live. A new check goes on the first show where it can. Resend's free tier covers the
 handful of emails.
