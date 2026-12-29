@@ -26,6 +26,8 @@ const preview = show
 const src = preview?.state === 'ready' ? (/^https?:/.test(preview.url) ? preview.url : `https://${preview.url}`) : null;
 const host = src ? new URL(src).host : null;
 const action = `/api/claim/${encodeURIComponent(token)}`;
+// The claim was pressed, but the show was being changed just then.
+const again = signedIn && Astro.url.searchParams.has('again');
 const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
 ---
 
@@ -65,6 +67,11 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
               >
                 Claim this site
               </a>
+            )}
+            {again && (
+              <p class="max-w-xs text-[15px] text-iris sm:text-right" role="alert">
+                That didn’t go through, but your link still works. Press Claim this site again.
+              </p>
             )}
             <p class="text-[14px] text-muted">
               {signedIn ? `It joins ${signedIn.user.email}’s shows.` : 'Sign in with your email to take it over.'}

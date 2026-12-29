@@ -1,5 +1,6 @@
 import { Vercel } from '@vercel/sdk';
 
+import { CONTACT } from '../../lib/product';
 import type { DnsRecord } from '../model';
 import type { Hosting } from './types';
 
@@ -207,11 +208,14 @@ export function vercelHosting(
           return { state: 'ready', url: urlOf(deployment) };
         case 'ERROR':
         case 'CANCELED':
+          // Vercel's words are about our build, not the show: they are for us.
+          console.error(
+            `[hosting] deployment ${id} is ${deployment.readyState}:`,
+            ('errorMessage' in deployment && deployment.errorMessage) || 'no message'
+          );
           return {
             state: 'error',
-            message:
-              ('errorMessage' in deployment && deployment.errorMessage) ||
-              `Deployment ${deployment.readyState.toLowerCase()}`
+            message: `Your site could not be built. Try again, and write to ${CONTACT} if it keeps failing.`
           };
         default:
           return { state: 'building' };

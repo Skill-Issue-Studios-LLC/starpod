@@ -283,6 +283,36 @@ test('a claim waits for a domain change, and the former owner can change none af
   expect(await store.getDomain('lateclaim.com')).toBeUndefined();
 });
 
+test('a claim that never gets its turn says so, and its link still works', async () => {
+  await store.saveShow(showFor('busyclaim', { state: 'trial' }));
+  await store.setClaimToken('busyclaim', 'u1', 'tok-busyclaim');
+  const { POST } = await import('../src/pages/api/claim/[token]');
+  const press = async () =>
+    (await POST({
+      params: { token: 'tok-busyclaim' },
+      locals: { signedIn: { user: { id: 'u2' } } },
+      redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
+    } as never)) as Response;
+
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    expect(await store.takeLock('domain', 'busyclaim', 'connecting')).toBe(true);
+    // It has begun to wait once it has asked for the lock.
+    const asked = vi.spyOn(store, 'takeLock');
+    const pressed = press();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    asked.mockRestore();
+    vi.setSystemTime(Date.now() + 16_000);
+    expect((await pressed).headers.get('location')).toBe('/claim/tok-busyclaim?again');
+  } finally {
+    vi.useRealTimers();
+  }
+  await store.releaseLock('domain', 'busyclaim', 'connecting');
+  expect((await press()).headers.get('location')).toBe('/app/busyclaim');
+  // Spent now, which the claim page says without `again`.
+  expect(await domains.handOver('busyclaim', 'tok-busyclaim', 'u3')).toBeUndefined();
+});
+
 test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
   const show = showFor('unfinished', { state: 'trial' });
   await store.saveShow(show);
@@ -692,7 +722,7 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
     episodes = 2;
     expect(await passes(1, 60)).toEqual([1, 2, 4, 8, 16, 32, 56]);
     expect(mail).toHaveBeenCalledTimes(1);
-    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture', message: 'exit code 1' }));
+    expect(mail).toHaveBeenCalledWith('ada@example.com', expect.objectContaining({ show: 'Fixture' }));
 
     // A new episode doesn't wait, starts the waits over, and is no new failure to write about.
     episodes = 3;
@@ -841,7 +871,7 @@ test('a site that is offline though paid for is rebuilt on every pass, and the e
 
 test('the fake mailer, like Resend, delivers a notice once', async () => {
   const { fakeMailer, NOTICES_FILE } = await import('../src/server/platform/fake/mailer');
-  const notice = { show: 'Fixture', offline: false, message: 'exit code 1', settingsUrl: 'https://starpod.studio/app/fixture' };
+  const notice = { show: 'Fixture', offline: false, settingsUrl: 'https://starpod.studio/app/fixture' };
   for (const id of ['once', 'once', 'other']) await fakeMailer.sendRebuildFailing('ada@example.com', { id, ...notice });
   const notices = JSON.parse(readFileSync(NOTICES_FILE, 'utf8')) as { id: string }[];
   expect(notices.map((n) => n.id).filter((id) => /once|other/.test(id))).toEqual(['once', 'other']);

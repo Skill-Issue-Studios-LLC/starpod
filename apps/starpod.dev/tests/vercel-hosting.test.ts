@@ -98,3 +98,15 @@ test.each([
     state
   });
 });
+
+test('a failed build is told in words for its owner, and in Vercel’s in the log', async () => {
+  const getDeployment = vi.fn().mockResolvedValue({ readyState: 'ERROR', errorMessage: 'Command "pnpm build" exited with 1' });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const hosting = vercelHosting({ deployments: { getDeployment } } as unknown as Vercel, 'team_1', 'sites.example');
+  expect(await hosting.deploymentStatus('dpl_1')).toEqual({
+    state: 'error',
+    message: 'Your site could not be built. Try again, and write to hello@starpod.studio if it keeps failing.'
+  });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('dpl_1'), 'Command "pnpm build" exited with 1');
+  log.mockRestore();
+});
