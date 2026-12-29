@@ -1,6 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
-const port = Number(process.env.E2E_PORT ?? 4330);
+import { e2eServer } from '../../tests/e2e/server';
+
+const { baseURL, webServer } = e2eServer(
+  import.meta.dirname,
+  (port) => `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`
+);
 
 // Runs on the fake platform (no provider keys in the environment).
 export default defineConfig({
@@ -12,12 +17,10 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   // CI uploads playwright-report/ when the job fails.
   reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: `http://localhost:${port}`, channel: 'chrome', trace: 'retain-on-failure' },
+  use: { baseURL, channel: 'chrome', trace: 'retain-on-failure' },
   webServer: {
-    command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,
-    url: `http://localhost:${port}/sign-in`,
+    ...webServer,
     // The specs serve their feed from 127.0.0.1 (e2e/fixture.ts).
-    env: { FETCH_PRIVATE_ADDRESSES: '1' },
-    reuseExistingServer: !process.env.CI
+    env: { FETCH_PRIVATE_ADDRESSES: '1' }
   }
 });

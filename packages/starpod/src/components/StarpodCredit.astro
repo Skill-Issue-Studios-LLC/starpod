@@ -1,0 +1,28 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+import starpodConfig from 'virtual:starpod/config';
+
+export type Props = Pick<HTMLAttributes<'a'>, 'class'>;
+
+// "Website by", not "Hosted by" or "Hosted with": the sidebar's "Hosted by"
+// names the show's hosts, and the audio is hosted elsewhere.
+// nofollow: search engines treat followed links repeated across many sites'
+// footers as link spam.
+---
+
+{
+  starpodConfig.credit && (
+    <a
+      class:list={[
+        'flex w-fit items-center gap-1 text-xs text-muted no-underline transition-colors hover:text-ink',
+        Astro.props.class
+      ]}
+      href="https://starpod.studio"
+      rel="nofollow noopener"
+      target="_blank"
+    >
+      Website by <span class="font-demibold">Starpod</span>
+    </a>
+  )
+}

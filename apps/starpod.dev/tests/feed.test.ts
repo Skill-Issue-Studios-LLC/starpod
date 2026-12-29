@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 
 import { draftFromFeed, episodeCount, parseFeed } from '../src/server/feed';
+import { episodesIn } from '../src/server/fingerprint';
 
 const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
 const fixtureUrl = 'https://feed.fixture.example/show.xml';
@@ -82,6 +85,9 @@ test.each([
   ['the show’s title', '<title>Tea<', '<title>Tea Time<'],
   ['the show’s description', 'About tea.', 'All about tea.'],
   ['the show’s artwork', 'show.jpg?t=1', 'show.jpg?t=2'],
+  ['the show’s language', '<title>Tea<', '<language>en</language><title>Tea<'],
+  ['the show’s category', '<title>Tea<', '<itunes:category text="Food"/><title>Tea<'],
+  ['the show’s support link', '<title>Tea<', '<podcast:funding url="https://tea.example/give">Give</podcast:funding><title>Tea<'],
   ['a title', '<title>One<', '<title>Won<'],
   ['a date', 'Mon, 21 Dec', 'Sun, 20 Dec'],
   ['a summary', 'Short.', 'Shorter.'],
@@ -93,7 +99,9 @@ test.each([
   ['a person', '>Pat<', '>Pat Leaf<'],
   ['a person’s role', 'role="guest"', 'role="host"'],
   ['video', '1.m3u8', '2.m3u8'],
-  ['a transcript', '</item>', '<podcast:transcript url="https://cdn.example/1.vtt" type="text/vtt"/></item>']
+  ['a transcript', '</item>', '<podcast:transcript url="https://cdn.example/1.vtt" type="text/vtt"/></item>'],
+  ['a chapters file', '</item>', '<podcast:chapters url="https://cdn.example/1.json" type="application/json+chapters"/></item>'],
+  ['a chapter', '</item>', '<psc:chapters><psc:chapter start="0:10" title="Leaves"/></psc:chapters></item>']
 ])('the fingerprint changes with %s', (_what, from, to) => {
   expect(fingerprint(from, to)).not.toBe(fingerprint());
 });
@@ -192,15 +200,51 @@ test.each([
 
 // Another hash for the same feed rebuilds every hosted show.
 test('a feed keeps its fingerprint from one release to the next', () => {
-  expect(fingerprint()).toBe('ep-1:1:ddd7459d8ef6cbf933cae89076b2c4eb0ede90a625a4500eec07335d6335cb00');
+  expect(fingerprint()).toBe('ep-1:1:cc024cfd332acbc11503083ab832d9b349e3ac35536b6a05b598728f72a7343f');
 });
 
 test('the episode count is read from the fingerprint', () => {
   expect(episodeCount(parseFeed(channelXml, 'u'))).toBe(2);
 });
 
-test('anything but an RSS feed is refused', () => {
-  expect(() => parseFeed('<html><body>Not a feed</body></html>', 'u')).toThrow();
+test.each([
+  ['Buzzsprout-20291256', 'Buzzsprout-20291256'],
+  ['https://example.com/?p=1&#038;b=2', 'https://example.com/?p=1&b=2'],
+  ['<![CDATA[ 37448 at https://example.com ]]>', '37448 at https://example.com'],
+  ['0', '0'],
+  ['007', '7'],
+  ['3.10', '3.1'],
+  ['1e3', '1000'],
+  ['0x1F', '31'],
+  ['12345678901234567', '12345678901234567'],
+  ['', 'Two']
+])('a saved fingerprint spells the guid %s as %s', (guid, spelled) => {
+  const xml = channelXml.replace('<guid>ep-2</guid>', `<guid isPermaLink="false">${guid}</guid>`);
+  expect(episodesIn(parseFeed(xml, 'u').fingerprint)).toBe(`${spelled}:2`);
+});
+
+test.each([
+  ['a web page', '<html><body>Not a feed</body></html>'],
+  ['a show with no title', '<rss><channel><item><guid>1</guid></item></channel></rss>'],
+  ['an Atom feed, whose audio Starpod does not read', '<feed><title>Tea</title><entry><title>One</title></entry></feed>']
+])('%s is refused', (_what, xml) => {
+  expect(() => parseFeed(xml, 'u')).toThrow();
+});
+
+test.each([
+  ['a title with an attribute', '<title type="text">Tea</title>', { title: 'Tea' }],
+  ['a title that reads as a number', '<title>3.10</title>', { title: '3.10' }],
+  ['a title written twice', '<title>Tea</title><title>Code</title>', { title: 'Tea' }],
+  ['a description with an attribute', '<title>T</title><description type="html">About</description>', { description: 'About' }],
+  ['only a summary', '<title>T</title><itunes:summary>About</itunes:summary>', { description: 'About' }],
+  ['two covers', '<title>T</title><itunes:image href="https://a.test/1.jpg"/><itunes:image href="https://a.test/2.jpg"/>', { image: 'https://a.test/1.jpg' }],
+  ['a cover with no address first', '<title>T</title><itunes:image/><itunes:image href="https://a.test/2.jpg"/>', { image: 'https://a.test/2.jpg' }],
+  ['both kinds of cover', '<title>T</title><itunes:image href="https://a.test/big.jpg"/><image><url>https://a.test/rss.jpg</url></image>', { image: 'https://a.test/rss.jpg' }]
+])('the Studio shows what the site does for %s', (_what, tags, expected) => {
+  const xml = `<rss><channel>${tags}</channel></rss>`;
+  const { title, description, artwork = '' } = parseFeed(xml, 'u');
+  expect({ title, description, image: artwork }).toMatchObject(expected);
+  expect(parseStarpodFeed(xml)).toMatchObject({ title, description, image: artwork });
 });
 
 test('a draft is filled in from the feed', () => {
@@ -257,4 +301,16 @@ test('episode reads name a private address in words the owner can act on, as the
   const read = readEpisodes('http://10.0.0.1/feed.xml');
   await expect(read).rejects.toBeInstanceOf(FeedError);
   await expect(read).rejects.toThrow('That is not a public web address.');
+});
+
+test('episode reads say what to do when the feed’s host answers with an error', async () => {
+  const { readEpisodes } = await import('../src/server/feed');
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  fetch.mockResolvedValueOnce(new Response('', { status: 503 }));
+  await expect(readEpisodes('https://down.example/feed.xml')).rejects.toThrow(
+    'That address answered with an error (503). Try again in a minute.'
+  );
+  fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+  await expect(readEpisodes('https://moved.example/feed.xml')).rejects.toThrow('Copy the feed link again from your podcast host.');
+  fetch.mockRestore();
 });

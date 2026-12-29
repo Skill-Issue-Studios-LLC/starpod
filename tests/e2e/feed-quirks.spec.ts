@@ -165,3 +165,12 @@ test('an episode the feed leaves unnumbered is called by its title, never "undef
     );
   }
 });
+
+test('episodes that share a guid each have their own neighbors', async ({ page }) => {
+  const pager = page.getByRole('navigation', { name: 'Previous and next episode' });
+  for (const number of [12, 11]) {
+    await page.goto(episodes.find((episode) => episode.number === number)!.path);
+    await expect(pager.locator('a[rel="prev"]')).toContainText(`Ep ${number - 1}`);
+    await expect(pager.locator('a[rel="next"]')).toContainText(`Ep ${number + 1}`);
+  }
+});

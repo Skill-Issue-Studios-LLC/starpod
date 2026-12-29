@@ -6,6 +6,7 @@ import { safeParse } from 'valibot';
 import loadCast, { keys, name } from 'virtual:starpod/cast';
 
 import { CastSchema, type Cast } from '../cast';
+import { listProblems } from '../utils/list-problems';
 import { once } from './once';
 import type { Episode } from './rss';
 
@@ -28,14 +29,8 @@ export const getCast = once(
     }
     const result = safeParse(CastSchema, await loadCast());
     if (!result.success) {
-      const problems = result.issues
-        .map((issue) => {
-          const path = issue.path?.map((segment) => segment.key).join('.');
-          return `  - ${path ? `${path}: ` : ''}${issue.message}`;
-        })
-        .join('\n');
       throw new Error(
-        `[starpod] The ${name} cast source returned a malformed cast:\n${problems}`
+        `[starpod] The ${name} cast source returned a malformed cast:\n${listProblems(result.issues)}`
       );
     }
     return result.output;

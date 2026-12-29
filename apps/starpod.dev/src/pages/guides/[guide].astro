@@ -25,7 +25,7 @@ const date = updated ?? published;
   markdown={`/guides/${guide.id}.html.md`}
   schema={guideSchema(Astro.site!, url, guide.data)}
 >
-  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+  <main id="main" tabindex="-1" class="mx-auto max-w-3xl px-6 pt-20 pb-28 outline-none">
     <article>
       <a href="/guides" class="text-[15px] text-muted transition-colors hover:text-ink">Guides</a>
       <h1 class="display mt-4 text-section">{title}</h1>
@@ -68,4 +68,10 @@ const date = updated ?? published;
       </ul>
     </nav>
   </main>
+
+  <!-- A wide table scrolls sideways on a narrow screen, so it needs a tab
+       stop of its own: without one there is no way to scroll it by keyboard. -->
+  <script is:inline>
+    for (const block of document.querySelectorAll('.guide table, .guide pre')) block.tabIndex = 0;
+  </script>
 </Site>

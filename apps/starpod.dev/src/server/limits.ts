@@ -1,11 +1,30 @@
-// Every cap on what trial accounts may build, so bots can't run up the
+// Every cap on what accounts may build, so bots can't run up the
 // hosting bill. Routes ask here before a preview build or a new show; the
 // numbers live nowhere else. A show and a preview are each recorded by a
 // write that checks the counts itself, before anything is built, so requests
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
-// start over, and whoever claims one starts with nothing counted.
-import { countPreviews, countTrialShows, createShowWithin, getShow, previewBuildingSince, reservePreview, saveShow } from './db/store';
+// start over, and whoever claims one starts with nothing counted. Nobody
+// signs in for a site made without an account (today an agent's, agents.ts),
+// so those have caps of their own, counted per client address and across
+// every such caller, and kept apart from what signed-in people may build.
+import {
+  siteCountsForClient,
+  countPreviews,
+  countTrialShows,
+  countUse,
+  createShowWithoutAccount,
+  createShowWithin,
+  deploymentsOf,
+  getShow,
+  previewBuildingSince,
+  productionBuildsSince,
+  reservePreview,
+  saveShow,
+  type Creation,
+  type CreationCaps
+} from './db/store';
+import { HOUSE_ACCOUNT, isHouseAccount } from './house-account';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
@@ -18,10 +37,50 @@ export const PREVIEWS_PER_SHOW_PER_DAY = 20;
 export const TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR = 10;
 /** Preview builds an hour across every unpaid show: the circuit breaker. */
 export const TRIAL_PREVIEWS_PER_HOUR = 200;
+/** Production builds a show may have had in a day, Publishes and hourly rebuilds included, before Update from feed is refused. */
+export const BUILDS_BEFORE_NO_UPDATE = 10;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
 
-const HOUR_MS = 60 * 60_000;
+/** Questions one account may have us ask Apple an hour. Finding a show takes two: its name, then its feed's id. */
+export const APPLE_ASKS_PER_ACCOUNT_PER_HOUR = 40;
+/** Questions to Apple a minute across every account: it turns away an address that asks too often. */
+export const APPLE_ASKS_PER_MINUTE = 20;
+
+// What a caller with no account may do (agents.ts). The numbers live in
+// lib/agent-api.ts, because /agents and /openapi.json publish them and those
+// pages must not pull the database in; this file is still the only one that
+// applies them.
+import {
+  APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR,
+  APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE,
+  BUILDS_WITHOUT_ACCOUNT_PER_HOUR,
+  LOOKUPS_PER_CLIENT_PER_HOUR,
+  LOOKUPS_PER_HOUR,
+  PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY,
+  SITES_PER_CLIENT_PER_DAY,
+  SITES_PER_CLIENT_PER_HOUR,
+  SITES_WITHOUT_ACCOUNT_PER_HOUR,
+  UNCLAIMED_SITE_DAYS,
+  UNCLAIMED_SITES
+} from '../lib/agent-api';
+
+export {
+  APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR,
+  APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE,
+  BUILDS_WITHOUT_ACCOUNT_PER_HOUR,
+  LOOKUPS_PER_CLIENT_PER_HOUR,
+  LOOKUPS_PER_HOUR,
+  PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY,
+  SITES_PER_CLIENT_PER_DAY,
+  SITES_PER_CLIENT_PER_HOUR,
+  SITES_WITHOUT_ACCOUNT_PER_HOUR,
+  UNCLAIMED_SITE_DAYS,
+  UNCLAIMED_SITES
+};
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
@@ -76,6 +135,140 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
   return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
 }
 
+/** What such a creation is counted against, and which cap it reached. */
+export type CreationRefusal = Refusal & { cap: 'client-hour' | 'client-day' | 'all-hour' | 'unclaimed' | 'taken' };
+
+const capsFor = (now: number) => ({
+  perClientHour: SITES_PER_CLIENT_PER_HOUR,
+  perClientDay: SITES_PER_CLIENT_PER_DAY,
+  perHour: SITES_WITHOUT_ACCOUNT_PER_HOUR,
+  unclaimed: UNCLAIMED_SITES,
+  hourAgo: new Date(now - HOUR_MS),
+  dayAgo: new Date(now - DAY_MS)
+});
+
+const refused = (cap: CreationRefusal['cap'], message: string, retryAfterSeconds: number): CreationRefusal => ({
+  ok: false,
+  cap,
+  message,
+  retryAfterSeconds
+});
+
+/**
+ * Which cap has no room, by the counts as they stand. The messages speak of
+ * the address, not of the caller: everyone using one hosted assistant shares
+ * an address, so a caller who has made nothing can still be the one refused.
+ */
+function capReached(counts: { clientHour: number; clientDay: number; hour: number; unclaimed: number }, caps: CreationCaps) {
+  if (counts.clientHour >= caps.perClientHour) {
+    return refused(
+      'client-hour',
+      `Too many sites were made from this address in the last hour (${caps.perClientHour}). Try again in an hour.`,
+      HOUR_MS / 1000
+    );
+  }
+  if (counts.clientDay >= caps.perClientDay) {
+    return refused(
+      'client-day',
+      `Too many sites were made from this address today (${caps.perClientDay}). Try again tomorrow.`,
+      DAY_MS / 1000
+    );
+  }
+  if (counts.hour >= caps.perHour) {
+    return refused('all-hour', 'A lot of sites are being created right now. Try again in a few minutes.', 5 * 60);
+  }
+  if (counts.unclaimed >= caps.unclaimed) {
+    return refused(
+      'unclaimed',
+      `${caps.unclaimed} sites are waiting to be claimed. Try again once some have been claimed or have expired.`,
+      HOUR_MS / 1000
+    );
+  }
+  return undefined;
+}
+
+/**
+ * Whether a site could be created for this client at all, read before
+ * anything is fetched on its behalf. The write still counts for itself, so
+ * this is a door, not the lock.
+ */
+export async function roomForAnotherSite(client: string, now = Date.now()): Promise<Verdict | CreationRefusal> {
+  const caps = capsFor(now);
+  const counts = await siteCountsForClient(HOUSE_ACCOUNT.id, client, caps);
+  return capReached(counts, caps) ?? OK;
+}
+
+/**
+ * Records a site made without an account, unless one of those caps has no room by
+ * now. The counts are in the write itself (createShowWithoutAccount), so
+ * requests at once can't all pass; this then reads them to say which cap it
+ * was. `taken` means the address or the Idempotency-Key is already in use.
+ */
+export async function addShowWithoutAccount(
+  show: Show,
+  creation: Creation,
+  now = Date.now()
+): Promise<Verdict | CreationRefusal> {
+  const caps = capsFor(now);
+  if (await createShowWithoutAccount(show, creation, caps)) return OK;
+  const counts = await siteCountsForClient(HOUSE_ACCOUNT.id, creation.client, caps);
+  return capReached(counts, caps) ?? refused('taken', 'That address or Idempotency-Key is already in use. Pick another address.', 0);
+}
+
+/**
+ * Whether this client may have a show looked up: a feed read, or a search at
+ * Apple. Counted before anything leaves the machine, so nobody can make
+ * Studio fetch addresses of their choosing without limit.
+ */
+export async function canLookUpShow(client: string, now = Date.now()): Promise<Verdict> {
+  for (const { key, max } of [
+    { key: `look:${client}`, max: LOOKUPS_PER_CLIENT_PER_HOUR },
+    { key: 'look', max: LOOKUPS_PER_HOUR }
+  ]) {
+    const { count, endsAt } = await countUse(key, HOUR_MS, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return {
+        ok: false,
+        message: `Too many shows have been looked up from this address. Try again ${inAbout(wait)}.`,
+        retryAfterSeconds: wait
+      };
+    }
+  }
+  return OK;
+}
+
+/**
+ * Counts one question to Apple's directory for `account`, and says whether
+ * it may be asked. An account past its own limit doesn't use up everyone's.
+ */
+export async function canAskApple(account: Account, now = Date.now()): Promise<Verdict> {
+  if (isStaff(account)) return OK;
+  // Agents have their own keys, so their searches never use up what a
+  // signed-in account, or everyone, may ask.
+  const budget = isHouseAccount(account.id)
+    ? [
+        { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
+        { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
+      ]
+    : [
+        { key: `apple:${account.id}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
+        { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
+      ];
+  for (const { key, windowMs, max } of budget) {
+    const { count, endsAt } = await countUse(key, windowMs, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return {
+        ok: false,
+        message: `Too many searches just now. Try again ${inAbout(wait)}, or paste your show’s RSS feed address.`,
+        retryAfterSeconds: wait
+      };
+    }
+  }
+  return OK;
+}
+
 /** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */
 const paid = async (show: Show) => canGoLive(((await getShow(show.id)) ?? show).plan);
 
@@ -98,6 +291,7 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
   if (await paid(show)) return OK;
+  if (isHouseAccount(account.id)) return buildsWithoutAccount(account.id, show.id, now);
 
   const { day, hour } = since(now);
   const today = await countPreviews({ countedFor: account.id, showId: show.id, since: day });
@@ -120,8 +314,62 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
 
-  const site = await countPreviews({ since: hour });
+  // Everyone's, the house account left out: a flood of sites made without an
+  // account must not stop a signed-in person previewing their own show.
+  const site = await countPreviews({ exceptFor: HOUSE_ACCOUNT.id, since: hour });
   return site.count >= TRIAL_PREVIEWS_PER_HOUR ? BUSY : OK;
+}
+
+/** The build caps for a site with no account behind it: this site today, and all of them this hour. */
+const creationCaps = (houseId: string, showId: string, now: number) => [
+  { countedFor: houseId, showId, since: since(now).day, max: PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY },
+  { countedFor: houseId, since: since(now).hour, max: BUILDS_WITHOUT_ACCOUNT_PER_HOUR }
+];
+
+/** Whether a site with no account behind it may build a preview, and why not. */
+async function buildsWithoutAccount(houseId: string, showId: string, now: number): Promise<Verdict> {
+  const [site, all] = creationCaps(houseId, showId, now);
+  const today = await countPreviews(site);
+  if (today.count >= site.max) {
+    const wait = secondsUntil(today.oldest, DAY_MS, now);
+    return {
+      ok: false,
+      message: `This site has had ${site.max} previews today. Try again ${inAbout(wait)}.`,
+      retryAfterSeconds: wait
+    };
+  }
+  const hour = await countPreviews(all);
+  return hour.count >= all.max ? BUSY : OK;
+}
+
+/**
+ * Whether `account` may rebuild `show` from its feed with nothing to publish,
+ * and why not. Publish has no cap, so a day's many edits never hold back a fix.
+ * The route asks underUpdateCap again as the build is recorded.
+ */
+export async function canUpdate(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
+  // Asked of the host, since nobody may have watched the last one finish.
+  const building = (await deploymentsOf(show.id)).filter((d) => d.target === 'production' && d.state === 'building');
+  const states = await Promise.all(building.map(({ id }) => refreshDeployment(id)));
+  if (states.some((d) => d?.state === 'building')) {
+    return { ok: false, message: 'Your site is already being built. Try again once it’s done.', retryAfterSeconds: 30 };
+  }
+  return underUpdateCap(account, show, now);
+}
+
+/** Whether the show has had fewer builds today than stop an update. */
+export async function underUpdateCap(account: Account, show: Show, now = Date.now()): Promise<Verdict> {
+  if (isStaff(account)) return OK;
+  const builds = await productionBuildsSince(show.id, since(now).day);
+  // Publish has no cap, so there can be more than the limit: the one whose end leaves room.
+  const last = builds.at(-BUILDS_BEFORE_NO_UPDATE);
+  if (!last) return OK;
+  const wait = secondsUntil(last, DAY_MS, now);
+  return {
+    ok: false,
+    message: `Your site has been built ${builds.length} times today. Try again ${inAbout(wait)}. New episodes still appear on their own.`,
+    retryAfterSeconds: wait
+  };
 }
 
 const BUSY: Refusal = {
@@ -161,13 +409,15 @@ export async function startPreview(
     { id: reserved, showId: show.id, ownerId: show.ownerId, countedFor: limited ? account.id : null, at: new Date(now) },
     {
       alone: staff ? undefined : new Date(now - PREVIEW_STALE_MS),
-      caps: limited
-        ? [
-            { countedFor: account.id, showId: show.id, since: day, max: PREVIEWS_PER_SHOW_PER_DAY },
-            { countedFor: account.id, since: hour, max: TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR },
-            { since: hour, max: TRIAL_PREVIEWS_PER_HOUR }
-          ]
-        : []
+      caps: !limited
+        ? []
+        : isHouseAccount(account.id)
+          ? creationCaps(account.id, show.id, now)
+          : [
+              { countedFor: account.id, showId: show.id, since: day, max: PREVIEWS_PER_SHOW_PER_DAY },
+              { countedFor: account.id, since: hour, max: TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR },
+              { exceptFor: HOUSE_ACCOUNT.id, since: hour, max: TRIAL_PREVIEWS_PER_HOUR }
+            ]
     }
   );
   if (made) return { ok: true, reserved };

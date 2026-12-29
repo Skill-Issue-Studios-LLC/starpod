@@ -9,7 +9,6 @@
   /* The chosen segment, and a toggle that is on. */
   :root .xp-seg label:has(:checked),
   .medium-option[aria-checked='true'],
-  :root .ep-presets [aria-pressed='true'],
   :root .xp-pick[aria-pressed='true'],
   :root .xp-queue[aria-pressed='true'] {
     forced-color-adjust: none;
@@ -21,10 +20,24 @@
     color: inherit;
   }
 
+  :root .xp-queue[aria-pressed='true']::before {
+    background: HighlightText;
+  }
+
+  /* The stage divider's grip, the one sign that it can be dragged. */
+  :root .stage .ep-split::after {
+    background: CanvasText;
+  }
+
   /* The chosen radio in a menu. */
   :root .xp-option:has(:checked) .xp-radio {
     border-color: Highlight;
     background: Highlight;
+  }
+
+  /* On the artwork's link, but not a link's color: they say what it is. */
+  :root .xp-chip {
+    color: CanvasText;
   }
 
   /* Icons painted as a filled mask. */
@@ -34,7 +47,7 @@
 
   .search-icon,
   :root .xp-chip-kind::before,
-  :root .xp-more::after {
+  :root .xp-queue::before {
     background: CanvasText;
   }
 

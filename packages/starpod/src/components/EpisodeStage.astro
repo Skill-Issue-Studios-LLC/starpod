@@ -50,11 +50,6 @@ const date = new Date(episode.published);
 const number = episodeLabel(episode.episodeNumber);
 const titleId = `stage-title-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
 const scriptId = `stage-script-${episode.id.replace(/[^a-z0-9]/gi, '')}`;
-const presets = [
-  ['watch', 'Watch'],
-  ['balanced', 'Balanced'],
-  ['read', 'Read']
-];
 
 // The cast: this episode's own hosts and guests, in credit order. Anyone who
 // speaks as one of the transcript's two main voices wears that voice's face.
@@ -89,6 +84,19 @@ const cast = await Promise.all(
   data-stage
   data-variant={variant}
 >
+  {
+    variant === 'page' && (
+      <script is:inline>
+        // Before first paint: a script that opens on other lines than its
+        // first ones (LiveScript.tsx) doesn't show those first, and the way
+        // out of a link's moment (StageControls.tsx) has its place. Arriving
+        // by a link, this runs too late: Layout.astro asks instead.
+        if (document.readyState === 'loading' && new URLSearchParams(location.search).has('t')) {
+          document.currentScript.parentElement.dataset.opensLater = 'load';
+        }
+      </script>
+    )
+  }
   <div class="stage-side">
   <div class="stage-room relative min-w-0 [grid-area:frame]">
   <div aria-hidden="true" class="stage-light" style={`--art: url("${backdrop}")`}>
@@ -126,7 +134,7 @@ const cast = await Promise.all(
 
   <div class="stage-meta min-w-0 [grid-area:meta]">
     <Heading
-      class="stage-title mb-3 max-w-title font-display text-[length:clamp(1.75rem,1.1rem+2.4vw,3.25rem)] leading-none font-bold tracking-tight"
+      class="stage-title mb-3 font-display"
       id={titleId}
       style={`view-transition-name: vt-${dasherize(episode.title)}`}
     >
@@ -202,27 +210,6 @@ const cast = await Promise.all(
   }
 
   <div class="stage-script min-w-0 [grid-area:script]" id={scriptId}>
-    {
-      split && (
-        <div
-          aria-label="Stage layout"
-          class="ep-presets"
-          role="group"
-          {...{ 'data-⚓️-root': '', 'data-⚓️-scope-name': '--ep-on' }}
-        >
-          <i
-            aria-hidden="true"
-            class="ep-presets-on"
-            {...{ 'data-⚓️-to': '--ep-on', 'data-⚓️-fill': '' }}
-          />
-          {presets.map(([key, label]) => (
-            <button aria-pressed="false" data-preset={key} type="button">
-              {label}
-            </button>
-          ))}
-        </div>
-      )
-    }
     <LiveScript client:load episode={playable} opening={opening} />
   </div>
 

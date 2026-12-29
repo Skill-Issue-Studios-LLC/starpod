@@ -24,19 +24,19 @@ function attributesOf(button: HTMLElement) {
 
 describe('seek chips', () => {
   it('render identically from show notes, feed transcripts, and markdown transcripts', async () => {
-    const expected = { class: SEEK_CHIP_CLASS, seek: '3723', label: 'Play from 1:02:03', text: '01:02:03' };
+    const expected = { class: SEEK_CHIP_CLASS, seek: '3723', label: 'Play from 01:02:03', text: '01:02:03' };
 
     const notes = render(
       <ShowNotes episode={episode}>
         <p>1:02:03 The good part</p>
       </ShowNotes>
     );
-    const fromNotes = await screen.findByRole('button', { name: 'Play from 1:02:03' });
+    const fromNotes = await screen.findByRole('button', { name: 'Play from 01:02:03' });
     expect(attributesOf(fromNotes)).toEqual(expected);
     notes.unmount();
 
     render(<Transcript paragraphs={[{ start: 3723, text: 'The good part' }]} />);
-    expect(attributesOf(screen.getByRole('button', { name: 'Play from 1:02:03' }))).toEqual(expected);
+    expect(attributesOf(screen.getByRole('button', { name: 'Play from 01:02:03' }))).toEqual(expected);
 
     const tree = {
       type: 'root',
@@ -68,9 +68,9 @@ describe('seek chips', () => {
     ]);
   });
 
-  it('keeps the spoken label natural', async () => {
+  it('is named by the time it shows', async () => {
     render(<Transcript paragraphs={[{ start: 4, text: 'Hi' }]} />);
-    const chip = screen.getByRole('button', { name: 'Play from 0:04' });
+    const chip = screen.getByRole('button', { name: 'Play from 00:00:04' });
     expect(chip).toHaveTextContent('00:00:04');
     expect(chip.className).toContain('tabular-nums');
   });
@@ -99,6 +99,25 @@ describe('seek chips', () => {
       'More on that (see <chip> for details)',
       'Range (<chip> - <chip>) stays readable',
       'Mismatched (<chip>] stays as written'
+    ]);
+  });
+
+  it('leaves times of day alone', async () => {
+    const { container } = render(
+      <ShowNotes episode={episode}>
+        <p>12:34 A.M. radio, and 15:00 amber</p>
+        <p>We are live at 10:30 am, 9:00PM, (7:15 p.m.) and 10:30:00 am</p>
+        <p>10:45: Intro</p>
+        <p>Read John 3:16</p>
+        <p>12:34 Am I a good developer?</p>
+      </ShowNotes>
+    );
+    await screen.findAllByRole('button', { name: /^Play from/ });
+    expect([...container.querySelectorAll('button')].map((chip) => chip.textContent)).toEqual([
+      '00:15:00',
+      '00:10:45',
+      '00:03:16',
+      '00:12:34'
     ]);
   });
 

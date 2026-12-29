@@ -1,7 +1,7 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
 import type { HostLookup } from '../../lib/dns-check';
-import type { DnsRecord, Target } from '../model';
+import type { Checkout, DnsRecord, Target } from '../model';
 import type { PlanEvent } from '../plan';
 
 /** A file of a site, as Vercel's createDeployment takes it. */
@@ -26,6 +26,17 @@ export interface Hosting {
    * still says yes just before it is sent.
    */
   ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  /**
+   * Deletes the show's project with its builds and domains: `projectId`, or
+   * the one ensureProject made for `slug` and never answered for. One already
+   * gone is fine. Throws if the project by that name can't be the show's,
+   * such as one linked to a repository or made before the show, or if
+   * `fence`, called right before the deletion, does.
+   */
+  deleteProject(
+    show: { slug: string; projectId: string | null; createdAt: Date },
+    fence: () => Promise<void>
+  ): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
@@ -56,8 +67,6 @@ export interface Hosting {
   domainStatus(projectId: string, name: string): Promise<DomainStatus>;
 }
 
-export type Checkout = { id: string; url: string };
-
 /** What a payment event does to a show's plan: its changes, in order. */
 export type BillingEvent = {
   showId: string;
@@ -74,6 +83,26 @@ export type BillingEvent = {
   changes: PlanEvent[];
 };
 
+export type HeldSubscription = {
+  id: string;
+  /** Who bought it, where its checkout recorded it. */
+  ownerId?: string;
+  /** In ms; this never changes. */
+  boughtAt: number;
+  /** Now, or once it resumes: it has not ended, and isn't set to end with its period. */
+  willBill: boolean;
+  /** Its checkout was opened as the show's only one. One sold before shows had that is never revoked. */
+  revocableAsSecond: boolean;
+  changes: PlanEvent[];
+};
+
+/**
+ * `payable` includes one whose payment is under way: Polar's page shows that,
+ * and lets the customer try again. `taken` is paid, or may have been being
+ * paid when its time ran out.
+ */
+export type CheckoutState = 'payable' | 'taken' | 'over';
+
 /** The request is not signed by the billing provider: whoever sent it, it is not an event. */
 export class BadSignature extends Error {}
 
@@ -85,7 +114,10 @@ export interface Billing {
     email: string;
     successUrl: string;
     cancelUrl: string;
-  }): Promise<Checkout>;
+  }): Promise<Omit<Checkout, 'ownerId'>>;
+  checkoutState(checkout: Checkout): Promise<CheckoutState>;
+  /** The subscription this checkout sold for the show, as an event read now; null while there is none. */
+  boughtWith(showId: string, checkout: Checkout): Promise<BillingEvent | null>;
   /**
    * The event a webhook request carries, or null for ones we ignore. Throws
    * BadSignature when the billing provider didn't sign it; any other error
@@ -98,6 +130,8 @@ export interface Billing {
    * bought the subscription doesn't show whose customer record it is on.
    */
   portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  /** These subscriptions as they stand now. Throws if one can't be read. */
+  readSubscriptions(ids: string[]): Promise<HeldSubscription[]>;
   /** Ends the subscription now, without charging again. */
   revokeSubscription(subscriptionId: string): Promise<void>;
 }
@@ -115,8 +149,6 @@ export type RebuildFailing = {
   show: string;
   /** Visitors get the offline page, not an older build. */
   offline: boolean;
-  /** What the build said. */
-  message: string;
   settingsUrl: string;
 };
 
@@ -130,10 +162,30 @@ export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
 }
 
+/** A show as Apple Podcasts lists it. */
+export type ListedShow = {
+  appleId: string;
+  title: string;
+  author?: string;
+  /** A small cover, about 100 pixels. */
+  artwork?: string;
+  /** As Apple last heard: a show that moved hosts may have left it. */
+  feedUrl?: string;
+};
+
+/** Apple Podcasts' directory. Both reject when it can't be asked. */
+export interface Directory {
+  /** Shows by that name, best match first. */
+  search(name: string): Promise<ListedShow[]>;
+  /** The show with that id, looked for in one country's store (the US by default). */
+  lookup(appleId: string, country?: string): Promise<ListedShow | undefined>;
+}
+
 export type Platform = {
   hosting: Hosting;
   dns: Dns;
   billing: Billing;
   mailer: Mailer;
   storage: Storage;
+  directory: Directory;
 };

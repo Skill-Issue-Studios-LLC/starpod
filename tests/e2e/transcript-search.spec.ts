@@ -27,6 +27,44 @@ async function openPalette(page: Page) {
   return { read, input: page.getByPlaceholder('Search episodes') };
 }
 
+const playhead = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.querySelector<HTMLVideoElement>('video.starpod-media')
+        ?.currentTime ?? -1
+  );
+const actions = (page: Page) => page.locator('.stage-actions');
+/** CI's Firefox can't play an episode's audio: player.spec.ts says why. */
+const noAudioOutput = (browserName: string) =>
+  browserName === 'firefox' && !!process.env.CI;
+
+/** Search for the first timer's line at 0:30 and choose it. */
+async function chooseLine(page: Page) {
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByPlaceholder('Search episodes').fill('hosting glad');
+  await expect(said(page).getByRole('option')).toHaveCount(1);
+  await said(page).getByRole('option').click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname + url.search === `${featured.firstTimer.path}?t=30`
+  );
+  await expect(page.getByRole('dialog')).toBeHidden();
+}
+
+/** The page waits at 0:30, on the line said then, and Play starts there. */
+async function playsFromLine(page: Page) {
+  const play = actions(page).getByRole('button', { name: 'Play from 0:30' });
+  await expect(play).toBeVisible();
+  await expect(page.locator('.script-line[data-d="0"]')).toContainText(
+    'Glad to be hosting this one.'
+  );
+  await play.click();
+  await expect(
+    actions(page).getByRole('button', { name: 'Pause episode' })
+  ).toBeVisible();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(30);
+  expect(await playhead(page)).toBeLessThan(45);
+}
+
 const said = (page: Page) =>
   page.getByRole('group', { name: 'Said in episodes' });
 
@@ -57,6 +95,50 @@ test('finds what was said, and opens the episode at that moment', async ({
     (url) => url.pathname === featured.firstTimer.path
   );
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('a chosen line plays from there, on a first visit', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await openPalette(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await chooseLine(page);
+  await playsFromLine(page);
+
+  // Its address does the same in a tab of its own.
+  const tab = await page.context().newPage();
+  await tab.goto(page.url());
+  await playsFromLine(tab);
+});
+
+test('a chosen line plays from there while another episode plays', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(featured.feedOnly.path);
+  const key = `starpod:pos:${featured.firstTimer.guid}`;
+  await page.evaluate((name) => localStorage.setItem(name, '200'), key);
+  const saved = () => page.evaluate((name) => localStorage.getItem(name), key);
+
+  await actions(page).getByRole('button', { name: 'Play episode' }).click();
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  await chooseLine(page);
+
+  // The other episode plays on, and this one's saved place stays, until Play.
+  await expect(
+    actions(page).getByRole('button', { name: 'Resume at 3:20 instead' })
+  ).toBeVisible();
+  const before = await playhead(page);
+  await expect.poll(() => playhead(page)).toBeGreaterThan(before);
+  expect(before).toBeLessThan(30);
+  expect(await saved()).toBe('200');
+
+  await playsFromLine(page);
+  await expect.poll(saved, { timeout: 15_000 }).toMatch(/^[34]\d$/);
 });
 
 test('matches at word starts, as the rest of search does', async ({ page }) => {
@@ -95,5 +177,26 @@ test('searches everything else when the index is missing', async ({ page }) => {
   await input.fill('css');
   await expect(page.getByRole('option').first()).toContainText(/css/i);
   await input.fill('zzyzx');
-  await expect(page.getByText('Nothing found')).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveText(
+    'The transcripts couldn’t be searched just now. Try your search again in a moment.'
+  );
+});
+
+test('says so when the show notes can’t be searched, and searches them once they can', async ({
+  page
+}) => {
+  await page.route('**/pagefind/pagefind-entry.json*', (route) =>
+    route.fulfill({ status: 503, body: '' })
+  );
+  const { input } = await openPalette(page);
+  await input.fill('zzyzx');
+  await expect(page.getByRole('listbox')).toHaveText(
+    'The show notes couldn’t be searched just now. Try your search again in a moment.'
+  );
+  await page.unroute('**/pagefind/pagefind-entry.json*');
+  // Only in the show notes.
+  await input.fill('formatting');
+  await expect(
+    page.getByRole('group', { name: 'In show notes' }).getByRole('option').first()
+  ).toContainText(/formatting/i);
 });

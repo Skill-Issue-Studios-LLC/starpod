@@ -27,7 +27,7 @@ const asked = vi.hoisted(
   () =>
     new Map<
       string,
-      { signal: AbortSignal; answer: (answer: SpokenAnswer) => void }
+      { signal: AbortSignal; answer: (answer: SpokenAnswer | Promise<never>) => void }
     >()
 );
 vi.mock('starpod/src/components/transcript-search', () => ({
@@ -141,6 +141,21 @@ describe('SearchDialog with transcripts', () => {
     expect(screen.queryAllByRole('option')).toEqual([]);
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says the transcripts could not be searched, but not of a canceled query', async () => {
+    const canceled = await type('zz');
+    const { answer } = await type('zzz');
+    await act(async () => canceled.answer(Promise.reject(new Error('aborted'))));
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+
+    await act(async () => answer(Promise.reject(new Error('offline'))));
+    await waitFor(() =>
+      expect(screen.getByRole('listbox')).toHaveTextContent(
+        'The transcripts couldn’t be searched just now. Try your search again in a moment.'
+      )
+    );
+    expect(screen.queryByText('Nothing found')).toBeNull();
   });
 
   it('says why a common word lists nothing', async () => {

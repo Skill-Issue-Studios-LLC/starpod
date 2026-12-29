@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 
 import { urlProblem } from '../../lib/fields';
-import { type Sponsor, withSponsored } from '../../server/cast';
+import { type Sponsor, sponsorLinkOn, withSponsored, withSponsorLink } from '../../server/cast';
 import { EpisodeList, type EpisodeOption } from './episodes';
 import Photo from './Photo';
 import type { Update } from './ShowSection';
@@ -73,6 +73,11 @@ export default function SponsorPage(props: {
             chosen={new Set(sponsor.episodes)}
             onChange={(ids, on) => change((s) => ids.reduce((next, id) => withSponsored(next, id, on), s))}
             empty="No episodes yet. Find the ones they sponsored below."
+            link={{
+              of: (id) => sponsorLinkOn(sponsor, id),
+              usual: sponsor.url,
+              onChange: (id, url) => change((s) => withSponsorLink(s, id, url))
+            }}
           />
         </section>
       ) : (

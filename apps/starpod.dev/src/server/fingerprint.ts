@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 
 import { decodeEntities } from 'starpod/src/lib/entities.ts';
 import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
-import { parseFeed } from 'starpod/src/lib/feed.ts';
+import { supportLink } from 'starpod/src/lib/funding.ts';
+import { parseFeed } from 'starpod/feed';
 
 /** URL parameters that change while the link stays the same: signatures, their expiry, and tracking. */
 const VOLATILE = /^utm_|^x-(amz|goog)-|token|^(sig|signature|hmac|expires|expiry|exp|policy|key-pair-id|hdnts|hdnea|tk|se|st)$/i;
@@ -45,7 +46,8 @@ const links = (value: Linked | Linked[] | undefined) =>
  * more or less gives every feed a new hash, which rebuilds every show.
  */
 function contentHash(xml: string): string {
-  const { title, description, image, items } = parseFeed(xml);
+  const { title, description, image, language, categories, funding, items } = parseFeed(xml);
+  const support = supportLink(funding, undefined);
   // An item with no slug, such as a trailer, isn't on the site. It can still move another's.
   const slugs = episodeSlugs(items.map((item) => ({ ...item, title: decodeEntities(String(item.title ?? '')) })));
   const episodes = items.flatMap((item, index) => (slugs[index] === undefined ? [] : [[
@@ -62,10 +64,19 @@ function contentHash(xml: string): string {
     links(playable(item.enclosures)),
     links(item.podcast_transcript),
     [stableUrl(item.video?.src), item.video?.type],
-    item.people?.map(({ name, role, img, href }) => [name, role, stableUrl(img), stableUrl(href)])
+    item.people?.map(({ name, role, img, href }) => [name, role, stableUrl(img), stableUrl(href)]),
+    [stableUrl(item.chapters?.url), item.chapters?.inline?.map(({ start, title, url }) => [start, title, stableUrl(url)])]
   ]]));
   return createHash('sha256')
-    .update(JSON.stringify([title, stableHtml(description), stableUrl(image), episodes]))
+    .update(JSON.stringify([
+      title,
+      stableHtml(description),
+      stableUrl(image),
+      language,
+      categories,
+      [support?.label, stableUrl(support?.url)],
+      episodes
+    ]))
     .digest('hex');
 }
 

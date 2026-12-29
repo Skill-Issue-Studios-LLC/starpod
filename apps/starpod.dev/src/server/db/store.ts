@@ -1,9 +1,10 @@
 // Reads and writes the platform's rows. Unions go in as a discriminant
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
-import { and, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
+import { expiryCutoff, HOUSE_ACCOUNT } from '../house-account';
 import {
   DeploymentSchema,
   DomainSchema,
@@ -54,10 +55,23 @@ export async function getShowBySlug(slug: string): Promise<Show | undefined> {
   return row && toShow(row);
 }
 
-/** The show a claim link names, while the link is out and the show is still a trial. */
+/**
+ * The show a claim link names, while it can be claimed: the link is out, the
+ * show is still a trial, and it is not an expired site made without an
+ * account. The hourly pass may have removed such a site's project already,
+ * and has to be able to finish.
+ */
+const claimableBy = (token: string) =>
+  and(
+    eq(t.show.claimToken, token),
+    eq(t.show.planState, 'trial'),
+    or(ne(t.show.ownerId, HOUSE_ACCOUNT.id), gte(t.show.createdAt, expiryCutoff()))
+  );
+
+/** The show a claim link names, while it can be claimed. */
 export async function getShowByClaimToken(token: string): Promise<Show | undefined> {
   const row = await db.query.show.findFirst({
-    where: and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'))
+    where: claimableBy(token)
   });
   return row && toShow(row);
 }
@@ -107,7 +121,7 @@ const planColumns = ({ state: planState, ...plan }: Plan) => ({ planState, plan 
 /** A plan change: one that leaves trial spends any claim link, so the link ends with the trial. */
 const planChange = (plan: Plan) => ({ ...planColumns(plan), ...(plan.state === 'trial' ? {} : { claimToken: null }) });
 
-/** Writes the whole show, uncounted: for staff's, and fixtures. Changes go through updateShow. */
+/** Writes the whole show, uncounted: for staff's, and fixtures. */
 export async function saveShow(show: Show): Promise<void> {
   const row = { ...show, ...planColumns(show.plan) };
   await db
@@ -116,20 +130,16 @@ export async function saveShow(show: Show): Promise<void> {
     .onConflictDoUpdate({ target: t.show.id, set: row });
 }
 
-// Publication changes only through publishIfNewer and saveTold.
-export type ShowChange = Partial<Pick<Show, 'feed' | 'draft' | 'projectId' | 'plan'>>;
+// The plan, the draft and the publication have guarded writes of their own.
+export type ShowChange = Partial<Pick<Show, 'feed' | 'projectId'>>;
 
 /**
- * Writes only the given fields. Billing, publishing, the feed cron and the
- * draft each hold a show across slow calls, so a whole-row write from one
- * would undo what another saved meanwhile, such as a canceled plan.
+ * Writes only the given fields. Billing, publishing and the feed cron each
+ * hold a show across slow calls, so a whole-row write from one would undo
+ * what another saved meanwhile, such as a canceled plan.
  */
 export async function updateShow(id: string, change: ShowChange): Promise<void> {
-  const { plan, ...fields } = change;
-  await db
-    .update(t.show)
-    .set({ ...fields, ...(plan && planChange(plan)) })
-    .where(eq(t.show.id, id));
+  await db.update(t.show).set(change).where(eq(t.show.id, id));
 }
 
 /**
@@ -142,6 +152,30 @@ export async function saveDraft(id: string, ownerId: string, draft: ShowSettings
     .set({ draft })
     .where(and(eq(t.show.id, id), eq(t.show.ownerId, ownerId)));
   return result.rowsAffected > 0;
+}
+
+/**
+ * Applies `change` to the draft as it is stored, if `ownerId` still owns the
+ * show, and answers with what was saved. Like changePlan, it starts again
+ * from the newer draft when another edit landed first, so neither is lost.
+ * `change` answers undefined to save nothing.
+ */
+export async function changeDraft(
+  id: string,
+  ownerId: string,
+  change: (draft: ShowSettings) => ShowSettings | undefined
+): Promise<ShowSettings | undefined> {
+  const owned = and(eq(t.show.id, id), eq(t.show.ownerId, ownerId));
+  for (;;) {
+    const row = await db.query.show.findFirst({ columns: { draft: true }, where: owned });
+    const draft = row && change(settings(row.draft));
+    if (!draft) return undefined;
+    const { rowsAffected } = await db
+      .update(t.show)
+      .set({ draft })
+      .where(and(owned, eq(t.show.draft, row.draft)));
+    if (rowsAffected) return draft;
+  }
 }
 
 /**
@@ -162,14 +196,14 @@ export async function setClaimToken(id: string, ownerId: string, token: string |
 
 /**
  * Hands the show a claim link names to `ownerId`, in one write that lands
- * only while the link is out and the show is still a trial, and spends the
+ * only while the show can be claimed by it (claimableBy), and spends the
  * link. Of two claims at once exactly one gets the show; a show that
  * subscribed meanwhile stays its owner's. A domain that was never live goes
  * in the same transaction, on the same conditions, so it's lost only to a claim
  * that lands. `lock` must still hold the show's domain lock.
  */
 export async function claimShow(token: string, ownerId: string, lock: string): Promise<Show | undefined> {
-  const claimable = and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'), eq(t.show.domainLock, lock));
+  const claimable = and(claimableBy(token), eq(t.show.domainLock, lock));
   const [, [row]] = await db.batch([
     db
       .delete(t.domain)
@@ -183,6 +217,11 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
     db.update(t.show).set({ ownerId, claimToken: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
   ]);
   return row && toShow(row);
+}
+
+/** Records an account if it isn't there yet: the house account sites made without one belong to. */
+export async function ensureAccount({ id, name, email }: { id: string; name: string; email: string }): Promise<void> {
+  await db.insert(t.user).values({ id, name, email, emailVerified: false }).onConflictDoNothing();
 }
 
 /** The account's sign-in address. */
@@ -221,16 +260,27 @@ export async function changePlan(id: string, change: (plan: Plan) => Plan, owner
   }
 }
 
+/** Records a new build, and throws if it is already recorded. */
 export async function saveDeployment(
   showId: string,
   deployment: Deployment
 ): Promise<void> {
   const { state, ...payload } = deployment;
-  const row = { id: deployment.id, showId, state, payload };
-  await db
-    .insert(t.deployment)
-    .values(row)
-    .onConflictDoUpdate({ target: t.deployment.id, set: { state, payload: keepingOrigin(payload) } });
+  await db.insert(t.deployment).values({ id: deployment.id, showId, state, payload });
+}
+
+/**
+ * Saves `next` only if the build is still in state `from`, and says whether
+ * it did. False means that it settled first, or that its row is gone:
+ * deleted, or replaced by the host's (recordSubmitted).
+ */
+export async function moveDeployment(id: string, from: Deployment['state'], next: Deployment): Promise<boolean> {
+  const { state, ...payload } = next;
+  const result = await db
+    .update(t.deployment)
+    .set({ state, payload: keepingOrigin(payload) })
+    .where(and(eq(t.deployment.id, id), eq(t.deployment.state, from)));
+  return result.rowsAffected > 0;
 }
 
 /**
@@ -289,13 +339,166 @@ export async function createShowWithin(show: Show, maxTrials: number): Promise<b
   return result.rowsAffected > 0;
 }
 
+/** A site made without an account: who asked for it, and the key that replays the request. */
+export type Creation = { key: string; client: string; claimToken: string };
+
+/** How many such sites a window or an all-time count allows; see ../limits.ts. */
+export type CreationCaps = {
+  /** Sites this client created since `hourAgo` and since `dayAgo`. */
+  perClientHour: number;
+  perClientDay: number;
+  /** Sites every caller with no account created since `hourAgo`. */
+  perHour: number;
+  /** Agent sites nobody has claimed, whenever they were made. */
+  unclaimed: number;
+  hourAgo: Date;
+  dayAgo: Date;
+};
+
+/** Agent sites: made by the house account, still a trial, their claim link unspent. */
+const unclaimedSites = (houseId: string) =>
+  sql`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId}
+    and ${t.show.planState} = 'trial' and ${t.show.claimToken} is not null)`;
+
+/**
+ * Creates a site with no account behind it, its claim link already out, if every cap in
+ * `caps` still has room, and says whether it did. Counted in the write itself,
+ * as createShowWithin does, so requests at once can't all pass. False also
+ * means the address or the key is taken: showByCreationKey tells which.
+ */
+export async function createShowWithoutAccount(
+  show: Show,
+  { key, client, claimToken }: Creation,
+  caps: CreationCaps
+): Promise<boolean> {
+  const { state, ...plan } = show.plan;
+  const now = Date.now();
+  const mine = (since: Date) =>
+    sql`(select count(*) from ${t.show} where ${t.show.creationClient} = ${client} and ${t.show.createdAt} >= ${since.getTime()})`;
+  const result = await db.run(sql`
+    insert into ${t.show} (id, owner_id, created_by, slug, feed, draft, build_seq, plan_state, plan,
+      claim_token, creation_key, creation_client, created_at, updated_at)
+    select ${show.id}, ${show.ownerId}, ${show.ownerId}, ${show.slug}, ${JSON.stringify(show.feed)},
+      ${JSON.stringify(show.draft)}, 0, ${state}, ${JSON.stringify(plan)},
+      ${claimToken}, ${key}, ${client}, ${now}, ${now}
+    where ${unclaimedSites(show.ownerId)} < ${caps.unclaimed}
+      and ${mine(caps.hourAgo)} < ${caps.perClientHour}
+      and ${mine(caps.dayAgo)} < ${caps.perClientDay}
+      and (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId}
+        and ${t.show.createdAt} >= ${caps.hourAgo.getTime()}) < ${caps.perHour}
+    on conflict do nothing`);
+  return result.rowsAffected > 0;
+}
+
+/** The site a creation's Idempotency-Key already made, so a lost answer is sent again. */
+export async function showByCreationKey(key: string): Promise<Show | undefined> {
+  const row = await db.query.show.findFirst({ where: eq(t.show.creationKey, key) });
+  return row && toShow(row);
+}
+
+/** What those caps count now, for a refusal that says which one was reached. */
+export async function siteCountsForClient(
+  houseId: string,
+  client: string,
+  { hourAgo, dayAgo }: Pick<CreationCaps, 'hourAgo' | 'dayAgo'>
+): Promise<{ unclaimed: number; clientHour: number; clientDay: number; hour: number }> {
+  const mine = (since: Date) => and(eq(t.show.creationClient, client), gte(t.show.createdAt, since));
+  const [row] = await db
+    .select({
+      unclaimed: unclaimedSites(houseId).mapWith(Number),
+      clientHour: sql<number>`(select count(*) from ${t.show} where ${mine(hourAgo)})`.mapWith(Number),
+      clientDay: sql<number>`(select count(*) from ${t.show} where ${mine(dayAgo)})`.mapWith(Number),
+      hour: sql<number>`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId}
+        and ${t.show.createdAt} >= ${hourAgo.getTime()})`.mapWith(Number)
+    })
+    .from(sql`(select 1)`);
+  return row ?? { unclaimed: 0, clientHour: 0, clientDay: 0, hour: 0 };
+}
+
+/** A site the house account still holds, as the expiry pass reads it. */
+export type AgentSite = { id: string; slug: string; projectId: string | null; createdAt: Date };
+
+/**
+ * Agent sites nobody claimed that were made before `before`: what the hourly
+ * pass removes. With `id`, only that one, so the pass can read it again under
+ * the show's locks before it removes anything.
+ */
+export async function expiredUnclaimedSites(houseId: string, before: Date, id?: string): Promise<AgentSite[]> {
+  return db
+    .select({ id: t.show.id, slug: t.show.slug, projectId: t.show.projectId, createdAt: t.show.createdAt })
+    .from(t.show)
+    .where(and(expiredUnclaimedSite(houseId, before), id === undefined ? undefined : eq(t.show.id, id)))
+    .orderBy(asc(t.show.createdAt));
+}
+
+const expiredUnclaimedSite = (houseId: string, before: Date) =>
+  and(
+    eq(t.show.createdBy, houseId),
+    eq(t.show.ownerId, houseId),
+    eq(t.show.planState, 'trial'),
+    isNotNull(t.show.claimToken),
+    sql`${t.show.createdAt} < ${before.getTime()}`
+  );
+
+/**
+ * Deletes an expired unclaimed site, and says whether it did. The write checks
+ * again that the show is still the house account's, still a trial, still
+ * unclaimed and still older than `before`, and that `lock` still holds its
+ * domain lock, which a claim needs too (claimShow): a claim that landed since
+ * keeps the show. Its builds and domains go with the row.
+ */
+export async function deleteUnclaimedShow(
+  houseId: string,
+  { id }: Pick<AgentSite, 'id'>,
+  before: Date,
+  lock: string
+): Promise<boolean> {
+  const result = await db
+    .delete(t.show)
+    .where(and(eq(t.show.id, id), expiredUnclaimedSite(houseId, before), eq(t.show.domainLock, lock)));
+  return result.rowsAffected > 0;
+}
+
+/** When the show was made: the expiry pass and the claim page say so. */
+export async function createdAtOf(id: string): Promise<Date | undefined> {
+  const row = await db.query.show.findFirst({ columns: { createdAt: true }, where: eq(t.show.id, id) });
+  return row?.createdAt;
+}
+
+/**
+ * Counts one use of `key` in its current window, and says how many that
+ * makes and when the window ends. In Better Auth's rate limit table, under
+ * our own keys: it deletes rows whose last_request is old, and ours hold the
+ * window's end there, so none goes early.
+ */
+export async function countUse(key: string, windowMs: number, now: number): Promise<{ count: number; endsAt: number }> {
+  const { count: uses, lastRequest: endsAt } = t.rateLimit;
+  const [row] = await db
+    .insert(t.rateLimit)
+    .values({ id: crypto.randomUUID(), key, count: 1, lastRequest: now + windowMs })
+    .onConflictDoUpdate({
+      target: t.rateLimit.key,
+      set: {
+        count: sql`case when ${endsAt} <= ${now} then 1 else ${uses} + 1 end`,
+        lastRequest: sql`case when ${endsAt} <= ${now} then ${now + windowMs} else ${endsAt} end`
+      }
+    })
+    .returning({ count: uses, endsAt });
+  return row;
+}
+
 const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'preview'`;
 
-/** Which counted previews: an account's, one show's of those, or everyone's. */
-type Counted = { countedFor?: string; showId?: string; since: Date };
-const counted = ({ countedFor, showId, since }: Counted) =>
+/**
+ * Which counted previews: an account's, one show's of those, or everyone's.
+ * `exceptFor` leaves one account out of everyone's, so the house account's builds
+ * don't use up what signed-in people may build (see ../limits.ts).
+ */
+type Counted = { countedFor?: string; exceptFor?: string; showId?: string; since: Date };
+const counted = ({ countedFor, exceptFor, showId, since }: Counted) =>
   and(
     countedFor === undefined ? isNotNull(t.deployment.countedFor) : eq(t.deployment.countedFor, countedFor),
+    exceptFor === undefined ? undefined : ne(t.deployment.countedFor, exceptFor),
     showId === undefined ? undefined : eq(t.deployment.showId, showId),
     gte(t.deployment.createdAt, since)
   );
@@ -307,6 +510,23 @@ export async function countPreviews(which: Counted): Promise<{ count: number; ol
     .from(t.deployment)
     .where(counted(which));
   return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
+}
+
+/** When each of the show's production builds since `since` started, whatever started them, earliest first. */
+export async function productionBuildsSince(showId: string, since: Date): Promise<Date[]> {
+  const rows = await db
+    .select({ at: t.deployment.createdAt })
+    .from(t.deployment)
+    .where(
+      and(
+        eq(t.deployment.showId, showId),
+        gte(t.deployment.createdAt, since),
+        sql`json_extract(${t.deployment.payload}, '$.target') = 'production'`,
+        sql`json_extract(${t.deployment.payload}, '$.offline') is null`
+      )
+    )
+    .orderBy(asc(t.deployment.createdAt));
+  return rows.map(({ at }) => at);
 }
 
 const buildingPreview = (showId: string, since: Date) =>

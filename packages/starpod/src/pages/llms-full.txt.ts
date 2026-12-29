@@ -1,11 +1,9 @@
 import type { APIRoute } from 'astro';
 
-import {
-  getEpisodeTranscriptText,
-  prefetchFeedTranscripts
-} from '../lib/episode-cues';
+import { prefetchFeedTranscripts } from '../lib/episode-cues';
+import { episodeRecord, type EpisodeRecord } from '../lib/episode-record';
 import { generateLlmsFullTxt } from '../lib/llms';
-import { guestNames } from '../lib/people';
+import { personUrls } from '../lib/person-pages';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
 import starpodConfig from 'virtual:starpod/config';
 
@@ -15,25 +13,19 @@ export const GET: APIRoute = async ({ site }) => {
 
   void prefetchFeedTranscripts(episodes);
 
-  const transcriptSlugs = new Set<string>();
-  const guestsBySlug = new Map<string, Array<string>>();
+  // One at a time: a record not yet prefetched downloads its own transcript,
+  // outside the prefetch's limit on how many run at once.
+  const records: Array<EpisodeRecord> = [];
   for (const episode of episodes) {
-    if (await getEpisodeTranscriptText(episode)) {
-      transcriptSlugs.add(episode.episodeSlug);
-    }
-    guestsBySlug.set(
-      episode.episodeSlug,
-      await guestNames(episode.episodeSlug)
-    );
+    records.push(await episodeRecord(episode));
   }
 
   const content = generateLlmsFullTxt(
     show,
-    episodes,
+    records,
     starpodConfig,
-    transcriptSlugs,
     site,
-    guestsBySlug
+    await personUrls(site)
   );
 
   return new Response(content, {

@@ -29,6 +29,7 @@ import {
   type OverridableComponent,
   type StarpodConfig
 } from './utils/config';
+import { reason } from './utils/reason';
 import {
   main as applyVercelMarkdownNegotiation,
   pagesToMarkdownPaths
@@ -194,6 +195,10 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     entrypoint: 'api/episodes/[page].json.ts'
   },
   {
+    pattern: '/api/chapters/[episode].json',
+    entrypoint: 'api/chapters/[episode].json.ts'
+  },
+  {
     pattern: '/api/cues/[episode].json',
     entrypoint: 'api/cues/[episode].json.ts'
   },
@@ -259,17 +264,17 @@ async function writeSearchIndex(
   records: Array<SearchRecord>,
   logger: AstroIntegrationLogger
 ) {
-  const fail = (step: string, errors: string[]) => {
+  const check = (step: string, errors: string[]) => {
     if (errors.length) {
-      throw new Error(`[starpod] Pagefind ${step}: ${errors.join('; ')}`);
+      throw new Error(`${step} failed: ${errors.join('; ')}`);
     }
   };
-  const { errors, index } = await pagefind.createIndex();
-  fail('createIndex', errors);
-  if (!index) {
-    throw new Error('[starpod] Pagefind createIndex returned no index');
-  }
   try {
+    const { errors, index } = await pagefind.createIndex();
+    check('starting the index', errors);
+    if (!index) {
+      throw new Error('starting the index gave nothing back');
+    }
     for (const { url, slug, title, content } of records) {
       const added = await index.addCustomRecord({
         url,
@@ -279,12 +284,17 @@ async function writeSearchIndex(
         // So the palette can leave out the episodes it already shows.
         filters: { slug: [slug] }
       });
-      fail(`addCustomRecord ${url}`, added.errors);
+      check(`adding ${url}`, added.errors);
     }
     const written = await index.writeFiles({
       outputPath: fileURLToPath(new URL('pagefind', dir))
     });
-    fail('writeFiles', written.errors);
+    check('writing the files', written.errors);
+  } catch (error) {
+    throw new Error(
+      `[starpod] Could not build the search of your show notes with Pagefind: ${reason(error)}\nReinstall your dependencies and build again. If it still fails, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.`,
+      { cause: error }
+    );
   } finally {
     await pagefind.close();
   }
@@ -463,14 +473,24 @@ export default function starpod(
           // elements on separate lines, which Starpod's markup relies on.
           compressHTML: true,
           fonts: [
-            // UI and display.
+            // Everything you read or operate.
             {
               provider: fontProviders.google(),
               name: 'Familjen Grotesk',
               cssVariable: '--astro-font-familjen',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
+              weights: ['400 700']
+            },
+            // The titles.
+            {
+              provider: fontProviders.google(),
+              name: 'Afacad',
+              cssVariable: '--astro-font-afacad',
+              formats: ['woff2'],
+              styles: ['normal'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 700']
             },
             // One face per voice in the live transcript. Archivo's width axis
@@ -481,7 +501,7 @@ export default function starpod(
               cssVariable: '--astro-font-archivo',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 900'],
               options: {
                 experimental: { variableAxis: { wdth: [[62, 125]] } }
@@ -493,7 +513,7 @@ export default function starpod(
               cssVariable: '--astro-font-young-serif',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400']
             }
           ],

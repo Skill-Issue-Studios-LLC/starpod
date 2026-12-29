@@ -158,6 +158,26 @@ export const LinkIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const ShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 14.5V4M8 7.5 12 3.6l4 3.9" />
+    <path d="M7.5 11H6.8A1.8 1.8 0 0 0 5 12.8v5.9a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-5.9a1.8 1.8 0 0 0-1.8-1.8h-.7" />
+  </Svg>
+);
+
+export const ClockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.2V12l3.2 2" />
+  </Svg>
+);
+
+export const CheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m5 12.8 4.4 4.4L19 7.6" />
+  </Svg>
+);
+
 export const VideoIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect height="11" rx="2" width="13" x="2.5" y="6.5" />
@@ -212,17 +232,6 @@ export const NextIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5.5 5.6v12.8a.7.7 0 0 0 1.1.6l9-6.4a.7.7 0 0 0 0-1.2l-9-6.4a.7.7 0 0 0-1.1.6Z" fill="currentColor" stroke="none" />
     <path d="M19 5.5v13" />
-  </Svg>
-);
-
-export const GripIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="9" cy="6.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="6.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="9" cy="12" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="12" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="9" cy="17.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="17.5" fill="currentColor" r="1.4" stroke="none" />
   </Svg>
 );
 

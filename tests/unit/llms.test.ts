@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  formatDuration,
   formatDate,
   cleanTranscript,
-  truncateDescription,
   htmlToMarkdown,
   generateLlmsTxt,
   generateEpisodeMarkdown,
@@ -14,10 +12,16 @@ import {
   generateDeveloperResourcesSection,
   generateHomeMarkdown,
   generateContactMarkdown,
-  generateLlmsFullTxt
+  generateLlmsFullTxt,
+  generateHowToCiteSection,
+  linkTranscriptTimes,
+  transcriptCoverage
 } from 'starpod/src/lib/llms';
+import type { EpisodeRecord } from 'starpod/src/lib/episode-record';
 import type { Episode, Show } from 'starpod/src/lib/rss';
+import { formatClock } from 'starpod/src/lib/seek-chip.mjs';
 import type { StarpodConfig } from 'starpod/src/utils/config';
+import { truncate } from 'starpod/src/utils/truncate';
 
 const host = vi.hoisted(() => ({ vercel: false }));
 vi.mock('virtual:starpod/config', () => ({
@@ -26,23 +30,30 @@ vi.mock('virtual:starpod/config', () => ({
   }
 }));
 
+const credit = (name: string, isHost: boolean) => ({ id: name, img: null, isHost, name });
+const transcriptOf = (text: string): EpisodeRecord['transcript'] => ({
+  from: 'feed',
+  paragraphs: [{ text }],
+  text
+});
+
 describe('LLM Utilities', () => {
-  describe('formatDuration', () => {
+  describe('formatClock', () => {
     it('formats seconds to MM:SS when less than an hour', () => {
-      expect(formatDuration(125)).toBe('2:05');
-      expect(formatDuration(60)).toBe('1:00');
-      expect(formatDuration(0)).toBe('0:00');
+      expect(formatClock(125)).toBe('2:05');
+      expect(formatClock(60)).toBe('1:00');
+      expect(formatClock(0)).toBe('0:00');
     });
 
     it('formats seconds to HH:MM:SS when an hour or more', () => {
-      expect(formatDuration(3661)).toBe('1:01:01');
-      expect(formatDuration(3600)).toBe('1:00:00');
-      expect(formatDuration(7384)).toBe('2:03:04');
+      expect(formatClock(3661)).toBe('1:01:01');
+      expect(formatClock(3600)).toBe('1:00:00');
+      expect(formatClock(7384)).toBe('2:03:04');
     });
 
     it('handles edge cases', () => {
-      expect(formatDuration(59)).toBe('0:59');
-      expect(formatDuration(3599)).toBe('59:59');
+      expect(formatClock(59)).toBe('0:59');
+      expect(formatClock(3599)).toBe('59:59');
     });
   });
 
@@ -102,28 +113,60 @@ describe('LLM Utilities', () => {
     });
   });
 
-  describe('truncateDescription', () => {
+  describe('linkTranscriptTimes', () => {
+    const page = 'https://podcast.example.com/my-episode';
+
+    it('links the first time of each minute and leaves the rest alone', () => {
+      const text = '[00:00:05] One\n\n[00:00:40] Two\n\n[00:01:10] Three';
+
+      expect(linkTranscriptTimes(text, page)).toBe(
+        `[00:00:05](${page}?t=5) One\n\n[00:00:40] Two\n\n[00:01:10](${page}?t=70) Three`
+      );
+    });
+
+    it('reads [MM:SS] as minutes and seconds', () => {
+      expect(linkTranscriptTimes('[12:34] Said', page)).toBe(
+        `[12:34](${page}?t=754) Said`
+      );
+    });
+
+    it('leaves a transcript with no times untouched', () => {
+      expect(linkTranscriptTimes('Just words.', page)).toBe('Just words.');
+    });
+  });
+
+  describe('transcriptCoverage', () => {
+    it('says how many episodes have one', () => {
+      expect(transcriptCoverage(3, 10)).toBe('3 of the 10 episodes have a transcript.');
+      expect(transcriptCoverage(10, 10)).toBe('All 10 episodes have a transcript.');
+      expect(transcriptCoverage(1, 1)).toBe('The one episode has a transcript.');
+      expect(transcriptCoverage(0, 10)).toBe('No episode has a transcript yet.');
+      expect(transcriptCoverage(0, 0)).toBe('The show has no episodes yet.');
+    });
+  });
+
+  describe('truncate', () => {
     it('truncates text longer than specified length', () => {
       const text = 'This is a long description that needs to be truncated';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result.length).toBeLessThanOrEqual(23); // 20 + '...'
       expect(result).toContain('...');
     });
 
     it('cuts at a word boundary, on one line', () => {
       const text = 'This is a long\ndescription that needs to be truncated';
-      expect(truncateDescription(text, 20)).toBe('This is a long...');
+      expect(truncate(text, 20)).toBe('This is a long...');
     });
 
     it('returns original text if shorter than length', () => {
       const text = 'Short text';
-      const result = truncateDescription(text, 50);
+      const result = truncate(text, 50);
       expect(result).toBe(text);
     });
 
     it('removes HTML tags before truncating', () => {
       const text = '<p>This is <strong>HTML</strong> content</p>';
-      const result = truncateDescription(text, 20);
+      const result = truncate(text, 20);
       expect(result).not.toContain('<p>');
       expect(result).not.toContain('<strong>');
     });
@@ -138,10 +181,51 @@ describe('LLM Utilities', () => {
       expect(result).toContain('Second paragraph');
     });
 
-    it('preserves links with href', () => {
-      const html = '<a href="https://example.com">Click here</a>';
-      const result = htmlToMarkdown(html);
-      expect(result).toContain('example.com');
+    it('writes a link as markdown, so a reader can follow it', () => {
+      const html = '<p>See <a href="https://example.com/x">Click here</a> now</p>';
+
+      expect(htmlToMarkdown(html)).toBe('See [Click here](https://example.com/x) now');
+    });
+
+    it('wraps an address that would end the link early', () => {
+      const html = '<a href="https://example.com/a(b)">Paren</a>';
+
+      expect(htmlToMarkdown(html)).toBe('[Paren](<https://example.com/a(b)>)');
+    });
+
+    it('keeps the text of a link that has no address', () => {
+      expect(htmlToMarkdown('<a>No address</a>')).toBe('No address');
+    });
+
+    it('names a link that wraps only an image by its address', () => {
+      const html = '<a href="https://example.com/x"><img src="t.jpg" alt="Art"></a>';
+
+      expect(htmlToMarkdown(html)).toBe(
+        '[https://example.com/x](https://example.com/x)'
+      );
+    });
+
+    it('escapes a bracket in link text that would end the link early', () => {
+      const html = '<a href="https://example.com/x">Read [this] now</a>';
+
+      expect(htmlToMarkdown(html)).toBe(
+        '[Read \\[this\\] now](https://example.com/x)'
+      );
+    });
+
+    it('keeps a query that spells an entity, and leaves the rest alone', () => {
+      expect(htmlToMarkdown('<a href="https://example.com/?x=1&amp;copy;=2">Next</a>')).toBe(
+        '[Next](https://example.com/?x=1\\&copy;=2)'
+      );
+      expect(htmlToMarkdown('<a href="https://example.com/?x=1&amp;b=2">Next</a>')).toBe(
+        '[Next](https://example.com/?x=1&b=2)'
+      );
+    });
+
+    it('escapes a backslash that would undo the end of the link', () => {
+      expect(htmlToMarkdown('<a href="https://example.com/x">C:\\</a>')).toBe(
+        '[C:\\\\](https://example.com/x)'
+      );
     });
 
     it('removes images', () => {
@@ -219,6 +303,30 @@ describe('LLM Utilities', () => {
       expect(result).toContain('episode-1.html.md');
     });
 
+    it('links to where listeners can support the show, as plain words', () => {
+      const funding = { label: 'Join [the] club', url: 'https://example.com/join' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join \\[the\\] club](https://example.com/join)\n'
+      );
+    });
+
+    it('keeps the whole address of a support link with parentheses', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join(us)?a=)' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join\\(us\\)?a=\\))\n'
+      );
+    });
+
+    it('keeps a support link whose query would read as an entity', () => {
+      const funding = { label: 'Join', url: 'https://example.com/join?a=1&b=2&copy;=3' };
+
+      expect(generateLlmsTxt({ ...mockShow, funding }, [], mockConfig)).toContain(
+        '- [Join](https://example.com/join?a=1&b=2\\&copy;=3)\n'
+      );
+    });
+
     it('uses site URL when provided', () => {
       const siteUrl = new URL('https://podcast.example.com');
       const result = generateLlmsTxt(
@@ -286,6 +394,29 @@ describe('LLM Utilities', () => {
     });
   });
 
+  describe('generateHowToCiteSection', () => {
+    const mockShow: Show = {
+      title: 'Test Podcast',
+      description: 'A test podcast',
+      image: 'https://example.com/image.jpg',
+      link: 'https://example.com'
+    };
+
+    it('names the moment link a citation needs', () => {
+      const siteUrl = new URL('https://podcast.example.com');
+      const result = generateHowToCiteSection(mockShow, siteUrl);
+
+      expect(result).toContain('## How to Cite');
+      expect(result).toContain('https://podcast.example.com/EPISODE-SLUG?t=754');
+    });
+
+    it('promises a time only on the transcript paragraphs that have one', () => {
+      const result = generateHowToCiteSection(mockShow);
+
+      expect(result).toContain('every transcript paragraph that has one');
+    });
+  });
+
   describe('generateDeveloperResourcesSection', () => {
     const mockShow: Show = {
       title: 'Test Podcast',
@@ -329,16 +460,11 @@ describe('LLM Utilities', () => {
       link: 'https://example.com'
     };
 
-    const mockConfig: StarpodConfig = {
-      blurb: 'Test blurb',
-      description: 'Test description',
-      hosts: [
-        { name: 'Host One', bio: 'Bio', img: 'host.jpg' },
-        { name: 'Host Two', bio: 'Bio 2', img: 'host2.jpg' }
-      ],
-      platforms: {},
-      rssFeed: 'https://example.com/rss.xml'
-    };
+    const people = [credit('Host One', true), credit('Host Two', true)];
+    const withGuests = (...names: Array<string>) => [
+      ...people,
+      ...names.map((name) => credit(name, false))
+    ];
 
     const mockEpisode: Episode = {
       id: 'ep1',
@@ -351,9 +477,10 @@ describe('LLM Utilities', () => {
       episodeNumber: '42',
       audio: { src: 'https://example.com/ep.mp3', type: 'audio/mpeg' }
     };
+    const record: EpisodeRecord = { episode: mockEpisode, people, transcript: null };
 
     it('generates episode markdown with all metadata', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).toContain('# Episode 42: Test Episode');
       expect(result).toContain('**Show**: Test Podcast');
@@ -363,15 +490,104 @@ describe('LLM Utilities', () => {
       expect(result).toContain('**Episode Number**: 42');
     });
 
+    describe('with a citation', () => {
+      const page = 'https://podcast.example.com/test-episode';
+      const cite = {
+        page,
+        personUrl: (id: string) =>
+          id === 'Host One' ? 'https://podcast.example.com/people/host-one' : undefined,
+        chapters: {
+          chapters: [
+            { start: 0, title: 'Cold open' },
+            { start: 754, title: 'The main thing' }
+          ],
+          notes: '<p>Notes without the chapter list</p>'
+        }
+      };
+
+      it('names the episode page a quote should credit', () => {
+        expect(generateEpisodeMarkdown(record, mockShow, cite)).toContain(
+          `**Episode page**: ${page}`
+        );
+      });
+
+      it('links each person who has a page', () => {
+        expect(generateEpisodeMarkdown(record, mockShow, cite)).toContain(
+          '## Hosts\n\n[Host One](https://podcast.example.com/people/host-one), Host Two\n'
+        );
+      });
+
+      it('lists the chapters, each linked to its moment', () => {
+        const result = generateEpisodeMarkdown(record, mockShow, cite);
+
+        expect(result).toContain(`- [0:00](${page}?t=0) Cold open\n`);
+        expect(result).toContain(`- [12:34](${page}?t=754) The main thing\n`);
+        expect(result).toContain('Notes without the chapter list');
+      });
+
+      it('times the transcript and says how to cite a line of it', () => {
+        const transcript = transcriptOf('[00:00:05] One\n\n[00:02:00] Two');
+        const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow, cite);
+
+        expect(result).toContain(`${page}?t=`);
+        expect(result).toContain(`[00:00:05](${page}?t=5) One`);
+        expect(result).toContain(`[00:02:00](${page}?t=120) Two`);
+        expect(result).toContain(
+          'Each paragraph names the `[HH:MM:SS]` it is spoken at.'
+        );
+      });
+
+      it('promises a time on no paragraph of a transcript that has none', () => {
+        const transcript = transcriptOf('One thing.\n\nAnother thing.');
+        const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow, cite);
+
+        expect(result).toContain('## Transcript\n\nOne thing.\n\nAnother thing.\n');
+        expect(result).not.toContain('HH:MM:SS');
+      });
+
+      it('promises a time on some paragraphs when only some have one', () => {
+        const transcript = transcriptOf('[00:00:05] One\n\nTwo, said later.');
+        const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow, cite);
+
+        expect(result).toContain(
+          'Some paragraphs name the `[HH:MM:SS]` they are spoken at.'
+        );
+      });
+
+      it('has no chapters section when the episode has none', () => {
+        const result = generateEpisodeMarkdown(record, mockShow, {
+          page,
+          chapters: { chapters: [], notes: mockEpisode.content }
+        });
+
+        expect(result).not.toContain('## Chapters');
+      });
+    });
+
+    it('takes no record that leaves out its people', () => {
+      // @ts-expect-error A page can't forget who is on the episode.
+      const forgetful: EpisodeRecord = { episode: mockEpisode, transcript: null };
+
+      expect(forgetful).not.toHaveProperty('people');
+    });
+
     it('includes host names', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).toContain('## Hosts');
       expect(result).toContain('Host One, Host Two');
     });
 
+    it('has no hosts section when the episode names none', () => {
+      const guest = { ...record, people: [credit('Casey Archer', false)] };
+      const result = generateEpisodeMarkdown(guest, mockShow);
+
+      expect(result).not.toContain('## Hosts');
+      expect(result).toContain('**Episode Number**: 42\n\n## Guests\n\n- Casey Archer\n');
+    });
+
     it('converts HTML content to markdown', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).toContain('## Description');
       expect(result).not.toContain('<p>');
@@ -379,27 +595,22 @@ describe('LLM Utilities', () => {
     });
 
     it('includes audio link', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).toContain('## Audio');
       expect(result).toContain('https://example.com/ep.mp3');
     });
 
     it('includes transcript when provided', () => {
-      const transcript = '**Speaker:** This is a transcript';
-      const result = generateEpisodeMarkdown(
-        mockEpisode,
-        mockShow,
-        mockConfig,
-        transcript
-      );
+      const transcript = transcriptOf('**Speaker:** This is a transcript');
+      const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow);
 
       expect(result).toContain('## Transcript');
       expect(result).toContain('This is a transcript');
     });
 
     it('shows not available message when no transcript', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).toContain('## Transcript');
       expect(result).toContain('Transcript not available');
@@ -407,11 +618,8 @@ describe('LLM Utilities', () => {
 
     it('lists the guests', () => {
       const result = generateEpisodeMarkdown(
-        mockEpisode,
-        mockShow,
-        mockConfig,
-        undefined,
-        ['Casey Archer', 'Devon\n  Ray']
+        { ...record, people: withGuests('Casey Archer', 'Devon\n  Ray') },
+        mockShow
       );
 
       expect(result).toContain('## Guests\n\n- Casey Archer\n- Devon Ray\n');
@@ -419,11 +627,8 @@ describe('LLM Utilities', () => {
 
     it('writes each guest as one line of literal text', () => {
       const result = generateEpisodeMarkdown(
-        mockEpisode,
-        mockShow,
-        mockConfig,
-        undefined,
-        ['# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>']
+        { ...record, people: withGuests('# Sam *the* [Dev](x)', '1. Pat_Lee', '- Kim <b>') },
+        mockShow
       );
 
       expect(result).toContain(
@@ -432,16 +637,15 @@ describe('LLM Utilities', () => {
     });
 
     it('has no guests section without guests', () => {
-      const result = generateEpisodeMarkdown(mockEpisode, mockShow, mockConfig);
+      const result = generateEpisodeMarkdown(record, mockShow);
 
       expect(result).not.toContain('## Guests');
     });
 
     it('calls a bonus a bonus episode', () => {
       const result = generateEpisodeMarkdown(
-        { ...mockEpisode, episodeNumber: 'Bonus' },
-        mockShow,
-        mockConfig
+        { ...record, episode: { ...mockEpisode, episodeNumber: 'Bonus' } },
+        mockShow
       );
 
       expect(result).toContain('# Bonus episode: Test Episode');
@@ -449,9 +653,8 @@ describe('LLM Utilities', () => {
 
     it('gives an unnumbered episode its title and no number', () => {
       const result = generateEpisodeMarkdown(
-        { ...mockEpisode, episodeNumber: undefined },
-        mockShow,
-        mockConfig
+        { ...record, episode: { ...mockEpisode, episodeNumber: undefined } },
+        mockShow
       );
 
       expect(result).toMatch(/^# Test Episode\n/);
@@ -572,7 +775,9 @@ describe('LLM Utilities', () => {
       const result = generateForLlmsMarkdown(
         mockShow,
         mockEpisodes,
-        mockConfig
+        mockConfig,
+        undefined,
+        1
       );
 
       expect(result).toContain('# Test Podcast - Guide for AI Assistants');
@@ -585,11 +790,34 @@ describe('LLM Utilities', () => {
       expect(result).toContain('## RSS Feed');
     });
 
+    it('says how to cite in the same words as llms.txt', () => {
+      const section = generateHowToCiteSection(mockShow, undefined);
+
+      expect(
+        generateForLlmsMarkdown(mockShow, mockEpisodes, mockConfig, undefined, 1)
+      ).toContain(section);
+    });
+
+    it('offers no transcript to read when the show has none', () => {
+      const result = generateForLlmsMarkdown(
+        mockShow,
+        mockEpisodes,
+        mockConfig,
+        undefined,
+        0
+      );
+
+      expect(result).toContain('No episode has a transcript yet.');
+      expect(result).not.toContain('Each one is in');
+    });
+
     it('includes host information with all links', () => {
       const result = generateForLlmsMarkdown(
         mockShow,
         mockEpisodes,
-        mockConfig
+        mockConfig,
+        undefined,
+        1
       );
 
       expect(result).toContain('### Host One');
@@ -603,11 +831,53 @@ describe('LLM Utilities', () => {
       const result = generateForLlmsMarkdown(
         mockShow,
         mockEpisodes,
-        mockConfig
+        mockConfig,
+        undefined,
+        1
       );
 
       expect(result).toContain('**Total Episodes**: 1');
       expect(result).toContain('**Average Episode Duration**:');
+    });
+
+    it('says how many episodes really have a transcript', () => {
+      const coverage = (count: number) =>
+        generateForLlmsMarkdown(mockShow, mockEpisodes, mockConfig, undefined, count);
+
+      expect(coverage(1)).toContain('The one episode has a transcript.');
+      expect(coverage(0)).toContain('No episode has a transcript yet.');
+      expect(coverage(1)).not.toContain('many episodes');
+    });
+
+    it('says how to cite the show', () => {
+      const result = generateForLlmsMarkdown(
+        mockShow,
+        mockEpisodes,
+        mockConfig,
+        undefined,
+        1
+      );
+
+      expect(result).toContain('## How to Cite');
+      expect(result).toContain('?t=754');
+    });
+
+    it('gives a publishing frequency only where the dates have one', () => {
+      const frequency = (...days: Array<string>) =>
+        generateForLlmsMarkdown(
+          mockShow,
+          days.map((day) => ({ ...mockEpisodes[0]!, published: Date.parse(day) })),
+          mockConfig,
+          undefined,
+          0
+        ).match(/Frequency\*\*: (.*)/)?.[1];
+
+      expect(frequency('2024-01-01', '2024-01-01')).toBeUndefined();
+      expect(frequency('2024-01-15', '2024-01-08', '2024-01-01')).toBe(
+        'Approximately 1.5 episodes per week'
+      );
+      // Some feeds list the oldest first.
+      expect(frequency('2024-01-01', '2024-01-15')).toBe('Approximately 1.0 episodes per week');
     });
   });
 
@@ -785,18 +1055,29 @@ describe('LLM Utilities', () => {
       episodeNumber: number,
       audio: { src: `https://example.com/${number}.mp3`, type: 'audio/mpeg' }
     });
-    const episodes = [
-      episode('2', '2024-02-01T12:00:00Z'),
-      episode('1', '2024-01-01T12:00:00Z')
+    const records: Array<EpisodeRecord> = [
+      {
+        episode: episode('2', '2024-02-01T12:00:00Z'),
+        people: [credit('Guest Host', true), credit('Grace Hopper', false)],
+        transcript: transcriptOf('Words said.')
+      },
+      { episode: episode('1', '2024-01-01T12:00:00Z'), people: [], transcript: null }
     ];
     const site = new URL('https://podcast.example.com');
-    const result = generateLlmsFullTxt(
-      show,
-      episodes,
-      config,
-      new Set(['episode-2']),
-      site
-    );
+    const result = generateLlmsFullTxt(show, records, config, site);
+
+    it("links each person to their page and each episode to its own", () => {
+      const linked = generateLlmsFullTxt(show, records, config, site, (id) =>
+        id === 'Grace Hopper' ? 'https://podcast.example.com/people/grace-hopper' : undefined
+      );
+
+      expect(linked).toContain(
+        '- [Grace Hopper](https://podcast.example.com/people/grace-hopper)'
+      );
+      expect(linked).toContain('**Episode page**: https://podcast.example.com/episode-2');
+      // Someone with no page of their own stays a plain name.
+      expect(linked).toContain('## Hosts\n\nGuest Host\n');
+    });
 
     it('starts with the llms.txt header and no recent-episodes list', () => {
       expect(result.startsWith(generateLlmsTxt(show, [], config, site))).toBe(
@@ -806,8 +1087,10 @@ describe('LLM Utilities', () => {
     });
 
     it('includes every episode markdown twin in the order given', () => {
-      for (const ep of episodes) {
-        const twin = generateEpisodeMarkdown(ep, show, config);
+      for (const record of records) {
+        const twin = generateEpisodeMarkdown(record, show, {
+          page: `${site.origin}/${record.episode.episodeSlug}`
+        });
         expect(result).toContain(
           twin.slice(0, twin.lastIndexOf('## Transcript'))
         );
@@ -818,26 +1101,8 @@ describe('LLM Utilities', () => {
       expect(result).toContain('Show notes 1');
     });
 
-    it('names each episode\'s guests, as its markdown twin does', () => {
-      const withGuests = generateLlmsFullTxt(
-        show,
-        episodes,
-        config,
-        new Set(),
-        site,
-        new Map([['episode-2', ['Grace Hopper']]])
-      );
-      const twin = generateEpisodeMarkdown(
-        episodes[0],
-        show,
-        config,
-        undefined,
-        ['Grace Hopper']
-      );
-      expect(withGuests).toContain(
-        twin.slice(0, twin.lastIndexOf('## Transcript'))
-      );
-      expect(withGuests).toContain('Grace Hopper');
+    it("names each episode's own people", () => {
+      expect(result).toContain('## Hosts\n\nGuest Host\n\n## Guests\n\n- Grace Hopper\n');
     });
 
     it('links transcripts instead of including them', () => {
@@ -845,6 +1110,7 @@ describe('LLM Utilities', () => {
         '[Full transcript](https://podcast.example.com/episode-2.html.md)'
       );
       expect(result).not.toContain('episode-1.html.md)');
+      expect(result).not.toContain('Words said.');
       expect(result.match(/Transcript not available/g)).toHaveLength(1);
     });
 

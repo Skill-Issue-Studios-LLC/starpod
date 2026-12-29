@@ -1,5 +1,5 @@
 import { featured, guests } from '../fixture-site/feed/episodes';
-import { expect, test } from './fixture';
+import { expect, rendered, test } from './fixture';
 
 const { firstTimer, sections } = featured;
 
@@ -67,6 +67,29 @@ test("an episode's section links scroll under the tab bar", async ({ page }) => 
   ).toEqual([true, true, true]);
 });
 
+test("a long turn's timestamp never covers its words", async ({ page }) => {
+  await page.goto(sections.path);
+  const turn = page.locator('.transcript .ep-turn').first();
+  // The fixture's turns are short: make one as long as a monologue.
+  await turn.evaluate((el) => {
+    el.dataset.long = '';
+    el.querySelector('.ep-turn-text')!.textContent = 'Words upon words. '.repeat(60);
+    scrollBy({
+      top: el.getBoundingClientRect().top - innerHeight / 4,
+      behavior: 'instant'
+    });
+  });
+  for (let step = 0; step < 8; step++) {
+    const [head, words] = await Promise.all([
+      turn.locator('.ep-turn-head').boundingBox(),
+      turn.locator('.ep-turn-text').boundingBox()
+    ]);
+    expect(head!.y + head!.height).toBeLessThanOrEqual(words!.y);
+    await page.evaluate(() => scrollBy({ top: 40, behavior: 'instant' }));
+    await rendered(page);
+  }
+});
+
 test('the chip row fades at the edge it scrolls toward', async ({ page }) => {
   await page.goto('/');
   const chips = page.locator('.xp-chips');
@@ -88,6 +111,86 @@ test('the chip row fades at the edge it scrolls toward', async ({ page }) => {
   );
   await expect.poll(() => fade('::after')).toBe(0);
   await expect.poll(() => fade('::before')).toBe(1);
+});
+
+// The panel grows out of the tab at the bottom of the screen, where the
+// keyboard opens. iOS scrolls the page to a field focused down there, which
+// leaves the open panel off the top. No engine here has a keyboard to show
+// that, so this checks where the field is each time it is focused.
+test('search focuses its field in its open place, not on the tab', async ({
+  page
+}) => {
+  await page.goto('/');
+  await page.waitForSelector(
+    'astro-island[component-url*="SearchDialog"]:not([ssr])',
+    { state: 'attached' }
+  );
+  await page.evaluate(() => {
+    const seen = window as Window & { focusedAt?: number[] };
+    seen.focusedAt = [];
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (this.matches('.sp-box input')) {
+        seen.focusedAt!.push(this.getBoundingClientRect().top);
+      }
+      focus.call(this, options);
+    };
+  });
+  await page.locator('.tabbar [data-search-trigger]').click();
+  const field = page.getByPlaceholder('Search episodes');
+  await expect(field).toBeFocused();
+  await page
+    .locator('.sp-box')
+    .evaluate((box) =>
+      Promise.all(box.getAnimations().map((animation) => animation.finished))
+    );
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const { top, focusedAt } = await field.evaluate((input) => ({
+    top: input.getBoundingClientRect().top,
+    focusedAt: (window as Window & { focusedAt?: number[] }).focusedAt!
+  }));
+  expect(focusedAt.length).toBeGreaterThan(0);
+  for (const at of focusedAt) expect(Math.abs(at - top)).toBeLessThan(1);
+});
+
+test('search rises straight up from the tab bar, and fades away', async ({
+  page
+}) => {
+  await page.goto('/');
+  await page.waitForSelector(
+    'astro-island[component-url*="SearchDialog"]:not([ssr])',
+    { state: 'attached' }
+  );
+  const boxes = await page.evaluate(async () => {
+    document
+      .querySelector<HTMLElement>('.tabbar [data-search-trigger]')!
+      .click();
+    const seen: Array<{ left: number; top: number; width: number }> = [];
+    const start = performance.now();
+    while (performance.now() - start < 800) {
+      await new Promise(requestAnimationFrame);
+      const box = document.querySelector('.sp-box');
+      if (box) {
+        const { left, top, width } = box.getBoundingClientRect();
+        seen.push({ left, top, width });
+      }
+    }
+    return seen;
+  });
+  const rest = boxes.at(-1)!;
+  for (const { left, top, width } of boxes) {
+    expect(left).toBeCloseTo(rest.left, 0);
+    expect(width).toBeCloseTo(rest.width, 0);
+    expect(top - rest.top).toBeGreaterThan(-1);
+    expect(top - rest.top).toBeLessThan(17);
+  }
+  await expect(page.locator('.sp-box')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sp-pal')).toHaveCount(0);
+  // And it opens again.
+  await page.locator('.tabbar [data-search-trigger]').click();
+  await expect(page.getByPlaceholder('Search episodes')).toBeFocused();
+  await expect(page.locator('.sp-box')).toHaveCSS('opacity', '1');
 });
 
 test.describe('on a touch screen', () => {

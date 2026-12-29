@@ -1,4 +1,4 @@
-import { createPolar, webhooks } from '@polar-sh/sdk/2026-10';
+import { createPolar, errors, webhooks } from '@polar-sh/sdk/2026-10';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';
@@ -41,7 +41,7 @@ export type Subscriptions = {
   list(query: {
     metadata: { showId: string };
     product_id: string;
-    status: (Live | 'paused')[];
+    status?: (Live | 'paused')[];
     limit: number;
   }): Promise<{ items: PolarSubscription[] }>;
 };
@@ -51,6 +51,8 @@ type PolarSubscription = {
   started_at: string | null;
   created_at: string;
   modified_at: string | null;
+  cancel_at_period_end?: boolean;
+  checkout_id?: string | null;
   metadata?: Record<string, unknown>;
 };
 
@@ -58,6 +60,23 @@ type PolarSubscription = {
 const LIVE = ['active', 'trialing', 'past_due'] as const;
 type Live = (typeof LIVE)[number];
 const isLive = (status: string): status is Live => (LIVE as readonly string[]).includes(status);
+
+const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
+
+/** What a subscription, as it stands, says of the plan. */
+export function changesOf(s: PolarSubscription): PlanEvent[] {
+  const seen = { subscriptionId: s.id, at: changed(s) };
+  if (s.status === 'paused') return [{ type: 'paused', ...seen }];
+  if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
+  return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
+}
+
+/**
+ * Checkout metadata that says a show has one checkout at a time, copied onto
+ * the subscription. One without it was sold before that was so, and is never
+ * canceled for being a show's second.
+ */
+const ONLY_ONE = { onlyOne: 'yes' };
 
 /**
  * Webhooks arrive late and out of order, and a show can hold more than one
@@ -98,21 +117,17 @@ async function currentChange(
     subscriptions.get(subscriptionId),
     subscriptions.list({ metadata: { showId }, product_id: productId, status: [...LIVE, 'paused'], limit: 100 })
   ]);
-  const changed = (s: EventSubscription | PolarSubscription) => Date.parse(s.modified_at ?? s.created_at);
   const own = changed(found) > changed(event) ? found : { ...found, status: event.status, modified_at: event.modified_at };
   const since = (s: PolarSubscription) => Date.parse(s.started_at ?? s.created_at);
   const newestFirst = [own, ...items.filter((s) => s.id !== own.id && sameOwner(s))].sort((a, b) => since(b) - since(a));
   const current = newestFirst.find((s) => isLive(s.status)) ?? newestFirst.find((s) => s.status === 'paused');
-  const changesOf = (s: PolarSubscription): PlanEvent[] => {
-    const seen = { subscriptionId: s.id, at: changed(s) };
-    if (s.status === 'paused') return [{ type: 'paused', ...seen }];
-    if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
-    return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
-  };
   const changes = [...changesOf(own), ...(current && current !== own ? changesOf(current) : [])];
   const boughtBy = current?.metadata?.ownerId;
   return { showId, ownerId, subscriptionId, changes, ...(typeof boughtBy === 'string' ? { boughtBy } : {}) };
 }
+
+/** How long a payment may still be under way once its checkout's time is up. */
+const LAST_PAYMENT_MS = 60 * 60_000;
 
 /** "Starpod Standard", $19 a month, in Skill Issue Studios' Polar organizations. */
 const STANDARD_PRODUCT = {
@@ -140,9 +155,35 @@ export function polarBilling(options: {
         customer_email: email,
         success_url: successUrl,
         return_url: cancelUrl,
-        metadata: { showId, ownerId }
+        metadata: { showId, ownerId, ...ONLY_ONE }
       });
-      return { id: checkout.id, url: checkout.url };
+      return { id: checkout.id, url: checkout.url, expiresAt: Date.parse(checkout.expires_at) };
+    },
+
+    async checkoutState({ id, expiresAt }) {
+      const now = Date.now();
+      const longOver = now >= expiresAt + LAST_PAYMENT_MS;
+      const unpaid = now < expiresAt ? 'payable' : 'over';
+      const maybeBeingPaid = unpaid === 'over' && !longOver ? 'taken' : unpaid;
+      try {
+        const { status } = await polar.checkouts.get(id, { timeout: 10 });
+        if (status === 'succeeded') return 'taken';
+        if (status === 'confirmed') return maybeBeingPaid;
+        return status === 'open' ? unpaid : 'over';
+      } catch (error) {
+        // The replica Polar answers from may not have it, so nothing says it wasn't being paid.
+        if (error instanceof errors.ResourceNotFound) return maybeBeingPaid;
+        if (longOver) return 'over';
+        throw error;
+      }
+    },
+
+    async boughtWith(showId, { id }) {
+      const product = STANDARD_PRODUCT[options.environment];
+      const { items } = await subscriptions.list({ metadata: { showId }, product_id: product, limit: 100 });
+      // The checkout's own subscription_id only names one it upgrades.
+      const sold = items.find((s) => s.checkout_id === id);
+      return sold ? currentChange(subscriptions, product, v.parse(SubscriptionEvent.entries.data, sold)) : null;
     },
 
     async parseWebhook(request) {
@@ -173,6 +214,18 @@ export function polarBilling(options: {
       const { customer_id, customer } = await polar.subscriptions.get(subscriptionId);
       if (customer.email?.toLowerCase() !== email.toLowerCase()) return null;
       return (await polar.customerSessions.create({ customer_id, return_url: returnUrl })).customer_portal_url;
+    },
+
+    async readSubscriptions(ids) {
+      const found = await Promise.all(ids.map((id) => subscriptions.get(id)));
+      return found.map((s) => ({
+        id: s.id,
+        ownerId: typeof s.metadata?.ownerId === 'string' ? s.metadata.ownerId : undefined,
+        boughtAt: Date.parse(s.created_at),
+        willBill: (isLive(s.status) || s.status === 'paused') && !s.cancel_at_period_end,
+        revocableAsSecond: s.metadata?.onlyOne === ONLY_ONE.onlyOne,
+        changes: changesOf(s)
+      }));
     },
 
     async revokeSubscription(subscriptionId) {

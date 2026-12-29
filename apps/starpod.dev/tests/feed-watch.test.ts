@@ -120,7 +120,7 @@ async function published(id: string, feed: Partial<Feed> = {}) {
   return {
     host: hosted.get(url)!,
     show: async () => (await store.getShow(id))!,
-    plan: (plan: Plan) => store.updateShow(id, { plan })
+    plan: (plan: Plan) => store.changePlan(id, () => plan)
   };
 }
 
@@ -292,7 +292,7 @@ test('a failing rebuild from before edits counted keeps its place in the waits',
   expect([await hourly(), await hourly(), await hourly()]).toEqual([['waiting'], ['waiting'], []]);
   const [failed] = await store.deploymentsOf('waiting');
   if (failed.state !== 'error' || !failed.failed) throw new Error('not a failed rebuild');
-  await store.saveDeployment('waiting', { ...failed, failed: { ...failed.failed, fingerprint: 'ep-2:2' } });
+  await store.moveDeployment(failed.id, 'error', { ...failed, failed: { ...failed.failed, fingerprint: 'ep-2:2' } });
   const { feed } = await show();
   await store.updateShow('waiting', { feed: { ...feed, fingerprint: 'ep-1:1' } });
   expect([await hourly(), await hourly(), await hourly(), await hourly()]).toEqual([['waiting'], [], [], []]);

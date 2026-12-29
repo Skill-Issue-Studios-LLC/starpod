@@ -1,8 +1,10 @@
-import type { Person, PodcastSeries, WithContext } from 'schema-dts';
+import type { Clip, Person, PodcastSeries, WebSite, WithContext } from 'schema-dts';
 
 import type { Host, StarpodConfig } from '../utils/config';
 import { episodeLabel } from '../utils/episode-label';
 import { truncate } from '../utils/truncate';
+import type { Chapter } from './chapters';
+import { momentUrl } from './moment';
 import type { Episode, Show } from './rss';
 
 /** How long a search result's description may run before it is cut. */
@@ -36,9 +38,33 @@ export function isoDuration(seconds: number): string | undefined {
   return `PT${Math.floor(whole / 60)}M${whole % 60}S`;
 }
 
+/**
+ * An episode's chapters as the key moments of its video or audio, in whole
+ * seconds, without one that starts and ends within the same second.
+ */
+export function chapterClips(
+  chapters: Array<Chapter>,
+  duration: number,
+  page: URL | string
+): Array<Clip> {
+  return chapters.flatMap(({ start, title }, i) => {
+    const end = chapters[i + 1]?.start ?? (duration || undefined);
+    const startOffset = Math.floor(start);
+    const endOffset = end === undefined ? undefined : Math.floor(end);
+    return endOffset === startOffset
+      ? []
+      : [{ '@type': 'Clip', name: title, startOffset, endOffset, url: momentUrl(page, { start }) }];
+  });
+}
+
 /** The one `@id` every page gives the show. */
 export function seriesId(site: URL | string | undefined): string {
   return `${new URL('/', site).href}#series`;
+}
+
+/** The one `@id` every page gives whoever publishes the show. */
+export function publisherId(site: URL | string | undefined): string {
+  return `${new URL('/', site).href}#publisher`;
 }
 
 /**
@@ -86,7 +112,6 @@ export function seriesJsonLd(
     '@type': 'PodcastSeries',
     '@id': seriesId(site),
     name: show.title,
-    about: config.blurb,
     description: show.description,
     url: siteUrl,
     webFeed: config.rssFeed,
@@ -94,9 +119,40 @@ export function seriesJsonLd(
     author: config.hosts.map((host) => personOf(host.name, host)),
     publisher: {
       '@type': 'Organization',
+      '@id': publisherId(site),
       name: show.title,
       url: siteUrl
     },
+    // Only what the feed says the show is. `genre` takes the iTunes
+    // categories; nothing here guesses a topic the show never claimed.
+    ...(show.language ? { inLanguage: show.language } : {}),
+    ...(show.categories?.length ? { genre: show.categories } : {}),
     ...(sameAs.length ? { sameAs } : {})
+  };
+}
+
+/** The one `@id` every page gives the website itself. */
+export function websiteId(site: URL | string | undefined): string {
+  return `${new URL('/', site).href}#website`;
+}
+
+/**
+ * The site as a website whose subject is the show, so the two are one thing
+ * to a reader that follows `@id`s.
+ */
+export function siteJsonLd(
+  show: Show,
+  site: URL | string | undefined
+): WithContext<WebSite> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': websiteId(site),
+    url: new URL('/', site).href,
+    name: show.title,
+    description: show.description,
+    about: { '@id': seriesId(site) },
+    publisher: { '@id': publisherId(site) },
+    ...(show.language ? { inLanguage: show.language } : {})
   };
 }

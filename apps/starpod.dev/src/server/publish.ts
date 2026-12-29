@@ -9,15 +9,17 @@ import {
   domainsOf,
   getDeployment,
   getShow,
+  moveDeployment,
   nextBuildSeq,
   publishIfNewer,
+  recordedAs,
   recordSubmitted,
   renewLock,
   saveDeployment,
   updateShow
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
-import { readEpisodes } from './feed';
+import { readEpisodes, type EpisodeRead } from './feed';
 import { episodesIn, sameFingerprint } from './fingerprint';
 import { releaseLock, waitForLock } from './lock';
 import type { Deployment, FeedSnapshot, Publication, Show, ShowSettings } from './model';
@@ -104,7 +106,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     // building and holds the next preview until refreshDeployment finds it on
     // the host or ages it into a failure.
     if (refused(error)) {
-      await saveDeployment(show.id, {
+      await moveDeployment(reserved, 'building', {
         state: 'error',
         id: reserved,
         target: 'preview',
@@ -118,18 +120,22 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   return deployment;
 }
 
+type BuildOptions = { read?: (url: string) => Promise<EpisodeRead>; check?: () => Promise<void> };
+
 /**
  * Publishes the show: the given settings, the draft by default, or, given
  * `rebuilds` (the publication they came from, null for none recorded),
- * the published ones again for a new episode or address. `read` gives the
- * episodes of their feed. It needs a plan that may go live, and publishes
- * once the build is ready: see refreshDeployment.
+ * the published ones again for a new episode or address. It needs a plan
+ * that may go live, and publishes once the build is ready: see
+ * refreshDeployment. `read` gives the episodes of the settings' feed. `check`
+ * runs as the last thing before a rebuild is recorded, under the submit
+ * lock, and stops it by throwing.
  */
 export async function deploy(
   show: Show,
   settings: ShowSettings = show.draft,
   rebuilds?: Publication | null,
-  read = readEpisodes
+  { read = readEpisodes, check }: BuildOptions = {}
 ): Promise<Deployment> {
   const target = 'production';
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
@@ -169,6 +175,7 @@ export async function deploy(
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
       if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+      await check?.();
     }
     if (nowUrl !== url) {
       url = nowUrl;
@@ -226,14 +233,21 @@ const LOOKUP_AFTER_MS = 2 * 60_000;
 /** Another production build of the show is being submitted. */
 export class Busy extends Error {}
 
+/** One of limits.ts's caps was reached while the build was being prepared. */
+export class OverLimit extends Error {
+  constructor(readonly refusal: { message: string; retryAfterSeconds: number }) {
+    super(refusal.message);
+  }
+}
+
 /**
  * Rebuilds what is published, never the unpublished draft. Null when
  * nothing is published, or a newer publish is on its way or live.
  */
-export async function rebuildPublished(show: Show, read = readEpisodes): Promise<Deployment | null> {
+export async function rebuildPublished(show: Show, options?: BuildOptions): Promise<Deployment | null> {
   if (!show.published) return null;
   try {
-    return await deploy(show, show.published, show.publication, read);
+    return await deploy(show, show.published, show.publication, options);
   } catch (error) {
     if (error instanceof Superseded) return null;
     throw error;
@@ -274,8 +288,10 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
   if (next.state === 'ready' && deployment.publishes) {
     await publishIfNewer(showId, deployment.publishes);
   }
-  await saveDeployment(showId, next);
-  return next;
+  if (await moveDeployment(id, deployment.state, next)) return next;
+  // Settled or deleted meanwhile, or recorded under the host's ID: answer
+  // with what it is now.
+  return refreshDeployment((await recordedAs(showId, id)) ?? id);
 }
 
 /**
@@ -425,5 +441,5 @@ export async function redeployIfStale(showId: string, fingerprint: string, read 
   if (last && !offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, lastRead, Date.now())) {
     return null;
   }
-  return rebuildPublished(show, read);
+  return rebuildPublished(show, { read });
 }

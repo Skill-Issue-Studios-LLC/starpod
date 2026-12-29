@@ -2,9 +2,10 @@
 // chosen, newest first, and a search that adds more, one or all matches.
 import { useId, useMemo, useState } from 'preact/hooks';
 
+import { urlProblem } from '../../lib/fields';
 import type { EpisodeId } from '../../server/cast';
 import type { FeedEpisode } from '../../server/feed';
-import { inputClass, textButton } from './ui';
+import { Field, inputClass, textButton } from './ui';
 
 /** An episode from the feed, with its `<podcast:person>` tags, which publication counts too. */
 export type EpisodeOption = FeedEpisode;
@@ -14,15 +15,72 @@ const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', 
 export const episodeName = (episode: EpisodeOption) =>
   episode.number ? `${episode.number}. ${episode.title}` : episode.title;
 
-function EpisodeLine(props: { episode: EpisodeOption }) {
+function EpisodeLine(props: { episode: EpisodeOption; dateClass?: string }) {
   const { episode } = props;
   return (
     <span class="flex min-w-0 flex-1 items-baseline gap-3">
       <span class="min-w-0 flex-1 truncate text-[15px] text-ink">{episodeName(episode)}</span>
       {episode.published > 0 && (
-        <span class="shrink-0 text-[13px] text-muted tabular-nums">{date.format(episode.published)}</span>
+        <span class={`shrink-0 text-[13px] text-muted tabular-nums ${props.dateClass ?? ''}`}>{date.format(episode.published)}</span>
       )}
     </span>
+  );
+}
+
+const rowButton = 'shrink-0 rounded-full px-2.5 py-1 text-[13px] text-muted transition hover:bg-raised hover:text-ink';
+
+/** Links an episode may have in place of the usual one. */
+type OwnLinks = {
+  of: (id: EpisodeId) => string | undefined;
+  usual: string;
+  onChange: (id: EpisodeId, url: string) => void;
+};
+
+function ChosenEpisode(props: { episode: EpisodeOption; note?: string; link?: OwnLinks; onRemove: () => void }) {
+  const { episode, note, link } = props;
+  const [linking, setLinking] = useState(false);
+  const own = link?.of(episode.id);
+  return (
+    <li class="py-2 pr-2 pl-3.5">
+      <div class="flex items-center gap-3">
+        {/* Two buttons leave a phone no room for the date. */}
+        <EpisodeLine episode={episode} dateClass={link && 'max-sm:hidden'} />
+        {note && <span class="shrink-0 text-[13px] text-muted">{note}</span>}
+        {link && (
+          <button
+            type="button"
+            class={`${rowButton} aria-expanded:text-ink`}
+            aria-expanded={linking}
+            onClick={() => setLinking(!linking)}
+            aria-label={`${own ? 'Own link' : 'Link'} on ${episodeName(episode)}`}
+          >
+            {own ? 'Own link' : 'Link'}
+          </button>
+        )}
+        <button type="button" class={rowButton} onClick={props.onRemove} aria-label={`Remove ${episodeName(episode)}`}>
+          Remove
+        </button>
+      </div>
+      {link && linking && (
+        <div class="pt-2 pr-1.5 pb-2">
+          <Field label="Link on this episode" hint="Leave it empty for the usual link." error={urlProblem(own)}>
+            {(control) => (
+              <input
+                id={control.id}
+                type="url"
+                spellcheck={false}
+                aria-describedby={control.describedBy}
+                aria-invalid={control.invalid}
+                placeholder={link.usual}
+                value={own ?? ''}
+                onInput={(event) => link.onChange(episode.id, event.currentTarget.value.trim())}
+                class={`${inputClass} font-mono text-[13px]`}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -38,6 +96,8 @@ export function EpisodeList(props: {
   empty: string;
   /** Why an episode is chosen without being listed by hand, e.g. a hosting run. */
   note?: (id: EpisodeId) => string | undefined;
+  /** Lets each chosen episode have a link of its own. */
+  link?: OwnLinks;
 }) {
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -68,20 +128,13 @@ export function EpisodeList(props: {
       {chosen.length ? (
         <ul class="divide-y divide-hair rounded-xl bg-panel/60 ring-1 ring-hair">
           {listed.map((episode) => (
-            <li key={episode.id} class="flex items-center gap-3 py-2 pr-2 pl-3.5">
-              <EpisodeLine episode={episode} />
-              {props.note?.(episode.id) && (
-                <span class="shrink-0 text-[13px] text-muted">{props.note(episode.id)}</span>
-              )}
-              <button
-                type="button"
-                class="shrink-0 rounded-full px-2.5 py-1 text-[13px] text-muted transition hover:bg-raised hover:text-ink"
-                onClick={() => props.onChange([episode.id], false)}
-                aria-label={`Remove ${episodeName(episode)}`}
-              >
-                Remove
-              </button>
-            </li>
+            <ChosenEpisode
+              key={episode.id}
+              episode={episode}
+              note={props.note?.(episode.id)}
+              link={props.link}
+              onRemove={() => props.onChange([episode.id], false)}
+            />
           ))}
         </ul>
       ) : (

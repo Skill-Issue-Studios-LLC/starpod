@@ -18,7 +18,6 @@ export interface ArchivePerson {
   id: string;
   name: string;
   avatar: string;
-  isHost: boolean;
 }
 
 export interface ArchiveCard {
@@ -115,8 +114,7 @@ export async function loadArchive(episodes: Array<Episode>, show: Show) {
           async (person) => ({
             id: person.id,
             name: person.name,
-            avatar: await avatarFor(person.img),
-            isHost: person.isHost
+            avatar: await avatarFor(person.img)
           })
         )
       ),

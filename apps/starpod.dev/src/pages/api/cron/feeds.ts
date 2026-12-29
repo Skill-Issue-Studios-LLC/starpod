@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 
 import { publishedShows, saveFeedRead, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
+import { expireUnclaimedSites } from '../../../server/expire-unclaimed-sites';
 import { checkFeed, readEpisodes } from '../../../server/feed';
 import type { Show } from '../../../server/model';
 import { canGoLive } from '../../../server/plan';
@@ -13,13 +14,14 @@ export const prerender = false;
 const FEEDS_AT_ONCE = 4;
 
 /**
- * Hourly (vercel.json): settles builds no tab watched to the end, and takes
- * offline each published show whose plan ended. Then, side by side, it
- * rebuilds each other published show whose feed has a new episode or an
- * edit, or whose site is still built for an old address or was offline, and
- * reconcileDomains takes off each project any domain Studio has no record
- * of, puts back any recorded one that is missing, and releases any never
- * verified in a week.
+ * Hourly (vercel.json): expireUnclaimedSites removes sites nobody claimed in
+ * two weeks, which frees their addresses. Then it settles builds no tab
+ * watched to the end, and takes offline each published show whose plan
+ * ended. Then, side by side, it rebuilds each other published show whose
+ * feed has a new episode or an edit, or whose site is still built for an old
+ * address or was offline, and reconcileDomains takes off each project any
+ * domain Studio has no record of, puts back any recorded one that is
+ * missing, and releases any never verified in a week.
  * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
  * dev` answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -28,6 +30,12 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
+  // Before the feeds, which can take the rest of the function's time. One
+  // site that won't go is logged, and the rest still get their turn.
+  const expired = await expireUnclaimedSites().catch((error: unknown) => {
+    console.error('Expiring unclaimed sites failed', error);
+    return [];
+  });
   await refreshBuildingDeployments();
   const published = await publishedShows();
   const offline = await Promise.allSettled(
@@ -80,6 +88,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Takedown or feed check failed', result.reason);
   }
   return Response.json({
+    ...(expired.length > 0 && { expired }),
     shows,
     domains: reconciled.flatMap((result) =>
       result.status === 'fulfilled' && result.value.removed.length + result.value.restored.length + result.value.released.length > 0

@@ -8,6 +8,7 @@ and it generates your whole site:
 - a transcript that highlights the line being spoken, with timestamps that
   seek the player
 - a player that keeps playing as people move between pages
+- chapters, listed on the episode's page and marked on the player's timeline
 - search across episodes, people and show notes
 - markdown copies of every page, `llms.txt` and an OpenAPI-documented JSON
   API for AI assistants
@@ -104,10 +105,19 @@ The show:
   `[{ label: 'Store', href: 'https://example.com/store', icon: 'store' }]`.
   `icon` is one of `external`, `heart`, `link`, `sponsor`, or `store`; it
   defaults to `external` for URLs and `link` for local pages.
+- `funding` (optional) — the "Support the show" link that sits with the
+  follow links and in `llms.txt`. It comes from your feed's
+  `<podcast:funding>` tag, its text and its URL, with nothing to set up. Set
+  `{ url: 'https://example.com/support', label: 'Become a member' }` to use
+  another (without a `label` it reads "Support the show"), or `false` to
+  hide it. Only `http(s)` URLs are linked.
+- `credit` (optional) — `true` shows a small "Website by Starpod" link to
+  [starpod.studio](https://starpod.studio) at the foot of the sidebar, and at
+  the end of each page on phones. It is off unless you turn it on.
 
 The site's options, all optional, are described under
-[Site options](#site-options): `cast`, `components`, `customCss` and
-`head`.
+[Site options](#site-options): `cast`, `sponsor`, `components`, `customCss`
+and `head`.
 
 Starpod 2 took the site's options as a second argument to `starpod()`.
 [Upgrading from 2.x to 3.0](#upgrading-from-2x-to-30) shows how to move
@@ -122,6 +132,26 @@ remembered. Episodes without video lead with their artwork and play the
 audio enclosure. Playback continues across pages: the video floats into a
 mini player when its stage scrolls away or the visitor navigates.
 
+## Links to a moment
+
+Any episode page opens at a time named in its link:
+
+- `/<episode>?t=754` is ready to play from 12:34. `754`, `754s`, `12m34s`,
+  `1h2m3s` and `12:34` all work.
+- `/<episode>?t=754&end=790` is a clip. It plays to 13:10 and pauses, with a
+  button to keep playing.
+- `/<episode>?t=754&end=790#transcript` also opens the transcript with the
+  lines said in that time highlighted.
+
+Nothing plays until the visitor presses play, and the place they left the
+episode at last time stays saved until then. The page's canonical link never
+carries the time.
+
+Visitors make these links from the Share button beside the play button, by
+selecting words in the transcript, or from the link button on each
+transcript line. A quote's times come from the transcript, so an episode
+whose transcript has no timestamps offers no quotes.
+
 ## Site options
 
 They go in the same object as the show's details:
@@ -135,6 +165,8 @@ export default defineStarpodConfig({
   // Where each episode's guests and sponsors come from (see Guests and
   // sponsors below): a JSON file, or tursoCast() from @starpod/turso.
   cast: castFile('./cast.json'),
+  // The show's own sponsor, on every page (see The show's sponsor below).
+  sponsor: { id: 'acme', role: 'Glassware sponsor' },
   // Replace built-in components with your own.
   components: { Hosts: './src/components/MyHosts.astro' },
   // Stylesheets loaded after the built-in ones — set the theme's CSS
@@ -257,8 +289,8 @@ Write colors in OKLCH, as the built-in palette does.
 
 ### Type
 
-- **Fonts:** `--font-ui` (everything), `--font-display` (the large display
-  titles, the UI font by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
+- **Fonts:** `--font-ui` (everything), `--font-display` (the titles,
+  Afacad by default), and `--font-voice-0`/`--font-voice-1` (the two hosts'
   transcript lines).
 - **Sizes:** `--text-3xs` (10px), `--text-2xs` (11px), `--text-xs` (12px),
   `--text-sm` (13px, most UI text), `--text-md` (14px), `--text-base` (15px),
@@ -338,6 +370,32 @@ file, Starpod falls back to the transcript referenced by the feed's
 the two most frequent speakers each get their own typeface in the live
 transcript beside the player.
 
+## Chapters
+
+Each episode's chapters come from the first of these that has two or more:
+
+1. the JSON file of the feed's `<podcast:chapters>` tag (chapters with
+   `"toc": false` are left out)
+2. Podlove Simple Chapters (`<psc:chapters>`) in the feed
+3. a list of timestamps in the show notes
+
+A list in the notes counts only when it is plainly a list of chapters: three
+or more lines in a row that open with a timestamp, in order, starting in the
+first five minutes and reaching the second half of the episode, each with a
+title of up to 100 characters. Quotes with timestamps stay notes, and so does
+a list when the feed gives no `<itunes:duration>`, or when two lists could be
+the one. An episode with no chapters shows none, and a chapters file that
+can't be fetched never fails a build.
+
+The episode's page shows the chapters in their own section, and leaves a list
+that says the same out of the show notes there. A list with a link in it, or
+with a title the feed's chapters don't have, stays in the notes.
+
+The chapters are also marked on the player's timeline, given to the system's
+media controls where the browser supports it, listed as key moments in the
+page's structured data, and served as `/api/chapters/<episode>.json` in the
+Podcasting 2.0 format.
+
 ## Search
 
 The search palette (⌘K) answers from three places:
@@ -410,6 +468,43 @@ redrawing it, widen its `viewBox` evenly on the short side.
 A sponsor links to its `url` on every episode it sponsored. A sponsorship
 may carry its own `url`, such as a per-episode tracking link, used on that
 episode instead.
+
+### The show's sponsor
+
+A sponsor of the show, rather than of one episode, can appear on every page.
+Set `sponsor` to one of your cast's sponsors by `id`; its name, logo and link
+come from the cast:
+
+```ts
+sponsor: {
+  id: 'acme',
+  role: 'Glassware sponsor',
+  // 'sidebar', 'band', or both (the default).
+  placements: ['sidebar', 'band'],
+  photo: 'acme-photo.jpg',
+  cutout: 'acme-glass.png',
+  blurb: 'Hand-blown crystal, shaped for whiskey.',
+  action: 'See the glasses',
+  link: { label: 'Hear them on the show', href: '/their-episode' },
+  until: '2027-06-30'
+}
+```
+
+- `sidebar` puts it above the follow links, and in the More sheet on phones.
+  With a `cutout`, a transparent PNG or WebP trimmed to the product, the
+  product stands beside the name; without one, the logo does.
+- `band` is a large feature at the end of each page. With a `photo`, a wide
+  one with the subject right of center (the text sits on the left), it fills
+  the band, and on phones sits above the text, cropped to 3:2; without one,
+  the logo and name are set large. The home page has it under the latest
+  episode, on phones only when the sponsor is in the sidebar too.
+
+Only `id` and `role` are required. `photo` and `cutout` are filenames in
+`src/img/sponsors/` or URLs. `role` always shows beside the name, and every
+outside link here carries `rel="sponsored"`. `url` replaces the cast's link
+here, and `until` is the last day (UTC) it shows. The site checks that date
+when it builds, so the sponsor goes with the first build after it. Pages
+rendered on demand, such as the 404, leave the sponsor out.
 
 ### People pages
 

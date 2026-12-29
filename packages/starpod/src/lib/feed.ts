@@ -1,10 +1,12 @@
 /**
  * A podcast feed's XML as plain objects: the show, and each item with the
  * fields Starpod reads, named as `rss-to-json` named them (`itunes:episode`
- * is `itunes_episode`), and its guid, video and people. The other fields are
- * not validated here; src/lib/rss.ts does that.
+ * is `itunes_episode`), and its guid, video, people and chapters. The other
+ * fields are not validated here; src/lib/rss.ts does that.
  */
 import { XMLParser, type ProcessEntitiesOptions } from 'fast-xml-parser';
+
+import type { Chapter } from './chapters';
 
 // Expansion limits count only the entities a feed declares in its own
 // DOCTYPE, which is where an entity bomb comes from. fast-xml-parser counts
@@ -14,22 +16,19 @@ const processEntities: ProcessEntitiesOptions & { appliesTo: 'external' } = {
   appliesTo: 'external'
 };
 
-// Text even when it reads as a number: a guid must stay as the feed writes
-// it ("007", 22 digits), since listeners' saved positions are kept under it.
-const TEXT_ONLY = new Set(['guid', 'podcast:person']);
-
 const parser = new XMLParser({
   attributeNamePrefix: '',
   // Numeric references (`&#8217;`) as well as named ones, each once.
   htmlEntities: true,
   ignoreAttributes: false,
+  // Text stays as the feed writes it, even when it reads as a number or as
+  // `true`: a title ("3.10"), or a guid ("007", 22 digits), since listeners'
+  // saved positions are kept under it.
+  parseTagValue: false,
   processEntities,
-  // null leaves the text as it is; the value itself lets it become a number.
-  tagValueProcessor: (tag, value) => (TEXT_ONLY.has(tag) ? null : value),
   textNodeName: '$text'
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- parsed XML has any shape
 type Node = any;
 
 const list = (value: Node): Array<Node> =>
@@ -37,18 +36,17 @@ const list = (value: Node): Array<Node> =>
 
 /**
  * An element's text, whether or not it has attributes: '' when it is empty,
- * undefined when it isn't there. The first one's when it is repeated.
+ * undefined when it isn't there. The first with some when it is repeated.
  */
 const text = (value: Node) => {
-  const [node] = list(value);
-  return typeof node === 'object' ? (node.$text ?? '') : node;
+  const texts = list(value).map((node) =>
+    typeof node === 'object' ? (node.$text ?? '') : node
+  );
+  return texts.find(Boolean) ?? texts[0];
 };
 
 /** An element's text if it has some. */
-const textIn = (value: Node): string | undefined => {
-  const found = `${text(value) ?? ''}`;
-  return found === '' ? undefined : found;
-};
+const textIn = (value: Node): string | undefined => text(value) || undefined;
 
 export interface FeedVideo {
   src: string;
@@ -61,6 +59,35 @@ export interface FeedPerson {
   role: string;
   img?: string;
   href?: string;
+}
+
+export interface FeedChapters {
+  /** The `<podcast:chapters>` JSON file. */
+  url?: string;
+  /** Podlove Simple Chapters (`<psc:chapter>`). */
+  inline?: Array<Chapter>;
+}
+
+/** A link worth showing: one to the web. */
+export const webUrl = (url: unknown) =>
+  typeof url === 'string' && /^\s*https?:\/\//i.test(url) ? url.trim() : undefined;
+
+/** Normal Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not. */
+const PLAY_TIME = /^\s*(?:\d+:){0,2}\d+(?:\.\d+)?\s*$/;
+
+/**
+ * A chapter from what a feed or a chapters file gives for it, whatever that
+ * is: none unless it has a time and a title.
+ */
+export function chapterFrom(start: unknown, title: unknown, url: unknown): Array<Chapter> {
+  const seconds =
+    typeof start === 'string' && PLAY_TIME.test(start)
+      ? start.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+      : start;
+  const name = typeof title === 'string' ? title.trim() : '';
+  return name && typeof seconds === 'number'
+    ? [{ start: seconds, title: name, url: webUrl(url) }]
+    : [];
 }
 
 const HLS_TYPES = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
@@ -80,9 +107,9 @@ function videoOf(item: Node): FeedVideo | undefined {
     .find(({ src, type }) => src && isVideoType(type));
 }
 
-/** An item's `<podcast:person>` tags that give a name. */
-function peopleOf(item: Node): Array<FeedPerson> | undefined {
-  const people = list(item['podcast:person']).flatMap((person) => {
+/** The `<podcast:person>` tags of the show or an item that give a name. */
+function peopleOf(node: Node): Array<FeedPerson> | undefined {
+  const people = list(node['podcast:person']).flatMap((person) => {
     const name = textIn(person)?.trim();
     return name
       ? [
@@ -98,6 +125,35 @@ function peopleOf(item: Node): Array<FeedPerson> | undefined {
   return people.length ? people : undefined;
 }
 
+/**
+ * A channel's iTunes categories, each a subcategory under the parent it is
+ * written inside ("Society & Culture > Personal Journals").
+ */
+function categoriesOf(channel: Node): Array<string> {
+  return list(channel['itunes:category']).flatMap((category) => {
+    const name = category?.text;
+    if (typeof name !== 'string' || !name.trim()) {
+      return [];
+    }
+    const under = list(category['itunes:category'])
+      .map((child) => child?.text)
+      .filter((child): child is string => typeof child === 'string' && Boolean(child.trim()))
+      .map((child) => `${name} > ${child}`);
+    return [name, ...under];
+  });
+}
+
+/** Where an item gives its chapters, if it does. */
+function chaptersOf(item: Node): FeedChapters | undefined {
+  const url = list(item['podcast:chapters']).map((file) => webUrl(file.url)).find(Boolean);
+  const inline = list(item['psc:chapters'])
+    .flatMap((chapters) => list(chapters['psc:chapter']))
+    .flatMap(({ href, start, title }) => chapterFrom(start, title, href));
+  return url || inline.length
+    ? { url, inline: inline.length ? inline : undefined }
+    : undefined;
+}
+
 export function parseFeed(xml: string) {
   const parsed = parser.parse(xml);
   const root = parsed.rss?.channel ?? parsed.feed;
@@ -108,24 +164,37 @@ export function parseFeed(xml: string) {
   const channel = list(root)[0] ?? {};
 
   return {
-    title: channel.title ?? '',
-    description: channel.description ?? '',
-    link: channel.link?.href ?? channel.link,
-    image: channel.image?.url ?? channel['itunes:image']?.href ?? '',
+    format: parsed.rss?.channel === undefined ? 'atom' : 'rss',
+    title: textIn(channel.title) ?? '',
+    description: textIn(channel.description) ?? textIn(channel['itunes:summary']) ?? '',
+    author: textIn(channel['itunes:author']),
+    language: textIn(channel.language) || undefined,
+    categories: categoriesOf(channel),
+    people: peopleOf(channel),
+    // RSS gives the address as the tag's text, Atom as its href.
+    link:
+      list(channel.link)
+        .map((link) => webUrl(link.href ?? textIn(link)))
+        .find(Boolean) ?? '',
+    image:
+      [
+        ...list(channel.image).map(({ url }) => textIn(url)),
+        ...list(channel['itunes:image']).map(({ href }) => href)
+      ].find(Boolean) ?? '',
+    funding: list(channel['podcast:funding']).map((tag) => ({
+      label: textIn(tag),
+      url: tag?.url
+    })),
     items: list(channel.item ?? channel.entry).map((item: Node) => {
       const date = textIn(item.pubDate) ?? textIn(item.created);
       const group = item['media:group'];
-      // A field rss-to-json kept only when it was there and not empty.
-      const field = (name: string): Node => item[name] || undefined;
-      // The same for one read for its text, which may be the number 0.
-      const textField = (name: string): Node => {
-        const found = text(item[name]);
-        return found === '' ? undefined : found;
-      };
+      const field = textIn(item['itunes:episode'])?.trim() ?? '';
+      const number = /^\d+$/.test(field) ? Number(field) : NaN;
       return {
         guid: textIn(item.guid)?.trim() || undefined,
         video: videoOf(item),
         people: peopleOf(item),
+        chapters: chaptersOf(item),
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.
@@ -133,7 +202,7 @@ export function parseFeed(xml: string) {
         description:
           textIn(group?.['media:description']) ??
           textIn(item.summary?.$text) ??
-          text(item.description) ??
+          textIn(item.description) ??
           textIn(item.summary),
         published: date ? Date.parse(date) : undefined,
         enclosures: [
@@ -141,14 +210,14 @@ export function parseFeed(xml: string) {
           ...list(item['media:thumbnail']),
           ...list(item['media:content'])
         ].filter((enclosure) => enclosure.url),
-        // Show notes are text even when they read as a number.
         content_encoded: textIn(item['content:encoded']),
-        podcast_transcript: field('podcast:transcript'),
-        itunes_summary: textField('itunes:summary'),
-        itunes_duration: textField('itunes:duration'),
-        itunes_episode: textField('itunes:episode'),
-        itunes_episodeType: textField('itunes:episodeType'),
-        itunes_image: field('itunes:image')
+        podcast_transcript: list(item['podcast:transcript']).filter(({ url }) => url),
+        itunes_summary: textIn(item['itunes:summary']),
+        itunes_duration: textIn(item['itunes:duration']),
+        // Only a whole number numbers it: not "S01E02", "1.5" or "1e3".
+        itunes_episode: Number.isSafeInteger(number) ? number : undefined,
+        itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
+        itunes_image: list(item['itunes:image']).find(({ href }) => href)
       };
     })
   };

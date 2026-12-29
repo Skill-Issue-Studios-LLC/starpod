@@ -3,8 +3,10 @@
 // turns Publish into Standard's checkout.
 import { useEffect, useState } from 'preact/hooks';
 
+import { errorOf } from '../../lib/api-error';
 import { sameSettings } from '../../lib/same-settings';
 import type { Deployment, ShowSettings, Target } from '../../server/model';
+import { SAVE_FAILURES, type Flushed } from './autosave';
 
 export type Build =
   | { state: 'idle' }
@@ -16,23 +18,19 @@ export type Build =
 
 const POLL_MS = 1500;
 
-async function errorOf(response: Response | null) {
-  if (!response) return 'We could not reach Starpod. Check your connection and try again.';
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  return body.error ?? 'Something went wrong on our side. Try again.';
-}
-
 export function useBuilds(
   showId: string,
   /** The signed-in owner, whose Publish a checkout return carries out. */
   ownerId: string,
   initial: Deployment | null,
+  /** `initial` is a build of the published settings, so trying it again is an update, not a Publish. */
+  initiallyUpdating: boolean,
   events: {
     /**
      * Before a build starts: the draft must be saved. Answers with the draft
-     * it saved, which is what gets built, or null when it could not.
+     * it saved, which is what gets built, or why it could not.
      */
-    beforeStart: () => Promise<ShowSettings | null>;
+    beforeStart: () => Promise<Flushed>;
     /** The draft on screen now: what a click on Publish means. */
     current: () => ShowSettings;
     /** The build started, from `saved`. */
@@ -42,6 +40,8 @@ export function useBuilds(
   }
 ) {
   const [build, setBuild] = useState<Build>(initial ?? { state: 'idle' });
+  // Whether the build is of the published settings, for the feed's changes, rather than of the draft.
+  const [updating, setUpdating] = useState(initiallyUpdating);
 
   const watching = build.state === 'building' ? build : null;
   const id = watching?.id ?? null;
@@ -91,21 +91,19 @@ export function useBuilds(
   async function start(target: Target, only?: ShowSettings): Promise<boolean> {
     // Refused below, the bar goes back to what it was following, such as
     // a preview another tab started.
-    const previous = build;
+    const previous = { build, updating };
+    setUpdating(false);
     setBuild({ state: 'starting', target });
     const clicked = events.current();
-    const saved = await events.beforeStart();
-    if (saved && only && !sameSettings(saved, only)) {
-      setBuild(previous);
+    const flushed = await events.beforeStart();
+    if (!flushed.ok) {
+      setBuild({ state: 'error', id: '', target, message: SAVE_FAILURES[flushed.why] });
       return false;
     }
-    if (!saved) {
-      setBuild({
-        state: 'error',
-        id: '',
-        target,
-        message: 'Your latest changes are not saved yet. We keep trying; try again in a moment.'
-      });
+    const saved = flushed.draft;
+    if (only && !sameSettings(saved, only)) {
+      setBuild(previous.build);
+      setUpdating(previous.updating);
       return false;
     }
     // The server builds exactly what was saved, so what `started` records is what is built.
@@ -138,7 +136,16 @@ export function useBuilds(
     return true;
   }
 
-  return { build, start, dismiss: () => setBuild({ state: 'idle' }) };
+  /** Rebuilds what is published from the feed as it is now. The draft stays as it is, published or not. */
+  async function update(): Promise<void> {
+    setUpdating(true);
+    setBuild({ state: 'starting', target: 'production' });
+    const response = await fetch(`/api/shows/${showId}/update`, { method: 'POST' }).catch(() => null);
+    const body = response?.ok ? ((await response.clone().json().catch(() => null)) as Deployment | null) : null;
+    setBuild(body ?? { state: 'error', id: '', target: 'production', message: await errorOf(response?.ok ? null : response) });
+  }
+
+  return { build, updating, start, update, dismiss: () => setBuild({ state: 'idle' }) };
 }
 
 // What Publish was pressed on before checkout, and by whom, kept for the
