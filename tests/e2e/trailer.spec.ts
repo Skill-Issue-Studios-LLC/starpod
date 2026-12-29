@@ -6,7 +6,14 @@ import { expect, test } from './fixture';
 const start = (page: Page) =>
   page.getByRole('button', { name: 'Start with the trailer' });
 
-test('a first visit can start with the trailer, which is no episode', async ({ page }) => {
+test('a first visit can start with the trailer, which is no episode', async ({
+  page,
+  browserName
+}) => {
+  test.skip(
+    browserName === 'firefox' && !!process.env.CI,
+    "CI's Firefox has no audio output"
+  );
   await page.goto('/');
   await expect(page.locator('[data-explorer][data-live]')).toBeAttached();
   await expect(page.locator('.xp-card')).toHaveCount(episodes.length);
