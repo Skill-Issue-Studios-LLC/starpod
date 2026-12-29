@@ -62,7 +62,7 @@ const DocumentRecordSchema = pipe(
     uri: pipe(
       string(),
       regex(
-        /^at:\/\/[^/]+\/[^/]+\/[^/]+$/,
+        /^at:\/\/did:[^/]+\/[^/]+\/[^/]+$/,
         'Expected at://<did>/<collection>/<rkey>'
       )
     ),
@@ -122,6 +122,7 @@ async function resolvePds(did: string): Promise<string> {
 async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
   const pds = await resolvePds(did);
   const map = new Map<string, string>();
+  const cursors = new Set<string>();
   let cursor: string | null | undefined;
   let page = 1;
 
@@ -157,6 +158,13 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
     }
 
     cursor = data.cursor;
+    if (cursor) {
+      // Following it again would never end.
+      if (cursors.has(cursor)) {
+        throw new Error(`${what} has a cursor that an earlier page had`);
+      }
+      cursors.add(cursor);
+    }
     page++;
   } while (cursor);
 

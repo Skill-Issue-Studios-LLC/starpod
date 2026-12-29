@@ -122,6 +122,11 @@ describe('published documents', () => {
       { uri: 'at://x/', value: { path: '/bad' } },
       ['at://x/', '<rkey>']
     ],
+    [
+      'a uri without a DID',
+      { uri: uri('bad').replace(DID, 'not-a-did'), value: { path: '/bad' } },
+      ['at://not-a-did/', '<did>']
+    ],
     ['nothing in it', null, ['records.1 on page 1', 'Object']]
   ])('are kept when another has %s', async (_, bad, named) => {
     expect(
@@ -185,6 +190,15 @@ describe('a lookup that fails leaves every page without a tag, and says why', ()
         { records: [], cursor: 7 }
       ],
       ['Page 2 of the document records', 'at cursor']
+    ],
+    [
+      'a page repeats a cursor',
+      [
+        pds,
+        { records: [record('a', '/one')], cursor: 'next' },
+        { records: [record('a', '/one')], cursor: 'next' }
+      ],
+      ['Page 2 of the document records', 'cursor']
     ]
   ])('when %s', async (_, answers, named) => {
     expect(await lookUp(...answers)).toEqual({});
