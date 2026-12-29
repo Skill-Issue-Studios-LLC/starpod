@@ -1,32 +1,50 @@
-# Starpod demo video
+# Starpod launch film
 
-A 68 second product video of a Starpod site, made from real recordings.
+The one minute film of a Starpod site and of Starpod Studio, and the images for
+its launch, made from real recordings of both.
 
-1. Run a Starpod site, for example `pnpm exec astro dev --port 4341 --ignore-lock`
-   from the repository root, after its own `pnpm install`.
-2. `pnpm install --ignore-workspace` here, then
-   `node capture/capture.mjs [scene ...]` records each scene from the site into
-   `public/captures` as an mp4, with a JSON log of every pointer move and
-   click. `BASE` sets the site's URL. It records with Google Chrome, which
-   plays the episodes' H.264 video, and needs `ffmpeg` and `ffprobe` on your
-   `PATH`.
-3. `pnpm render` writes `out/starpod-demo.mp4`; `pnpm studio` opens the
-   composition to tune camera poses and timing.
+## Make it
 
-The camera in `src/Demo.tsx` is a list of poses per scene, keyed to the clip's
-own seconds, so a pose can be aimed at the click times in the scene's JSON.
+1. Build the site from the repository root with `pnpm install` and
+   `pnpm exec astro build`, then serve it with
+   `node apps/demo-video/capture/serve.mjs "" 4410`.
+2. In `apps/starpod.dev`, start Studio on its fakes and an empty database:
+   `pnpm db:migrate`, then
+   `FAKE_SITE_URL=http://localhost:4410 pnpm exec astro dev --port 4420`.
+   Studio adds a number to an address that is taken, so move `.data` away
+   before you record it a second time.
+3. Here, run `pnpm install --ignore-workspace`, then record the clips:
+   `SITE=http://localhost:4410 STUDIO=http://localhost:4420 pnpm capture [clip ...]`.
+   It uses Google Chrome, which plays the episodes' video. Give each clip its
+   own process to run up to three at once.
+4. `pnpm sound` writes the soundtrack, and `pnpm film` renders the film with it
+   to `out/film-1440p.mp4`. Both need `ffmpeg` on your `PATH`.
+5. `pnpm stills` renders the images to `out/`. Name some to render only those:
+   `pnpm stills og icon`.
+6. `pnpm capture screens` takes the straight screenshots, dark and light, into
+   `out/screens/`. Use these where a site asks for screenshots.
+7. `pnpm cuts` makes the 1080p film, the 17 second teaser, two short clips, the
+   landing page's copies, the small icons, and the screenshot sets for Astro's
+   theme page and BetaList.
 
-## Launch images
+`pnpm look` puts two frames of each second on one sheet, `out/look.jpg`, in a
+few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
+0:24 to 0:32. `pnpm studio` opens the film in Remotion.
 
-`pnpm stills` renders the share image, the Product Hunt gallery and thumbnail,
-and a square post image from the same recordings to `out/`. Name some to render
-only those: `node stills.mjs og square`. The gallery's headlines and moments
-are in `src/Root.tsx`.
+## How it works
 
-`src/site.ts` holds the address that the film and the square image show.
-
-This cuts a 16 second teaser of the transcript scenes from the film:
-
-```bash
-ffmpeg -ss 13.1 -to 29.2 -i out/starpod-demo.mp4 -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart -an out/teaser.mp4
-```
+- `capture/recorder.mjs` slows the page's own clock while it records, so a clip
+  has many more frames than a screen recording could catch. `clip.json` holds
+  the time of each frame and of every click.
+- `src/Film.tsx` is the edit: a list of shots, each a clip, the pace it plays
+  at, and the camera's poses over it. Cuts sit on a grid of half seconds, the
+  music's beat.
+- `src/camera.tsx` is the camera: a slight lean, focus, light and the cursor. It
+  moves on one smooth curve through a shot's poses, with a little sway.
+- `film.mjs` draws four pictures for every frame and blends them, which gives
+  motion blur.
+- `sound/score.mjs` synthesizes the music and the interface sounds, so there is
+  no license to clear. The voices are the hosts', from the episode on screen.
+  When a cut moves in `src/Film.tsx`, move its sound here.
+- `src/Root.tsx` lists the images, and `src/site.ts` holds the address they
+  show.
