@@ -24,19 +24,19 @@ function attributesOf(button: HTMLElement) {
 
 describe('seek chips', () => {
   it('render identically from show notes, feed transcripts, and markdown transcripts', async () => {
-    const expected = { class: SEEK_CHIP_CLASS, seek: '3723', label: 'Play from 1:02:03', text: '01:02:03' };
+    const expected = { class: SEEK_CHIP_CLASS, seek: '3723', label: 'Play from 01:02:03', text: '01:02:03' };
 
     const notes = render(
       <ShowNotes episode={episode}>
         <p>1:02:03 The good part</p>
       </ShowNotes>
     );
-    const fromNotes = await screen.findByRole('button', { name: 'Play from 1:02:03' });
+    const fromNotes = await screen.findByRole('button', { name: 'Play from 01:02:03' });
     expect(attributesOf(fromNotes)).toEqual(expected);
     notes.unmount();
 
     render(<Transcript paragraphs={[{ start: 3723, text: 'The good part' }]} />);
-    expect(attributesOf(screen.getByRole('button', { name: 'Play from 1:02:03' }))).toEqual(expected);
+    expect(attributesOf(screen.getByRole('button', { name: 'Play from 01:02:03' }))).toEqual(expected);
 
     const tree = {
       type: 'root',
@@ -68,9 +68,9 @@ describe('seek chips', () => {
     ]);
   });
 
-  it('keeps the spoken label natural', async () => {
+  it('is named by the time it shows', async () => {
     render(<Transcript paragraphs={[{ start: 4, text: 'Hi' }]} />);
-    const chip = screen.getByRole('button', { name: 'Play from 0:04' });
+    const chip = screen.getByRole('button', { name: 'Play from 00:00:04' });
     expect(chip).toHaveTextContent('00:00:04');
     expect(chip.className).toContain('tabular-nums');
   });

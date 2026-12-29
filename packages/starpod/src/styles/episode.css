@@ -1183,15 +1183,30 @@ p:not(.ep-turn) > .ep-share {
    latest episodes and the way to all of them, and their links. Until the
    color arrives the poster is plain Surface. */
 .ab-host {
-  --ab-ground: color-mix(
+  /* The tint comes from the host's photo, so its lightness is whatever the
+     photo's is. Held near the surface's, so the fact line and the bio read
+     on it whoever the host is. */
+  --ab-tint: color-mix(
     in oklch,
     var(--live-img, transparent) 20%,
     var(--surface)
+  );
+  --ab-floor: 0.92;
+  --ab-ceiling: 1;
+  --ab-ground: oklch(
+    from var(--ab-tint) clamp(var(--ab-floor), l, var(--ab-ceiling)) c h
   );
   box-shadow:
     inset 0 0 0 1px var(--line),
     0 2px 8px color-mix(in oklch, var(--ink) 6%, transparent);
   transition: --ab-ground 600ms var(--ease-out);
+}
+
+@media (prefers-color-scheme: dark) {
+  .ab-host {
+    --ab-floor: 0;
+    --ab-ceiling: 0.26;
+  }
 }
 
 .ab-host-photo::after {

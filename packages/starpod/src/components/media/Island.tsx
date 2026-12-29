@@ -876,22 +876,28 @@ export default function Island() {
   const following = nextEpisode();
   const watching = activeMedium.value === 'watch';
   const failed = failure.value?.of;
+  // Under the title: where this is up to, or why it isn't playing. The
+  // button around them is named by both, so what it says is what it shows.
+  const standing = failed
+    ? failed === 'video'
+      ? "Video couldn't load · Audio"
+      : "Couldn't load · Try again"
+    : [
+        shortEpisodeLabel(episode.episodeNumber),
+        currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+      ]
+        .filter(Boolean)
+        .join(' · ');
   const name = (
     <>
       <b class="truncate font-display text-[length:var(--title-size,14px)] leading-tight font-demibold tracking-snug normal-nums">
         {episode.title}
       </b>
+      {/* The leading space keeps the two lines two phrases: run together
+          they read as one word, in the button's name and to anything else
+          reading the markup. */}
       <span class={`truncate font-ui text-xs leading-tight font-medium tabular-nums ${failed ? 'text-ink' : 'text-muted'}`}>
-        {failed
-          ? failed === 'video'
-            ? "Video couldn't load · Audio"
-            : "Couldn't load · Try again"
-          : [
-              shortEpisodeLabel(episode.episodeNumber),
-              currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+        {` ${standing}`}
       </span>
     </>
   );
@@ -983,7 +989,7 @@ export default function Island() {
             <button
               aria-controls="player"
               aria-expanded={failed === 'episode' ? undefined : at === 'card'}
-              aria-label={`${episode.title}. ${failed === 'episode' ? 'Try again' : `${at === 'card' ? 'Close' : 'Open'} the now-playing card`}`}
+              aria-label={`${episode.title}. ${standing}${failed === 'episode' ? '' : `. ${at === 'card' ? 'Close' : 'Open'} the now-playing card`}`}
               class="island-name grid min-w-0 cursor-pointer gap-1 border-0 bg-transparent p-0 text-start text-inherit [font:inherit] focus-visible:rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent"
               onClick={() => (failed === 'episode' ? playEpisode(episode) : toggleCard())}
               type="button"

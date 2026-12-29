@@ -780,6 +780,10 @@ export default function SearchDialog() {
                             }
                             role="option"
                             aria-selected={selected}
+                            // The field keeps the focus and names the row it
+                            // is on (aria-activedescendant); a tab stop per
+                            // result would be a second way to the same place.
+                            tabIndex={-1}
                             onClick={(e) => {
                               e.preventDefault();
                               choose(item);

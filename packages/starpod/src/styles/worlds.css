@@ -182,11 +182,15 @@
 
 /* Size, width, and case change instantly in the layout; LiveScript animates
    the move with transforms (FLIP) so text never re-wraps mid-motion. Only
-   the color-ish properties transition here. */
+   the color-ish properties transition here.
+
+   Distance from the live line is carried by size, face and the script's own
+   mask. Opacity only softens, and not past 0.9: under that no color reads
+   on the daytime ground. */
 .script-line {
   --size: var(--text-lg);
   font-size: var(--size);
-  opacity: 0.5;
+  opacity: 0.9;
   will-change: transform;
   transition:
     opacity 520ms var(--ease-out),
@@ -206,12 +210,12 @@
 
 .script-line[data-d='-1'] {
   --size: 1.4rem;
-  opacity: 0.78;
+  opacity: 0.95;
 }
 
 .script-line[data-d='-2'] {
   --size: var(--text-2xl);
-  opacity: 0.62;
+  opacity: 0.92;
 }
 
 .script-line[data-d='0'] {
@@ -223,7 +227,6 @@
    the page. */
 .script-line:is([data-d='-3'], [data-d='-4'], [data-d='-5']) {
   --size: var(--text-md);
-  opacity: 0.4;
   filter: blur(0.4px);
   letter-spacing: var(--tracking-snug);
 }
@@ -234,12 +237,11 @@
 
 .script-line:is([data-d='1'], [data-d='2']) {
   --size: 0.95rem;
-  opacity: 0.38;
 }
 
 .script[data-state='preview'] .script-line:not([data-d='0']) {
   --size: clamp(1rem, 0.9rem + 0.4vw, 1.25rem);
-  opacity: 0.55;
+  opacity: 0.92;
 }
 
 .script-seek {

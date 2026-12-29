@@ -1,0 +1,286 @@
+/**
+ * What a screen reader, a keyboard and an agent get from a Starpod site.
+ *
+ * Every page type is scanned with axe in both color schemes at both sizes,
+ * then the palette and a playing episode, and the controls whose names or
+ * keys a checker can't judge are driven by hand.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+import { featured, guests } from '../fixture-site/feed/episodes';
+import { expect, rendered, test } from './fixture';
+
+const { markdownAndFeed } = featured;
+
+/** Every page a generated show site has. */
+const PAGES = [
+  ['home', '/'],
+  ['episode', markdownAndFeed.path],
+  ['about', '/about'],
+  ['people', '/people'],
+  ['person', `/people/${guests.casey.id}`],
+  ['contact', '/contact'],
+  ['not found', '/nothing-here']
+] as const;
+
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+/**
+ * The one rule this suite leaves out:
+ * `region` - the rail's resize separator must be the first box the layout
+ * lays out, so it anchors the rail, which puts it outside every landmark
+ * (Layout.astro).
+ */
+const SKIPPED = ['region'];
+
+const TAGS = [
+  'wcag2a',
+  'wcag2aa',
+  'wcag21a',
+  'wcag21aa',
+  'wcag22aa',
+  'best-practice'
+];
+
+/**
+ * Once nothing on the page is still moving, so axe reads settled color. The
+ * page's own endless ones (a scroll timeline, the equalizer) never finish,
+ * so this waits a moment at most.
+ */
+const settled = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        setTimeout(done, 1500);
+        void Promise.all(
+          document
+            .getAnimations()
+            .filter((animation) => animation.playState === 'running')
+            .map((animation) => animation.finished.catch(() => undefined))
+        ).then(() => done());
+      })
+  );
+
+/** Everything axe finds on the page as it stands. */
+async function scan(page: Page) {
+  await settled(page);
+  return new AxeBuilder({ page }).withTags(TAGS).disableRules(SKIPPED).analyze();
+}
+
+/**
+ * One line per finding, so a failure says what and where. A contrast finding
+ * is asked again with the element in view: axe reads the color behind a box
+ * from what is painted over it, and guesses when the box is off screen.
+ */
+async function report(
+  page: Page,
+  violations: Awaited<ReturnType<typeof scan>>['violations']
+) {
+  const lines: Array<string> = [];
+  for (const violation of violations) {
+    for (const node of violation.nodes) {
+      const where = node.target.join(' ');
+      if (violation.id === 'color-contrast' && !(await stands(page, where))) {
+        continue;
+      }
+      lines.push(
+        `${violation.id} [${violation.impact}] ${where} - ${
+          node.failureSummary?.split('\n').pop()?.trim() ?? violation.help
+        }`
+      );
+    }
+  }
+  return lines;
+}
+
+/** Does this one element still fail on contrast once it is on screen? */
+async function stands(page: Page, selector: string) {
+  await page
+    .locator(selector)
+    .first()
+    .scrollIntoViewIfNeeded({ timeout: 2000 })
+    .catch(() => undefined);
+  await settled(page);
+  const again = await new AxeBuilder({ page })
+    .include(selector)
+    .withRules(['color-contrast'])
+    .analyze();
+  return again.violations.length > 0;
+}
+
+/**
+ * A page ready to scan. A clamped preview (the notes, the transcript) clips
+ * what it hides, and the clipped text still lays out over the sections below
+ * it, which is where axe reads its color from. So each one is opened; its
+ * button shows once the page has measured the preview, which it does near
+ * the screen.
+ */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator('main')).toBeVisible();
+  for (const box of await page.locator('.ep-clamp-box').all()) {
+    await box.scrollIntoViewIfNeeded();
+    await rendered(page);
+    const more = box.locator('[data-ep-expand]:visible');
+    if (await more.count()) {
+      await more.click();
+    }
+  }
+  await page.evaluate(() => scrollTo(0, 0));
+  // The explorer parks most of the archive once the grid has a size, and
+  // the list is only whole once it has.
+  if (await page.locator('[data-explorer]').count()) {
+    await expect(page.locator('.xp-park').first()).toBeAttached();
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const [size, viewport] of [
+    ['desktop', DESKTOP],
+    ['phone', PHONE]
+  ] as const) {
+    test.describe(`${scheme} ${size}`, () => {
+      // Reduced motion, so nothing is mid-flight; the palette and the
+      // playing episode below are scanned with motion as it ships. A phone
+      // has a finger, which the transcript's tap targets answer to.
+      test.use({
+        colorScheme: scheme,
+        contextOptions: { reducedMotion: 'reduce' },
+        hasTouch: size === 'phone',
+        viewport
+      });
+
+      test('every page passes axe', async ({ page }) => {
+        test.slow();
+        const findings: Array<string> = [];
+        for (const [name, path] of PAGES) {
+          await open(page, path);
+          const { violations } = await scan(page);
+          findings.push(
+            ...(await report(page, violations)).map((line) => `${name}: ${line}`)
+          );
+        }
+        expect(findings).toEqual([]);
+      });
+    });
+  }
+}
+
+test.describe('the search palette', () => {
+  test('passes axe with results showing', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Search episodes' }).first().click();
+    const field = page.getByRole('combobox', { name: 'Search episodes' });
+    await expect(field).toBeFocused();
+    await field.fill('fixtures');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    const { violations } = await scan(page);
+    expect(await report(page, violations)).toEqual([]);
+  });
+});
+
+test.describe('a playing episode', () => {
+  test('passes axe with the dock and the live transcript up', async ({
+    page
+  }) => {
+    await open(page, markdownAndFeed.path);
+    await page
+      .locator('.stage')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .first()
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+    await expect(page.getByRole('region', { name: 'Player' })).toBeVisible();
+    const { violations } = await scan(page);
+    expect(await report(page, violations)).toEqual([]);
+  });
+});
+
+test.describe('names say what is on screen', () => {
+  test('a live transcript line is named by the words it holds', async ({
+    page
+  }) => {
+    await page.goto(markdownAndFeed.path);
+    const line = page.getByRole('list', { name: 'Live transcript' }).getByRole('button').first();
+    const words = (await line.locator('.script-text').textContent())!.trim();
+    expect(words).not.toBe('');
+    await expect(line).toHaveAccessibleName(new RegExp(asPattern(words)));
+    await expect(line).toHaveAccessibleName(/^Play from /);
+  });
+
+  test('a timestamp chip is named by the time it shows', async ({ page }) => {
+    await page.goto(markdownAndFeed.path);
+    const chip = page.locator('.transcript .seek-chip').first();
+    const shown = (await chip.textContent())!.trim();
+    expect(shown).toMatch(/^\d\d:\d\d:\d\d$/);
+    await expect(chip).toHaveAccessibleName(`Play from ${shown}`);
+  });
+
+  test('the search trigger is named by its own words', async ({ page }) => {
+    await page.goto('/');
+    const trigger = page.locator('.search-trigger');
+    await expect(trigger).toHaveAccessibleName('Search episodes');
+  });
+});
+
+test.describe('the keyboard', () => {
+  test('the palette hands its arrow keys the results, not Tab', async ({
+    page
+  }) => {
+    await page.goto('/');
+    const trigger = page.getByRole('button', { name: 'Search episodes' }).first();
+    // Opened from the keyboard, which is what has to get its focus back.
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const field = page.getByRole('combobox', { name: 'Search episodes' });
+    await field.fill('fixtures');
+    await expect(page.getByRole('option').first()).toBeVisible();
+
+    // Tab leaves the combobox rather than walking into the list.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('option').first()).not.toBeFocused();
+
+    await field.focus();
+    await page.keyboard.press('ArrowDown');
+    const chosen = page.getByRole('option', { selected: true });
+    await expect(chosen).toHaveCount(1);
+    await expect(field).toHaveAttribute(
+      'aria-activedescendant',
+      (await chosen.getAttribute('id'))!
+    );
+
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  });
+
+  test('a filter menu opens, chooses and gives focus back', async ({
+    page
+  }) => {
+    await page.goto('/');
+    const year = page.getByRole('button', { name: /^Year/ });
+    await year.scrollIntoViewIfNeeded();
+    await year.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.locator('#xp-year');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('radio', { name: /Any year/ })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(year).toBeFocused();
+  });
+
+  test('player keys stay out of what is being typed', async ({ page }) => {
+    await page.goto('/contact');
+    const message = page.getByRole('textbox', { name: /message/i });
+    await message.fill('');
+    await message.pressSequentially('kjlmwf');
+    await expect(message).toHaveValue('kjlmwf');
+  });
+});
+
+/** The words of a transcript line, as a regular expression. */
+function asPattern(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
