@@ -62,16 +62,21 @@ function useArtworkHues(showId: string, artwork: string | undefined) {
   return hues;
 }
 
+/**
+ * One accent to pick: the radio itself, wearing the color. Being a radio, the
+ * set is one tab stop the arrow keys walk, and anything driving the page by
+ * role presses the swatch it can see.
+ */
 function Swatch(props: { h: number; name: string; selected: boolean; onPick: () => void }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={props.selected}
+    <input
+      type="radio"
+      name="accent"
       aria-label={props.name}
       title={props.name}
-      onClick={props.onPick}
-      class="relative size-10 rounded-full ring-1 ring-hair-strong transition-transform hover:scale-105 aria-checked:ring-2 aria-checked:ring-ink aria-checked:ring-offset-4 aria-checked:ring-offset-deep motion-reduce:transition-none"
+      checked={props.selected}
+      onChange={props.onPick}
+      class="size-10 cursor-pointer appearance-none rounded-full ring-1 ring-hair-strong transition-transform hover:scale-105 checked:ring-2 checked:ring-ink checked:ring-offset-4 checked:ring-offset-deep motion-reduce:transition-none"
       style={{ background: swatch(props.h) }}
     />
   );
@@ -123,10 +128,8 @@ export default function LookSection(props: {
 
   return (
     <Section id="look" title="Look" lede="One accent color runs through your site: links, the player, the bits you can press.">
-      <div class="space-y-5" role="radiogroup" aria-labelledby="accent-label">
-        <p id="accent-label" class="text-[15px] font-medium text-soft">
-          Accent color
-        </p>
+      <fieldset class="space-y-5">
+        <legend class="text-[15px] font-medium text-soft">Accent color</legend>
         {props.artwork && (
           <div class="flex flex-wrap items-center gap-4">
             <img src={props.artwork} alt="" class="size-10 rounded-lg bg-panel object-contain ring-1 ring-hair" />
@@ -172,7 +175,7 @@ export default function LookSection(props: {
             style={{ '--track': `linear-gradient(to right, ${track})`, '--thumb': swatch(accent) }}
           />
         </div>
-      </div>
+      </fieldset>
 
       <fieldset class="space-y-3">
         <legend class="text-[15px] font-medium text-soft">Light or dark</legend>
@@ -197,7 +200,7 @@ export default function LookSection(props: {
         </div>
       </fieldset>
 
-      <div class="flex flex-col gap-3 sm:flex-row" aria-label="How your colors look">
+      <div class="flex flex-col gap-3 sm:flex-row" role="group" aria-label="How your colors look">
         {mode !== 'dark' && <SchemeChip scheme="light" h={accent} />}
         {mode !== 'light' && <SchemeChip scheme="dark" h={accent} />}
       </div>

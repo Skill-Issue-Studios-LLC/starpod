@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { goesLive } from '../../lib/product';
 import { domainsApi, type DomainView, SITE_URL_EVENT } from './api';
@@ -24,6 +24,13 @@ export default function DomainSettings(props: {
 
   const [domains, setDomains] = useState<DomainView[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Removing the domain takes the card with it, so focus goes to what is in
+  // its place: the offer to connect another.
+  const [removed, setRemoved] = useState(false);
+  const connect = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (removed) connect.current?.focus();
+  }, [removed]);
 
   useEffect(() => {
     api
@@ -87,14 +94,19 @@ export default function DomainSettings(props: {
           canGoLive={canGoLive}
           paused={paused}
           onChange={(view) => setDomains((all) => (all ?? []).map((d) => (d.name === view.name ? view : d)))}
-          onRemoved={() => setDomains((all) => (all ?? []).filter((d) => d.name !== current.name))}
+          onRemoved={() => {
+            setDomains((all) => (all ?? []).filter((d) => d.name !== current.name));
+            setRemoved(true);
+          }}
         />
       )}
 
       {domains !== null && !current && (
         <div class="rounded-frame bg-panel ring-hair max-w-3xl space-y-5 p-5 ring-1 sm:p-7">
           <div class="space-y-1">
-            <h3 class="text-lg font-semibold">Connect a domain you own</h3>
+            <h3 ref={connect} tabIndex={-1} class="text-lg font-semibold outline-none">
+              Connect a domain you own
+            </h3>
             <p class="text-muted text-[15px] leading-relaxed">
               Standard doesn’t include a domain. Bring the one you already
               own: you buy and renew it with any registrar, and we show you

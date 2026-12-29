@@ -154,11 +154,14 @@ export default function Preview(props: Props) {
                 marginTop: device === 'phone' ? '12px' : undefined
               }}
             >
+              {/* Out of the tab order: a whole podcast site's worth of links
+                  sits inside it. "Open preview" is the way in. */}
               <iframe
                 key={`${src}#${props.version}`}
                 ref={frame}
                 src={src}
                 title="Your site, as last built"
+                tabIndex={-1}
                 onLoad={() => {
                   setLoaded(true);
                   // A new page in the frame: bridged once it says so.
