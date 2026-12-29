@@ -149,6 +149,13 @@ export type Lens = {
   light?: number;
 };
 
+/**
+ * Chrome draws a tilted layer at its laid out size and stretches the result, so
+ * a page is laid out about as large as its shot shows it, and shrunk to fit.
+ * Past this it is larger than its recording.
+ */
+const LARGEST = 2.25;
+
 /** A picture `width` by `height`, leaning in the dark and seen through a lens. */
 export function Sheet({
   width,
@@ -173,6 +180,8 @@ export function Sheet({
   const pose = poseAt(poses, t);
   const fit = frame.height > frame.width ? 0.86 : 1;
   const scale = pose.s * fit;
+  // One size for the whole shot: a change of it would show.
+  const density = Math.min(LARGEST, Math.max(...poses.map(({ s }) => s)) * fit);
   const { sharp = 420, blur = 0, light = 1500 } = lens;
   const focus = `${pose.x}px ${pose.y}px`;
   const hidden = `radial-gradient(circle at ${focus}, transparent ${sharp * 0.55}px, black ${sharp * 1.7}px)`;
@@ -183,14 +192,15 @@ export function Sheet({
       <div
         style={{
           position: 'absolute',
-          left,
-          top,
-          width,
-          height,
-          transformOrigin: focus,
-          transform: `rotateX(${pose.rx}deg) rotateY(${pose.ry}deg) rotateZ(${pose.rz}deg) scale(${scale})`
+          left: frame.width / 2 + pose.dx - pose.x * density,
+          top: frame.height / 2 + pose.dy - pose.y * density,
+          width: width * density,
+          height: height * density,
+          transformOrigin: `${pose.x * density}px ${pose.y * density}px`,
+          transform: `rotateX(${pose.rx}deg) rotateY(${pose.ry}deg) rotateZ(${pose.rz}deg) scale(${scale / density})`
         }}
       >
+        <div style={{ position: 'absolute', left: 0, top: 0, width, height, zoom: density }}>
         <div style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', background: C.black }}>
           {children}
           {blur > 0 && (
@@ -223,6 +233,7 @@ export function Sheet({
           }}
         />
         {over?.(scale)}
+        </div>
       </div>
     </AbsoluteFill>
   );

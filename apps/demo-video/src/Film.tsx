@@ -114,6 +114,8 @@ function Wall() {
 }
 
 const PHONE = { width: 390, height: 844 };
+/** Laid out larger and shrunk to fit, to stay sharp when it turns, as a `Sheet` is. */
+const PHONE_DENSITY = 1.5;
 export function Phone() {
   const t = useSeconds();
   const screen = useScreenSeconds();
@@ -131,8 +133,10 @@ export function Phone() {
           style={{
             ...PHONE,
             position: 'relative',
+            zoom: PHONE_DENSITY,
+            flexShrink: 0,
             transformStyle: 'preserve-3d',
-            transform: `translate(${width > height ? 300 : 0}px, ${interpolate(t, [0, 3], [60, 0], { ...clamp, easing: glide })}px) rotateX(4deg) rotateY(${turn}deg) rotateZ(${turn * -0.08}deg) scale(${s})`
+            transform: `translate(${(width > height ? 300 : 0) / PHONE_DENSITY}px, ${interpolate(t, [0, 3], [60, 0], { ...clamp, easing: glide }) / PHONE_DENSITY}px) rotateX(4deg) rotateY(${turn}deg) rotateZ(${turn * -0.08}deg) scale3d(${s / PHONE_DENSITY}, ${s / PHONE_DENSITY}, ${1 / PHONE_DENSITY})`
           }}
         >
           {Array.from({ length: slices }, (_, i) => (

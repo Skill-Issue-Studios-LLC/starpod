@@ -24,7 +24,8 @@ its launch, made from real recordings of both.
 6. `pnpm capture screens` takes the straight screenshots, dark and light, into
    `out/screens/`. Use these where a site asks for screenshots.
 7. `pnpm cuts` makes the 1080p film, the 17 second teaser, two short clips, the
-   small icons, and the screenshot sets for Astro's theme page and BetaList.
+   landing page's copies, the small icons, and the screenshot sets for Astro's
+   theme page and BetaList.
 
 `pnpm look` puts two frames of each second on one sheet, `out/look.jpg`, in a
 few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
