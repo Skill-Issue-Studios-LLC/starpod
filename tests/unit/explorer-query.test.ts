@@ -6,7 +6,6 @@ import {
   isStateHash,
   matches,
   matchesWords,
-  parseOpen,
   parseState,
   queryTerms,
   searchWords,
@@ -60,7 +59,6 @@ describe('explorer query', () => {
     expect(isStateHash('')).toBe(true);
     expect(isStateHash('#all')).toBe(true);
     expect(isStateHash('#guest=argyleink&sort=oldest')).toBe(true);
-    expect(isStateHash('#kind=video&open=some-episode')).toBe(true);
     expect(isStateHash('#main')).toBe(false);
     expect(isStateHash('#guest=argyleink&utm=x')).toBe(false);
   });
@@ -68,14 +66,6 @@ describe('explorer query', () => {
   it('round-trips through the URL', () => {
     const state = parseState('#q=ai&guest=argyleink&sort=oldest');
     expect(parseState(toHash(state))).toEqual(state);
-  });
-
-  it('reads the episode an old address opened over the archive', () => {
-    expect(parseOpen('#open=some-episode')).toBe('some-episode');
-    expect(parseOpen('#kind=video&open=some-episode')).toBe('some-episode');
-    expect(parseOpen('#kind=video')).toBe('');
-    expect(parseOpen('')).toBe('');
-    expect(parseOpen('#open=some-episode&unknown=1')).toBe('');
   });
 
   it('knows sort and view only rearrange', () => {
