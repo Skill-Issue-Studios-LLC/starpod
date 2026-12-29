@@ -55,7 +55,6 @@ export async function signIn(page: Page, email: string) {
 }
 
 export const test = base.extend<{ feedUrl: string }>({
-  // eslint-disable-next-line no-empty-pattern
   feedUrl: async ({}, use) => {
     const server = createServer((request, response) => {
       if (request.url === '/') {

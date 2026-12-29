@@ -12,7 +12,7 @@ type Props = { variant?: 'rail' | 'tab' };
 const prefetch = () => {
   void loadPalettePeople().catch(() => {});
   void loadPaletteEpisodes().catch(() => {});
-  void loadNotesSearch();
+  void loadNotesSearch().catch(() => {});
 };
 
 export default function SearchButton({ variant = 'rail' }: Props) {

@@ -36,6 +36,11 @@ import {
 
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
+const get = (url: string | URL) =>
+  fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+
 // Only the fields used here are checked, and only the PDS's own entry in full:
 // other services in a DID document may have endpoints that aren't strings.
 const DidDocumentSchema = object({
@@ -106,7 +111,7 @@ function didDocumentUrl(did: string): string {
 }
 
 async function resolvePds(did: string): Promise<string> {
-  const res = await fetch(didDocumentUrl(did));
+  const res = await get(didDocumentUrl(did));
   if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
 
   const what = `The DID document for ${did}`;
@@ -133,7 +138,7 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
     url.searchParams.set('limit', '100');
     if (cursor) url.searchParams.set('cursor', cursor);
 
-    const res = await fetch(url);
+    const res = await get(url);
     if (!res.ok) {
       throw new Error(`Failed to list standard.site documents: ${res.status}`);
     }

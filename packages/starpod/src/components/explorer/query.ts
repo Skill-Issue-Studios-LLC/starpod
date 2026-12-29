@@ -43,8 +43,7 @@ const KEYS = new Set([
   'year',
   'progress',
   'sort',
-  'view',
-  'open'
+  'view'
 ]);
 
 /**
@@ -79,14 +78,6 @@ export function parseState(hash: string): ExplorerState {
     sort: sort && SORTS.includes(sort) ? sort : 'newest',
     view: params.get('view') === 'list' ? 'list' : 'grid'
   };
-}
-
-/** The slug an old address names: episodes once opened over the archive, as
- * `#open=<slug>`. `''` when it names none. */
-export function parseOpen(hash: string): string {
-  return isStateHash(hash)
-    ? (new URLSearchParams(hash.slice(1)).get('open') ?? '')
-    : '';
 }
 
 /** The hash for a state: `''` when everything is at its default. */

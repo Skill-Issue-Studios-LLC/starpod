@@ -979,6 +979,38 @@ test.describe('search palette', () => {
     ]);
   });
 
+  test('says when the episodes fail to load, and loads them on another try', async ({
+    page
+  }) => {
+    await page.route('**/api/palette.json', (route) =>
+      route.fulfill({ status: 503, body: '' })
+    );
+    await page.goto('/about');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const dialog = page.getByRole('dialog', { name: 'Search episodes' });
+    const again = dialog.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    await expect(
+      dialog.getByText('The episodes couldn’t be loaded.').first()
+    ).toBeVisible();
+
+    // The people did load.
+    const input = page.getByPlaceholder('Search episodes');
+    await input.fill(guests.robin.name);
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await input.fill(featured.sections.title);
+    await expect(page.getByRole('option')).toHaveCount(0);
+
+    await page.unroute('**/api/palette.json');
+    await again.click();
+    await expect(
+      page.getByRole('option', { name: featured.sections.title })
+    ).toBeVisible();
+    await expect(again).toBeHidden();
+    await expect(input).toBeFocused();
+  });
+
   test('finds a person and an episode after a fresh load', async ({ page }) => {
     await page.goto(featured.split.path);
     await hydrated(page);
