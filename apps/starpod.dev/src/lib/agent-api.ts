@@ -57,7 +57,7 @@ export const SITE_FIELDS: Record<keyof AgentSiteAnswer, string> = {
   settings: "The site's settings as they stand.",
   preview: 'The free preview: whether it is building, ready (with its URL) or failed.',
   token: 'The credential for this one site. Send it as `Authorization: Bearer <token>`.',
-  claimUrl: 'The link to give the podcaster. Signing in there makes the site theirs and ends the token.',
+  claimUrl: 'The link to give the podcaster. Signing in and pressing “Claim this site” there makes the site theirs and ends the token.',
   expiresAt: 'When an unclaimed site is removed, as an ISO date.',
   problems: 'Settings that would stop the site being published, by field.',
   next: 'The one step to take next, in plain words.'

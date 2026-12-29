@@ -133,7 +133,7 @@ function nextStep(preview: AgentSiteAnswer['preview'], problems: AgentSiteAnswer
   if (problems.length > 0) return 'Fix the fields listed in `problems`, then update the settings.';
   if (preview.state === 'building') return 'Wait about a minute, then read the site again until the preview is ready.';
   if (preview.state === 'ready') {
-    return 'Give the podcaster the claim link. They sign in there, the site becomes theirs, and your token stops working.';
+    return 'Give the podcaster the claim link. They sign in and press “Claim this site” there; then the site is theirs and your token stops working.';
   }
   return 'Build the preview, then read the site again until it is ready.';
 }

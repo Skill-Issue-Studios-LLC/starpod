@@ -39,7 +39,7 @@ const siteShape = {
     .object({ state: z.enum(['none', 'building', 'ready', 'error']), url: z.string().optional(), message: z.string().optional() })
     .describe('The free preview of the site. A ready one has a URL anyone with the link can open.'),
   token: z.string().describe('The credential for this one site: pass it as `token` to the other tools.'),
-  claimUrl: z.string().describe('Give this to the podcaster. Signing in there makes the site theirs and ends your access.'),
+  claimUrl: z.string().describe('Give this to the podcaster. Signing in and pressing “Claim this site” there makes the site theirs and ends your access.'),
   expiresAt: z.string().describe('When the site is removed unless it is claimed.'),
   problems: z
     .array(z.object({ field: z.string(), message: z.string() }))
@@ -94,7 +94,7 @@ function build(origin: string): McpServer {
       description:
         'Builds a whole podcast website for a show from the RSS feed it already publishes, with no account and nothing to pay. ' +
         'Answers with a site token, a free preview that builds in about a minute, and a claim link to give the podcaster: ' +
-        'signing in there makes the site theirs. If the name matches more than one show, it answers with `matches` instead; ' +
+        'signing in and pressing “Claim this site” there makes the site theirs. If the name matches more than one show, it answers with `matches` instead; ' +
         'call it again with the chosen `appleId` and its `feedUrl` as `show`. An unclaimed site is removed after two weeks.',
       inputSchema: z.object({
         show: z.string().min(1).describe("The show's name, a link to it, or its RSS feed address."),
