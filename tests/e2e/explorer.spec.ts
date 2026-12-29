@@ -958,22 +958,49 @@ test('an old address opens its episode without stopping the one that plays', asy
 
   await page.locator('.xp-play').first().click();
   await expect.poll(playing).toBe(true);
-  await page.evaluate(() => ((window as Window & { same?: boolean }).same = true));
+  await page.evaluate(() => {
+    const came: Array<string> = [];
+    Object.assign(window, { same: true, came });
+    document.addEventListener('astro:after-swap', () => came.push(location.pathname));
+  });
   // On the archive's own page, and from another.
   for (const from of ['/', '/about']) {
     if (from !== '/') {
       await follow(from);
-      await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/about$/);
     }
     await follow(`/${hash}`);
-    await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 });
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.locator('[data-stage][data-variant="page"]')).toBeVisible();
     expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
     await expect.poll(playing).toBe(true);
   }
+  // From another page it is one page change, not the archive and then the episode.
+  expect(await page.evaluate(() => (window as unknown as { came: Array<string> }).came)).toEqual([
+    path,
+    '/about',
+    path
+  ]);
   // Neither old address is in the way of Back.
   await page.goBack();
-  await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/about$/);
+});
+
+test('an old address naming no episode, followed from another page, shows the archive', async ({
+  page
+}) => {
+  test.slow();
+  for (const slug of ['no-such-episode', 'about', '/example.com']) {
+    await page.goto('/about');
+    await page.evaluate((slug) => {
+      const link = document.body.appendChild(document.createElement('a'));
+      link.href = `/#open=${slug}`;
+      link.click();
+    }, slug);
+    await expect(page.locator('[data-explorer][data-live]')).toBeAttached({ timeout: 15_000 });
+    await expect(cards(page)).toHaveCount(episodes.length);
+    expect(new URL(page.url()).pathname).toBe('/');
+  }
 });
 
 test('an old address naming no episode shows the archive', async ({ page }) => {
