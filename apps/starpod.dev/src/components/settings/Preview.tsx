@@ -126,6 +126,17 @@ export default function Preview(props: Props) {
               Open preview
             </a>
           )}
+          {/* The frame is out of the tab order; this is the way in for a
+              keyboard, seen only when it has focus. */}
+          {src && loaded && (
+            <button
+              type="button"
+              onClick={() => frame.current?.focus()}
+              class="sr-only rounded-full px-3 py-1 text-[14px] font-semibold text-soft ring-1 ring-hair-strong focus:not-sr-only focus:px-3 focus:py-1"
+            >
+              Move into the preview
+            </button>
+          )}
           {props.onClose && (
             <button type="button" data-preview-close onClick={props.onClose} class="rounded-full px-3 py-1 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink">
               Close
@@ -154,11 +165,14 @@ export default function Preview(props: Props) {
                 marginTop: device === 'phone' ? '12px' : undefined
               }}
             >
+              {/* Out of the tab order: a whole podcast site's worth of links
+                  sits inside it. "Move into the preview" is the way in. */}
               <iframe
                 key={`${src}#${props.version}`}
                 ref={frame}
                 src={src}
                 title="Your site, as last built"
+                tabIndex={-1}
                 onLoad={() => {
                   setLoaded(true);
                   // A new page in the frame: bridged once it says so.

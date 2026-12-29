@@ -108,6 +108,14 @@ describe('defineStarpodConfig', () => {
     ).toThrow(/funding.*must be an http\(s\) URL/);
   });
 
+  it('takes a Starpod credit that is on or off, and leaves it out by default', () => {
+    expect(validateStarpodConfig({ ...validConfig, credit: true }).credit).toBe(true);
+    expect(validateStarpodConfig(validConfig)).not.toHaveProperty('credit');
+    expect(() =>
+      validateStarpodConfig({ ...validConfig, credit: 'yes' as unknown as boolean })
+    ).toThrow(/credit must be true or false/);
+  });
+
   it('rejects a non-URL rssFeed and names the field', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, rssFeed: 'not a url' })

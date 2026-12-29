@@ -73,8 +73,11 @@ const SECTIONS = [
 
 function SaveState({ state }: Pick<Save, 'state'>) {
   return (
+    // Only where a save lands is announced. "Saving…" is left out of the
+    // live region: every pause in typing starts one, and a screen reader
+    // would read each one out.
     <p class="flex shrink-0 items-center gap-1.5 text-[14px] text-muted" role="status" aria-live="polite">
-      {state === 'saving' && 'Saving…'}
+      {state === 'saving' && <span aria-hidden="true">Saving…</span>}
       {state === 'saved' && (
         <>
           <CheckIcon /> Saved
@@ -153,12 +156,29 @@ export default function Settings(props: SettingsProps) {
   // People and sponsors have pages of their own, at their own addresses.
   const base = `/app/${show.slug}`;
   const [view, setView] = useState(props.view);
+  // The sections are hidden while a page is open, so whatever was pressed to
+  // get here is gone: focus has to be put somewhere. The heading of the page
+  // opened, or of the section come back to.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const land = useRef<string | null>(null);
   const open = (path: string, hash = '') => {
     history.pushState(null, '', `${base}${path && `/${path}`}${hash}`);
+    land.current = hash && `${hash}-title`;
     setView(path);
     if (hash) requestAnimationFrame(() => document.querySelector(hash)?.scrollIntoView());
     else scrollTo({ top: 0 });
   };
+  const opened = useRef(false);
+  useEffect(() => {
+    // Not on arrival: the page is where the owner already is.
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
+    const target = land.current ? document.querySelector<HTMLElement>(land.current) : heading.current;
+    land.current = null;
+    target?.focus();
+  }, [view]);
   useEffect(() => {
     const back = () => setView(location.pathname.slice(base.length + 1));
     addEventListener('popstate', back);
@@ -167,6 +187,11 @@ export default function Settings(props: SettingsProps) {
   const [kind, id] = view.split('/');
   const person = kind === 'people' ? draft.people.find((p) => p.id === id) : undefined;
   const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
+  // One title a view, so the window and the history say where you are.
+  const page = person?.name || sponsor?.name;
+  useEffect(() => {
+    document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
+  }, [page, show.title]);
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   // A production build's settings are published once it is ready, so a
@@ -364,7 +389,9 @@ export default function Settings(props: SettingsProps) {
         {view ? (
           person ? (
             <>
-              <h2 class="display mt-8 text-2xl">{person.name || 'Unnamed'}</h2>
+              <h2 ref={heading} tabIndex={-1} class="display mt-8 text-2xl outline-none">
+                {person.name || 'Unnamed'}
+              </h2>
               <PersonPage
                 key={person.id}
                 showId={show.id}
@@ -377,7 +404,9 @@ export default function Settings(props: SettingsProps) {
             </>
           ) : sponsor ? (
             <>
-              <h2 class="display mt-8 text-2xl">{sponsor.name || 'Unnamed'}</h2>
+              <h2 ref={heading} tabIndex={-1} class="display mt-8 text-2xl outline-none">
+                {sponsor.name || 'Unnamed'}
+              </h2>
               <SponsorPage
                 key={sponsor.id}
                 showId={show.id}

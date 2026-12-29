@@ -16,6 +16,7 @@ import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
 import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
 import SponsorBand from '../components/sponsor/SponsorBand.astro';
+import StarpodCredit from '../components/StarpodCredit.astro';
 import SupportLink from '../components/SupportLink.astro';
 import UiFont from '../components/UiFont.astro';
 import {
@@ -383,6 +384,8 @@ const publicationLinkTag =
               popovertarget="rail-hosts-fly"
               type="button"></button>
           </div>
+
+          <StarpodCredit class="rail-credit" />
         </div>
       </aside>
 
@@ -431,6 +434,8 @@ const publicationLinkTag =
         <slot />
         {/* The home page places its own, above the archive. */}
         {!isHome && sponsor?.inBand && <SponsorBand sponsor={sponsor} />}
+        {/* From lg up, the rail has it. */}
+        <StarpodCredit class="mx-auto mt-10 min-h-11 lg:hidden" />
       </main>
     </div>
 

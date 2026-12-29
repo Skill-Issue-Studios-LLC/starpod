@@ -1,6 +1,6 @@
 // Extra links in the site's navigation. The icon follows the address
 // until you pick one yourself.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { NavLink } from 'starpod/config';
 
 import { iconFor, urlProblem, type NavLinkIcon } from '../../lib/fields';
@@ -29,6 +29,17 @@ export default function NavigationSection(props: { draft: ShowSettings; update: 
     props.update((d) => ({ ...d, links: change(d.links ?? []) }));
   const setLink = (index: number, change: (link: NavLink) => NavLink) =>
     setLinks((all) => all.map((link, i) => (i === index ? change(link) : link)));
+
+  // Adding a row puts focus in it, and removing one puts focus back on Add:
+  // either way what was pressed is gone from the page.
+  const [landOn, setLandOn] = useState<number | null>(null);
+  const labels = useRef(new Map<number, HTMLInputElement | null>());
+  const add = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (landOn === null) return;
+    (landOn === -1 ? add.current : labels.current.get(landOn))?.focus();
+    setLandOn(null);
+  }, [landOn]);
 
   return (
     <Section id="navigation" title="Navigation" lede="Links beside About and Contact in your site’s menu: a store, a Patreon, a newsletter.">
@@ -65,6 +76,7 @@ export default function NavigationSection(props: { draft: ShowSettings; update: 
                   <label class="space-y-1.5">
                     <span class="block text-[13px] text-muted">Label</span>
                     <input
+                      ref={(el) => void labels.current.set(index, el)}
                       value={link.label}
                       placeholder="Store"
                       onInput={(event) => {
@@ -82,6 +94,7 @@ export default function NavigationSection(props: { draft: ShowSettings; update: 
                       value={link.href}
                       placeholder="https://store.yourshow.com"
                       aria-invalid={Boolean(problem)}
+                      aria-describedby={problem ? `nav-link-${index}-problem` : undefined}
                       onInput={(event) => {
                         const href = event.currentTarget.value.trim();
                         // The icon keeps following the address unless it was picked by hand.
@@ -98,22 +111,33 @@ export default function NavigationSection(props: { draft: ShowSettings; update: 
                   <button
                     type="button"
                     class={`${quietButton} hover:text-iris hover:ring-iris`}
-                    onClick={() => setLinks((all) => all.filter((_, i) => i !== index))}
+                    onClick={() => {
+                      setLinks((all) => all.filter((_, i) => i !== index));
+                      setLandOn(-1);
+                    }}
                     aria-label={`Remove ${link.label || 'link'}`}
                   >
                     Remove
                   </button>
                 </div>
-                {problem && <p class="mt-2 text-[14px] text-iris">{problem}</p>}
+                {problem && (
+                  <p id={`nav-link-${index}-problem`} class="mt-2 text-[14px] text-iris">
+                    {problem}
+                  </p>
+                )}
               </li>
             );
           })}
         </ul>
       )}
       <button
+        ref={add}
         type="button"
         class={quietButton}
-        onClick={() => setLinks((all) => [...all, { label: '', href: '', icon: 'external' }])}
+        onClick={() => {
+          setLinks((all) => [...all, { label: '', href: '', icon: 'external' }]);
+          setLandOn(links.length);
+        }}
       >
         Add a link
       </button>

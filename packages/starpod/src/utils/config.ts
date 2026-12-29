@@ -1,5 +1,6 @@
 import {
   array,
+  boolean,
   check,
   custom,
   instance,
@@ -202,6 +203,11 @@ export type StarpodConfig = {
    */
   funding?: Funding | false;
   /**
+   * Shows a small "Website by Starpod" link to starpod.studio: at the foot
+   * of the sidebar, and at the end of each page on phones. Off by default.
+   */
+  credit?: boolean;
+  /**
    * Where each episode's guests and sponsors come from: a cast source, e.g.
    * `castFile('./cast.json')` from `starpod/cast`, or `tursoCast()` from
    * `@starpod/turso`. Without one, episodes take their people from the
@@ -401,6 +407,7 @@ const StarpodConfigSchema: GenericSchema<StarpodConfig> = pipe(object({
   funding: optional(
     union([literal(false), FundingSchema], 'funding must be { url, label } or false')
   ),
+  credit: optional(boolean('credit must be true or false')),
   cast: optional(
     object(
       {

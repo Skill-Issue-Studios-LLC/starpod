@@ -111,6 +111,9 @@ The show:
   `{ url: 'https://example.com/support', label: 'Become a member' }` to use
   another (without a `label` it reads "Support the show"), or `false` to
   hide it. Only `http(s)` URLs are linked.
+- `credit` (optional) — `true` shows a small "Website by Starpod" link to
+  [starpod.studio](https://starpod.studio) at the foot of the sidebar, and at
+  the end of each page on phones. It is off unless you turn it on.
 
 The site's options, all optional, are described under
 [Site options](#site-options): `cast`, `sponsor`, `components`, `customCss`

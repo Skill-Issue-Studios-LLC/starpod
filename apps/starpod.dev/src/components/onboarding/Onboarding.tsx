@@ -127,9 +127,10 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
         noValidate
       >
         <div class="space-y-3">
-          <label for="show" class="display block text-4xl md:text-5xl">
-            Your show’s name or link
-          </label>
+          {/* The page's heading is what it asks for, so it is both. */}
+          <h1 class="display text-4xl md:text-5xl">
+            <label for="show">Your show’s name or link</label>
+          </h1>
           <p class="text-lede text-soft">
             Starpod builds your site from the feed you already publish. Nothing changes at your podcast host.
           </p>
