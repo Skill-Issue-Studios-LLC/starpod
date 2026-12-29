@@ -35,6 +35,7 @@ describe('Robots.txt', () => {
     it('says how to cite a moment, and claims no transcript it may not have', () => {
       expect(robotsTxt).toContain('?t=754 opens it at 12:34');
       expect(robotsTxt).toContain('when it has one, its transcript');
+      expect(robotsTxt).toContain('every transcript paragraph that has one');
       expect(robotsTxt).not.toContain('Full transcripts');
     });
 

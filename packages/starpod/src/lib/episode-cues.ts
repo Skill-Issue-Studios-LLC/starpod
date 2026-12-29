@@ -67,8 +67,8 @@ const siteTranscript = (entries: Array<TranscriptEntry>, episode: Episode) => {
 
 /**
  * An episode's transcript, from the site's markdown or else the feed, with
- * its `text` as plain markdown whose paragraphs open with the `[HH:MM:SS]`
- * they are spoken at.
+ * its `text` as plain markdown whose paragraphs name the `[HH:MM:SS]` they are
+ * spoken at, where the source gives one.
  */
 export type EpisodeTranscript = { text: string } & (
   | { from: 'site'; entry: TranscriptEntry }

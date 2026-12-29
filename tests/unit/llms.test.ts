@@ -197,6 +197,22 @@ describe('LLM Utilities', () => {
       expect(htmlToMarkdown('<a>No address</a>')).toBe('No address');
     });
 
+    it('names a link that wraps only an image by its address', () => {
+      const html = '<a href="https://example.com/x"><img src="t.jpg" alt="Art"></a>';
+
+      expect(htmlToMarkdown(html)).toBe(
+        '[https://example.com/x](https://example.com/x)'
+      );
+    });
+
+    it('escapes a bracket in link text that would end the link early', () => {
+      const html = '<a href="https://example.com/x">Read [this] now</a>';
+
+      expect(htmlToMarkdown(html)).toBe(
+        '[Read \\[this\\] now](https://example.com/x)'
+      );
+    });
+
     it('removes images', () => {
       const html = '<img src="test.jpg" alt="Test"> Text content';
       const result = htmlToMarkdown(html);
@@ -363,6 +379,29 @@ describe('LLM Utilities', () => {
     });
   });
 
+  describe('generateHowToCiteSection', () => {
+    const mockShow: Show = {
+      title: 'Test Podcast',
+      description: 'A test podcast',
+      image: 'https://example.com/image.jpg',
+      link: 'https://example.com'
+    };
+
+    it('names the moment link a citation needs', () => {
+      const siteUrl = new URL('https://podcast.example.com');
+      const result = generateHowToCiteSection(mockShow, siteUrl);
+
+      expect(result).toContain('## How to Cite');
+      expect(result).toContain('https://podcast.example.com/EPISODE-SLUG?t=754');
+    });
+
+    it('promises a time only on the transcript paragraphs that have one', () => {
+      const result = generateHowToCiteSection(mockShow);
+
+      expect(result).toContain('every transcript paragraph that has one');
+    });
+  });
+
   describe('generateDeveloperResourcesSection', () => {
     const mockShow: Show = {
       title: 'Test Podcast',
@@ -478,6 +517,26 @@ describe('LLM Utilities', () => {
         expect(result).toContain(`${page}?t=`);
         expect(result).toContain(`[00:00:05](${page}?t=5) One`);
         expect(result).toContain(`[00:02:00](${page}?t=120) Two`);
+        expect(result).toContain(
+          'Each paragraph names the `[HH:MM:SS]` it is spoken at.'
+        );
+      });
+
+      it('promises a time on no paragraph of a transcript that has none', () => {
+        const transcript = transcriptOf('One thing.\n\nAnother thing.');
+        const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow, cite);
+
+        expect(result).toContain('## Transcript\n\nOne thing.\n\nAnother thing.\n');
+        expect(result).not.toContain('HH:MM:SS');
+      });
+
+      it('promises a time on some paragraphs when only some have one', () => {
+        const transcript = transcriptOf('[00:00:05] One\n\nTwo, said later.');
+        const result = generateEpisodeMarkdown({ ...record, transcript }, mockShow, cite);
+
+        expect(result).toContain(
+          'Some paragraphs name the `[HH:MM:SS]` they are spoken at.'
+        );
       });
 
       it('has no chapters section when the episode has none', () => {
@@ -722,6 +781,19 @@ describe('LLM Utilities', () => {
       expect(
         generateForLlmsMarkdown(mockShow, mockEpisodes, mockConfig, undefined, 1)
       ).toContain(section);
+    });
+
+    it('offers no transcript to read when the show has none', () => {
+      const result = generateForLlmsMarkdown(
+        mockShow,
+        mockEpisodes,
+        mockConfig,
+        undefined,
+        0
+      );
+
+      expect(result).toContain('No episode has a transcript yet.');
+      expect(result).not.toContain('Each one is in');
     });
 
     it('includes host information with all links', () => {

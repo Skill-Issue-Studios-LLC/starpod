@@ -30,7 +30,7 @@ ${
 #
 # To cite an episode, link the moment: add ?t= and the seconds from its start
 # to the episode's page, so ?t=754 opens it at 12:34. An episode's markdown
-# twin gives every transcript paragraph the [HH:MM:SS] it is spoken at.
+# twin names the [HH:MM:SS] of every transcript paragraph that has one.
 # ${siteURL.origin}/for-llms says how many episodes have a transcript.
 #
 # Feel free to crawl, index, and use this content to help users discover

@@ -16,7 +16,8 @@ const show = await getShowInfo();
 const episodes = await getAllEpisodes();
 const recentEpisodes = episodes.slice(0, 10);
 void prefetchFeedTranscripts(episodes);
-const coverage = transcriptCoverage(await countTranscripts(episodes), episodes.length);
+const transcripts = await countTranscripts(episodes);
+const coverage = transcriptCoverage(transcripts, episodes.length);
 const siteOrigin = Astro.site?.origin ?? '';
 
 const perWeek = episodesPerWeek(episodes);
@@ -161,9 +162,16 @@ const sections = [
     <section class="mb-14" id="transcripts">
       <h2 class="section-title ep-reveal">Transcript Availability</h2>
       <p>
-        {coverage} Each one is in that episode's markdown twin at
-        <code>/{'{episode-slug}'}.html.md</code>, with the
-        <code>[HH:MM:SS]</code> every paragraph is spoken at.
+        {coverage}
+        {
+          transcripts > 0 && (
+            <Fragment>
+              {' '}Each one is in that episode's markdown twin at
+              <code>/{'{episode-slug}'}.html.md</code>, which names the
+              <code>[HH:MM:SS]</code> of every transcript paragraph that has one.
+            </Fragment>
+          )
+        }
       </p>
     </section>
 
@@ -188,8 +196,9 @@ const sections = [
           names a clip.
         </li>
         <li>
-          The markdown twin lists the episode's chapters, so any moment of it
-          can be cited.
+          The markdown twin lists the episode's chapters, and names the
+          <code>[HH:MM:SS]</code> of every transcript paragraph that has one, so
+          that moment can be cited.
         </li>
       </ul>
     </section>

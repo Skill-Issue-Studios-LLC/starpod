@@ -30,6 +30,9 @@ export function formatDate(timestamp: number): string {
  */
 const TRANSCRIPT_TIME = /\[(?:\d{1,2}:)?\d{1,2}:\d{2}\]/g;
 
+/** The same time, for asking whether a paragraph names one. */
+const HAS_TRANSCRIPT_TIME = new RegExp(TRANSCRIPT_TIME.source);
+
 /**
  * Markdown with each line trimmed and runs of blank lines collapsed, so its
  * paragraphs survive but its indentation doesn't.
@@ -84,6 +87,8 @@ const linkTarget = (href: string) => {
 /**
  * An `<a>` as a markdown link, so a reader of the markdown can follow it.
  * html-to-text's own anchor format writes `text [url]`, which is only text.
+ * A link around nothing but an image has no text of its own, so its address
+ * stands in; a bracket in the text is escaped, as it would end the link early.
  */
 const markdownLink: FormatCallback = (elem, walk, builder) => {
   const href = (elem.attribs?.href as string | undefined) ?? '';
@@ -91,8 +96,17 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
     walk(elem.children, builder);
     return;
   }
+  let text = '';
   builder.addInline('[', { noWordTransform: true });
+  builder.pushWordTransform((word) => {
+    text += word;
+    return word.replace(/[[\]]/g, '\\$&');
+  });
   walk(elem.children, builder);
+  builder.popWordTransform();
+  if (!text.trim()) {
+    builder.addInline(href.replace(/[[\]]/g, '\\$&'), { noWordTransform: true });
+  }
   builder.addInline(`](${linkTarget(href)})`, { noWordTransform: true });
 };
 
@@ -170,7 +184,7 @@ export function generateHowToCiteSection(show: Show, siteUrl?: URL): string {
   content += `> "QUOTED WORDS" — SPEAKER, "EPISODE TITLE" (${show.title}, PUBLISH DATE), ${baseUrl}/EPISODE-SLUG?t=754\n\n`;
   content += `- An episode's page is \`${baseUrl}/{episode-slug}\`, and its markdown twin \`${baseUrl}/{episode-slug}.html.md\`\n`;
   content += `- \`?t=\` takes the seconds from the episode's start, so \`?t=754\` opens it at 12:34; \`?t=754&end=790\` names a clip\n`;
-  content += `- The markdown twin lists the episode's chapters and gives every transcript paragraph the \`[HH:MM:SS]\` it is spoken at, so any line of it can be cited\n\n`;
+  content += `- The markdown twin lists the episode's chapters, and names the \`[HH:MM:SS]\` of every transcript paragraph that has one, so that moment can be cited\n\n`;
 
   return content;
 }
@@ -344,10 +358,25 @@ function episodeIntro(
 
 const NO_TRANSCRIPT = 'Transcript not available for this episode.';
 
-/** Says how to turn any line of the transcript below into a citation. */
-const howToQuote = (page: string) =>
-  `Each paragraph opens with the \`[HH:MM:SS]\` it is spoken at. To cite one, ` +
-  `link \`${page}?t=\` and that time in seconds.\n\n`;
+/**
+ * Says how to turn a line of the transcript below into a citation, promising
+ * only the times the transcript really has: a transcript with none, such as a
+ * plain-text one from the feed, gets no such line at all.
+ */
+function howToQuote(page: string, text: string): string {
+  const paragraphs = text.split(/\n{2,}/).filter((paragraph) => paragraph.trim());
+  const timed = paragraphs.filter((paragraph) =>
+    HAS_TRANSCRIPT_TIME.test(paragraph)
+  ).length;
+  if (!timed) {
+    return '';
+  }
+  const which =
+    timed === paragraphs.length
+      ? 'Each paragraph names the `[HH:MM:SS]` it is spoken at.'
+      : 'Some paragraphs name the `[HH:MM:SS]` they are spoken at.';
+  return `${which} To cite one, link \`${page}?t=\` and that time in seconds.\n\n`;
+}
 
 /**
  * Generate markdown for a single episode. With `cite`, its times link to the
@@ -363,7 +392,7 @@ export function generateEpisodeMarkdown(
     text === undefined
       ? NO_TRANSCRIPT
       : cite
-        ? `${howToQuote(cite.page)}${linkTranscriptTimes(text, cite.page)}`
+        ? `${howToQuote(cite.page, text)}${linkTranscriptTimes(text, cite.page)}`
         : text;
   return `${episodeIntro(record, show, cite)}## Transcript\n\n${transcript}\n`;
 }
@@ -451,9 +480,12 @@ export function generateForLlmsMarkdown(
   }
 
   markdown += `\n## Transcript Availability\n\n`;
-  markdown += `${transcriptCoverage(transcripts, episodes.length)} `;
-  markdown += `Each one is in that episode's markdown twin at \`/{episode-slug}.html.md\`, `;
-  markdown += `with the \`[HH:MM:SS]\` every paragraph is spoken at.\n\n`;
+  markdown += transcriptCoverage(transcripts, episodes.length);
+  if (transcripts) {
+    markdown += ` Each one is in that episode's markdown twin at \`/{episode-slug}.html.md\`, `;
+    markdown += `which names the \`[HH:MM:SS]\` of every transcript paragraph that has one.`;
+  }
+  markdown += `\n\n`;
 
   markdown += `## How to Listen\n\n`;
   markdown += platformList(config);

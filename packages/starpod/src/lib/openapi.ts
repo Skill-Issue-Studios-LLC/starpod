@@ -32,7 +32,7 @@ export function generateOpenApiSpec(
           : `Content pages also serve markdown at their .html.md twin URL. `) +
         `To cite the show, name the speaker, the episode, the show, the publish date, and link the moment: ` +
         `an episode's page is ${baseUrl}/{episode-slug}, and ?t= takes the seconds from its start, so ?t=754 opens it at 12:34. ` +
-        `An episode's markdown twin lists its chapters and gives every transcript paragraph the [HH:MM:SS] it is spoken at. ` +
+        `An episode's markdown twin lists its chapters and names the [HH:MM:SS] of every transcript paragraph that has one. ` +
         `See ${baseUrl}/llms.txt for a structured overview of all resources.`,
       version: '1.0.0',
       contact: {
