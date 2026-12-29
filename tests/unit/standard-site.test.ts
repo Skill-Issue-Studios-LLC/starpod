@@ -148,11 +148,11 @@ describe('published documents', () => {
 describe('a lookup that fails leaves every page without a tag, and says why', () => {
   const pds = { service: [PDS] };
   it.each<[string, Array<unknown>, Array<string>]>([
-    ['the network is down', [], ['fetch failed']],
+    ['the network is down', [], [`https://plc.directory/${DID} could not be reached`, 'fetch failed']],
     [
       'the DID is unknown',
       [new Response('', { status: 404 })],
-      [`Failed to resolve DID: ${DID}`]
+      [`STANDARD_SITE_DID is "${DID}"`, `https://plc.directory/${DID} answered 404`]
     ],
     [
       'the DID document is no JSON',
@@ -165,8 +165,8 @@ describe('a lookup that fails leaves every page without a tag, and says why', ()
       [{ service: {} }],
       [`DID document for ${DID}`, 'at service']
     ],
-    ['it has no services', [{}], ['No PDS found']],
-    ['it has no PDS', [{ service: [{ id: '#other' }] }], ['No PDS found']],
+    ['it has no services', [{}], ['lists no server that holds its records']],
+    ['it has no PDS', [{ service: [{ id: '#other' }] }], ['lists no server that holds its records']],
     [
       'its PDS has no endpoint',
       [{ service: [{ id: PDS.id }] }],
@@ -180,7 +180,7 @@ describe('a lookup that fails leaves every page without a tag, and says why', ()
     [
       'the PDS refuses',
       [pds, new Response('', { status: 502 })],
-      ['documents: 502']
+      ['https://pds.example answered 502']
     ],
     [
       'the records are missing',

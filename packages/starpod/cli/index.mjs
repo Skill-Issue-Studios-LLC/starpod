@@ -54,9 +54,15 @@ Options:
 
 const [command, ...args] = process.argv.slice(2);
 
-if (command !== 'new') {
+if (command === '--help' || command === undefined) {
   console.log(HELP);
-  process.exit(command === '--help' || command === undefined ? 0 : 1);
+  process.exit(0);
+}
+if (command !== 'new') {
+  console.error(
+    `✖ Unknown command "${command}". To create a site, run: npx starpod new\n\n${HELP}`
+  );
+  process.exit(1);
 }
 
 const flags = new Set(args.filter((a) => a.startsWith('--')));
@@ -271,12 +277,23 @@ export default defineConfig({
 `;
 }
 
-async function main() {
-  const answers = await collectAnswers();
-  const target = resolve(process.cwd(), answers.dir);
+const REPORT_STEP =
+  'Try again. If it keeps failing, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.';
 
+/** What to do about a file system error, by its code. */
+const FILE_ERROR_STEPS = {
+  EACCES: 'Choose a folder you can write to, or change its permissions, then run this again.',
+  EPERM: 'Choose a folder you can write to, or change its permissions, then run this again.',
+  EROFS: 'That disk is read-only. Choose a folder on another one, then run this again.',
+  ENOSPC: 'The disk is full. Free some space, then run this again.',
+  ENOTDIR: 'Part of that path is a file, not a folder. Choose another folder, then run this again.'
+};
+
+function writeSite(target, answers) {
   if (existsSync(target) && readdirSync(target).length > 0) {
-    console.error(`\n✖ ${answers.dir} already exists and is not empty.`);
+    console.error(
+      `\n✖ ${answers.dir} already exists and is not empty.\n  Choose a new folder (npx starpod new <folder>), or empty that one, then run this again.`
+    );
     process.exit(1);
   }
 
@@ -293,6 +310,19 @@ async function main() {
   writeFileSync(join(target, 'package.json'), generatePackageJson(answers));
   writeFileSync(join(target, 'starpod.config.ts'), generateStarpodConfig(answers));
   writeFileSync(join(target, 'astro.config.mjs'), generateAstroConfig(answers));
+}
+
+async function main() {
+  const answers = await collectAnswers();
+  const target = resolve(process.cwd(), answers.dir);
+
+  try {
+    writeSite(target, answers);
+  } catch (err) {
+    console.error(`\n✖ Could not create the site in ${target}: ${err.message}`);
+    console.error(`  ${FILE_ERROR_STEPS[err.code] ?? REPORT_STEP}`);
+    process.exit(1);
+  }
 
   console.log(`\n✔ Scaffolded ${answers.name} in ${answers.dir}\n`);
   console.log('Next steps:');
@@ -309,6 +339,10 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err);
+  console.error(
+    err.code === 'ABORT_ERR'
+      ? '\n✖ Canceled. Nothing was created.'
+      : `\n✖ ${err.message}\n  ${REPORT_STEP}`
+  );
   process.exit(1);
 });

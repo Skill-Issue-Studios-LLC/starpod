@@ -19,6 +19,7 @@ import { supportLink } from './funding';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
+import { reason } from '../utils/reason';
 import { truncate } from '../utils/truncate';
 
 // The deadline covers the whole request, body included, so a server that
@@ -26,30 +27,45 @@ import { truncate } from '../utils/truncate';
 // it gets longer than the optional transcripts' 10s.
 const FEED_TIMEOUT_MS = 30_000;
 
-async function fetchFeedXml(url: string) {
+export async function fetchFeedXml(url: string) {
+  let status: number;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS)
     });
-    if (!response.ok) {
-      throw new Error(
-        `[starpod] Fetching the feed ${url} failed: ${response.status}`
-      );
+    if (response.ok) {
+      return await response.text();
     }
-    return await response.text();
+    status = response.status;
   } catch (error) {
     // An abort is a DOMException, which isn't an Error in every runtime.
-    if ((error as { name?: unknown } | null)?.name === 'TimeoutError') {
-      throw new Error(
-        `[starpod] Fetching the feed ${url} timed out after ${FEED_TIMEOUT_MS / 1000}s`,
-        { cause: error }
-      );
-    }
-    throw error;
+    const timedOut = (error as { name?: unknown } | null)?.name === 'TimeoutError';
+    throw new Error(
+      timedOut
+        ? `[starpod] Fetching the feed ${url} timed out after ${FEED_TIMEOUT_MS / 1000}s.\nYour podcast host is slow or down. Try again in a few minutes.`
+        : `[starpod] The feed ${url} could not be reached: ${reason(error)}.\nCheck rssFeed in starpod.config.ts for a typo, and your internet connection, then try again.`,
+      { cause: error }
+    );
   }
+  throw new Error(
+    `[starpod] Fetching the feed ${url} failed: ${status}.\n` +
+      (status === 404 || status === 410
+        ? "There is no feed at that address. Copy your show's RSS address from your podcast host into rssFeed in starpod.config.ts."
+        : 'The podcast host did not send the feed. Try again later; if it keeps failing, open the address in a browser and ask your podcast host about it.')
+  );
 }
 
-const readFeed = once(async (url: string) => parseFeed(await fetchFeedXml(url)));
+const readFeed = once(async (url: string) => {
+  const xml = await fetchFeedXml(url);
+  try {
+    return parseFeed(xml);
+  } catch (error) {
+    throw new Error(
+      `[starpod] What ${url} sent could not be read as a podcast feed: ${reason(error).replace('[starpod] ', '')}\nSet rssFeed in starpod.config.ts to the RSS address from your podcast host, not your show's web page.`,
+      { cause: error }
+    );
+  }
+});
 
 // Inside Astro (dev, build, vitest) the config comes from the integration's
 // virtual module. Standalone scripts (e.g. `db/seed.ts` under tsx) have no

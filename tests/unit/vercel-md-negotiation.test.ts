@@ -120,7 +120,7 @@ describe('vercel-md-negotiation', () => {
     it('throws when the filesystem handler is missing', () => {
       expect(() =>
         patchConfig({ version: 3, routes: [] }, ['/about'])
-      ).toThrow(/filesystem/);
+      ).toThrow(/^\[starpod\] .*"filesystem" route.*\nUpdate starpod and @astrojs\/vercel together/);
     });
   });
 });

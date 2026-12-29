@@ -34,12 +34,20 @@ import {
   url
 } from 'valibot';
 
+import { reason } from '../utils/reason';
+
 const DOCUMENT_COLLECTION = 'site.standard.document';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-const get = (url: string | URL) =>
-  fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+/** `fetch`, naming the address when it can't be reached. */
+async function get(url: string | URL): Promise<Response> {
+  try {
+    return await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (error) {
+    throw new Error(`${url} could not be reached (${reason(error)})`, { cause: error });
+  }
+}
 
 // Only the fields used here are checked, and only the PDS's own entry in full:
 // other services in a DID document may have endpoints that aren't strings.
@@ -107,19 +115,30 @@ function didDocumentUrl(did: string): string {
   if (did.startsWith('did:web:')) {
     return `https://${did.replace('did:web:', '')}/.well-known/did.json`;
   }
-  throw new Error(`Unsupported DID method: ${did}`);
+  throw new Error(
+    `STANDARD_SITE_DID is "${did}", but it has to start with did:plc: or did:web:`
+  );
 }
 
 async function resolvePds(did: string): Promise<string> {
-  const res = await get(didDocumentUrl(did));
-  if (!res.ok) throw new Error(`Failed to resolve DID: ${did}`);
+  const url = didDocumentUrl(did);
+  const res = await get(url);
+  if (!res.ok) {
+    throw new Error(
+      `STANDARD_SITE_DID is "${did}", but looking it up at ${url} answered ${res.status}`
+    );
+  }
 
   const what = `The DID document for ${did}`;
   const { service } = check(DidDocumentSchema, await readJson(res, what), what);
   const pds = service.find(
     (s) => s.type === 'AtprotoPersonalDataServer' || s.id === '#atproto_pds'
   );
-  if (!pds) throw new Error(`No PDS found in DID document for ${did}`);
+  if (!pds) {
+    throw new Error(
+      `STANDARD_SITE_DID is "${did}", but ${url} lists no server that holds its records`
+    );
+  }
   return check(PdsSchema, pds, `The PDS in the DID document for ${did}`)
     .serviceEndpoint;
 }
@@ -140,7 +159,9 @@ async function buildDocumentRkeyMap(did: string): Promise<Map<string, string>> {
 
     const res = await get(url);
     if (!res.ok) {
-      throw new Error(`Failed to list standard.site documents: ${res.status}`);
+      throw new Error(
+        `${pds} answered ${res.status} when asked for the episodes published by STANDARD_SITE_DID "${did}"`
+      );
     }
 
     const what = `Page ${page} of the document records`;
@@ -194,9 +215,9 @@ export function getDocumentRkeys(): Promise<Map<string, string>> {
 
   cache = buildDocumentRkeyMap(did).catch((err) => {
     console.warn(
-      `[standard.site] Could not load document records for verification: ${
+      `[starpod] Episode pages are built without their standard.site verification links: ${
         err instanceof Error ? err.message : String(err)
-      }`
+      }. Check STANDARD_SITE_DID, then build again, or unset it if you don't publish to standard.site.`
     );
     return new Map<string, string>();
   });

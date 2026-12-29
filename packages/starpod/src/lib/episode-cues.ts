@@ -7,6 +7,7 @@ import {
   getRssTranscriptParagraphs,
   getRssTranscriptText,
   prefetchTranscripts,
+  warnWithout,
   type TranscriptParagraph
 } from './transcript';
 
@@ -91,7 +92,13 @@ export async function getEpisodeTranscript(
     paragraphs = await getRssTranscriptParagraphs(episode);
   }
   const text = paragraphs && (await getRssTranscriptText(episode));
-  return paragraphs && text ? { from: 'feed', paragraphs, text } : null;
+  if (paragraphs && text) {
+    return { from: 'feed', paragraphs, text };
+  }
+  if (episode.transcriptUrl) {
+    warnWithout('transcript', episode.transcriptUrl, episode);
+  }
+  return null;
 }
 
 /**

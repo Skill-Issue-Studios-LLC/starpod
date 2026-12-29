@@ -24,6 +24,7 @@ import {
 import type { CastSource, JsonValue } from '../cast';
 import { HeadSchema, type HeadEntry } from '../head';
 import { isHttpUrl } from './http-url';
+import { listProblems } from './list-problems';
 
 export type Host = {
   /**
@@ -469,10 +470,7 @@ export function validateStarpodConfig(config: StarpodConfig): StarpodConfig {
   if (!result.success || removed.length) {
     const problems = [
       ...removed.map((key) => `  - ${key}: ${REMOVED[key]}`),
-      ...(result.issues ?? []).map((issue) => {
-        const path = issue.path?.map((segment) => segment.key).join('.');
-        return `  - ${path ? `${path}: ` : ''}${issue.message}`;
-      })
+      ...(result.success ? [] : [listProblems(result.issues)])
     ].join('\n');
     throw new Error(
       `[starpod] Invalid Starpod config:\n${problems}\n\nSee https://github.com/Skill-Issue-Studios-LLC/starpod#configuration for the full reference.`

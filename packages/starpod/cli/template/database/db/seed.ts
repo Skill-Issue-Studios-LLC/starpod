@@ -11,6 +11,7 @@ import {
   SponsorForEpisode
 } from '@starpod/turso/schema';
 import { getAllEpisodes } from 'starpod/src/lib/rss';
+import { reason } from 'starpod/src/utils/reason';
 
 import starpodConfig from '../starpod.config';
 import people from './data/people';
@@ -18,12 +19,18 @@ import peoplePerEpisode from './data/people-per-episode';
 import sponsors from './data/sponsors';
 import sponsorsPerEpisode from './data/sponsors-per-episode';
 
-const db = createDb(
-  process.env.ASTRO_DB_REMOTE_URL!,
-  process.env.ASTRO_DB_APP_TOKEN!
-);
+const url = process.env.ASTRO_DB_REMOTE_URL ?? '';
+if (!/^(libsql|https?|wss?|file):/i.test(url)) {
+  console.error(
+    `✖ ASTRO_DB_REMOTE_URL ${url ? 'is not a database address' : 'is not set'}.\n` +
+      '  Set it in .env, e.g. libsql://your-db.turso.io or file:local.db, then run pnpm db:seed again.'
+  );
+  process.exit(1);
+}
 
 async function seed() {
+  const db = createDb(url, process.env.ASTRO_DB_APP_TOKEN);
+
   if (people.length) {
     await db
       .insert(Person)
@@ -98,6 +105,19 @@ async function seed() {
 }
 
 seed().catch((err) => {
-  console.error('Seed failed:', err);
+  // Starpod's own errors, as when the feed is down, already say what to do.
+  if (err.message.startsWith('[starpod]')) {
+    console.error(`✖ Seed failed. ${err.message}`);
+    process.exit(1);
+  }
+  const why = reason(err);
+  console.error(`✖ Seed failed: ${why}`);
+  console.error(
+    /no such table|has no column/.test(why)
+      ? '  The database is missing tables or columns. Run pnpm db:push, then pnpm db:seed again.'
+      : /FOREIGN KEY/.test(why)
+        ? "  An episode in db/data has a person or sponsor that people.ts or sponsors.ts there doesn't list. Add them, then run pnpm db:seed again."
+        : '  Check ASTRO_DB_REMOTE_URL and ASTRO_DB_APP_TOKEN in .env, then run pnpm db:seed again.'
+  );
   process.exit(1);
 });

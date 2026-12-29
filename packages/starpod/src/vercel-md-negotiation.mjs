@@ -99,13 +99,18 @@ export function buildNegotiationRoutes(mdPaths) {
   return routes;
 }
 
+const unexpectedOutput = (missing) =>
+  new Error(
+    `[starpod] Could not add the markdown pages and episode-number redirects to your Vercel build: .vercel/output/config.json has no ${missing}, so @astrojs/vercel may have changed what it writes.\nUpdate starpod and @astrojs/vercel together and build again. If it still fails, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.`
+  );
+
 /**
  * Return a copy of the Vercel Build Output config with the negotiation routes
  * inserted ahead of the `filesystem` handler.
  */
 export function patchConfig(config, mdPaths, redirects = []) {
   if (!Array.isArray(config.routes)) {
-    throw new Error('config.json has no routes array');
+    throw unexpectedOutput('list of routes');
   }
 
   // Redirects first: a redirected path has no variants to negotiate.
@@ -118,9 +123,7 @@ export function patchConfig(config, mdPaths, redirects = []) {
     (route) => route.handle === 'filesystem'
   );
   if (filesystemIndex === -1) {
-    throw new Error(
-      'config.json has no `handle: "filesystem"` route; the Vercel build output format may have changed'
-    );
+    throw unexpectedOutput('"filesystem" route');
   }
 
   const routes = [
