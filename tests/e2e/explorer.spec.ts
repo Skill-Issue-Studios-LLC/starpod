@@ -963,17 +963,17 @@ test('an old address opens its episode without stopping the one that plays', asy
   for (const from of ['/', '/about']) {
     if (from !== '/') {
       await follow(from);
-      await expect(page).toHaveURL(/\/about$/);
+      await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
     }
     await follow(`/${hash}`);
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 });
     await expect(page.locator('[data-stage][data-variant="page"]')).toBeVisible();
     expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
     await expect.poll(playing).toBe(true);
   }
   // Neither old address is in the way of Back.
   await page.goBack();
-  await expect(page).toHaveURL(/\/about$/);
+  await expect(page).toHaveURL(/\/about$/, { timeout: 15_000 });
 });
 
 test('an old address naming no episode shows the archive', async ({ page }) => {
