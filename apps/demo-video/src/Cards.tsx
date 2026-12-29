@@ -1,156 +1,187 @@
+// The launch's still images, shot with the film's camera.
 import type { ReactNode } from 'react';
-import { AbsoluteFill, OffthreadVideo, staticFile } from 'remotion';
-import agents from '../public/captures/agents.json';
+import { AbsoluteFill, Img, staticFile, useVideoConfig } from 'remotion';
+
+import { Sheet, Shot, type Lens, type Pose } from './camera';
+import { clips } from './clips';
+import { C, Dark, Star, TITLE, useFonts, WORDMARK } from './look';
 import { SITE } from './site';
-import { C, DISPLAY, MONO, UI, useFonts } from './ui';
 
-const FPS = 30;
+type View = Omit<Pose, 't'>;
+
+/** One moment of a recording. */
+type Moment = { clip: keyof typeof clips; at: number; pointer?: boolean };
+export type CardProps = {
+  /** Two short lines. The second takes the color. */
+  headline?: [string, string];
+  source: Moment;
+  view: View;
+  lens?: Lens;
+};
+
 const PAGE = { width: 1440, height: 900 };
-const PHONE = { width: 390, height: 844 };
 
-const Star = ({ size }: { size: number }) => (
-  <svg viewBox="0 0 32 32" width={size} height={size} fill={C.aqua}>
-    <path d="M16 1.5c1.3 8.9 5.9 13.5 14.5 14.5C21.9 17 17.3 21.6 16 30.5 14.7 21.6 10.1 17 1.5 16 10.1 15 14.7 10.4 16 1.5Z" />
-  </svg>
-);
+/** Poses are set for a frame of 1270 by 760, and scale to cover any other. */
+const cover = (width: number, height: number) => Math.max(width / 1270, height / 760);
 
-const Ground = ({ children }: { children: ReactNode }) => {
+function Scene({ source, view, lens }: Pick<CardProps, 'source' | 'view' | 'lens'>) {
+  const { width, height } = useVideoConfig();
+  const k = cover(width, height);
+  const poses = [{ t: 0, ...view, s: view.s * k, dx: (view.dx ?? 0) * k, dy: (view.dy ?? 0) * k }];
+  return (
+    <Shot
+      clip={clips[source.clip]}
+      pace={[[0, source.at], [1, source.at + 1]]}
+      pointer={source.pointer ?? false}
+      poses={poses}
+      lens={lens}
+    />
+  );
+}
+
+function Headline({ lines: [first, second] }: { lines: [string, string] }) {
+  const { width, height } = useVideoConfig();
+  const size = Math.min(width / 13.2, height / 6.4);
+  return (
+    <>
+      <AbsoluteFill
+        style={{ background: `radial-gradient(74% 74% at 4% 104%, ${C.black} 46%, oklch(5% 0.012 280 / 0.86) 66%, transparent 100%)` }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          left: width * 0.05,
+          bottom: width * 0.044,
+          fontFamily: TITLE,
+          fontWeight: 580,
+          fontSize: size,
+          lineHeight: 0.98,
+          letterSpacing: '-0.026em',
+          color: C.ink
+        }}
+      >
+        {first}
+        <br />
+        <span style={{ color: C.aqua }}>{second}</span>
+      </div>
+    </>
+  );
+}
+
+export function Card({ headline, source, view, lens }: CardProps) {
   useFonts();
+  return (
+    <Dark glow={0.7}>
+      <Scene source={source} view={view} lens={lens} />
+      {headline && <Headline lines={headline} />}
+    </Dark>
+  );
+}
+
+export function Logo({ size }: { size: number }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.2 }}>
+      <Star size={size * 0.8} />
+      <div style={{ fontFamily: WORDMARK, fontWeight: 620, fontSize: size, letterSpacing: '-0.045em', lineHeight: 1, color: C.ink }}>Starpod</div>
+    </div>
+  );
+}
+
+/** Words in the middle, over a page that falls away behind them. */
+function Centered({ children, source, view }: { children: ReactNode; source: CardProps['source']; view: View }) {
+  useFonts();
+  return (
+    <Dark glow={0.9}>
+      <Scene source={source} view={view} lens={{ blur: 0, light: 1700 }} />
+      <AbsoluteFill
+        style={{ background: `radial-gradient(90% 74% at 50% 24%, ${C.black} 34%, oklch(5% 0.012 280 / 0.86) 56%, transparent 100%)` }}
+      />
+      <AbsoluteFill style={{ alignItems: 'center', textAlign: 'center' }}>{children}</AbsoluteFill>
+    </Dark>
+  );
+}
+
+const LYING: View = { x: 720, y: 330, s: 0.86, rx: 52, dy: 215 };
+
+/** The logo and what it is: the first image, and the share image. */
+export function Cover() {
+  const { width, height } = useVideoConfig();
+  const size = Math.min(width / 9.4, height / 5);
+  return (
+    <Centered source={{ clip: 'filter', at: 0.6 }} view={LYING}>
+      <div style={{ marginTop: height * 0.15 }}>
+        <Logo size={size} />
+      </div>
+      <div
+        style={{ marginTop: height * 0.045, fontFamily: TITLE, fontWeight: 540, fontSize: size * 0.45, lineHeight: 1.06, letterSpacing: '-0.02em', color: C.soft }}
+      >
+        A beautiful website for your podcast,
+        <br />
+        made from the feed you already have.
+      </div>
+    </Centered>
+  );
+}
+
+/** The last image: the offer and the address. */
+export function Closing() {
+  const { width, height } = useVideoConfig();
+  const size = Math.min(width / 13, height / 6.4);
+  return (
+    <Centered source={{ clip: 'play', at: 9 }} view={{ ...LYING, y: 300 }}>
+      <div style={{ marginTop: height * 0.14, fontFamily: TITLE, fontWeight: 580, fontSize: size, lineHeight: 0.98, letterSpacing: '-0.026em', color: C.ink }}>
+        Free and open source.
+        <br />
+        <span style={{ color: C.aqua }}>Or hosted for $19 a month.</span>
+      </div>
+      <div style={{ marginTop: height * 0.06, fontFamily: TITLE, fontWeight: 560, fontSize: size * 0.5, color: C.soft }}>{SITE}</div>
+    </Centered>
+  );
+}
+
+/** One page, a band of it in each of four of Studio's colors. */
+export function Colors() {
+  useFonts();
+  const { width, height } = useVideoConfig();
+  const k = cover(width, height);
+  const looks = ['coral', 'iris', 'rose', 'mint'];
+  const edges = [-20, 34, 54, 78, 120];
+  return (
+    <Dark glow={0.7}>
+      <Sheet
+        {...PAGE}
+        poses={[{ t: 0, x: 720, y: 400, s: 0.98 * k, rx: 14, ry: -20, rz: 4, dx: 70 * k, dy: -40 * k }]}
+        lens={{ light: 2600 }}
+      >
+        {looks.map((look, i) => (
+          <Img
+            key={look}
+            src={staticFile(`captures/themes/${look}.jpg`)}
+            style={{
+              position: 'absolute',
+              ...PAGE,
+              clipPath: `polygon(${edges[i] + 7}% 0, ${edges[i + 1] + 7.1}% 0, ${edges[i + 1] - 6.9}% 100%, ${edges[i] - 7}% 100%)`
+            }}
+          />
+        ))}
+      </Sheet>
+      <Headline lines={['Your colors.', 'Your show.']} />
+    </Dark>
+  );
+}
+
+/** The star alone, for listings. */
+export function Icon() {
+  const { width } = useVideoConfig();
   return (
     <AbsoluteFill
       style={{
-        fontFamily: UI,
-        color: C.ink,
-        background: `radial-gradient(60% 60% at 50% 70%, oklch(32% 0.12 288 / 0.7), transparent 75%), ${C.bg}`
+        justifyContent: 'center',
+        alignItems: 'center',
+        background: `radial-gradient(70% 62% at 50% 104%, oklch(46% 0.21 290), transparent 78%), oklch(12% 0.025 282)`
       }}
     >
-      {children}
+      <Star size={width * 0.7} style={{ filter: `drop-shadow(0 0 ${width * 0.09}px oklch(77.5% 0.13 222 / 0.55))` }} />
     </AbsoluteFill>
   );
-};
-
-const Headline = ({ text, size }: { text: string; size: number }) => (
-  <div style={{ fontFamily: DISPLAY, fontWeight: 620, fontSize: size, lineHeight: 1.04, letterSpacing: '-0.035em', textWrap: 'balance' }}>{text}</div>
-);
-
-// One moment of a recording in a plain window, whole, scaled to a width.
-const Shot = ({ name, at, width, device = PAGE }: { name: string; at: number; width: number; device?: typeof PAGE }) => {
-  const scale = width / device.width;
-  const phone = device === PHONE;
-  return (
-    <div
-      style={{
-        width,
-        height: device.height * scale,
-        flexShrink: 0,
-        borderRadius: phone ? 30 : 10,
-        overflow: 'hidden',
-        boxShadow: `0 0 0 ${phone ? 6 : 1}px ${phone ? 'oklch(20% 0.01 280)' : C.hairStrong}, 0 30px 80px -20px oklch(0% 0 0 / 0.85), 0 0 140px -30px oklch(59.6% 0.22 292 / 0.45)`
-      }}
-    >
-      <OffthreadVideo src={staticFile(`captures/${name}.mp4`)} startFrom={Math.round(at * FPS)} muted style={{ width: '100%', height: '100%', display: 'block' }} />
-    </div>
-  );
-};
-
-const Column = ({ children, gap, pad }: { children: ReactNode; gap: number; pad: number }) => (
-  <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap, padding: pad }}>{children}</AbsoluteFill>
-);
-
-// The link preview.
-export const Og = () => (
-  <Ground>
-    <AbsoluteFill style={{ flexDirection: 'row', alignItems: 'center', gap: 44, padding: '0 0 0 60px' }}>
-      <div style={{ width: 400, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontFamily: DISPLAY, fontWeight: 620, fontSize: 32, letterSpacing: '-0.03em' }}>
-          <Star size={32} />
-          Starpod
-        </div>
-        <Headline text="A website as good as your podcast." size={56} />
-        <div style={{ fontSize: 25, lineHeight: 1.4, color: C.inkSoft }}>Video, a transcript that follows along, and search. All from your feed.</div>
-      </div>
-      <Shot name="episode" at={14.2} width={660} />
-    </AbsoluteFill>
-  </Ground>
-);
-
-export type CardProps = { headline: string; shot: string; at: number };
-
-// A gallery card: one claim over the moment that shows it.
-export const Card = ({ headline, shot, at }: CardProps) => (
-  <Ground>
-    <Column gap={30} pad={30}>
-      <Headline text={headline} size={48} />
-      <Shot name={shot} at={at} width={940} />
-    </Column>
-  </Ground>
-);
-
-export const PhoneCard = () => (
-  <Ground>
-    <AbsoluteFill style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 70 }}>
-      <div style={{ width: 460 }}>
-        <Headline text="Just as good on a phone." size={68} />
-      </div>
-      {[2, 6.5].map((at) => (
-        <Shot key={at} name="phone" at={at} width={290} device={PHONE} />
-      ))}
-    </AbsoluteFill>
-  </Ground>
-);
-
-export const AgentsCard = () => (
-  <Ground>
-    <Column gap={30} pad={40}>
-      <Headline text="Assistants can read it, quote it and link back." size={48} />
-      <div
-        style={{
-          width: 1000,
-          padding: '30px 36px',
-          borderRadius: 12,
-          textAlign: 'left',
-          fontFamily: MONO,
-          fontSize: 19,
-          lineHeight: 1.75,
-          color: C.muted,
-          background: 'oklch(13.5% 0.012 280)',
-          boxShadow: `inset 0 0 0 1px ${C.hairStrong}`
-        }}
-      >
-        <div style={{ color: C.ink }}>
-          <span style={{ color: C.aqua }}>$ </span>curl https://whiskey.fm/llms.txt
-        </div>
-        {agents.llms
-          .filter((line: string) => line.trim())
-          .slice(0, 12)
-          .map((line: string) => (
-            <div key={line} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: line.startsWith('#') ? C.ink : undefined }}>
-              {line}
-            </div>
-          ))}
-      </div>
-    </Column>
-  </Ground>
-);
-
-// The square post image.
-export const Square = () => (
-  <Ground>
-    <Column gap={56} pad={50}>
-      <Headline text="Your podcast’s transcript should follow along." size={82} />
-      <Shot name="episode" at={14.2} width={980} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 32, color: C.inkSoft }}>
-        <Star size={30} />
-        {SITE}
-      </div>
-    </Column>
-  </Ground>
-);
-
-export const Thumbnail = () => (
-  <Ground>
-    <Column gap={0} pad={0}>
-      <Star size={150} />
-    </Column>
-  </Ground>
-);
+}

@@ -1,2 +1,2 @@
-// The address every card and film shows. Change it here, then render again.
+/** The address in the film's last shot and on the closing card. */
 export const SITE = 'starpod.studio';

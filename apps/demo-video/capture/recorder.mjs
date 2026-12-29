@@ -1,65 +1,139 @@
-// Records a page as a constant-frame-rate mp4 from Chrome's screencast, and
-// logs pointer moves and clicks so the composition can draw the cursor.
+// Records a page in slow motion, so the film can play it back smoothly.
+//
+// The page's whole clock runs at a fraction of its speed: scripts' timers and
+// frames (`slowClock`), CSS animations and transitions (the browser's own
+// playback rate) and the media element. Chrome's screencast then has time to
+// send dozens of sharp frames for each second of the page.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const FPS = 30;
-// A move takes one 30 fps frame for every 16 ms asked for. The poses in
-// src/Demo.tsx are tuned to that pace.
-const MOVE_PACE = 1000 / FPS / 16;
+const SLOW = 1 / 4;
+/** As slow as a page with a video goes: Chrome plays none slower. */
+export const SLOWER = 1 / 16;
+export const SLOWEST = 1 / 32;
+/** The least time between kept frames, in page seconds. */
+const closest = (slow) => Math.max(1 / 250, slow / 32);
+
+/** Runs in the page before its own scripts: a clock that `__slow()` slows. */
+const slowClock = () => {
+  const realNow = performance.now.bind(performance);
+  const RealDate = Date;
+  const realTimeout = setTimeout.bind(window);
+  const realInterval = setInterval.bind(window);
+  const realFrame = requestAnimationFrame.bind(window);
+  const epoch = RealDate.now() - realNow();
+  let speed = 1;
+  let from = 0;
+  let base = 0;
+  const now = () => base + (realNow() - from) * speed;
+
+  performance.now = now;
+  window.Date = class extends RealDate {
+    constructor(...args) {
+      args.length ? super(...args) : super(epoch + now());
+    }
+    static now() {
+      return epoch + now();
+    }
+  };
+  window.setTimeout = (run, ms = 0, ...args) => realTimeout(run, ms / speed, ...args);
+  window.setInterval = (run, ms = 0, ...args) => realInterval(run, ms / speed, ...args);
+  window.requestAnimationFrame = (run) => realFrame(() => run(now()));
+
+  const rate = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate');
+  const wanted = new WeakMap();
+  Object.defineProperty(HTMLMediaElement.prototype, 'playbackRate', {
+    get() {
+      return wanted.get(this) ?? 1;
+    },
+    set(value) {
+      wanted.set(this, value);
+      rate.set.call(this, value * speed);
+    }
+  });
+
+  // Setting a rate multiplies it by the current speed.
+  const reapply = (media) => {
+    const { playbackRate } = media;
+    media.playbackRate = playbackRate;
+  };
+
+  window.__now = now;
+  window.__slow = (next) => {
+    base = now();
+    from = realNow();
+    speed = next;
+    for (const media of document.querySelectorAll('video, audio')) reapply(media);
+  };
+  // A media element made or loaded while the page is slow starts slow too.
+  for (const event of ['loadedmetadata', 'play']) {
+    document.addEventListener(event, ({ target }) => reapply(target), true);
+  }
+};
+
+export const prepare = (context) => context.addInitScript(slowClock);
+
+const glide = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
 
 export class Recorder {
-  constructor(page, name, outDir) {
+  constructor(page, name, outDir, slow = SLOW) {
+    this.slow = slow;
     this.page = page;
+    this.dir = join(outDir, name);
     this.name = name;
-    this.outDir = outDir;
-    this.frameDir = join(outDir, `.frames-${name}`);
-    this.frames = [];
+    this.times = [];
     this.events = [];
     this.pointer = { x: 0, y: 0 };
   }
 
   async start() {
-    rmSync(this.frameDir, { recursive: true, force: true });
-    mkdirSync(this.frameDir, { recursive: true });
-    const viewport = this.page.viewportSize();
-    const dpr = await this.page.evaluate(() => devicePixelRatio);
+    rmSync(this.dir, { recursive: true, force: true });
+    mkdirSync(this.dir, { recursive: true });
+    this.viewport = this.page.viewportSize();
+    const density = await this.page.evaluate(() => devicePixelRatio);
     this.cdp = await this.page.context().newCDPSession(this.page);
+    await this.cdp.send('Animation.enable');
+    await this.cdp.send('Animation.setPlaybackRate', { playbackRate: this.slow });
+    await this.page.evaluate((slow) => window.__slow(slow), this.slow);
     this.cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
       if (this.stopped) return;
-      const file = join(this.frameDir, `${String(this.frames.length).padStart(6, '0')}.jpg`);
-      writeFileSync(file, Buffer.from(data, 'base64'));
-      this.frames.push({ file, t: metadata.timestamp });
       this.cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-    });
-    await this.cdp.send('Page.startScreencast', {
-      format: 'jpeg',
-      quality: 92,
-      maxWidth: viewport.width * dpr,
-      maxHeight: viewport.height * dpr,
-      everyNthFrame: 1
+      const t = +((metadata.timestamp - this.t0) * this.slow).toFixed(4);
+      if (t - (this.times.at(-1) ?? -1) < closest(this.slow)) return;
+      writeFileSync(join(this.dir, `${this.times.length}.jpg`), Buffer.from(data, 'base64'));
+      this.times.push(t);
     });
     this.t0 = Date.now() / 1000;
+    await this.cdp.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 93,
+      maxWidth: this.viewport.width * density,
+      maxHeight: this.viewport.height * density,
+      everyNthFrame: 1
+    });
   }
 
+  /** Seconds of the page's time since the recording began. */
   now() {
-    return Date.now() / 1000 - this.t0;
+    return (Date.now() / 1000 - this.t0) * this.slow;
   }
 
   mark(type, extra = {}) {
-    this.events.push({ t: this.now(), type, x: this.pointer.x, y: this.pointer.y, ...extra });
+    this.events.push({ t: +this.now().toFixed(4), type, x: +this.pointer.x.toFixed(1), y: +this.pointer.y.toFixed(1), ...extra });
   }
 
-  // Goes by the clock, so a busy machine sends fewer steps, not a longer move.
+  /** Waits for `ms` of the page's time. */
+  hold(ms) {
+    return new Promise((done) => setTimeout(done, ms / this.slow));
+  }
+
   async move(x, y, ms = 600) {
-    const length = ms * MOVE_PACE;
     const from = { ...this.pointer };
-    const t0 = performance.now();
+    const began = performance.now();
     for (let k = 0; k < 1; ) {
-      await this.page.waitForTimeout(16);
-      k = Math.min(1, (performance.now() - t0) / length);
-      const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+      await new Promise((done) => setTimeout(done, 24));
+      k = Math.min(1, ((performance.now() - began) * this.slow) / ms);
+      const e = glide(k);
       this.pointer = { x: from.x + (x - from.x) * e, y: from.y + (y - from.y) * e };
       await this.page.mouse.move(this.pointer.x, this.pointer.y);
       this.mark('move');
@@ -74,17 +148,20 @@ export class Recorder {
   }
 
   async click(locator, ms = 700) {
-    await this.moveTo(locator, ms);
-    await this.page.waitForTimeout(120);
+    if (locator) await this.moveTo(locator, ms);
+    await this.hold(80);
     this.mark('click');
     await this.page.mouse.down();
-    await this.page.waitForTimeout(70);
+    await this.hold(70);
     await this.page.mouse.up();
   }
 
   async type(text, delay = 70) {
-    this.mark('type', { text });
-    await this.page.keyboard.type(text, { delay });
+    for (const char of text) {
+      this.mark('type', { text: char });
+      await this.page.keyboard.type(char);
+      await this.hold(delay);
+    }
   }
 
   async key(combo) {
@@ -92,53 +169,37 @@ export class Recorder {
     await this.page.keyboard.press(combo);
   }
 
-  async hold(ms) {
-    await this.page.waitForTimeout(ms);
+  /** Scrolls on the page's own frames. */
+  async scroll(y, ms = 1200) {
+    this.mark('scroll', { y });
+    await this.page.evaluate(
+      ([y, ms]) =>
+        new Promise((done) => {
+          const from = scrollY;
+          const began = performance.now();
+          const step = (now) => {
+            const k = Math.min(1, (now - began) / ms);
+            const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+            scrollTo({ top: from + (y - from) * e, behavior: 'instant' });
+            k < 1 ? requestAnimationFrame(step) : done();
+          };
+          requestAnimationFrame(step);
+        }),
+      [y, ms]
+    );
+  }
+
+  /** The element's box in viewport pixels, for aiming the camera at it. */
+  async aim(name, locator) {
+    const box = await locator.first().boundingBox();
+    if (box) this.mark('aim', { name, box: Object.fromEntries(Object.entries(box).map(([k, v]) => [k, Math.round(v)])) });
   }
 
   async stop() {
+    const duration = this.now();
     this.stopped = true;
     await this.cdp.send('Page.stopScreencast');
-    const end = this.now();
-    // Frames arrive only when the screen changes, at up to 60 a second. Sample
-    // them on a fixed 30 fps clock: each output frame shows the newest frame
-    // captured by then.
-    const t0 = this.frames[0].t;
-    const total = Math.floor((this.t0 + end - t0) * FPS);
-    const lines = [];
-    let j = 0;
-    for (let k = 0; k < total; k++) {
-      while (j + 1 < this.frames.length && this.frames[j + 1].t - t0 <= k / FPS) j++;
-      lines.push(`file '${this.frames[j].file}'`, `duration ${(1 / FPS).toFixed(6)}`);
-    }
-    lines.push(`file '${this.frames[j].file}'`);
-    const list = join(this.frameDir, 'list.txt');
-    writeFileSync(list, lines.join('\n'));
-    const mp4 = join(this.outDir, `${this.name}.mp4`);
-    execFileSync('ffmpeg', [
-      '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list,
-      '-vf', `fps=${FPS},scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264',
-      '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', mp4
-    ]);
-    // The screencast clock starts at the first frame, the event clock at start().
-    const shift = t0 - this.t0;
-    const viewport = this.page.viewportSize();
-    writeFileSync(
-      join(this.outDir, `${this.name}.json`),
-      JSON.stringify(
-        {
-          viewport,
-          duration: end - shift,
-          events: this.events.map((e) => ({ ...e, t: +(e.t - shift).toFixed(3) }))
-        },
-        null,
-        1
-      )
-    );
-    rmSync(this.frameDir, { recursive: true, force: true });
-    const encoded = Number(
-      execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4])
-    );
-    console.log(`${this.name}: ${this.frames.length} frames, captured ${(end - shift).toFixed(2)}s, encoded ${encoded.toFixed(2)}s`);
+    writeFileSync(join(this.dir, 'clip.json'), JSON.stringify({ viewport: this.viewport, duration, times: this.times, events: this.events }));
+    console.log(`${this.name}: ${duration.toFixed(1)}s, ${(this.times.length / duration).toFixed(0)} frames a second`);
   }
 }
