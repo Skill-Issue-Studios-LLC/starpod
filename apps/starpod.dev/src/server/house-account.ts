@@ -13,3 +13,9 @@ export const HOUSE_ACCOUNT = {
 
 /** Whether this is the house account: its sites are nobody's yet, and have their own caps. */
 export const isHouseAccount = (id: string) => id === HOUSE_ACCOUNT.id;
+
+/** How long an unclaimed site lives before the hourly pass removes it. */
+export const UNCLAIMED_SITE_DAYS = 14;
+
+/** A site made without an account has expired when it was made before this. */
+export const expiryCutoff = (now = Date.now()) => new Date(now - UNCLAIMED_SITE_DAYS * 24 * 60 * 60_000);

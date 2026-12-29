@@ -27,11 +27,11 @@ import { draftProblems, urlProblem } from '../lib/fields';
 import { slugProblem } from '../lib/slug';
 import { claimUrl, newClaimToken } from './claim';
 import {
+  changeDraft,
   deploymentsOf,
   ensureAccount,
   getShowByClaimToken,
   getShowBySlug,
-  saveDraft,
   showByCreationKey,
   createdAtOf,
   type Creation
@@ -110,11 +110,12 @@ export async function agentSiteFor(token: string): Promise<Show | AgentProblem> 
 /** The newest preview and where it stands, asking the host about one still building. */
 async function previewOf(showId: string): Promise<AgentSiteAnswer['preview']> {
   const previews = (await deploymentsOf(showId)).filter((d) => d.target === 'preview');
-  const building = previews.find((d) => d.state === 'building');
-  if (!building) return stateOf(previews[0]);
-  const now = await refreshDeployment(building.id).catch((error: unknown) => {
+  // Newest first. One that got stuck may still be marked as building behind it.
+  const [newest] = previews;
+  if (newest?.state !== 'building') return stateOf(newest);
+  const now = await refreshDeployment(newest.id).catch((error: unknown) => {
     console.error('[agents] could not check on a preview', error);
-    return building;
+    return newest;
   });
   if (now?.state === 'building') return { state: 'building' };
   return stateOf(now ?? previews.find((d) => d.state !== 'building'));
@@ -177,6 +178,25 @@ export const SettingsPatchSchema = v.partial(v.looseObject(ShowSettingsSchema.en
 export type CreateSite = v.InferOutput<typeof CreateSiteSchema> & { idempotencyKey: string };
 
 /**
+ * What a key that has been used answers with: the site it made, for ten
+ * minutes and while nobody has claimed it. Past that the key says nothing: not
+ * the site, not its address, not whether anybody has claimed it. Undefined
+ * for a key nobody has used.
+ */
+async function replay(key: string, origin: string): Promise<AgentSiteAnswer | AgentProblem | undefined> {
+  const already = await showByCreationKey(key);
+  if (!already) return undefined;
+  const made = await createdAtOf(already.id);
+  const replayable = isHouseAccount(already.ownerId) && already.claimToken !== null;
+  if (made && replayable && Date.now() - made.getTime() <= REPLAY_MS) return siteAnswer(already, origin, made);
+  return problem(
+    'duplicate_request',
+    409,
+    'That Idempotency-Key has already been used. A retry answers with the same site for ten minutes; after that, send a new random UUID to create another site, and leave out the address you asked for or ask for a different one.'
+  );
+}
+
+/**
  * Creates a site for the show that was named, or answers with the shows to
  * pick from. Sending the same Idempotency-Key with the same request again
  * within ten minutes answers with the site it already made, so a lost answer
@@ -196,19 +216,8 @@ export async function createAgentSite(
     );
   }
   const key = keyFor(idempotencyKey.trim(), sent);
-  const already = await showByCreationKey(key);
-  if (already) {
-    const made = await createdAtOf(already.id);
-    const replayable = isHouseAccount(already.ownerId) && already.claimToken !== null;
-    if (made && replayable && Date.now() - made.getTime() <= REPLAY_MS) return siteAnswer(already, origin, made);
-    // Past that, the key says nothing: not the site, not its address, not
-    // whether anybody has claimed it.
-    return problem(
-      'duplicate_request',
-      409,
-      'That Idempotency-Key has already been used. A retry answers with the same site for ten minutes; after that, send a new random UUID to create another site, and leave out the address you asked for or ask for a different one.'
-    );
-  }
+  const already = await replay(key, origin);
+  if (already) return already;
 
   if (wanted !== undefined) {
     const wrong = slugProblem(wanted);
@@ -235,14 +244,17 @@ export async function createAgentSite(
   if ('matches' in found) return { matches: found.matches };
 
   const slug = wanted ?? (await suggestSlug(found.feed.title));
-  if (await getShowBySlug(slug)) return problem('address_taken', 409, `${slug} is taken. Pick another address.`);
+  if (await getShowBySlug(slug)) {
+    // It may be this same request that took it, tried twice at once.
+    return (await replay(key, origin)) ?? problem('address_taken', 409, `${slug} is taken. Pick another address.`);
+  }
 
   const stamp: Creation = { key, client, claimToken: newClaimToken() };
   const created = await createShow(houseAccount, slug, found.feed, stamp);
   if ('ok' in created) {
     // The key may have landed from a retry that raced this one.
-    const raced = await showByCreationKey(key);
-    if (raced) return siteAnswer(raced, origin);
+    const raced = await replay(key, origin);
+    if (raced) return raced;
     if ('cap' in created && created.cap === 'taken') return problem('address_taken', 409, created.message);
     return rateLimited(created);
   }
@@ -280,7 +292,21 @@ export async function patchAgentSettings(
       fields: unknown.map((field) => ({ field, message: 'There is no setting by that name.' }))
     };
   }
-  const draft: ShowSettings = { ...show.draft, ...patch };
+  let refused: AgentProblem | undefined;
+  const draft = await changeDraft(show.id, show.ownerId, (current) => {
+    const next: ShowSettings = { ...current, ...patch };
+    refused = refusalOf(next);
+    return refused ? undefined : next;
+  });
+  if (refused) return refused;
+  if (!draft) {
+    return problem('unauthorized', 401, 'This site has been claimed by its podcaster, so it is no longer yours to edit.');
+  }
+  return siteAnswer({ ...show, draft }, origin);
+}
+
+/** Why this draft can't be saved, if it can't. */
+function refusalOf(draft: ShowSettings): AgentProblem | undefined {
   if (sizeOf(draft) > DRAFT_MAX) {
     return problem(
       'invalid_settings',
@@ -292,10 +318,6 @@ export async function patchAgentSettings(
   if (fields.length > 0) {
     return { code: 'invalid_settings', status: 422, message: 'Some settings are not ready to publish.', fields };
   }
-  if (!(await saveDraft(show.id, show.ownerId, draft))) {
-    return problem('unauthorized', 401, 'This site has been claimed by its podcaster, so it is no longer yours to edit.');
-  }
-  return siteAnswer({ ...show, draft }, origin);
 }
 
 /** The most a site's settings may come to, stored for a site nobody has paid for. */

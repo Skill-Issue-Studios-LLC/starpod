@@ -4,6 +4,7 @@
 import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, min, ne, or, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 
+import { expiryCutoff, HOUSE_ACCOUNT } from '../house-account';
 import {
   DeploymentSchema,
   DomainSchema,
@@ -52,10 +53,23 @@ export async function getShowBySlug(slug: string): Promise<Show | undefined> {
   return row && toShow(row);
 }
 
-/** The show a claim link names, while the link is out and the show is still a trial. */
+/**
+ * The show a claim link names, while it can be claimed: the link is out, the
+ * show is still a trial, and it is not an expired site made without an
+ * account. The hourly pass may have removed such a site's project already,
+ * and has to be able to finish.
+ */
+const claimableBy = (token: string) =>
+  and(
+    eq(t.show.claimToken, token),
+    eq(t.show.planState, 'trial'),
+    or(ne(t.show.ownerId, HOUSE_ACCOUNT.id), gte(t.show.createdAt, expiryCutoff()))
+  );
+
+/** The show a claim link names, while it can be claimed. */
 export async function getShowByClaimToken(token: string): Promise<Show | undefined> {
   const row = await db.query.show.findFirst({
-    where: and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'))
+    where: claimableBy(token)
   });
   return row && toShow(row);
 }
@@ -139,6 +153,30 @@ export async function saveDraft(id: string, ownerId: string, draft: ShowSettings
 }
 
 /**
+ * Applies `change` to the draft as it is stored, if `ownerId` still owns the
+ * show, and answers with what was saved. Like changePlan, it starts again
+ * from the newer draft when another edit landed first, so neither is lost.
+ * `change` answers undefined to save nothing.
+ */
+export async function changeDraft(
+  id: string,
+  ownerId: string,
+  change: (draft: ShowSettings) => ShowSettings | undefined
+): Promise<ShowSettings | undefined> {
+  const owned = and(eq(t.show.id, id), eq(t.show.ownerId, ownerId));
+  for (;;) {
+    const row = await db.query.show.findFirst({ columns: { draft: true }, where: owned });
+    const draft = row && change(settings(row.draft));
+    if (!draft) return undefined;
+    const { rowsAffected } = await db
+      .update(t.show)
+      .set({ draft })
+      .where(and(owned, eq(t.show.draft, row.draft)));
+    if (rowsAffected) return draft;
+  }
+}
+
+/**
  * Puts out the show's claim link (replacing any earlier one), or withdraws
  * it with null, and says whether it did. It lands only while `ownerId` owns
  * the show, and a new link only while the show is a trial: a request the
@@ -156,14 +194,14 @@ export async function setClaimToken(id: string, ownerId: string, token: string |
 
 /**
  * Hands the show a claim link names to `ownerId`, in one write that lands
- * only while the link is out and the show is still a trial, and spends the
+ * only while the show can be claimed by it (claimableBy), and spends the
  * link. Of two claims at once exactly one gets the show; a show that
  * subscribed meanwhile stays its owner's. A domain that was never live goes
  * in the same transaction, on the same conditions, so it's lost only to a claim
  * that lands. `lock` must still hold the show's domain lock.
  */
 export async function claimShow(token: string, ownerId: string, lock: string): Promise<Show | undefined> {
-  const claimable = and(eq(t.show.claimToken, token), eq(t.show.planState, 'trial'), eq(t.show.domainLock, lock));
+  const claimable = and(claimableBy(token), eq(t.show.domainLock, lock));
   const [, [row]] = await db.batch([
     db
       .delete(t.domain)

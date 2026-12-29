@@ -8,29 +8,33 @@
 // claim that lands meanwhile keeps the site (claimShow needs the same domain
 // lock). Shaped after the deletion in #222 (delete-shows), so the two merge.
 import { deleteUnclaimedShow, expiredUnclaimedSites, renewLock, type AgentSite, type LockKind } from './db/store';
-import { HOUSE_ACCOUNT } from './house-account';
-import { UNCLAIMED_SITE_DAYS } from './limits';
+import { expiryCutoff, HOUSE_ACCOUNT } from './house-account';
 import { releaseLock, waitForLock } from './lock';
 import { platform } from './platform';
 import { loaded } from './platform/on-first-call';
 
-const DAY_MS = 24 * 60 * 60_000;
-
 /** How long the pass waits for a lock a request still holds: the next pass gets that site. */
 const PATIENCE_MS = 0;
+
+/** How long the pass keeps starting removals: the rest of the hourly run shares its function's five minutes. */
+const BUDGET_MS = 60_000;
 
 /**
  * Removes every unclaimed site that is older than UNCLAIMED_SITE_DAYS, and
  * answers with the addresses that are free again. One whose project or row
- * would not go is logged and left to the next pass.
+ * would not go is logged and left to the next pass, as is what the budget
+ * has no time for. A site this old can't be claimed (claimableBy), so one half
+ * removed is never handed to anybody.
  */
 export async function expireUnclaimedSites(now = Date.now()): Promise<string[]> {
-  const before = new Date(now - UNCLAIMED_SITE_DAYS * DAY_MS);
+  const before = expiryCutoff(now);
   const sites = await expiredUnclaimedSites(HOUSE_ACCOUNT.id, before);
   if (sites.length === 0) return [];
   await loaded(platform.hosting);
   const gone: string[] = [];
+  const deadline = Date.now() + BUDGET_MS;
   for (const site of sites) {
+    if (Date.now() >= deadline) break;
     try {
       if (await expire(site, before)) gone.push(site.slug);
     } catch (error) {

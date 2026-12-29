@@ -76,8 +76,7 @@ export const BUILDS_WITHOUT_ACCOUNT_PER_HOUR = 60;
 export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR = 60;
 /** Questions to Apple a minute for every such caller together. */
 export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE = 10;
-/** How long an unclaimed site lives before the hourly pass removes it. */
-export const UNCLAIMED_SITE_DAYS = 14;
+export { UNCLAIMED_SITE_DAYS } from './house-account';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

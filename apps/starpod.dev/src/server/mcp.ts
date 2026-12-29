@@ -113,7 +113,7 @@ function build(origin: string): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
     },
     async ({ show, appleId, slug, idempotencyKey }, ctx) => {
-      const sent = v.safeParse(CreateSiteSchema, { show, ...(appleId && { appleId }), ...(slug && { slug }) });
+      const sent = v.safeParse(CreateSiteSchema, { show, ...(appleId && { appleId }), ...(slug !== undefined && { slug }) });
       if (!sent.success) {
         return failed({ code: 'bad_request', status: 400, message: v.summarize(sent.issues) });
       }

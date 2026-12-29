@@ -30,7 +30,7 @@ let db: typeof import('../src/server/db').db;
 let t: typeof import('../src/server/db/schema');
 let platform: typeof import('../src/server/platform').platform;
 
-const NOW = Date.parse('2026-12-18T12:00:00.000Z');
+const NOW = Date.now();
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -223,6 +223,27 @@ describe('what a site token reaches', () => {
     expect((await store.getShow('edited'))?.draft.blurb).toBe('Five minutes of silence.');
   });
 
+  test('two edits at once to different settings are both kept', async () => {
+    expect(await create('both')).toEqual({ ok: true });
+    const read = (await agents.agentSiteFor('tok-both')) as Show;
+    await agents.patchAgentSettings(read, { blurb: 'First.' }, 'https://studio.example');
+    // Read before the first one landed.
+    const second = await agents.patchAgentSettings(read, { description: 'Second.' }, 'https://studio.example');
+    expect(second).toMatchObject({ settings: { blurb: 'First.', description: 'Second.' } });
+    expect((await store.getShow('both'))?.draft).toMatchObject({ blurb: 'First.', description: 'Second.' });
+  });
+
+  test('the newest preview is the one answered with, though an older one never finished', async () => {
+    expect(await create('stuck-build')).toEqual({ ok: true });
+    const preview = (id: string, state: 'building' | 'ready', minutesAgo: number) => {
+      const createdAt = new Date(NOW - minutesAgo * MINUTE);
+      return { id, showId: 'stuck-build', state, payload: { id, target: 'preview' as const, startedAt: createdAt.toISOString(), url: `https://${id}.example` }, countedFor: HOUSE_ACCOUNT.id, createdAt, updatedAt: createdAt };
+    };
+    await db.insert(t.deployment).values([preview('older', 'building', 30), preview('newer', 'ready', 5)]);
+    const show = (await agents.agentSiteFor('tok-stuck-build')) as Show;
+    expect((await agents.siteAnswer(show, 'https://studio.example')).preview).toEqual({ state: 'ready', url: 'https://newer.example' });
+  });
+
   test('an address that is not http or https is refused, by field', async () => {
     expect(await create('checked')).toEqual({ ok: true });
     const show = (await agents.agentSiteFor('tok-checked')) as Show;
@@ -351,6 +372,27 @@ describe('sites nobody claims', () => {
     expect(await store.getShowBySlug('stuck')).toBeUndefined();
   });
 
+  test('one half removed cannot be claimed, so nobody is handed a site whose project is gone', async () => {
+    await hosted('half');
+    await madeAt('half', NOW - (limits.UNCLAIMED_SITE_DAYS + 1) * DAY);
+    vi.spyOn(store, 'deleteUnclaimedShow').mockRejectedValueOnce(new Error('The database is down'));
+    expect(await expire.expireUnclaimedSites(NOW)).toEqual([]);
+    expect(await store.getShowByClaimToken('tok-half')).toBeUndefined();
+    expect(await claim('half', 'ada')).toBeUndefined();
+    expect(await agents.agentSiteFor('tok-half')).toMatchObject({ code: 'unauthorized' });
+    // The next pass finishes what is left.
+    expect(await expire.expireUnclaimedSites(NOW)).toEqual(['half']);
+  });
+
+  test('a slow host does not hold up the rest of the hourly run', async () => {
+    for (const id of ['slow', 'later']) await hosted(id);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    vi.spyOn(platform.hosting, 'deleteProject').mockImplementation(async () => {
+      clock.mockReturnValue(NOW + 5 * MINUTE);
+    });
+    expect((await expire.expireUnclaimedSites(twoWeeksOn())).length).toBe(1);
+  });
+
   test('a paid one is never expired', async () => {
     await hosted('paid');
     await store.changePlan('paid', () => ({ state: 'active', subscriptionId: 'sub_1' }));
@@ -405,6 +447,33 @@ describe('creating a site through the API', () => {
     const again = (await create({ show: feed.url, slug: 'retried', idempotencyKey: key })) as Record<string, any>;
     expect(again.token).toBe(made.token);
     expect((await store.showsOf(HOUSE_ACCOUNT.id)).length).toBe(1);
+  });
+
+  test('two tries at once both get the one site', async () => {
+    const body = { show: feed.url, slug: 'at-once', idempotencyKey: uuid() };
+    let first: Record<string, any> | undefined;
+    // The other try lands while this one is reading the feed.
+    found.mockImplementationOnce(async () => {
+      first = (await create(body)) as Record<string, any>;
+      return { ok: true, feed };
+    });
+    const second = (await create(body)) as Record<string, any>;
+    expect(first?.token).toBeTruthy();
+    expect(second.token).toBe(first?.token);
+  });
+
+  test('a try that loses to one already claimed learns nothing about the site', async () => {
+    const body = { show: feed.url, slug: 'claimed-first', idempotencyKey: uuid() };
+    found.mockImplementationOnce(async () => {
+      await create(body);
+      const row = await store.getShowBySlug('claimed-first');
+      await store.takeLock('domain', row!.id, 'claiming');
+      await store.claimShow(row!.claimToken!, 'ada', 'claiming');
+      return { ok: true, feed };
+    });
+    const late = await create(body);
+    expect(late).toMatchObject({ code: 'duplicate_request', status: 409 });
+    expect(JSON.stringify(late)).not.toContain('claimed-first');
   });
 
   test('a retry from another address still finds it: a hosted assistant may move', async () => {

@@ -35,7 +35,6 @@ export function openApi(origin: string): object {
         `An agent can never publish, pay, connect a domain or see an email address: the podcaster does that, from $${PRICE} a month.`
     },
     servers: [{ url: origin }],
-    externalDocs: { description: 'What an agent can do, with examples', url: `${origin}/agents` },
     security: [{ siteToken: [] }],
     paths: {
       '/api/v1/sites': {
@@ -62,9 +61,9 @@ export function openApi(origin: string): object {
             '200': { description: 'More than one show answers to that name: pick one and call again.', ...json(ref('Matches')) },
             '201': { description: 'The site, with its token in `claimUrl`.', ...json(ref('Site')) },
             '400': { description: 'The body could not be read, or the Idempotency-Key is not a random UUID.', ...json(ref('Problem')) },
-            '409': { description: 'That Idempotency-Key was used more than ten minutes ago.', ...json(ref('Problem')) },
+            '409': { description: 'That address is taken, or that Idempotency-Key was used more than ten minutes ago.', ...json(ref('Problem')) },
             '422': {
-              description: 'The feed could not be read, that address is taken, or there is no show by that name.',
+              description: 'The feed could not be read, or there is no show by that name.',
               ...json(ref('Problem'))
             },
             '413': { description: 'The body is longer than the limit.', ...json(ref('Problem')) },
