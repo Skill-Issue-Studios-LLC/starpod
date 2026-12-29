@@ -112,8 +112,11 @@ export async function payWithTestCard(page: Page) {
   // goes first: once a card number is in, Stripe's Link prompt can take the
   // focus, which closes an open picker.
   await pick(page, /country/i, 'United States');
-  // For the US, Polar then asks for the full address.
-  await page.getByRole('textbox', { name: 'Street address' }).fill('1 Market St');
+  // For the US, Polar then asks for the full address, unless it refuses the
+  // sale: "You already have an active subscription."
+  const street = page.getByRole('textbox', { name: 'Street address' });
+  await expect(street, 'is “Allow multiple subscriptions” on in Polar’s sandbox?').toBeVisible();
+  await street.fill('1 Market St');
   await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
   await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
   await pick(page, /^State$/, 'California');

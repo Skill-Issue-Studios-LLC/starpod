@@ -239,11 +239,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     const { slug: secondSlug } = await onboard(host, 'show2');
     await host.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
     await payWithTestCard(host);
-    // Polar stays on its checkout if the sandbox organization doesn't allow it.
-    await expect(host, 'is “Allow multiple subscriptions” on in the sandbox?').toHaveURL(
-      new RegExp(`/app/${secondSlug}`),
-      { timeout: 60_000 }
-    );
+    await expect(host).toHaveURL(new RegExp(`/app/${secondSlug}`), { timeout: 60_000 });
     await expect.poll(async () => (await storedPlan(secondSlug)).state, { timeout: 2 * 60_000 }).toBe('active');
 
     const bought = await storedPlan(secondSlug);
