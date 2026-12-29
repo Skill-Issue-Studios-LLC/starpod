@@ -22,10 +22,15 @@ export type DomainStatus = {
 export interface Hosting {
   /**
    * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
+   * Throws if a project by that name exists and can't be the show's, by the
+   * same test as deleteProject.
    * A new project's placeholder goes to production only if `mayDeploy`
    * still says yes just before it is sent.
    */
-  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  ensureProject(
+    show: { slug: string; createdAt: Date },
+    mayDeploy: () => Promise<boolean>
+  ): Promise<string>;
   /**
    * Deletes the show's project with its builds and domains: `projectId`, or
    * the one ensureProject made for `slug` and never answered for. One already

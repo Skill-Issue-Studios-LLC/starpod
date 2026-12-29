@@ -4,6 +4,7 @@ import { waitUntil } from '@vercel/functions';
 
 import {
   buildingDeploymentIds,
+  createdAtOf,
   deleteDeployment,
   deploymentsOf,
   domainsOf,
@@ -53,9 +54,11 @@ export async function projectOf(show: Show): Promise<string> {
   try {
     const current = await getShow(show.id);
     if (current?.projectId) return current.projectId;
+    const createdAt = await createdAtOf(show.id);
+    if (!createdAt) throw new Error(`${show.slug} is gone, so its project was not set up`);
     // Still ours, renewed, right before the placeholder goes out: a holder
     // that stalled past the lease must not send it after a real build.
-    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+    const projectId = await platform.hosting.ensureProject({ slug: show.slug, createdAt }, () =>
       renewLock('submit', show.id, token)
     );
     await updateShow(show.id, { projectId });

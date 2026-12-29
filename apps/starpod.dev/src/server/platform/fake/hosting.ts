@@ -99,7 +99,7 @@ export const fakeDns: Dns = {
  */
 export function fakeHosting(siteUrl: string): Hosting {
   return {
-    async ensureProject(slug) {
+    async ensureProject({ slug }) {
       const { projects } = read();
       if (Object.hasOwn(projects, slug)) return projects[slug];
       const projectId = id('prj');

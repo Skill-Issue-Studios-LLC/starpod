@@ -90,17 +90,6 @@ export function vercelHosting(
     }, DOMAIN_CALL);
   }
 
-  async function findProject(name: string): Promise<string | null> {
-    try {
-      return (await vercel.projects.getProject({ idOrName: name, teamId })).id;
-    } catch (error) {
-      if (status(error) !== 404) {
-        throw error;
-      }
-      return null;
-    }
-  }
-
   /**
    * The project by that ID or name, if it can be the show's: Studio makes a
    * show's project after the show, and deploys uploaded files to it, never a
@@ -125,12 +114,12 @@ export function vercelHosting(
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
-    async ensureProject(slug, mayDeploy) {
+    async ensureProject({ slug, createdAt }, mayDeploy) {
       const name = `starpod-${slug}`;
       // ssoProtection: null keeps preview deployments public, so the
       // dashboard can show them in an iframe.
       const projectId =
-        (await findProject(name)) ??
+        (await findShowProject(name, createdAt)) ??
         (
           await vercel.projects.createProject({
             teamId,

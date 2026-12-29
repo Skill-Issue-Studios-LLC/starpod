@@ -310,7 +310,7 @@ describe('sites nobody claims', () => {
   /** An agent site with a hosting project, as its first preview leaves it. */
   async function hosted(id: string) {
     expect(await create(id)).toEqual({ ok: true });
-    const projectId = await platform.hosting.ensureProject(id, async () => true);
+    const projectId = await platform.hosting.ensureProject({ slug: id, createdAt: new Date() }, async () => true);
     await store.updateShow(id, { projectId });
     await madeAt(id, NOW);
     return projectId;
