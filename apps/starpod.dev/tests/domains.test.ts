@@ -1670,11 +1670,16 @@ test('the host hears of a domain only once its TXT record is found', async () =>
     ]
   });
   // DNS that already points here proves nothing, nor does asking again.
-  platform.fakeControls.verifyDomain!('podcast.provenshow.com');
+  const realLookup = platform.platform.dns.lookup;
+  const lookup = vi.spyOn(platform.platform.dns, 'lookup').mockImplementation(async (host, types) => ({
+    ...(await realLookup(host, types)),
+    ...(host === 'podcast.provenshow.com' ? { cname: ['cname.vercel-dns.com'] } : {})
+  }));
   expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ proving: true });
   expect(await domains.connectDomain(show, 'podcast.provenshow.com')).toMatchObject({ value: { proving: true } });
   await domains.reconcileDomains((await store.getShow('prover'))!);
   expect(add).not.toHaveBeenCalled();
+  lookup.mockRestore();
 
   // Another show's record, or this show's under another owner, isn't it.
   await prove({ id: 'someone-else', ownerId: 'u1' }, 'podcast.provenshow.com');
@@ -1691,6 +1696,14 @@ test('the host hears of a domain only once its TXT record is found', async () =>
   add.mockRestore();
   platform.fakeControls.verifyDomain!('podcast.provenshow.com');
   expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ state: 'live' });
+});
+
+test('the TXT record sits right below the domain it proves', async () => {
+  const { proofRecord } = await import('../src/server/domain-proof');
+  const { hostOf } = await import('../src/lib/dns-check');
+  for (const name of ['myshow.fm', 'podcast.myshow.fm', 'myshow.co.uk', 'example.com.example.com']) {
+    expect(hostOf(proofRecord({ id: 's', ownerId: 'u1' }, name), name)).toBe(`_starpod.${name}`);
+  }
 });
 
 test('a domain the host had before proof was asked for needs none', async () => {

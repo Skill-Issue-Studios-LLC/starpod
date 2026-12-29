@@ -18,12 +18,13 @@ type Holder = Pick<Show, 'id' | 'ownerId'>;
  */
 export function proofRecord(show: Holder, name: string): DnsRecord {
   const apex = apexOf(name);
-  const label = name === apex ? '' : `.${name.slice(0, -(apex.length + 1))}`;
+  const label = name === apex ? '_starpod' : `_starpod.${name.slice(0, -(apex.length + 1))}`;
   const token = createHmac('sha256', process.env.BETTER_AUTH_SECRET ?? 'starpod-dev')
     .update(JSON.stringify(['domain', show.id, show.ownerId, name]))
     .digest('hex')
     .slice(0, 40);
-  return { type: 'TXT', name: `_starpod${label}`, value: `starpod-verify=${token}` };
+  // In full where the short name would read as a full one: example.com.example.com.
+  return { type: 'TXT', name: label.endsWith(`.${apex}`) ? `_starpod.${name}` : label, value: `starpod-verify=${token}` };
 }
 
 /** Whether public DNS has the show's record now. No answer is no proof. */
