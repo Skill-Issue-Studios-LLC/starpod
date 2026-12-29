@@ -56,6 +56,7 @@ pressing “Claim this site” there makes it theirs. The assistant can never pu
 removed after ${UNCLAIMED_SITE_DAYS} days.
 
 - [What an assistant can do, with examples that run](${new URL('/agents.html.md', site)})
+- [Who makes Starpod](${new URL('/about.html.md', site)})
 - [OpenAPI description of the REST API](${new URL('/openapi.json', site)})
 
 ## When to use Starpod
