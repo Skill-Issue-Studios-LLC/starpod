@@ -3,7 +3,7 @@
 // Usage: node capture/serve.mjs [root] [port]
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(process.argv[2] || fileURLToPath(new URL('../../../dist/client', import.meta.url)));
@@ -30,31 +30,40 @@ const fetched = (url) => {
   if (!remote.has(url)) {
     remote.set(
       url,
-      fetch(url).then(async (r) => ({ type: r.headers.get('content-type') ?? 'image/jpeg', body: Buffer.from(await r.arrayBuffer()) }))
+      fetch(url).then(async (r) => {
+        if (!r.ok) throw new Error(`${url} answered ${r.status}`);
+        return { type: r.headers.get('content-type') ?? 'image/jpeg', body: Buffer.from(await r.arrayBuffer()) };
+      })
     );
   }
   return remote.get(url);
 };
 
 createServer(async (request, response) => {
-  const url = new URL(request.url, 'http://localhost');
-  let path = decodeURIComponent(url.pathname);
-  if (path === '/_vercel/image') {
-    const source = url.searchParams.get('url') ?? '';
-    if (/^https?:/.test(source)) {
-      try {
-        const { type, body } = await fetched(source);
-        response.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=3600' }).end(body);
-      } catch {
-        remote.delete(source);
-        response.writeHead(502).end();
-      }
-      return;
+  let source;
+  let path;
+  try {
+    const url = new URL(request.url, 'http://localhost');
+    path = decodeURIComponent(url.pathname);
+    if (path === '/_vercel/image') {
+      source = url.searchParams.get('url') ?? '';
+      if (!/^https?:/.test(source)) path = decodeURIComponent(new URL(source, 'http://localhost').pathname);
     }
-    path = decodeURIComponent(new URL(source, 'http://localhost').pathname);
+  } catch {
+    return response.writeHead(400).end();
+  }
+  if (path === '/_vercel/image') {
+    try {
+      const { type, body } = await fetched(source);
+      response.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=3600' }).end(body);
+    } catch {
+      remote.delete(source);
+      response.writeHead(502).end();
+    }
+    return;
   }
   let file = join(root, path);
-  if (!file.startsWith(root)) return response.writeHead(403).end();
+  if (file !== root && !file.startsWith(root + sep)) return response.writeHead(403).end();
   try {
     if (statSync(file).isDirectory()) file = join(file, 'index.html');
     const { size } = statSync(file);

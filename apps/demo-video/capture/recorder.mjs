@@ -22,7 +22,7 @@ const slowClock = () => {
   const realInterval = setInterval.bind(window);
   const realFrame = requestAnimationFrame.bind(window);
   const epoch = RealDate.now() - realNow();
-  let speed = 1;
+  let speed = window.__speed ?? 1;
   let from = 0;
   let base = 0;
   const now = () => base + (realNow() - from) * speed;
@@ -94,7 +94,13 @@ export class Recorder {
     this.cdp = await this.page.context().newCDPSession(this.page);
     await this.cdp.send('Animation.enable');
     await this.cdp.send('Animation.setPlaybackRate', { playbackRate: this.slow });
-    await this.page.evaluate((slow) => window.__slow(slow), this.slow);
+    const slowDown = (slow) => {
+      window.__speed = slow;
+      window.__slow?.(slow);
+    };
+    // Now, and in any document the page goes on to.
+    await this.page.addInitScript(slowDown, this.slow);
+    await this.page.evaluate(slowDown, this.slow);
     this.cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
       if (this.stopped) return;
       this.cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});

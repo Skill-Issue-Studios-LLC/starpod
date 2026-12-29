@@ -5,7 +5,7 @@
 // 120 beats a minute, so a beat is half a second and a bar two, on the same
 // grid as the cuts in src/Film.tsx.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { SECONDS } from '../src/length.ts';
@@ -186,7 +186,8 @@ const EPISODE = 'https://episode.flightcast.com/hls/v/01M7DY5A0MWAVSF36MT2CA45MT
 function speak(at, cue, end) {
   const file = here(`../public/captures/voice-${cue}-${end}.raw`);
   if (!existsSync(file)) {
-    execFileSync('ffmpeg', ['-v', 'error', '-ss', `${cue}`, '-t', `${end - cue}`, '-i', EPISODE, '-map', '0:a:0', '-af', 'highpass=f=70,loudnorm=I=-16:TP=-2', '-ac', '1', '-ar', `${RATE}`, '-f', 'f32le', file]);
+    execFileSync('ffmpeg', ['-v', 'error', '-ss', `${cue}`, '-t', `${end - cue}`, '-i', EPISODE, '-map', '0:a:0', '-af', 'highpass=f=70,loudnorm=I=-16:TP=-2', '-ac', '1', '-ar', `${RATE}`, '-f', 'f32le', `${file}.part`]);
+    renameSync(`${file}.part`, file);
   }
   const samples = new Float32Array(execFileSync('cat', [file], { maxBuffer: 2 ** 26 }).buffer.slice(0));
   const length = end - cue;

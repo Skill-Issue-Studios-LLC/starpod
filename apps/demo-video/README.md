@@ -7,7 +7,7 @@ its launch, made from real recordings of both.
 
 1. Build the site from the repository root with `pnpm install` and
    `pnpm exec astro build`, then serve it with
-   `node capture/serve.mjs "" 4410`.
+   `node apps/demo-video/capture/serve.mjs "" 4410`.
 2. In `apps/starpod.dev`, start Studio on its fakes and an empty database:
    `pnpm db:migrate`, then
    `FAKE_SITE_URL=http://localhost:4410 pnpm exec astro dev --port 4420`.
