@@ -14,7 +14,7 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 
 ## The comparison
 
-| | Starpod | Podpage |
+| Feature | Starpod | Podpage |
 | --- | --- | --- |
 | Free option | Free if you host it yourself, and a free hosted preview | 14-day trial, no credit card |
 | Lowest monthly price with your own domain | $19 | $12 on Basic, billed yearly |
