@@ -188,6 +188,27 @@ describe('contact API', () => {
     expect(logged).toContain('DISCORD_WEBHOOK');
   });
 
+  it('does not claim a message was lost when Discord never answers', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK', WEBHOOK);
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) => {
+      queueMicrotask(() => deadline.abort());
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason))
+      );
+    });
+
+    const { status, body, logged } = await failedPost();
+    timeout.mockRestore();
+
+    expect(status).toBe(504);
+    expect(body.error.code).toBe('delivery_unconfirmed');
+    expect(body.message).toBe('Your message may not have been delivered');
+    expect(body.error.hint).toContain('“Hosted by”');
+    expect(logged).toMatch(/^\[starpod\] .*may still have arrived/);
+  });
+
   it('returns JSON success when delivery works', async () => {
     vi.stubEnv('DISCORD_WEBHOOK', 'https://discord.example.com/webhook');
     const fetchMock = vi

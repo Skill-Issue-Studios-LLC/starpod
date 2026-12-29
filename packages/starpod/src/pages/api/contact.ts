@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import starpodConfig from 'virtual:starpod/config';
 
 import { jsonError } from '../../lib/api-errors';
-import { CONTACT_LIMITS } from '../../lib/contact';
+import { CONTACT_LIMITS, CONTACT_TIMEOUTS_MS } from '../../lib/contact';
 
 export const prerender = false;
 
@@ -91,10 +91,12 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.serverForDiscord);
   let failure: string | undefined;
   try {
     const webhookResponse = await fetch(import.meta.env.DISCORD_WEBHOOK, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json'
       },
@@ -126,6 +128,15 @@ export const POST: APIRoute = async ({ request }) => {
       failure = `Discord answered ${webhookResponse.status}`;
     }
   } catch (error) {
+    if (signal.aborted) {
+      logFailure('Discord took too long to answer. The message may still have arrived.');
+      return jsonError(
+        504,
+        'delivery_unconfirmed',
+        'Your message may not have been delivered',
+        `Delivery took too long to confirm. Sending again may deliver it twice${hostLinks ? `, so you could also try ${hostLinks}` : ''}.`
+      );
+    }
     failure = `Discord could not be reached (${networkReason(error)})`;
   }
   if (failure) {

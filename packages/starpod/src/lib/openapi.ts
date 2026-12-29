@@ -179,6 +179,15 @@ export function generateOpenApiSpec(
                   schema: { $ref: '#/components/schemas/Error' }
                 }
               }
+            },
+            '504': {
+              description:
+                'Delivery timed out: the message may or may not have arrived',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/Error' }
+                }
+              }
             }
           }
         }
