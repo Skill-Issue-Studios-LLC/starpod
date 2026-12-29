@@ -188,10 +188,10 @@ export default function Settings(props: SettingsProps) {
   const person = kind === 'people' ? draft.people.find((p) => p.id === id) : undefined;
   const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
   // One title a view, so the window and the history say where you are.
+  const page = person?.name || sponsor?.name;
   useEffect(() => {
-    const page = person?.name || sponsor?.name;
     document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
-  }, [view]);
+  }, [page, show.title]);
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   // A production build's settings are published once it is ready, so a

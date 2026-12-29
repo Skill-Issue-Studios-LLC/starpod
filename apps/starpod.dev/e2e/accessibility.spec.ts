@@ -170,6 +170,39 @@ test.describe('the app', () => {
     await expect(page.getByRole('heading', { name: 'People' })).toBeFocused();
   });
 
+  test('renaming a person renames the page, and leaves what was said about their photo alone', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    const slug = await createShow(page, feedUrl, `a11y-rename-${Date.now()}@example.com`);
+    await page.route('**/photo', (route) => route.fulfill({ json: { url: 'https://cdn.fixture.example/new.jpg' } }));
+    await page.goto(`/app/${slug}/people/grace-byte`);
+    await hydrated(page);
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: 'me.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(10) });
+    const said = page.getByRole('status').filter({ hasText: 'photo is set' });
+    await expect(said).toHaveText('Grace Byte\u2019s photo is set');
+
+    await page.getByLabel('Name', { exact: true }).fill('Grace Hopper');
+    await expect(page).toHaveTitle('Grace Hopper \u00b7 The Fixture Show \u00b7 Starpod');
+    // Said once, when it happened: new words here would be read out per keystroke.
+    await expect(said).toHaveText('Grace Byte\u2019s photo is set');
+  });
+
+  test('the preview is one Tab stop, with a way in for the keyboard', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-frame-${Date.now()}@example.com`);
+    const frame = page.locator('iframe[title="Your site, as last built"]');
+    await expect(frame).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('link', { name: 'Open preview' }).focus();
+    await page.keyboard.press('Tab');
+    const enter = page.getByRole('button', { name: 'Move into the preview' });
+    await expect(enter).toBeFocused();
+    await expect(enter).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(frame).toBeFocused();
+  });
+
   test('a host moved by keyboard keeps focus and says where they landed', async ({ page, feedUrl }) => {
     test.setTimeout(180_000);
     await createShow(page, feedUrl, `a11y-order-${Date.now()}@example.com`);
