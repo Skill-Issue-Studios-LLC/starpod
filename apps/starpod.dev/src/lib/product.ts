@@ -52,7 +52,7 @@ export const features = [
 ];
 
 export const steps = [
-  { title: 'Type your show’s name', body: 'Or paste its link. Starpod reads the RSS feed you already publish, from any podcast host. Nothing moves.' },
+  { title: 'Type your show’s name', body: 'Or paste its Apple Podcasts or RSS link. Starpod reads the feed you already publish, from any podcast host. Nothing moves.' },
   { title: 'Make it yours', body: 'Add your hosts, platform links and colors on your settings page.' },
   { title: 'Go live', body: 'Connect the domain you already own. New episodes show up on their own.' }
 ];
