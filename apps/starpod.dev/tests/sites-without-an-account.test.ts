@@ -137,15 +137,16 @@ describe('what an agent may create', () => {
   });
 
   test('unclaimed sites are capped in all, and claiming one makes room', async () => {
-    const was = limits.UNCLAIMED_SITES;
     // Fill the all-time cap with sites made long ago, so only that cap bites.
-    for (let n = 0; n < was; n++) {
-      await store.createShowWithoutAccount(showFor(`s${n}`, HOUSE_ACCOUNT.id), stamp(`s${n}`, `c${n}`), {
-        perClientHour: 9, perClientDay: 9, perHour: was + 1, unclaimed: was + 1,
-        hourAgo: new Date(NOW - HOUR), dayAgo: new Date(NOW - DAY)
-      });
-      await madeAt(`s${n}`, NOW - 2 * DAY);
-    }
+    // One is really created and the rest are copies of its row, in one write.
+    expect(await create('s0')).toEqual({ ok: true });
+    await madeAt('s0', NOW - 2 * DAY);
+    const [made] = await db.select().from(t.show);
+    const copies = Array.from({ length: limits.UNCLAIMED_SITES - 1 }, (_, i) => {
+      const id = `s${i + 1}`;
+      return { ...made, id, slug: id, claimToken: `tok-${id}`, creationKey: `key-${id}` };
+    });
+    await db.insert(t.show).values(copies);
     expect(await create('over', 'fresh')).toMatchObject({ ok: false, cap: 'unclaimed' });
     await claim('s0', 'ada');
     expect(await create('after', 'fresh')).toEqual({ ok: true });
