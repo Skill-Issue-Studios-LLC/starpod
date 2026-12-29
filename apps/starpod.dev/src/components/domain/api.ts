@@ -1,12 +1,14 @@
 // The domain endpoints, as the island calls them. Errors come back as
 // `{ error }` with a sentence fit to show.
+import { errorOf } from '../../lib/api-error';
 import type { ParsedDomain } from '../../lib/domain-name';
 import type { DomainView } from '../../server/domains';
 
 export type { DomainView };
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `status` is null when no answer came. */
+  constructor(message: string, readonly status: number | null) {
     super(message);
   }
 }
@@ -18,17 +20,12 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json' } : undefined
+  }).catch(() => null);
+  if (!response?.ok) throw new ApiError(await errorOf(response), response?.status ?? null);
+  if (response.status === 204) return null as T;
+  return response.json().catch(async () => {
+    throw new ApiError(await errorOf(null), null);
   });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-    throw new ApiError(
-      body?.error ?? 'Something went wrong on our side. Try again in a moment.',
-      response.status
-    );
-  }
-  return (response.status === 204 ? null : await response.json()) as T;
 }
 
 export const domainsApi = (showId: string) => {

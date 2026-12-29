@@ -16,18 +16,12 @@ import ShowNotes from '../components/episode/ShowNotes';
 import UFOIllustration from '../components/illustrations/UFOIllustration.astro';
 import { generateDocumentLinkTag } from '@bryanguffey/astro-standard-site';
 
-import starpodConfig from 'virtual:starpod/config';
-
 import Layout from '../layouts/Layout.astro';
 import '../styles/episode.css';
-import { factGivesCount, matchNames, personFact, sortCast } from '../lib/cast';
+import { factGivesCount, matchNames, personFact } from '../lib/cast';
 import { getEpisodeChapters, prefetchChapters } from '../lib/chapters';
-import {
-  getEpisodeCues,
-  getTranscriptEntry,
-  prefetchFeedTranscripts
-} from '../lib/episode-cues';
-import { cleanTranscript } from '../lib/llms';
+import { getEpisodeCues, prefetchFeedTranscripts } from '../lib/episode-cues';
+import { episodeRecord } from '../lib/episode-record';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { configuredHost, faceOf, peopleBySlug } from '../lib/people';
 import { personHrefs, personPages } from '../lib/person-pages';
@@ -41,10 +35,6 @@ import {
 } from '../lib/seo';
 import { episodeSponsors } from '../lib/sponsors';
 import { talkOf } from '../lib/talk';
-import {
-  getRssTranscriptParagraphs,
-  type TranscriptParagraph
-} from '../lib/transcript';
 import { getDocumentRkeys } from '../lib/standardSite';
 import { shortEpisodeLabel } from '../utils/episode-label';
 import { toPlayable } from '../utils/playable';
@@ -64,24 +54,11 @@ export async function getStaticPaths() {
 
 const { episode } = Astro.props;
 
-let Transcript;
-let rssTranscript: Array<TranscriptParagraph> | null = null;
-
-// A markdown transcript with no words, only timestamps or nothing, leaves
-// the feed's to stand in, as the page's markdown twin does.
-const transcriptEntry = await getTranscriptEntry(episode);
-if (transcriptEntry?.body && cleanTranscript(transcriptEntry.body)) {
-  const { Content } = await render(transcriptEntry);
-  Transcript = Content;
-}
-
-// Fall back to the transcript referenced by the RSS feed's
-// `<podcast:transcript>` tag when no explicit markdown transcript was provided.
-if (!Transcript) {
-  rssTranscript = await getRssTranscriptParagraphs(episode);
-}
-
-const hasTranscript = Boolean(Transcript) || Boolean(rssTranscript?.length);
+const { people: cast, transcript } = await episodeRecord(episode);
+const hasTranscript = transcript !== null;
+const Transcript =
+  transcript?.from === 'site' && (await render(transcript.entry)).Content;
+const rssTranscript = transcript?.from === 'feed' ? transcript.paragraphs : [];
 
 // Who speaks, by the names the transcript gives: their voice, when they are
 // first heard, and how much of the talking is theirs.
@@ -120,10 +97,6 @@ const artwork = episode.episodeImage || show.image;
 const duration = isoDuration(episode.duration);
 const episodeId = `${canonicalURL.href}#episode`;
 
-// Its hosts and guests: the cast's, else the feed's (src/lib/people.ts).
-const castBySlug = await peopleBySlug();
-const hostsAndGuests = castBySlug.get(episode.episodeSlug) ?? [];
-
 const { bySlug: sponsorsBySlug, presented } = await episodeSponsors();
 const sponsors = sponsorsBySlug.get(episode.episodeSlug) ?? [];
 
@@ -132,11 +105,12 @@ const title = episodeTitle(episode, show.title);
 // Onward: the episodes either side of this one in the feed, every episode
 // this episode's people are on, and how many episodes each sponsor presented.
 const allEpisodes = await getAllEpisodes();
-const position = allEpisodes.findIndex((item) => item.id === episode.id);
+const position = allEpisodes.findIndex((item) => item.episodeSlug === episode.episodeSlug);
 const newer = allEpisodes[position - 1];
 const older = allEpisodes[position + 1];
 const bySlug = new Map(allEpisodes.map((item) => [item.episodeSlug, item]));
 
+const castBySlug = await peopleBySlug();
 const episodesOf = (personId: string) =>
   [...castBySlug]
     .filter(([, people]) => people.some((person) => person.id === personId))
@@ -158,10 +132,6 @@ const card = async (item: Episode, reason?: string, face?: string) => ({
   face
 });
 
-const cast = sortCast(
-  hostsAndGuests,
-  starpodConfig.hosts.map((host) => host.name)
-);
 const pages = await personPages();
 const hrefOf = await personHrefs();
 const pageOf = (id: string) =>
@@ -187,7 +157,7 @@ const people = await Promise.all(
   cast.map(async (person) => {
     const theirs = episodesOf(person.id);
     // Which of their episodes this is, oldest first.
-    const newest = theirs.findIndex((item) => item.id === episode.id);
+    const newest = theirs.findIndex((item) => item.episodeSlug === episode.episodeSlug);
     const appearance = newest === -1 ? undefined : theirs.length - newest;
     const earliest = theirs.at(-1);
     const speaker = speakerOf.get(person.name);
@@ -249,12 +219,12 @@ const speakers = Object.fromEntries(
 );
 
 // Related: the guests' other episodes first, then neighbors in time.
-const seen = new Set([episode.id, newer?.id, older?.id]);
+const seen = new Set([episode.episodeSlug, newer?.episodeSlug, older?.episodeSlug]);
 const relatedEpisodes: Array<[Episode, string?, string?]> = [];
 for (const guest of people.filter((person) => person.guest)) {
   for (const item of episodesOf(guest.id)) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
+    if (!seen.has(item.episodeSlug)) {
+      seen.add(item.episodeSlug);
       relatedEpisodes.push([item, `With ${guest.name}`, guest.src]);
     }
   }
@@ -268,8 +238,8 @@ for (
     allEpisodes[position + step],
     allEpisodes[position - step]
   ]) {
-    if (item && !seen.has(item.id)) {
-      seen.add(item.id);
+    if (item && !seen.has(item.episodeSlug)) {
+      seen.add(item.episodeSlug);
       relatedEpisodes.push([item]);
     }
   }
@@ -308,6 +278,7 @@ const documentLinkTag =
   crumb={episode.title}
   description={episode.description}
   imageUrl={episode.episodeImage}
+  markdown
   ogType="article"
   title={title}
 >
@@ -324,8 +295,12 @@ const documentLinkTag =
       url: canonicalURL.toString(),
       image: artwork,
       duration,
+      ...(show.language && { inLanguage: show.language }),
       associatedMedia: {
-        '@type': 'MediaObject',
+        // An item with no audio falls back to whatever file it has.
+        '@type': /^(?!audio\/)./.test(episode.audio?.type ?? '')
+          ? 'MediaObject'
+          : 'AudioObject',
         contentUrl: episode.audio?.src,
         encodingFormat: episode.audio?.type || 'audio/mpeg',
         ...(!episode.video && keyMoments)
@@ -395,7 +370,9 @@ const documentLinkTag =
     content={new Date(episode.published).toISOString()}
   />
   {
-    hostsAndGuests
+    // In the order their source names them, not credit order.
+    castBySlug
+      .get(episode.episodeSlug)
       ?.filter((p) => p.isHost)
       .map((host) => (
         <meta slot="head" property="article:author" content={host.name} />
@@ -404,7 +381,7 @@ const documentLinkTag =
 
   <EpisodeStage
     episode={episode}
-    people={hostsAndGuests}
+    people={cast}
     show={show}
     split={hasTranscript}
     sponsors={sponsors}
@@ -529,7 +506,7 @@ const documentLinkTag =
               {Transcript ? (
                 <Transcript />
               ) : (
-                <RssTranscript paragraphs={rssTranscript!} />
+                <RssTranscript paragraphs={rssTranscript} />
               )}
             </InteractiveTranscript>
 

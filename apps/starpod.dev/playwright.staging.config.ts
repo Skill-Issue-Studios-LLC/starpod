@@ -24,7 +24,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     channel: 'chrome',
     trace: 'retain-on-failure',
-    navigationTimeout: 60_000
+    navigationTimeout: 60_000,
+    actionTimeout: 60_000
   },
   webServer: {
     command: `pnpm db:migrate && pnpm exec astro dev --port ${port} --ignore-lock`,

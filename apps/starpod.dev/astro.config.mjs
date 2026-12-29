@@ -5,6 +5,7 @@ import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
+import { markdownNegotiation } from './md-negotiation.mjs';
 import { assertProductionEnv } from './src/server/platform/production-env.ts';
 
 // A production build fails here rather than ship a site that runs on fakes.
@@ -18,7 +19,7 @@ export default defineConfig({
   // whole sites, up to two minutes apiece. A function cut off midway keeps the
   // show's lock and its pending build until those lapse.
   adapter: vercel({ maxDuration: 300 }),
-  site: 'https://starpod.dev',
+  site: 'https://starpod.studio',
   // One address per page, as the canonical links and sitemap name it; the
   // adapter has Vercel redirect the slashed form.
   trailingSlash: 'never',
@@ -26,7 +27,7 @@ export default defineConfig({
     '/pricing': '/#pricing',
     '/docs': 'https://github.com/Skill-Issue-Studios-LLC/starpod#readme'
   },
-  integrations: [preact()],
+  integrations: [preact(), markdownNegotiation()],
   vite: {
     plugins: [tailwindcss()],
     // .data holds the local database, fake platform state and test builds.

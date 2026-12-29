@@ -76,6 +76,7 @@ const icons: Record<string, typeof LinkIcon> = { GitHub: GithubIcon, Twitter: XI
   crumb={name}
   description={bio ?? introduction(person, show.title)}
   imageUrl={image}
+  markdown
   title={title}
 >
   <JsonLd item={profile} slot="head" />
@@ -114,7 +115,7 @@ const icons: Record<string, typeof LinkIcon> = { GitHub: GithubIcon, Twitter: XI
         <ol aria-label="Episodes" class="xp-list" data-view="list">
           {
             rows.map(({ card, heard }) => (
-              <Card card={card} opens={false} show={show}>
+              <Card card={card} show={show}>
                 {heard !== undefined && (
                   // No space before the button: the facts line would indent it
                   // when it wraps to a line of its own.

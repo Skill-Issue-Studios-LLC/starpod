@@ -53,11 +53,14 @@ const personEdits = (old: Person, now: Person) => [
   ...(same(old.hosting, now.hosting) && same(old.exceptions, now.exceptions) ? [] : [`${now.name}’s episodes`])
 ];
 
+const sortedLinks = ({ links = {} }: Sponsor) => Object.entries(links).sort(([a], [b]) => (a < b ? -1 : 1));
+
 const sponsorEdits = (old: Sponsor, now: Sponsor) => [
   ...(old.name !== now.name ? [`${now.name}’s name`] : []),
   ...(old.url !== now.url ? [`${now.name}’s link`] : []),
   ...(old.logo !== now.logo ? [`${now.name}’s logo`] : []),
-  ...(same([...old.episodes].sort(), [...now.episodes].sort()) ? [] : [`${now.name}’s episodes`])
+  ...(same([...old.episodes].sort(), [...now.episodes].sort()) ? [] : [`${now.name}’s episodes`]),
+  ...(same(sortedLinks(old), sortedLinks(now)) ? [] : [`${now.name}’s links on episodes`])
 ];
 
 const collectionEdits = (old: Collection, now: Collection) => [

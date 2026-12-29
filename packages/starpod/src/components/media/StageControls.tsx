@@ -8,18 +8,23 @@ import {
   currentEpisode,
   dequeue,
   enqueue,
+  failure,
+  FAILED,
   isBuffering,
   isPlaying,
   lengthOf,
   mediaDuration,
+  setMedium,
   playEpisode,
   queue,
+  queueTitle,
+  useStored,
   type PlayableEpisode
 } from '../state';
 import { spokenEpisodeLabel } from '../../utils/episode-label';
 import { formatClock, formatMoment, readMoment } from '../../lib/moment';
-import { seek, startEngine, watchStage } from './engine';
-import { clip, offered, offerMoment, takeMoment } from './linked';
+import { followLink, seek, startEngine, watchStage } from './engine';
+import { clip, offered, offerMoment } from './linked';
 import { resumePoint } from './position';
 import MediumSwitch from './MediumSwitch';
 import ShareMenu from './ShareMenu';
@@ -34,6 +39,9 @@ type Props = {
   part: 'overlay' | 'actions';
 };
 
+const LINK =
+  'cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink';
+
 export default function StageControls({ episode, part }: Props) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [resumeAt, setResumeAt] = useState(0);
@@ -45,6 +53,7 @@ export default function StageControls({ episode, part }: Props) {
   const playing = isCurrent && isPlaying.value;
   const watching = isCurrent && activeMedium.value === 'watch';
   const buffering = playing && isBuffering.value;
+  const queued = useStored(queue, []).some((item) => item.id === episode.id);
 
   // Read again when it stops being current: it has just been played.
   useLayoutEffect(() => {
@@ -68,7 +77,7 @@ export default function StageControls({ episode, part }: Props) {
     }
     const withdraw = offerMoment(episode.id, moment);
     if (withdraw && isPlaying.peek() && currentEpisode.peek()?.id === episode.id) {
-      seek(takeMoment(episode.id)!);
+      followLink(episode.id);
     }
     return withdraw;
   }, [episode.id, episode.duration, part]);
@@ -96,10 +105,11 @@ export default function StageControls({ episode, part }: Props) {
     return part === 'overlay' && isCurrent && room ? watchStage(room) : undefined;
   }, [isCurrent, part]);
 
+  const failed = mounted && failure.value?.id === episode.id ? failure.value.of : null;
   const ready = mounted && offered.value?.id === episode.id ? offered.value : null;
   const inside = mounted && !ready && clip.value?.id === episode.id ? clip.value : null;
   const resumes = resumeAt > 0 && !isCurrent;
-  const verb = playing
+  const verb = mounted && playing
     ? 'Pause'
     : inside?.phase === 'over' && !(mediaDuration.value && inside.end >= mediaDuration.value)
       ? 'Keep playing'
@@ -133,11 +143,11 @@ export default function StageControls({ episode, part }: Props) {
     );
   }
 
-  const queued = queue.value.some((item) => item.id === episode.id);
   // The way out of the moment, whatever it is doing: past a clip's end, back
   // to its start, or to where the episode would have started without it.
-  const other =
-    ready && !playing
+  const other = failed === 'episode'
+    ? null
+    : ready && !playing
       ? {
           label:
             resumeAt > 0
@@ -191,18 +201,30 @@ export default function StageControls({ episode, part }: Props) {
           (unseen, and out of reach) at the end, so the row never changes
           height: on a phone it can be a line of its own. */}
       <button
-        aria-hidden={isCurrent ? 'true' : undefined}
+        aria-hidden={mounted && isCurrent ? 'true' : undefined}
         aria-pressed={queued}
         class="button-secondary inert:order-last"
-        inert={isCurrent}
+        inert={mounted && isCurrent}
         onClick={() => (queued ? dequeue(episode.id) : enqueue(episode))}
-        title={queued ? 'Remove from Up next' : 'Play after the current episode'}
+        title={queueTitle(queued)}
         type="button"
       >
         <QueueIcon queued={queued} size={18} />
         <span>Up next</span>
       </button>
       <ShareMenu episode={episode} />
+      {failed && (
+        <span class="flex items-center gap-2 text-sm @max-md/actions:order-last @max-md/actions:basis-full">
+          <span class="text-ink">{FAILED[failed]}</span>
+          <button
+            class={LINK}
+            onClick={() => (failed === 'video' ? setMedium('watch') : playEpisode(episode))}
+            type="button"
+          >
+            Try again
+          </button>
+        </span>
+      )}
       {/* On a page the browser loads at a moment, it keeps its place from the
           first paint until the moment is read (EpisodeStage.astro). */}
       {other && (
@@ -211,7 +233,7 @@ export default function StageControls({ episode, part }: Props) {
         >
           {other.note}
           <button
-            class="cursor-pointer rounded-full border-0 bg-transparent px-1 py-2 font-demibold text-accent-ink underline underline-offset-3 transition-colors hover:text-ink"
+            class={LINK}
             onClick={other.go}
             type="button"
           >

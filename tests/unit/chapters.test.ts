@@ -176,8 +176,8 @@ test('parseJsonChapters leaves out hidden and unusable chapters', () => {
       '{"chapters":[{"startTime":{"toString":0},"title":"Bad"},{"startTime":[1],"title":"Bad"},{"startTime":"","title":"Bad"},{"startTime":1.5,"title":"Kept"}]}'
     )
   ).toEqual([{ start: 1.5, title: 'Kept' }]);
-  expect(parseJsonChapters('<html>')).toEqual([]);
-  expect(parseJsonChapters('null')).toEqual([]);
+  expect(parseJsonChapters('<html>')).toBeNull();
+  expect(parseJsonChapters('null')).toBeNull();
 });
 
 describe('getEpisodeChapters', () => {
@@ -242,6 +242,52 @@ describe('getEpisodeChapters', () => {
     fetch.mockClear();
     await read(plain);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('says why a chapters file was left out, once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    answer(async () => new Response('', { status: 404 }));
+    const dead = { url: 'https://example.com/dead.json' };
+    await read({ ...episode(dead), title: 'Dead chapters' });
+    await read({ ...episode(dead), title: 'Dead chapters' });
+    answer(async () => new Response('<html>'));
+    await read({ ...episode({ url: 'https://example.com/page.json' }), title: 'A web page' });
+    answer(async () => Response.json({ chapters: [] }));
+    await read(episode({ url: 'https://example.com/none.json' }));
+    answer(async () => Response.json({ chapters: [{ startTime: 0, title: 'Ad', toc: false }] }));
+    await read(episode({ url: 'https://example.com/hidden.json' }));
+    answer(async () => Response.json({ chapters: [null, { startTime: 0 }] }));
+    await read({ ...episode({ url: 'https://example.com/untitled.json' }), title: 'No titles' });
+    answer(async () => Response.json({ chapters: [{ startTime: 0, title: 'All of it' }] }));
+    await read(episode({ url: 'https://example.com/lone.json' }));
+    answer(async () =>
+      Response.json({
+        chapters: [
+          { startTime: 90_000, title: 'Late' },
+          { startTime: 90_060, title: 'Later' }
+        ]
+      })
+    );
+    expect(
+      await read({ ...episode({ url: 'https://example.com/late.json', inline }), title: 'Too late' })
+    ).toEqual(['Podlove one', 'Podlove two']);
+    await read(episode({ inline }));
+
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining(
+        'Built "Dead chapters" without its chapters file: https://example.com/dead.json answered 404.'
+      ),
+      expect.stringContaining(
+        'Built "A web page" without its chapters file: https://example.com/page.json has no JSON chapters with a start time and a title.'
+      ),
+      expect.stringContaining(
+        'Built "No titles" without its chapters file: https://example.com/untitled.json has no JSON chapters with a start time and a title.'
+      ),
+      expect.stringContaining(
+        'Built "Too late" without its chapters file: https://example.com/late.json has fewer than two chapters that start at different times within the episode.'
+      )
+    ]);
+    warn.mockRestore();
   });
 
   test('falls back past a file that is no chapters file', async () => {

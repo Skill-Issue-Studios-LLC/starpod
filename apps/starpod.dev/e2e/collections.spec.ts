@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, hydrated, signIn, test } from './fixture';
+import { createShow, expect, hydrated, test } from './fixture';
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/collections-${name}.png`, fullPage: true });
@@ -11,16 +11,7 @@ test('a collection from the feed’s suggestion, and one put together by hand', 
   test.setTimeout(60_000);
   // A drag begun while the page scrolls smoothly misses its row.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const slug = `collections-${Date.now()}`;
-  await signIn(page, `${slug}@example.com`);
-  await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
-  await page.getByRole('button', { name: 'Find my show' }).click();
-  await page.getByLabel('Your site’s address').fill(slug);
-  await expect(page.getByText('Available.')).toBeVisible();
-  await page.getByRole('button', { name: 'Create my site' }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
-  await hydrated(page);
+  const slug = await createShow(page, feedUrl, `collections-${Date.now()}@example.com`);
 
   // The fixture feed's episodes are mostly "<Series>, Part <n>".
   const section = page.locator('#collections');

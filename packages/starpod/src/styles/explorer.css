@@ -1,6 +1,6 @@
 @reference './tailwind.css';
 
-/* The home explorer: toolbar, filters, sorting, grid and list views, expanding cards.
+/* The home explorer: toolbar, filters, sorting, grid and list views.
 
    Only the home page loads this sheet, and Astro links a page's own CSS
    ahead of the shared sheet (global.css). A rule here that overrides a
@@ -185,11 +185,11 @@
    Every fact carries its separator in the gap before it (a negative start
    margin), and the line clips, so whichever fact starts a line, wrapped or
    not, loses its separator. */
-:is(.xp-hero-facts, .xp-facts, .xp-cu-facts) > * {
+:is(.xp-hero-facts, .xp-facts) > * {
   margin-inline-start: -1rem;
 }
 
-:is(.xp-hero-facts, .xp-facts, .xp-cu-facts) > ::before {
+:is(.xp-hero-facts, .xp-facts) > ::before {
   content: '·';
   display: inline-block;
   width: 1rem;
@@ -215,12 +215,11 @@
   }
 }
 
-/* ---------- People (hero and open cards) ----------
+/* ---------- People (hero) ----------
    The shared identity (styles/people.css): 32px ringed circles with names,
-   each a link to the archive filtered to them. The hero's row is names
-   only; the close-up's cast adds what this episode is for them. */
+   each a link to the archive filtered to them. */
 
-:is(.xp-hero-people, .xp-people) {
+.xp-hero-people {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 20px;
@@ -229,20 +228,15 @@
   list-style: none;
 }
 
-:is(.xp-hero-people, .xp-people) .person-chip {
+.xp-hero-people .person-chip {
   border-radius: 999px;
   transition: color var(--quick);
 }
 
 @media (hover: hover) {
-  :is(.xp-hero-people, .xp-people) .person-chip:hover {
+  .xp-hero-people .person-chip:hover {
     color: var(--accent-ink);
   }
-}
-
-.xp-person .person-fact {
-  font-size: var(--text-xs);
-  line-height: --spacing(4);
 }
 
 /* ---------- The archive ---------- */
@@ -296,15 +290,14 @@
         visibility 300ms allow-discrete;
     }
 
-    /* (Not in the close-up, which sits under the whole toolbar, nor while
-       the toolbar is in use.) */
+    /* (Not while the toolbar is in use.) */
     @container xp-page scroll-state(scrolled: bottom) {
       @container xp-bar scroll-state(stuck: top) {
-        .xp:not([data-open]) .xp-bar-in:not(:focus-within) {
+        .xp-bar-in:not(:focus-within) {
           clip-path: inset(0 0 calc(100% - 64px) 0);
         }
 
-        .xp:not([data-open]) .xp-bar-in:not(:focus-within) .xp-chips {
+        .xp-bar-in:not(:focus-within) .xp-chips {
           visibility: hidden;
           opacity: 0;
         }
@@ -627,32 +620,6 @@
   pointer-events: none;
 }
 
-/* In the close-up the archive is a strip, with no grid or list to pick: the
-   view switch steps out of the toolbar, the field taking its room (its row
-   keeps its height), and steps back in on closing. */
-.xp-views {
-  interpolate-size: allow-keywords;
-  transition:
-    opacity calc(200ms * var(--slomo)) var(--ease-out),
-    scale calc(300ms * var(--slomo)) var(--ease-out),
-    width calc(300ms * var(--slomo)) var(--ease-out),
-    margin calc(300ms * var(--slomo)) var(--ease-out),
-    padding calc(300ms * var(--slomo)) var(--ease-out),
-    border-width calc(300ms * var(--slomo)) var(--ease-out),
-    visibility calc(300ms * var(--slomo)) allow-discrete;
-}
-
-.xp[data-open] .xp-views {
-  width: 0;
-  margin-inline-start: -10px;
-  padding-inline: 0;
-  border-inline-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  scale: 0.6;
-  visibility: hidden;
-}
-
 .xp-seg label:has(:checked) {
   anchor-name: --xp-on;
   color: var(--on-ink);
@@ -955,9 +922,8 @@
 /* ---------- Cards ----------
    A card is loose parts that flip on their own: the artwork (square in
    every layout, so it scales without squishing), the text block (it only
-   travels; re-wrapped lines fade in where they land) and the play disc. In
-   the close-up the text block comes apart: the facts line and the title
-   travel to slots of their own. The card itself never transforms.
+   travels; re-wrapped lines fade in where they land) and the play disc.
+   The card itself never transforms.
 
    Every card has an exact size, worked out from the column it sits in, so
    a card rendering in for the first time never changes a row's height and
@@ -966,8 +932,6 @@
 .xp-stage {
   --xp-title-size: clamp(1rem, 0.92rem + 0.35vw, 1.2rem);
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   /* Cards fading out where they stood go behind the rest (z-index: -1):
      behind them here, not behind the page's own ground, where they would
      vanish at once. */
@@ -976,8 +940,8 @@
 
 .xp-list {
   --xp-cols: 2;
-  /* The columns the window counts in (the script reads it): the grid's,
-     one in the list and the strip, four in a phone's strip. */
+  /* The columns the window counts in (the script reads it): the grid's, or
+     one in the list. */
   --xp-span: var(--xp-cols);
   --xp-gap-x: 18px;
   --xp-gap-y: 30px;
@@ -1007,9 +971,6 @@
   --flip-ex: var(--ease-out);
   --flip-ey: var(--ease-out);
   --flip-es: var(--ease-out);
-  /* A card turning (the strip's lean, the close-up's turn and the title's
-     tumble) turns on a clock of its own. */
-  --xp-turn-d: 0.7s;
 }
 
 /* As many columns as the old auto-fill gave (150px, then 196px, then
@@ -1085,14 +1046,9 @@
   display: none;
 }
 
-.xp-list[data-moving] {
-  overflow-anchor: none;
-}
-
-/* The close-up places the reader itself (the current cell in view, the
-   close-up stuck); the browser's scroll anchoring would undo it a frame
-   later. */
-.xp:is([data-open], [data-folding]) .xp-stage {
+/* Every row keeps its place as cards come and go, so scroll anchoring has
+   nothing to correct: it would chase a card that sorting or windowing moves. */
+.xp-list {
   overflow-anchor: none;
 }
 
@@ -1146,10 +1102,6 @@
   }
 }
 
-/* The artwork's cell: never transformed, so it keeps its square when the
-   artwork leaves for the close-up and is never the box that artwork is
-   placed against. (Its square is in its markup.) */
-
 /* Under the pointer the artwork grows: a flat scale, from its center,
    eased both ways (a tile by 6%, a list row's thumb by 12%, so both read).
    At rest no card in the wall is in 3D. The scale is tweened through a
@@ -1157,11 +1109,7 @@
    transform node) already: as a transition of scale itself, each hover
    promoted a new layer and dropped it after, and its first frames went out
    before its tiles were drawn (a flicker under load). The flip scales from
-   the top left corner; the translate keeps this growth centered. (Not on
-   the art's cell: any transform there makes it the box the open card's
-   artwork is placed against, instead of the close-up's slot.) Never on the
-   card in the close-up or on its way out: it is under the pointer there
-   only because its detail sits under the close button. */
+   the top left corner; the translate keeps this growth centered. */
 @property --xp-grow {
   syntax: '<number>';
   inherits: false;
@@ -1172,31 +1120,29 @@
   --xp-hover-grow: 1.06;
 }
 
-.xp-list[data-view='list'],
-.xp[data-open] .xp-list {
+.xp-list[data-view='list'] {
   --xp-hover-grow: 1.12;
 }
 
-/* It grows under the pointer and with keyboard focus anywhere in the card,
-   in the wall and in the strip alike. */
+/* It grows under the pointer and with keyboard focus anywhere in the card. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .xp:not([data-still]) .xp-card:not([data-on], [data-swap]):hover .xp-art {
+  .xp:not([data-still]) .xp-card:hover .xp-art {
     --xp-grow: var(--xp-hover-grow);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .xp-card:not([data-on], [data-swap]):has(:focus-visible) .xp-art {
+  .xp-card:has(:focus-visible) .xp-art {
     --xp-grow: var(--xp-hover-grow);
   }
 }
 
+/* The layers on the picture stack in its box, which clips them. They round
+   their corners from a plain token (--xp-r), not from the box's radius,
+   which eases with every flight and would restyle every layer with it. */
 .xp-art {
   --r: var(--r-tile);
   --xp-r: var(--r-tile);
-  /* What the open card holds (its depth, its back's lettering) is sized
-     from its own width, so a card in flight is the open card scaled. */
-  container-type: inline-size;
   translate: calc((1 - var(--xp-grow)) * 50%) calc((1 - var(--xp-grow)) * 50%);
   scale: var(--xp-grow);
   /* Join the flip's own transition list (motion/propflip.css): the hover's
@@ -1207,161 +1153,14 @@
       calc(var(--flip-delay, 0s) * var(--slomo));
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  /* Flat, the box itself is the picture's ground and clips it, once. */
   background: var(--media-ground);
   overflow: hidden;
-  color: inherit;
-  font: inherit;
-  text-align: start;
 }
 
-/* ---------- Depth: tilt → turn → two faces → layers ----------
-   Nothing here may clip, fade or filter, or the browser flattens the 3D.
-   Only cards in the close-up use depth (the open card turning over, the
-   filmstrip's cells in view leaning back); the wall is always flat. */
-/* The layers stack in one grid cell rather than by absolute positioning:
-   a positioned box is a paint layer of its own, and a wall of cards with
-   eight each would cost the compositor dearly on every frame of a scroll.
-   They round their corners from a plain token (--xp-r), not from the
-   box's radius, which eases with every flight and would restyle every
-   layer with it; only the card in or leaving the close-up, whose box
-   doesn't clip them, follows its box (below). */
-.xp-tilt,
-.xp-turn,
-.xp-face {
-  grid-area: 1 / 1;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  border-radius: var(--xp-r, var(--r-tile));
-}
-
-/* The depth wrappers are boxes in the flat wall too, so a card going into
-   depth (turning over, or a filmstrip cell coming into view: data-depth,
-   explorer.ts) only stops clipping and takes its 3D, rather than having
-   its picture taken out of the layout and put back. */
-.xp-tilt,
-.xp-turn,
-.xp-face {
-  display: grid;
-}
-
-:is(.xp .xp-card[data-depth], .xp-card:is([data-on], [data-swap])) .xp-art {
-  background: none;
-  overflow: visible;
-}
-
-/* Unclipped, the layers inside round their own corners. A strip cell's
-   keep the strip's (a value that never changes, so its layers are never
-   restyled as it flies); the card in or leaving the close-up's match its
-   box as it is seen, its radius undone by its flip scale. Flat, the box
-   clips them. */
-.xp .xp-card[data-depth] .xp-art {
-  --xp-r: var(--r-thumb);
-}
-
-.xp-card:is([data-on], [data-swap]) .xp-art {
-  --xp-r: calc(var(--r) / var(--sx));
-}
-
-/* The focus comes back to a card as it turns over on its way home: its ring
-   waits for it to land, rather than fly flat around the turning picture. */
-.xp-card[data-swap]:not([data-on]) .xp-art:focus-visible {
-  animation: xp-ring-waits calc(var(--flip-ds) * var(--slomo)) step-end;
-}
-
-@keyframes xp-ring-waits {
-  from {
-    outline-color: transparent;
-  }
-}
-
-/* In depth the face is what its layers sit on. */
-:is(.xp .xp-card[data-depth], .xp-card:is([data-on], [data-swap])) .xp-face {
-  position: relative;
-}
-
-/* The turn inside leans back in the filmstrip with this perspective, seen
-   from the close-up (--xp-vantage), as the demo's one stage sees its strip
-   from the middle of the page. */
-.xp-card[data-depth] .xp-tilt {
-  perspective: var(--xp-depth, 1500px);
-  perspective-origin: var(--xp-vantage-x, 50%) var(--xp-vantage-y, 50%);
-}
-
-/* The turn travels while the archive folds (the strip's cells lean in or
-   out, set back by a scale rather than a depth: a scale has no unit, so it
-   holds as the cell is laid out at its new size, and the compositor runs
-   it) and while a card turns over; a cell that takes depth as the strip
-   scrolls leans at once. */
-.xp[data-folding] .xp-turn,
-.xp-card:is([data-on], [data-swap]) .xp-turn {
-  transition:
-    rotate calc(var(--xp-turn-d) * var(--slomo)) var(--xp-spring-1)
-      calc(var(--flip-delay, 0s) * var(--slomo)),
-    scale calc(var(--xp-turn-d) * var(--slomo)) var(--ease-out)
-      calc(var(--flip-delay, 0s) * var(--slomo));
-}
-
-/* The faces are flat: what is printed on them turns with them and never
-   stands off them, so nothing is ever drawn outside the card as it turns,
-   and a face turned away hides all of it. */
-.xp-card:is([data-on], [data-swap]) :is(.xp-tilt, .xp-turn) {
-  transform-style: preserve-3d;
-}
-
-/* Perspective, like every transform, costs a node in the compositor's
-   tree for each card that has it; only cards in depth get one. The open
-   card's is in proportion to it (three of its widths), so on the way home
-   it is seen as it was in the close-up, only smaller. */
-.xp-card:is([data-on], [data-swap]) .xp-tilt {
-  perspective: 300cqi;
-  perspective-origin: 50% 50%;
-}
-
-/* A card stepped away from goes home to the strip: on the way it takes the
-   strip's perspective, so it lands as a strip cell, with nothing left to
-   change when it stops traveling. */
-.xp[data-open] .xp-card[data-swap]:not([data-on]) .xp-tilt {
-  perspective: var(--xp-depth, 1500px);
-  transition: perspective calc(var(--xp-turn-d) * var(--slomo)) var(--ease-out)
-    calc(var(--flip-delay, 0s) * var(--slomo));
-}
-
-.xp-face {
-  background: var(--media-ground);
-}
-
-/* Cards in depth cast a shadow, the flat wall none: the strip's cells
-   while the close-up is open, and the card in or leaving it. */
-.xp[data-open] .xp-card[data-depth] .xp-face,
-.xp-card:is([data-on], [data-swap]) .xp-face {
-  box-shadow: 0 14px 22px -16px color-mix(in oklch, var(--media-shade) 50%, transparent);
-}
-
-.xp-card:is([data-on], [data-swap]) .xp-face {
-  backface-visibility: hidden;
-}
-
-/* Closing, the card goes home to the flat wall: its shadow fades on the
-   way, so it lands with none. */
-.xp:not([data-open]) .xp-card[data-swap] .xp-face {
-  box-shadow: 0 14px 22px -16px oklch(0% 0 0 / 0);
-  transition: box-shadow calc(var(--flip-ds) * var(--slomo)) var(--ease-out);
-}
-
-.xp-turn > * {
-  grid-area: 1 / 1;
-}
-
-/* The layers on the picture are positioned, as on any card, against the
-   box in the flat wall and against the face in depth. */
-.xp-skeleton,
-.xp-plate-shade {
+.xp-skeleton {
   position: absolute;
   inset: 0;
 }
@@ -1378,18 +1177,18 @@
 }
 
 @container style(--live-loaded: 0) {
-  .xp-card[data-join] .xp-face img {
+  .xp-card[data-join] .xp-art img {
     --xp-shown: 0;
   }
 }
 
-.xp-face img {
+.xp-art img {
   opacity: var(--xp-shown);
   transition: --xp-shown calc(300ms * var(--slomo)) var(--ease-out);
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: var(--xp-r, var(--r-tile));
+  border-radius: var(--xp-r);
   object-fit: cover;
   /* The hairline: light and dark art meet the page with the same edge. An
      outline drawn inward rides the picture's own box, where an overlay
@@ -1399,13 +1198,7 @@
 }
 
 /* Until the artwork has loaded (prop-for-that img), a light passes over
-   its frame. Only a translate animates. In the flat wall the box clips it;
-   cards in depth, whose box no longer clips, give it a clip of its own. */
-.xp-card:is([data-depth], [data-on], [data-swap]) .xp-skeleton {
-  border-radius: var(--xp-r, var(--r-tile));
-  overflow: hidden;
-}
-
+   its frame. Only a translate animates. */
 .xp-skeleton::before {
   content: '';
   position: absolute;
@@ -1450,10 +1243,10 @@
   }
 }
 
-/* The kind's glyph and the "More" chevron are painted from a mask in this
-   sheet, once, rather than an inline icon in each of the 261 cards. */
+/* The kind's and Up next's glyphs are painted from masks in this sheet, once,
+   rather than an inline icon in each of the archive's cards. */
 .xp-chip-kind::before,
-.xp-more::after {
+.xp-queue::before {
   content: '';
   flex: none;
   width: 14px;
@@ -1470,8 +1263,13 @@
   --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect height='11' rx='2' width='13' x='2.5' y='6.5'/%3E%3Cpath d='m15.5 10.6 5-2.8v8.4l-5-2.8'/%3E%3C/svg%3E");
 }
 
-.xp-more::after {
-  --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+/* (QueueIcon, icons.tsx.) */
+.xp-queue::before {
+  --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h11M4 12h11M4 17.5h6M18 14v7M14.5 17.5h7'/%3E%3C/svg%3E");
+}
+
+.xp-queue[aria-pressed='true']::before {
+  --xp-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h11M4 12h11M4 17.5h6M14 17.4l2.4 2.4 4.6-4.6'/%3E%3C/svg%3E");
 }
 
 /* How far the visitor got: their saved place, or live for the episode
@@ -1492,68 +1290,12 @@
   transition: scale 250ms linear;
 }
 
-/* The back of the card, made the first time it opens: the picture again,
-   with its number and kind printed on it. */
-.xp-back {
-  rotate: y 180deg;
-  box-shadow: 0 60px 70px -40px color-mix(in oklch, var(--media-shade) 60%, transparent);
-  /* Out of 3D it would paint over the front, mirrored. */
-  visibility: hidden;
-}
-
-.xp-card:is([data-on], [data-swap]) .xp-back {
-  visibility: visible;
-}
-
-.xp-plate-shade {
-  border-radius: var(--xp-r, var(--r-tile));
-  background:
-    radial-gradient(
-      circle at 0 0,
-      color-mix(in oklch, var(--media-shade) 55%, transparent),
-      transparent 55%
-    ),
-    linear-gradient(
-      to top,
-      color-mix(in oklch, var(--media-shade) 50%, transparent),
-      transparent 40%
-    );
-}
-
-.xp-plate-no {
-  position: absolute;
-  top: 5%;
-  left: 7%;
-  color: color-mix(in oklch, var(--on-media) 86%, transparent);
-  font-family: var(--font-display);
-  /* In proportion to the box (as is everything on the back), so the card
-     flying home is the open card made smaller, number and all. */
-  font-size: 20cqi;
-  font-weight: var(--font-weight-semibold);
-  line-height: 0.8;
-  letter-spacing: -0.02em;
-}
-
-.xp-plate-tag {
-  position: absolute;
-  right: 6%;
-  bottom: 6%;
-  color: color-mix(in oklch, var(--on-media) 90%, transparent);
-  font-size: var(--xp-tag-size, 2.8cqi);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-semibold);
-}
-
 .xp-play {
   grid-area: art;
   align-self: end;
   justify-self: end;
   z-index: 2;
   margin: 8px;
-  /* Opacity only: a visibility transition would restyle the whole
-     subtree on every frame of the flight. */
-  --also: opacity calc(0.3s * var(--slomo)) ease;
 }
 
 .xp-text {
@@ -1564,7 +1306,7 @@
   /* Opacity only: a visibility transition would restyle the whole
      subtree on every frame of the flight. */
   --also: opacity calc(0.3s * var(--slomo)) ease;
-  /* The title is as wide as the block, in pixels (below). */
+  /* Its width decides whether the date has room for its year (below). */
   container-type: inline-size;
 }
 
@@ -1573,31 +1315,7 @@
   transform: translate(calc(var(--tx) * 1px), calc(var(--ty) * 1px));
 }
 
-/* The facts line and the title travel too, in the close-up. They only
-   translate; the title grows as type on the way. In the wall they carry no
-   transform at all (their text block travels for them). */
-.PropFLIP:is(.xp-facts, .xp-title) {
-  transform: none;
-}
-
-/* Its own transitions, not the text block's (--also inherits): into the
-   close-up and back its type eases with the flight. */
 .xp-facts {
-  --also: visibility 0s;
-}
-
-.xp-card[data-swap] .xp-facts {
-  --xp-lay: calc(var(--flip-ds) * var(--slomo)) var(--flip-es)
-    calc(var(--flip-delay, 0s) * var(--slomo));
-  --also: font-size var(--xp-lay), letter-spacing var(--xp-lay);
-}
-
-.xp-card:is([data-on], [data-swap]) :is(.xp-facts, .xp-title) {
-  transform: translate(calc(var(--tx) * 1px), calc(var(--ty) * 1px));
-}
-
-.xp-facts,
-.xp-cu-facts {
   display: flex;
   gap: 0.15rem 1rem;
   margin: 0 0 0.3rem;
@@ -1620,14 +1338,9 @@
 .xp-facts-length,
 .xp-facts-kind {
   display: none;
-  opacity: 0;
-  transition:
-    opacity calc(300ms * var(--slomo)) var(--ease-out),
-    display calc(300ms * var(--slomo)) allow-discrete;
 }
 
-.xp-title,
-.xp-cu-title {
+.xp-title {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--xp-title-size);
@@ -1636,48 +1349,21 @@
   line-height: var(--leading-none);
 }
 
-/* In a card the title is as wide as its block, as a length (not auto), so
-   it keeps that width when it leaves for the close-up until it changes.
-   Into the close-up and back it tumbles a full turn (its link, below) and
-   takes its new size, width and line count while it faces away, unseen:
-   the link turns through its back about a fifth of the way through the
-   spring. Elsewhere a re-wrapped title fades in where it lands. */
-.xp-title {
-  width: 100cqi;
-  --also: visibility 0s;
-}
-
-.xp-card[data-swap] .xp-title {
-  --xp-lay: calc(var(--xp-turn-d) * var(--slomo)) linear(0, 0 20%, 1 20%, 1)
-    calc(var(--flip-delay, 0s) * var(--slomo));
-  --also:
-    font-size var(--xp-lay), line-height var(--xp-lay),
-    letter-spacing var(--xp-lay), width var(--xp-lay);
-}
-
-.xp-card[data-swap] .xp-title a {
-  transition:
-    color 300ms var(--ease-out),
-    rotate calc(var(--xp-turn-d) * var(--slomo)) var(--xp-spring-1)
-      calc(var(--flip-delay, 0s) * var(--slomo)),
-    -webkit-line-clamp var(--xp-lay);
-  transition-behavior: allow-discrete;
-}
-
 .xp-title a {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* Room for a g or y to hang below the last line (0.06em), short of the
+     letters of a line clamped away (0.16em). It takes no space. */
+  margin-block-end: -0.1em;
+  padding-block-end: 0.1em;
   text-decoration: none;
-  transition:
-    color 300ms var(--ease-out),
-    rotate calc(var(--xp-turn-d) * var(--slomo)) var(--xp-spring-1)
-      calc(var(--flip-delay, 0s) * var(--slomo));
+  transition: color 300ms var(--ease-out);
 }
 
 @media (hover: hover) {
-  .xp:not([data-still]) .xp-card:not([data-on]):hover .xp-title a {
+  .xp:not([data-still]) .xp-card:hover .xp-title a {
     color: var(--voice-0);
   }
 }
@@ -1711,7 +1397,7 @@
   }
 }
 
-/* The rest of a card: a list row's description, the close-up's column. */
+/* A list row's description. */
 .xp-detail {
   display: none;
   grid-area: detail;
@@ -1725,12 +1411,8 @@
 
 @container style(--live-truncated-y: 1) {
   .xp-more {
-    display: inline-flex;
+    display: block;
   }
-}
-
-.xp-people {
-  display: none;
 }
 
 /* The play disc: a surface circle that turns solid ink while its episode
@@ -1754,6 +1436,55 @@
 
 [data-episode-row][data-current] .row-play {
   color: var(--on-ink);
+}
+
+/* By the disc, smaller: Up next (above it on a tile, where a narrow one has
+   the length on its other side). It shows with the pointer or the keyboard
+   on its card. */
+.xp-queue {
+  position: absolute;
+  inset: auto 4px calc(100% + 6px) auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.xp-queue::before {
+  width: 18px;
+  height: 18px;
+  background: linear-gradient(var(--icon-a), var(--icon-b));
+  transition:
+    --icon-a 300ms ease,
+    --icon-b 300ms ease;
+}
+
+.xp-queue[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+[data-current] .xp-queue {
+  display: none;
+}
+
+@media (hover: hover) {
+  .xp-queue {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms var(--ease-out);
+  }
+
+  .xp:not([data-still]) .xp-card:hover .xp-queue,
+  .xp-card:has(:focus-visible) .xp-queue {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* ---------- List view: the same parts, in a row ---------- */
@@ -1789,15 +1520,6 @@
     calc(450ms * var(--slomo));
 }
 
-/* Folding back from the close-up (where they are not drawn) they fade in
-   too. */
-@starting-style {
-  .xp[data-folding] .xp-list[data-view='list']::before,
-  .xp[data-folding] .xp-list[data-view='list'] .xp-card::after {
-    opacity: 0;
-  }
-}
-
 .xp-list[data-view='list'] .xp-card {
   grid-template-columns: 56px minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
@@ -1821,7 +1543,7 @@
   initial-value: 0;
 }
 
-.xp-list[data-view='list'] .xp-card:not([data-on])::before {
+.xp-list[data-view='list'] .xp-card::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1834,12 +1556,10 @@
 }
 
 @media (hover: hover) {
-  .xp:not([data-open], [data-still])
+  .xp:not([data-still]) .xp-list[data-view='list'] .xp-card:hover::before,
+  .xp:not([data-still])
     .xp-list[data-view='list']
-    .xp-card:not([data-on], [data-swap]):hover::before,
-  .xp:not([data-open], [data-still])
-    .xp-list[data-view='list']
-    .xp-card:not([data-on], [data-swap]):hover
+    .xp-card:hover
     .xp-more {
     --xp-lit: 1;
   }
@@ -1850,7 +1570,7 @@
 }
 
 /* A thumb's corners, not a tile's. */
-.xp-list[data-view='list'] .xp-card:not([data-on]) .xp-art {
+.xp-list[data-view='list'] .xp-art {
   --r: var(--r-thumb);
   --xp-r: var(--r-thumb);
 }
@@ -1863,11 +1583,33 @@
 .xp-list[data-view='list'] .xp-play {
   grid-area: play;
   align-self: center;
-  margin: 0;
+  margin: 0 0 0 44px;
 }
 
-/* A thumb has no room for chips, and in the close-up the face they are on
-   has turned away: a list card never shows them. */
+.xp-list[data-view='list'] .xp-queue {
+  inset: 4px calc(100% + 8px) auto auto;
+}
+
+/* A touch screen has no hover to show it: a plain icon with a full-size tap
+   in every row, and nothing over a tile's art. */
+@media (hover: none) {
+  .xp-list[data-view='grid'] .xp-queue {
+    display: none;
+  }
+
+  .xp-list[data-view='list'] .xp-queue {
+    inset: 0 100% auto auto;
+    width: 44px;
+    height: 44px;
+    border-color: transparent;
+  }
+
+  .xp-list[data-view='list'] .xp-queue:not([aria-pressed='true']) {
+    background: none;
+  }
+}
+
+/* A thumb has no room for chips. */
 .xp-list[data-view='list'] .xp-chip {
   display: none;
 }
@@ -1875,8 +1617,6 @@
 :is(.xp-list, .xp-fading-text)[data-view='list']
   :is(.xp-facts-length, .xp-facts-kind) {
   display: inline;
-  opacity: 1;
-  transition: none;
 }
 
 :is(.xp-list, .xp-fading-text)[data-view='list'] .xp-title a {
@@ -1895,6 +1635,18 @@
 
   :is(.xp-list, .xp-fading-text)[data-view='list'] .xp-facts {
     flex-wrap: wrap;
+  }
+}
+
+/* On the narrowest phones Up next goes above the disc, or the title would
+   have no room. */
+@container xp (width < 22rem) {
+  .xp-list[data-view='list'] .xp-play {
+    margin: 44px 0 0;
+  }
+
+  .xp-list[data-view='list'] .xp-queue {
+    inset: auto 0 100% auto;
   }
 }
 
@@ -1919,943 +1671,10 @@
     padding: 18px 8px;
   }
 
-  .xp-list[data-view='list'] .xp-card:not([data-on]) .xp-detail {
+  .xp-list[data-view='list'] .xp-detail {
     position: relative;
     display: block;
     margin-top: 0.35rem;
-  }
-
-  .xp-list[data-view='list']
-    .xp-card:not([data-on])
-    .xp-detail
-    > :not(.xp-read) {
-    display: none;
-  }
-}
-
-/* ---------- The Close-Up ----------
-   Two skeletons, one change, as in the reference demo. The explorer gets
-   `data-open`: the archive folds into a filmstrip beside the close-up (the
-   page scrolls it, so nothing in flight is ever clipped by a scroller), the
-   close-up sticks under the toolbar, and the open card's artwork, facts
-   line and title re-target to the close-up's slots on three delays. The
-   artwork turns over one level below the box that travels; the strip leans
-   back in space. */
-
-.xp-stage {
-  --xp-strip: 112px;
-  --xp-cu-top: calc(var(--xp-stick) + var(--xp-bar-h, 112px));
-  --xp-cu-h: calc(
-    100dvh - var(--xp-cu-top) - var(--dock-h) - var(--tabbar-h) - 12px
-  );
-  /* The filmstrip leans back in space, set back to 91% (as 90px deep under
-     its 900px perspective). Its perspective and vantage are in a cell's
-     own width (cqi), so a cell folding back into the wall, laid out at its
-     new size and scaled from its old one, is seen as it was: 900px, and
-     3.4 cells to the left of a 112px cell. */
-  --xp-lean-r: y -26deg;
-  --xp-lean-s: 0.91;
-  --xp-depth: 804cqi;
-  --xp-vantage-x: -340cqi;
-  --xp-vantage-y: 50%;
-  --xp-spring-1: linear(
-    0,
-    0.012,
-    0.044,
-    0.09,
-    0.147,
-    0.211,
-    0.278,
-    0.346,
-    0.414,
-    0.48,
-    0.542,
-    0.601,
-    0.656,
-    0.706,
-    0.752,
-    0.792,
-    0.829,
-    0.861,
-    0.888,
-    0.912,
-    0.933,
-    0.951,
-    0.965,
-    0.977,
-    0.987,
-    0.995,
-    1.001,
-    1.006,
-    1.01,
-    1.012,
-    1.014,
-    1.015,
-    1.015,
-    1.015,
-    1.015,
-    1.014,
-    1.013,
-    1.012,
-    1.011,
-    1.01,
-    1.009,
-    1.008,
-    1.007,
-    1.006,
-    1.006,
-    1.005,
-    1.004,
-    1.003,
-    1
-  );
-}
-
-@media (min-width: 1024px) {
-  .xp-stage {
-    --xp-cu-h: calc(100dvh - var(--xp-cu-top) - var(--dock-h) - 16px);
-  }
-}
-
-/* The card on its way home flies over the rows it passes. */
-.xp-card[data-swap]:not([data-on]) {
-  z-index: 3;
-}
-
-/* The parts that open and close travel a little longer, still straight
-   (across and down on one clock and curve). Opening, the artwork grows
-   slowly at first (in and out), so the facts line and title are mostly
-   clear of it before it covers where they were; closing, it shrinks
-   at once, before they arrive home under it. The turn and the title's
-   tumble keep their spring. */
-.xp-card[data-swap] {
-  --flip-dx: 0.6s;
-  --flip-dy: 0.6s;
-  --flip-ds: 0.6s;
-  --xp-turn-d: 0.85s;
-}
-
-.xp-card[data-swap][data-on] {
-  --flip-es: cubic-bezier(0.65, 0, 0.35, 1);
-}
-
-.xp-closeup {
-  display: none;
-}
-
-.xp[data-open] .xp-stage {
-  grid-template-columns: minmax(0, 1fr) var(--xp-strip);
-  column-gap: clamp(52px, 5.4vw, 84px);
-  align-items: start;
-}
-
-.xp[data-open] .xp-closeup {
-  position: sticky;
-  top: var(--xp-cu-top);
-  z-index: 2;
-  grid-row: 1;
-  grid-column: 1;
-  display: grid;
-  /* The picture leads: it takes whatever the column of text leaves it, as
-     tall as the close-up allows. */
-  grid-template-columns: minmax(0, 1fr) clamp(17rem, 36%, 26rem);
-  grid-template-areas: 'art col';
-  gap: 0 clamp(28px, 3.4vw, 56px);
-  align-items: center;
-  height: var(--xp-cu-h);
-  min-height: 420px;
-}
-
-/* (Light from the open artwork, behind it, is the glow in its markup.) */
-
-/* The close-up floats toward you, so its slot leaves room for the
-   perspective. */
-.xp-cu-art {
-  grid-area: art;
-  justify-self: center;
-  width: min(100% - 24px, var(--xp-cu-h) - 48px);
-  aspect-ratio: 1;
-  margin: 24px 4px 24px 20px;
-  anchor-name: --xp-d-art;
-}
-
-.xp-cu-col {
-  grid-area: col;
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  min-height: 0;
-  padding-block: clamp(20px, 9vh, 96px) 12px;
-}
-
-/* Invisible copies of the facts line and the title, at the close-up's
-   size, so their slots are exactly as big as what lands in them. (What
-   lands in them sets `position-visibility: always`: an invisible anchor
-   would otherwise hide it.) */
-.xp-cu-facts {
-  visibility: hidden;
-  margin: 0 0 0.6rem;
-  anchor-name: --xp-d-inf;
-}
-
-.xp-cu-title {
-  visibility: hidden;
-  margin: 0 0 1.1rem;
-  anchor-name: --xp-d-ttl;
-}
-
-.xp-cu-facts,
-.xp-card[data-on] .xp-facts {
-  flex-wrap: wrap;
-  font-size: var(--text-md);
-  letter-spacing: 0.02em;
-  white-space: normal;
-}
-
-.xp-card[data-on] .xp-facts {
-  width: anchor-size(width);
-}
-
-/* The close-up's title grows with its column, which follows the stage's
-   width. --xp-w doesn't inherit (a width change would restyle everything
-   under it): the script writes it on the stage, the grid and these two
-   titles, the only places that size from it. */
-.xp-cu-title,
-.xp-card[data-on] .xp-title {
-  --xp-cu-title-size: clamp(
-    1.4rem,
-    (var(--xp-w) - var(--xp-strip) - 84px) * 0.036,
-    3rem
-  );
-  font-size: var(--xp-cu-title-size);
-  line-height: 0.96;
-  letter-spacing: var(--tracking-snug);
-}
-
-.xp-cu-detail {
-  flex: 1 1 0;
-  min-height: 140px;
-  anchor-name: --xp-d-col;
-}
-
-/* Narrower stages (a tablet, or a desktop with the sidebar open): the
-   picture keeps most of the width, the facts and title beside it and the
-   detail beneath, as on a phone, with the strip still at the side. */
-@container xp (40rem <= width < 56rem) {
-  .xp-stage {
-    --xp-tag-size: 3.8cqi;
-  }
-
-  .xp-cu-title,
-  .xp-card[data-on] .xp-title {
-    --xp-cu-title-size: clamp(
-      1.2rem,
-      (var(--xp-w) - var(--xp-strip)) * 0.04,
-      1.75rem
-    );
-  }
-
-  .xp[data-open] .xp-closeup {
-    grid-template-columns: minmax(0, 58%) minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'art facts'
-      'art title'
-      'art .'
-      'detail detail';
-    align-items: start;
-    gap: 16px 20px;
-  }
-
-  .xp-cu-art {
-    justify-self: start;
-    width: min(100%, var(--xp-cu-h) - 200px);
-    margin: 8px 0 0;
-  }
-
-  .xp-cu-col {
-    display: contents;
-  }
-
-  .xp-cu-facts {
-    grid-area: facts;
-    margin: 8px 0 0.4rem;
-  }
-
-  .xp-cu-title {
-    grid-area: title;
-    margin: 0;
-  }
-
-  .xp-cu-detail {
-    grid-area: detail;
-    align-self: stretch;
-    min-height: 0;
-  }
-}
-
-/* ---------- The open card's parts, in their close-up slots ---------- */
-
-/* Where the browser puts something anchored to the artwork's slot, kept
-   still so the explorer can measure it against the slot (mendAnchors). */
-.xp-anchor-marker {
-  position: absolute;
-  position-anchor: --xp-d-art;
-  top: anchor(top, 0px);
-  left: 0;
-  width: 0;
-  height: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.xp-stage .xp-card[data-on] {
-  /* Its parts are positioned against the stage, so the card may not be a
-     containing block or clip them. */
-  position: static;
-  content-visibility: visible;
-  contain: none;
-}
-
-.xp-card[data-on]::after {
-  display: none;
-}
-
-/* The text block comes apart: its facts line and title leave on their own. */
-.xp-card[data-on] .xp-text {
-  display: contents;
-}
-
-.xp-card[data-on] .xp-art {
-  position: absolute;
-  z-index: 4;
-  position-anchor: --xp-d-art;
-  top: calc(anchor(top) + var(--xp-cu-fix, 0px));
-  left: anchor(left);
-  width: anchor-size(width);
-  height: anchor-size(height);
-}
-
-.xp-card[data-on] .xp-turn {
-  rotate: y 180deg;
-}
-
-.xp-card[data-on] .xp-facts {
-  position: absolute;
-  z-index: 4;
-  position-visibility: always;
-  position-anchor: --xp-d-inf;
-  top: calc(anchor(top) + var(--xp-cu-fix, 0px));
-  left: anchor(left);
-  margin: 0;
-}
-
-.xp-cu-facts :is(.xp-facts-length, .xp-facts-kind),
-.xp-card[data-on] :is(.xp-facts-length, .xp-facts-kind) {
-  display: inline;
-  opacity: 1;
-}
-
-@starting-style {
-  .xp-card[data-on] :is(.xp-facts-length, .xp-facts-kind) {
-    opacity: 0;
-  }
-}
-
-.xp-card[data-on] .xp-title {
-  position: absolute;
-  z-index: 5;
-  position-visibility: always;
-  position-anchor: --xp-d-ttl;
-  top: calc(anchor(top) + var(--xp-cu-fix, 0px));
-  left: anchor(left);
-  width: anchor-size(width);
-  transform-origin: 50% 50%;
-}
-
-/* The title tumbles one turn on its way up, as in the demo. */
-.xp-card:is([data-on], [data-swap]) .xp-title {
-  perspective: 900px;
-}
-
-.xp-card:is([data-on], [data-swap]) .xp-title a {
-  backface-visibility: hidden;
-}
-
-.xp-card[data-on] .xp-title a {
-  -webkit-line-clamp: unset;
-  rotate: x 360deg;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-detail {
-  position: absolute;
-  z-index: 4;
-  position-anchor: --xp-d-col;
-  top: calc(anchor(top) + var(--xp-cu-fix, 0px));
-  left: anchor(left);
-  display: flex;
-  flex-direction: column;
-  width: anchor-size(width);
-  height: anchor-size(height);
-}
-
-/* The description and the cast scroll when there is no room for them; where
-   to resume and the actions always show under them. The space below the
-   words is a fade, so what runs on past it shows that it does. */
-:is(.xp-card[data-on], .xp-fading-detail) .xp-read {
-  flex: 0 1 auto;
-  min-height: 0;
-  padding-bottom: 1.1rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-  mask-image: linear-gradient(to top, transparent, var(--ink) 1.1rem);
-}
-
-/* (The ring inside, where the fade would hide it and the box clip it.) */
-.xp-card[data-on] .xp-read:focus-visible {
-  outline-offset: -2px;
-  mask-image: none;
-}
-
-/* (The focus clears the fade; the toolbar and the dock are nowhere near.) */
-.xp-card[data-on] .xp-read :is(a, button) {
-  scroll-margin-block: 4px 1.4rem;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-detail > :not(.xp-read) {
-  flex: none;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
-  max-width: var(--container-lead);
-  -webkit-line-clamp: unset;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-more {
-  display: none;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-people {
-  display: flex;
-  margin: 1.1rem 0 0;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-resume:not([hidden]) {
-  display: block;
-}
-
-:is(.xp-card[data-on], .xp-fading-detail) .xp-actions {
-  display: flex;
-}
-
-/* The play disc lands in the detail's row of actions. */
-:is(.xp-card[data-on], .xp-fading-detail) .xp-play-slot {
-  display: block;
-  flex: none;
-  width: 44px;
-  height: 44px;
-}
-
-.xp-card[data-on] .xp-play-slot {
-  anchor-name: --xp-d-play;
-}
-
-.xp-card[data-on] .xp-play {
-  position: absolute;
-  z-index: 5;
-  position-anchor: --xp-d-play;
-  top: calc(anchor(top) + var(--xp-cu-fix, 0px));
-  left: anchor(left);
-  margin: 0;
-  position-visibility: anchors-visible;
-}
-
-/* A copy of the detail fading where it stood as the close-up closes
-   (explorer.ts), out of every flow, styled as the open card's detail. */
-.xp-fading-detail {
-  position: fixed;
-  inset: 0;
-  z-index: 4;
-  contain: strict;
-  pointer-events: none;
-}
-
-/* The detail column rises in, line after line, from the tree. */
-.xp-card[data-on] :is(.xp-detail > :not(.xp-read), .xp-read > *) {
-  animation: xp-rise calc(600ms * var(--slomo)) cubic-bezier(0.2, 0.8, 0.2, 1)
-    backwards;
-  animation-delay: calc(400ms * var(--slomo));
-  animation-delay: calc(
-    (220ms + min(sibling-index() - 1, 5) * 90ms) * var(--slomo)
-  );
-}
-
-.xp-card[data-on] .xp-people > li {
-  animation: xp-rise calc(500ms * var(--slomo)) cubic-bezier(0.2, 0.8, 0.2, 1)
-    backwards;
-  animation-delay: calc(460ms * var(--slomo));
-  animation-delay: calc(
-    (400ms + min(sibling-index() - 1, 8) * 40ms) * var(--slomo)
-  );
-}
-
-@keyframes xp-rise {
-  from {
-    opacity: 0;
-    translate: 0 14px;
-  }
-}
-
-.xp-actions .button-secondary {
-  padding: 0.6rem 1.1rem;
-  font-size: var(--text-md);
-}
-
-.xp-queue[aria-pressed='true'] {
-  border-color: transparent;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-/* ---------- The filmstrip: every other card, small, leaning back ---------- */
-
-.xp[data-open] .xp-stage .xp-list {
-  --xp-span: 1;
-  grid-row: 1;
-  grid-column: 2;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: var(--xp-strip);
-  gap: 16px;
-  padding-block: 4px;
-}
-
-.xp[data-open] .xp-list::before,
-.xp[data-open] .xp-card::after {
-  display: none;
-}
-
-.xp[data-open] .xp-card {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'art';
-  margin: 0;
-  padding: 0;
-  /* A leaning cell reaches past its box; its paint containment may not
-     cut it off. */
-  overflow-clip-margin: 48px;
-}
-
-.xp[data-open] .xp-card:not([data-on]) :is(.xp-text, .xp-play) {
-  position: absolute;
-  bottom: 6px;
-  left: 8px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* The text, re-wrapped to the strip's width, goes at once: a copy of it as
-   it was fades out where it stood (explorer.ts). */
-.xp[data-open] .xp-card:not([data-on]) .xp-text {
-  width: calc(var(--xp-strip) - 16px);
-  --also: visibility 0s;
-}
-
-/* Once the fold has landed they leave the page, out of the tab order. */
-.xp[data-open]:not([data-folding])
-  .xp-card:not([data-on])
-  :is(.xp-text, .xp-play) {
-  display: none;
-}
-
-/* Folding back into the wall, they fade in where they land. */
-@starting-style {
-  .xp[data-folding]:not([data-open]) .xp-card :is(.xp-text, .xp-play) {
-    opacity: 0;
-  }
-}
-
-.xp[data-open] .xp-card:not([data-on]) .xp-detail,
-.xp[data-open] .xp-card:not([data-on]) .xp-chip {
-  display: none;
-}
-
-/* The lean, the strip's corners and its vantage belong to the open state:
-   folding back, the cells straighten up in depth, and give their depth
-   back once they have landed (explorer.ts). */
-.xp[data-open] .xp-card[data-depth]:not([data-on]) .xp-turn {
-  rotate: var(--xp-lean-r);
-  scale: var(--xp-lean-s);
-}
-
-.xp[data-open] .xp-card:not([data-on]) .xp-art {
-  --r: var(--r-thumb);
-}
-
-/* The strip is seen from the middle of the page: as a cell scrolls past,
-   the point it is seen from moves across it (a view() timeline), so cells
-   above the middle tilt up and cells below tilt down, as on the demo's one
-   stage. Nothing runs off screen. */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .xp[data-open] .xp-card[data-depth]:not([data-on]) .xp-tilt {
-      animation: xp-vantage linear both;
-      animation-timeline: view();
-      animation-range: cover 0% cover 100%;
-    }
-  }
-}
-
-@keyframes xp-vantage {
-  from {
-    perspective-origin: var(--xp-vantage-x) -50vh;
-  }
-
-  to {
-    perspective-origin: var(--xp-vantage-x) calc(50vh + var(--xp-strip));
-  }
-}
-
-/* ---------- Phones: the close-up on top, the strip along the bottom ----------
-   An upright phone (the explorer under 40rem, its own breakpoint) and a
-   phone on its side (the shared landscape form) both mark the stage
-   (--xp-phone), and share one close-up: the artwork with the facts line
-   and the title beside it, the close button in the corner, three lines of
-   description and one row of actions, as tall as that and no taller, and
-   the strip one row of thumbnails under it that scrolls sideways (and
-   snaps). With the strip a row, the folded archive is short: the
-   close-up scrolls with the page (stuck, the strip would only slide under
-   it), and the page brings it up under the toolbar (explorer.ts). */
-
-@container xp (width < 40rem) {
-  .xp-cu-title,
-  .xp-card[data-on] .xp-title {
-    --xp-cu-title-size: clamp(1.15rem, 0.8rem + 1.6vw, 1.5rem);
-  }
-
-  .xp-stage {
-    --xp-phone: 1;
-    --xp-tag-size: 6.5cqi;
-    --xp-strip: 72px;
-    /* As 30px deep, 900px and 2.6 cells above, for a cell about 80px wide. */
-    --xp-lean-r: x 24deg;
-    --xp-lean-s: 0.97;
-    --xp-depth: 1125cqi;
-    --xp-vantage-x: 50%;
-    --xp-vantage-y: -260cqi;
-  }
-
-  /* (With the room the page needs under the strip: explorer.ts.) */
-  .xp[data-open] .xp-stage {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    padding-bottom: var(--xp-room, 0px);
-  }
-}
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .xp-cu-title,
-  .xp-card[data-on] .xp-title {
-    --xp-cu-title-size: 1.25rem;
-  }
-
-  .xp-stage {
-    --xp-phone: 1;
-    --xp-tag-size: 6.5cqi;
-    --xp-strip: 72px;
-    --xp-lean-r: x 24deg;
-    --xp-lean-s: 0.97;
-    --xp-depth: 1125cqi;
-    --xp-vantage-x: 50%;
-    --xp-vantage-y: -260cqi;
-  }
-
-  .xp[data-open] .xp-stage {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    padding-bottom: var(--xp-room, 0px);
-  }
-}
-
-@container style(--xp-phone: 1) {
-  .xp[data-open] .xp-card[data-depth]:not([data-on]) .xp-tilt {
-    animation: none;
-  }
-
-  /* Three lines of description, a line to resume from (when there is
-     one), and the row of actions. */
-  .xp-closeup {
-    --xp-cu-body-h: calc(3 * var(--text-base) * var(--leading-normal) + 12px + 44px);
-  }
-
-  .xp-closeup[data-resume] {
-    --xp-cu-body-h: calc(
-      3 * var(--text-base) * var(--leading-normal) + 12px +
-        var(--text-md) * var(--leading-normal) + 8px + 44px
-    );
-  }
-
-  .xp[data-open] .xp-closeup {
-    grid-template-columns: 44% minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr var(--xp-cu-body-h);
-    grid-template-areas:
-      'art facts'
-      'art title'
-      'art .'
-      'body body';
-    align-items: start;
-    gap: 0 16px;
-    position: relative;
-    top: auto;
-    height: auto;
-    min-height: 0;
-    padding-bottom: 14px;
-  }
-
-  .xp-cu-glow {
-    display: none;
-  }
-
-  .xp-cu-art {
-    width: 100%;
-    margin: 4px 0 14px;
-  }
-
-  .xp-cu-col {
-    display: contents;
-  }
-
-  /* The facts line leaves the corner to the close button, and the title
-     starts under it. */
-  .xp-cu-facts {
-    grid-area: facts;
-    min-height: 34px;
-    margin: 4px 52px 0.4rem 0;
-  }
-
-  .xp-cu-title {
-    grid-area: title;
-    margin: 0 0 14px;
-  }
-
-  /* The detail spans the whole close-up: the close button in its top
-     corner, the description and the actions along its foot (the last
-     row's height is theirs). It lets taps through to the art and title
-     under its empty part. */
-  .xp-cu-detail {
-    grid-area: 1 / 1 / -1 / -1;
-    align-self: stretch;
-    height: auto;
-    min-height: 0;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-detail {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    overflow: visible;
-    pointer-events: none;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-detail > * {
-    pointer-events: auto;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-read {
-    flex: none;
-    padding-bottom: 0;
-    overflow: visible;
-    mask-image: none;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-desc {
-    max-width: none;
-    min-height: 3lh;
-    margin: 0 0 12px;
-    -webkit-line-clamp: 3;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-people {
-    display: none;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-resume:not([hidden]) {
-    flex: none;
-    margin: 0 0 8px;
-    overflow: hidden;
-    line-height: var(--leading-normal);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-actions {
-    flex: none;
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 0;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-actions .button-secondary {
-    min-height: 44px;
-    padding-inline: 1rem;
-    white-space: nowrap;
-  }
-
-  /* "Up next", "Open": the rest is still their name. */
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-long {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .xp-resume .xp-long {
-    display: none;
-  }
-
-  :is(.xp-card[data-on], .xp-fading-detail) .xp-close {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 44px;
-    height: 44px;
-    margin: 0;
-  }
-
-  /* The actions rise one by one (the row itself holds still: it is what the
-     close button is placed against while it rises). */
-  .xp-card[data-on] .xp-detail > .xp-actions {
-    animation: none;
-  }
-
-  .xp-card[data-on] .xp-actions > * {
-    animation: xp-rise calc(600ms * var(--slomo)) cubic-bezier(0.2, 0.8, 0.2, 1)
-      backwards;
-    animation-delay: calc(400ms * var(--slomo));
-    animation-delay: calc(
-      (400ms + min(sibling-index() - 1, 4) * 60ms) * var(--slomo)
-    );
-  }
-
-  /* The strip: one row of thumbnails under the close-up, reaching the
-     screen's sides, that scrolls sideways and comes to rest with a cell at
-     its start. (Near one: only the cells around the view are laid out, and
-     a fling past them may not be pulled back to the last.) While the
-     archive folds into it, it isn't a scroller yet (the cards flying into
-     it would be clipped): it is laid out shifted along by what it will
-     scroll to (explorer.ts). */
-  .xp[data-open] .xp-stage .xp-list {
-    --xp-span: 1;
-    grid-row: 2;
-    grid-column: 1;
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    grid-template-rows: var(--xp-strip);
-    grid-auto-columns: var(--xp-strip);
-    gap: 12px;
-    margin-inline: calc(var(--gutter) * -1);
-    padding: 14px var(--gutter) 18px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: var(--gutter);
-    scrollbar-width: none;
-  }
-
-  .xp[data-open][data-folding] .xp-stage .xp-list {
-    margin-inline-start: calc(var(--gutter) * -1 - var(--xp-strip-x, 0px));
-    overflow: visible;
-  }
-
-  .xp[data-open] .xp-stage .xp-card {
-    scroll-snap-align: start;
-  }
-
-  .xp[data-open] .xp-stage .xp-park {
-    grid-row: 1;
-    grid-column: span var(--xp-rows, 1);
-  }
-}
-
-/* On its side the picture takes the close-up's height, and the words, the
-   description and the actions stand beside it, the close button in their
-   corner. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .xp[data-open] .xp-closeup {
-    grid-template-columns: clamp(120px, 26%, 220px) minmax(0, 1fr);
-    grid-template-areas:
-      'art facts'
-      'art title'
-      'art .'
-      'art body';
-  }
-
-  .xp[data-open] .xp-closeup {
-    padding-bottom: 8px;
-  }
-
-  .xp-cu-art {
-    margin: 4px 0 0;
-  }
-
-  /* The words are a line or two wide here: both leave the corner to the
-     close button. */
-  .xp-cu-facts {
-    min-height: 0;
-    margin: 4px 52px 0.3rem 0;
-  }
-
-  .xp-cu-title {
-    margin: 0 52px 8px 0;
-  }
-
-  .xp-cu-detail {
-    grid-area: 1 / 2 / -1 / -1;
-  }
-}
-
-/* ---------- Without anchor positioning: a plain detail view ----------
-   No travel: the open card spans the archive in place, artwork beside its
-   text and detail, and the archive stays as it was (explorer.ts leaves
-   data-open off, so it never folds into the strip). */
-@supports not (position-anchor: --xp) {
-  .xp-card[data-on] {
-    grid-column: 1 / -1;
-    grid-row: span 2;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      'art text'
-      'art detail';
-    position: relative;
-  }
-
-  .xp-card[data-on] :is(.xp-art, .xp-facts, .xp-title, .xp-detail, .xp-play) {
-    position: static;
-    width: auto;
-    height: auto;
-  }
-
-  /* A size container: it takes its width from the box, never its content. */
-  .xp-card[data-on] .xp-art {
-    width: 100%;
-    height: 100%;
-  }
-
-  .xp-card[data-on] .xp-text {
-    display: block;
-    block-size: auto;
-  }
-
-  .xp-card[data-on] .xp-detail {
-    overflow: visible;
-  }
-
-  .xp-card[data-on] .xp-play {
-    grid-area: art;
-    place-self: end start;
-    margin: 12px;
   }
 }
 

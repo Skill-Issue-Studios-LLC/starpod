@@ -99,7 +99,7 @@ const page: WithContext<CollectionPage> = {
 };
 ---
 
-<Layout description={description} title={title}>
+<Layout description={description} markdown title={title}>
   <JsonLd item={page} slot="head" />
   <div class="relative z-10">
     {
@@ -117,7 +117,7 @@ const page: WithContext<CollectionPage> = {
 
     {
       collection && (
-        <section aria-labelledby="episodes-heading" class="xp" data-collection>
+        <section aria-labelledby="episodes-heading" class="xp" data-episode-rows>
           <h2 class="section-title" id="episodes-heading">Episodes</h2>
           <div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <button class="button-primary" data-collection-play type="button">
@@ -132,7 +132,7 @@ const page: WithContext<CollectionPage> = {
           <div class="xp-stage">
             <ol aria-label="Episodes" class="xp-list" data-view="list">
               {cards.map((card) => (
-                <Card card={card} opens={false} show={show} />
+                <Card card={card} show={show} />
               ))}
             </ol>
           </div>
@@ -152,12 +152,11 @@ const page: WithContext<CollectionPage> = {
           {summary && <p class="max-w-lead text-text m-0">{summary}</p>}
           <div class="mt-5 grid justify-items-start gap-4">
             <Tiles items={tiles} label={title} />
-            <a
-              aria-label={`${title}: ${countEpisodes(count)}`}
-              class="ep-pill"
-              href={`/collections/${slug}`}
-            >
-              {count > tiles.length ? `All ${count}` : 'Open'}
+            <a class="ep-pill" href={`/collections/${slug}`}>
+              <span>
+                {count > tiles.length ? `All ${count}` : 'Open'}
+                <span class="sr-only">{count > tiles.length ? `episodes in ${title}` : title}</span>
+              </span>
               <ArrowOutIcon size={14} />
             </a>
           </div>
@@ -169,6 +168,8 @@ const page: WithContext<CollectionPage> = {
 
 <script>
   import { startCollection } from '../../components/collection';
+  import { startEpisodeRows } from '../../components/episode-rows';
 
+  document.addEventListener('astro:page-load', startEpisodeRows);
   document.addEventListener('astro:page-load', startCollection);
 </script>

@@ -29,7 +29,7 @@ const swatch = (h: number) => schemes.dark(h)['--accent'];
 
 /** Samples the artwork's hues in the browser; through our origin when its host forbids reading it. */
 function useArtworkHues(showId: string, artwork: string | undefined) {
-  const [hues, setHues] = useState<number[] | null>(artwork ? null : []);
+  const [hues, setHues] = useState<number[] | 'unreadable' | null>(artwork ? null : []);
   useEffect(() => {
     if (!artwork) return;
     let canceled = false;
@@ -54,7 +54,7 @@ function useArtworkHues(showId: string, artwork: string | undefined) {
     sample(artwork)
       .catch(() => sample(`/api/shows/${showId}/artwork`))
       .then((found) => !canceled && setHues(found))
-      .catch(() => !canceled && setHues([]));
+      .catch(() => !canceled && setHues('unreadable'));
     return () => {
       canceled = true;
     };
@@ -134,11 +134,14 @@ export default function LookSection(props: {
             <div class="flex flex-wrap gap-3">
               {found === null
                 ? [0, 1, 2].map((i) => <span key={i} class="size-10 animate-pulse rounded-full bg-raised motion-reduce:animate-none" />)
-                : found.map((h, i) => (
+                : (found === 'unreadable' ? [] : found).map((h, i) => (
                     <Swatch key={h} h={h} name={`Artwork color ${i + 1}`} selected={accent === h} onPick={() => setAccent(h)} />
                   ))}
             </div>
             {found?.length === 0 && <span class="text-[14px] text-muted">Your artwork is mostly gray, so pick a preset.</span>}
+            {found === 'unreadable' && (
+              <span class="text-[14px] text-muted">We could not read the colors in your artwork, so pick a preset.</span>
+            )}
           </div>
         )}
         <div class="flex flex-wrap gap-3">

@@ -1,5 +1,6 @@
 import { decodeEntities, escapeHtml } from './entities';
 import type { Episode } from './rss';
+import { reason } from '../utils/reason';
 
 // Roughly how many characters to accumulate before starting a new paragraph
 // when grouping transcript segments. Auto-generated transcripts have no real
@@ -48,6 +49,29 @@ const FETCH_TIMEOUT_MS = 10_000;
 /** Far past any transcript. A feed that names its audio instead would fill the build's memory. */
 const LARGEST_BYTES = 20_000_000;
 const downloads = new Map<string, Promise<{ raw: string; type: string } | null>>();
+/** Why a file gave nothing, by its URL. */
+const failures = new Map<string, string>();
+const warned = new Set<string>();
+
+/**
+ * Say, once per file, that an episode goes without its transcript or chapters
+ * file, and why. Only for the caller whose answer the page keeps: a download
+ * that failed may yet be retried.
+ */
+export function warnWithout(
+  file: 'transcript' | 'chapters file',
+  url: string,
+  { title }: Episode,
+  why = failures.get(url)
+) {
+  if (!why || warned.has(url)) {
+    return;
+  }
+  warned.add(url);
+  console.warn(
+    `[starpod] Built "${title}" without its ${file}: ${url} ${why}. Build again to retry, or fix the file at your podcast host.`
+  );
+}
 
 /** A response's text, or null once it is too large, however large it said it was. */
 async function textWithinLimit(response: Response): Promise<string | null> {
@@ -86,11 +110,24 @@ export function fetchTranscriptText(
         const response = await fetch(url, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
         });
-        const raw = response.ok ? await textWithinLimit(response) : null;
-        return raw === null
-          ? null
-          : { raw, type: response.headers.get('content-type') ?? '' };
-      } catch {
+        if (!response.ok) {
+          failures.set(url, `answered ${response.status}`);
+          return null;
+        }
+        const raw = await textWithinLimit(response);
+        if (raw === null) {
+          failures.set(url, `is larger than ${LARGEST_BYTES / 1_000_000} MB`);
+          return null;
+        }
+        failures.delete(url);
+        return { raw, type: response.headers.get('content-type') ?? '' };
+      } catch (error) {
+        failures.set(
+          url,
+          (error as { name?: unknown } | null)?.name === 'TimeoutError'
+            ? `did not finish within ${FETCH_TIMEOUT_MS / 1000} seconds`
+            : `could not be reached (${reason(error)})`
+        );
         return null;
       }
     })();
@@ -176,14 +213,18 @@ export async function getRssTranscriptParagraphs(
     // Downloaded but unusable (e.g. a JSON body of `null`): no transcript.
     paragraphs = null;
   }
+  if (!paragraphs?.length) {
+    failures.set(url, 'has no transcript Starpod can read');
+  }
   cache.set(url, paragraphs);
   return paragraphs;
 }
 
 /**
  * Same as `getRssTranscriptParagraphs`, but joined into a single markdown/plain
- * text string (paragraphs separated by blank lines). Returns `null` when no
- * usable transcript is available.
+ * text string (paragraphs separated by blank lines), each opening with the
+ * `[HH:MM:SS]` it is spoken at, so a reader can cite the moment. Returns
+ * `null` when no usable transcript is available.
  */
 export async function getRssTranscriptText(
   episode: Episode
@@ -192,8 +233,20 @@ export async function getRssTranscriptText(
   // Cue text comes back decoded, so a transcript's escaped `&lt;img …&gt;` is
   // a real `<` by now: escape it again so the markdown can't carry HTML.
   return paragraphs?.length
-    ? paragraphs.map((paragraph) => escapeHtml(paragraph.text)).join('\n\n')
+    ? paragraphs
+        .map(({ start, text }) => {
+          const stamp = start === undefined ? '' : `[${clockTime(start)}] `;
+          return `${stamp}${escapeHtml(text)}`;
+        })
+        .join('\n\n')
     : null;
+}
+
+/** `HH:MM:SS` of whole seconds, the form transcript timestamps are written in. */
+function clockTime(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const parts = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+  return parts.map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 function parseTranscript(

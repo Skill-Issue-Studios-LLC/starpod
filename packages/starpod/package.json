@@ -1,7 +1,7 @@
 {
   "name": "starpod",
   "type": "module",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "description": "Turn a podcast RSS feed into a website with video, transcripts that follow along, and search. An Astro integration.",
   "repository": {
     "type": "git",
@@ -34,6 +34,7 @@
     "./cast": "./src/cast/index.ts",
     "./config": "./src/config.ts",
     "./content": "./src/content.ts",
+    "./feed": "./src/lib/feed.ts",
     "./layout": "./src/layouts/Layout.astro",
     "./components/AdPackageCard": "./src/components/AdPackageCard.astro",
     "./components/PageHeader": "./src/components/PageHeader.astro",

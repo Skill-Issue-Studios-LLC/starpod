@@ -24,6 +24,12 @@ importers:
       '@playwright/test':
         specifier: 1.60.0
         version: 1.60.0
+      '@remotion/bundler':
+        specifier: 4.0.548
+        version: 4.0.548(postcss@8.5.34)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@remotion/renderer':
+        specifier: 4.0.548
+        version: 4.0.548(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@types/react':
         specifier: 19.2.0
         version: 19.2.0

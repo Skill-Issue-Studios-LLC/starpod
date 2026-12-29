@@ -7,11 +7,13 @@ import {
   PersonSchema,
   type Role,
   roleOn,
+  sponsorLinkOn,
   sponsorsOf,
   SponsorSchema,
   withHosting,
   withRole,
-  withSponsored
+  withSponsored,
+  withSponsorLink
 } from '../src/server/cast';
 
 // Whiskey Web and Whatnot's shape, in eight episodes, oldest first: Robbie
@@ -188,6 +190,16 @@ describe('sponsors', () => {
   test('ticking an episode twice keeps it once, and unticking removes it', () => {
     expect(withSponsored(withSponsored(acme, 'e7', true), 'e7', true).episodes).toEqual(['e2', 'e5', 'e7']);
     expect(withSponsored(acme, 'e2', false).episodes).toEqual(['e5']);
+  });
+
+  test('an episode’s own link goes with the episode, and an empty one is none', () => {
+    const linked = withSponsorLink(withSponsorLink(acme, 'e2', 'https://a.test/2'), 'e5', 'https://a.test/5');
+    expect(linked.links).toEqual({ e2: 'https://a.test/2', e5: 'https://a.test/5' });
+    expect(withSponsorLink(linked, 'e2', '').links).toEqual({ e5: 'https://a.test/5' });
+    const without = withSponsored(withSponsored(linked, 'e2', false), 'e5', false);
+    expect(without.links).toBeUndefined();
+    expect(sponsorLinkOn(linked, 'e5')).toBe('https://a.test/5');
+    expect(sponsorLinkOn(linked, 'constructor')).toBeUndefined();
   });
 });
 

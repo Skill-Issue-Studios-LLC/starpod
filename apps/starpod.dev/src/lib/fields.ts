@@ -4,6 +4,7 @@ import type { NavLink } from 'starpod/config';
 import { queryTerms } from 'starpod/src/components/explorer/query.ts';
 
 import { currentHosts } from '../server/cast';
+import type { FeedEpisode } from '../server/feed';
 import type { ShowSettings } from '../server/model';
 
 export type NavLinkIcon = NonNullable<NavLink['icon']>;
@@ -74,7 +75,7 @@ const PLATFORMS = {
  * What would stop the draft building, in the words the settings page uses.
  * Mirrors Starpod's own config check so Publish can say what to fix.
  */
-export function draftProblems(draft: ShowSettings): Problem[] {
+export function draftProblems(draft: ShowSettings, episodes: readonly FeedEpisode[] = []): Problem[] {
   const problems: Problem[] = [];
   if (!draft.blurb.trim()) {
     problems.push({ section: 'show', field: 'blurb', message: 'Add a tagline.' });
@@ -113,6 +114,20 @@ export function draftProblems(draft: ShowSettings): Problem[] {
     const message = sponsor.url.trim() ? urlProblem(sponsor.url) : 'add the link listeners should visit.';
     if (message) {
       problems.push({ section: 'sponsors', field: `sponsors.${sponsor.id}.url`, message: `${who}: ${message}` });
+    }
+    for (const [id, url] of Object.entries(sponsor.links ?? {})) {
+      const episode = episodes.find((e) => e.id === id);
+      // One the feed no longer has is never published. An empty list means the
+      // feed could not be read.
+      if (episodes.length && !episode) continue;
+      const message = urlProblem(url);
+      if (message) {
+        problems.push({
+          section: 'sponsors',
+          field: `sponsors.${sponsor.id}.links.${id}`,
+          message: `${who}’s link on ${episode ? `“${episode.title}”` : 'one episode'}: ${message}`
+        });
+      }
     }
   }
   for (const collection of draft.collections ?? []) {

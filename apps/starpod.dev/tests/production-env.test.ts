@@ -5,7 +5,7 @@ import { assertProductionEnv } from '../src/server/platform/production-env';
 const real = {
   VERCEL_ENV: 'production',
   BETTER_AUTH_SECRET: 's',
-  BETTER_AUTH_URL: 'https://starpod.dev',
+  BETTER_AUTH_URL: 'https://starpod.studio',
   BLOB_READ_WRITE_TOKEN: 'b',
   CRON_SECRET: 'c',
   POLAR_ACCESS_TOKEN: 'p',

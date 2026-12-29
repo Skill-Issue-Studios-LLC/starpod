@@ -619,6 +619,63 @@ test.describe('desktop rail', () => {
     ).toBeVisible();
   });
 
+  test('credits Starpod at the foot of the open rail', async ({ page }) => {
+    await page.goto('/');
+    await settled(page);
+    const credit = page.getByRole('link', { name: 'Website by Starpod' });
+    // The page's own is for screens without the rail.
+    await expect(credit).toHaveCount(1);
+    await expect(credit).toBeInViewport({ ratio: 1 });
+    await expect(credit).toHaveAttribute('href', 'https://starpod.studio');
+    await expect(credit).toHaveAttribute('rel', 'nofollow noopener');
+
+    await toggle(page).click();
+    await settled(page);
+    await expect(credit).toHaveCount(0);
+  });
+
+  test('gives up the Starpod credit before the rail has to scroll', async ({
+    page
+  }) => {
+    const credit = page.locator('.rail-credit');
+    // How much taller the credit makes the rail's scrolling content.
+    const added = () =>
+      rail(page).evaluate((el) => {
+        const link = el.querySelector<HTMLElement>('.rail-credit')!;
+        const height = el.scrollHeight;
+        link.style.display = 'none';
+        const without = el.scrollHeight;
+        link.style.display = '';
+        return height - without;
+      });
+    const at = async (height: number, shown: boolean) => {
+      await page.setViewportSize({ width: 1440, height });
+      await expect(credit).toBeVisible({ visible: shown });
+      await expect.poll(added).toBe(0);
+    };
+    await page.goto('/');
+    await settled(page);
+    await at(720, true);
+    await at(700, false);
+
+    // The player's home in the rail takes more of it.
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.getByRole('button', { name: /^play/i }).first().click();
+    await expect(page.locator('#player')).toHaveAttribute('data-state', /./);
+    await page.keyboard.press('4');
+    await expect(page.locator('html')).toHaveAttribute('data-island', 'rail');
+    await at(960, true);
+    await at(940, false);
+
+    // Without collections, the nav is a row shorter.
+    await page
+      .locator('.rail-nav')
+      .getByRole('link', { name: 'Collections' })
+      .evaluate((link) => (link.closest('.rail-slot') ?? link).remove());
+    await at(920, true);
+    await at(900, false);
+  });
+
   test('keeps its groups whole whatever the components render', async ({
     page
   }) => {
@@ -983,6 +1040,38 @@ test.describe('search palette', () => {
     ]);
   });
 
+  test('says when the episodes fail to load, and loads them on another try', async ({
+    page
+  }) => {
+    await page.route('**/api/palette.json', (route) =>
+      route.fulfill({ status: 503, body: '' })
+    );
+    await page.goto('/about');
+    await hydrated(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const dialog = page.getByRole('dialog', { name: 'Search episodes' });
+    const again = dialog.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    await expect(
+      dialog.getByText('The episodes couldn’t be loaded.').first()
+    ).toBeVisible();
+
+    // The people did load.
+    const input = page.getByPlaceholder('Search episodes');
+    await input.fill(guests.robin.name);
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await input.fill(featured.sections.title);
+    await expect(page.getByRole('option')).toHaveCount(0);
+
+    await page.unroute('**/api/palette.json');
+    await again.click();
+    await expect(
+      page.getByRole('option', { name: featured.sections.title })
+    ).toBeVisible();
+    await expect(again).toBeHidden();
+    await expect(input).toBeFocused();
+  });
+
   test('finds a person and an episode after a fresh load', async ({ page }) => {
     await page.goto(featured.split.path);
     await hydrated(page);
@@ -996,7 +1085,7 @@ test.describe('search palette', () => {
     await input.fill(guests.robin.name);
     await expect(page.getByRole('option').first()).toHaveAttribute(
       'href',
-      `/#guest=${guests.robin.id}`
+      `/people/${guests.robin.id}`
     );
 
     await input.fill(featured.sections.title);
@@ -1141,9 +1230,9 @@ test.describe('search palette', () => {
         return hit?.closest('[role="option"]') === row;
       })
     ).toBe(true);
-    // Chosen: the explorer shows the person's episodes.
+    // Chosen: the person's page.
     await first.click();
-    await expect(page).toHaveURL(/\/#guest=[^&]+$/);
+    await expect(page).toHaveURL(/\/people\/[^/]+$/);
   });
 
   test('opens from the collapsed rail with ⌘K and goes to the chosen episode', async ({
@@ -1319,6 +1408,19 @@ test.describe('phone shell', () => {
     await expect(
       page.locator('#more-sheet').getByRole('link', { name: show.funding.label })
     ).toBeVisible();
+  });
+
+  test('credits Starpod at the end of the page, clear of the tab bar', async ({
+    page
+  }) => {
+    await page.goto('/about');
+    const credit = page.getByRole('link', { name: 'Website by Starpod' });
+    await expect(credit).toHaveCount(1);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await rendered(page);
+    const box = (await credit.boundingBox())!;
+    const bar = (await page.locator('.tabbar').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
   });
 
   test('holds the page still under an open sheet', async ({ page }) => {

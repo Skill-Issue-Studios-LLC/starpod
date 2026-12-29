@@ -57,13 +57,26 @@ const people = [
   {
     value: 'robbie',
     label: 'RobbieTheWagner',
+    href: '/people/robbie',
     count: 106,
     avatar: '/r.webp',
     host: true,
     voice: 0
   },
-  { value: 'adam', label: 'Adam Argyle', count: 29, avatar: '/a.webp' },
-  { value: 'ada', label: 'Ada Lovelace', count: 1, avatar: '/l.webp' }
+  {
+    value: 'adam',
+    label: 'Adam Argyle',
+    href: '/people/adam',
+    count: 29,
+    avatar: '/a.webp'
+  },
+  {
+    value: 'ada',
+    label: 'Ada Lovelace',
+    href: '/people/ada',
+    count: 1,
+    avatar: '/l.webp'
+  }
 ];
 
 // The palette's two files, as the build serves them.
@@ -186,6 +199,86 @@ describe('SearchDialog', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(navigate).toHaveBeenCalledWith('/episode-one');
+  });
+
+  it('says when the episodes fail to load, still finds people, and tries again', async () => {
+    vi.resetModules();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    const up = serve(() => Promise.resolve(mockEpisodes));
+    let down = true;
+    global.fetch = vi
+      .fn()
+      .mockImplementation((url: string) =>
+        down && url === '/api/palette.json'
+          ? Promise.resolve({ ok: false, status: 503 })
+          : up(url)
+      );
+    freshOpen.value = false;
+    render(<FreshDialog />);
+    act(() => {
+      freshOpen.value = true;
+    });
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(again.closest('[role="listbox"]')).toBeNull();
+    const failure =
+      'The episodes couldn’t be loaded. Check your connection and try again.';
+    expect(document.querySelector('[aria-live]')).toHaveTextContent(failure);
+
+    const input = screen.getByPlaceholderText('Search episodes');
+    fireEvent.input(input, { target: { value: 'Ada Love' } });
+    expect(screen.getByRole('option')).toHaveTextContent('Ada Lovelace');
+    fireEvent.input(input, { target: { value: 'Different' } });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(again.parentElement).toHaveTextContent(failure);
+
+    // Still down: it says so again.
+    fireEvent.click(again);
+    expect(input).toHaveFocus();
+    expect(await screen.findByRole('listbox')).toHaveTextContent('Searching...');
+    const once = await screen.findByRole('button', { name: 'Try again' });
+
+    down = false;
+    fireEvent.click(once);
+    expect(await screen.findByRole('option')).toHaveTextContent(
+      'Different Title'
+    );
+    expect(screen.queryByText(failure)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    freshOpen.value = false;
+  });
+
+  it('clears a failed load once the palette opens again and it succeeds', async () => {
+    vi.resetModules();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { default: FreshDialog } =
+      await import('starpod/src/components/SearchDialog');
+    const { isSearchOpen: freshOpen } =
+      await import('starpod/src/components/state');
+    global.fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
+    freshOpen.value = false;
+    render(<FreshDialog />);
+    act(() => {
+      freshOpen.value = true;
+    });
+    await screen.findByRole('button', { name: 'Try again' });
+    act(() => {
+      freshOpen.value = false;
+    });
+    global.fetch = vi
+      .fn()
+      .mockImplementation(serve(() => Promise.resolve(mockEpisodes)));
+    act(() => {
+      freshOpen.value = true;
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').length).toBeGreaterThan(0)
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    freshOpen.value = false;
   });
 
   it('renders nothing when search is closed', () => {
@@ -489,7 +582,7 @@ describe('SearchDialog', () => {
     expect(screen.queryByText(/results?$/)).not.toBeInTheDocument();
   });
 
-  it('puts matching people above episodes and opens their episodes', async () => {
+  it('puts matching people above episodes and opens their page', async () => {
     isSearchOpen.value = true;
     render(<SearchDialog />);
 
@@ -501,10 +594,10 @@ describe('SearchDialog', () => {
     );
     const options = screen.getAllByRole('option');
     expect(options[0]).toHaveTextContent('Ada Lovelace');
-    expect(options[0]).toHaveAttribute('href', '/#guest=ada');
+    expect(options[0]).toHaveAttribute('href', '/people/ada');
 
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(navigate).toHaveBeenCalledWith('/#guest=ada');
+    expect(navigate).toHaveBeenCalledWith('/people/ada');
   });
 
   it('closes when Escape is pressed', async () => {

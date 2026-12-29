@@ -138,6 +138,8 @@ export function feedXml(): string {
 <link>${show.link}</link>
 <description>${escape(show.description)}</description>
 <language>en</language>
+<itunes:category text="Technology"/>
+<itunes:category text="Society &amp; Culture"><itunes:category text="Personal Journals"/></itunes:category>
 <itunes:image href="${show.art}"/>
 <podcast:funding url="${escape(show.funding.url)}">${escape(show.funding.label)}</podcast:funding>
 <image><url>${show.art}</url><title>${escape(show.title)}</title><link>${show.link}</link></image>

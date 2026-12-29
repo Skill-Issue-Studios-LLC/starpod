@@ -47,6 +47,55 @@ describe('defineStarpodConfig', () => {
     ).toThrow(/link icon must be one of/);
   });
 
+  it("accepts a sponsor from the cast, and refuses one without a cast", () => {
+    const sponsor = { id: 'acme', role: 'Glassware sponsor', until: '2027-06-30' };
+    expect(
+      defineStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor }).sponsor
+    ).toEqual(sponsor);
+    expect(() => validateStarpodConfig({ ...validConfig, sponsor })).toThrow(/needs cast too/);
+  });
+
+  it.each(['/about', 'https://acme.example/story', ' HTTPS://acme.example '])(
+    "links a sponsor's second link to %j",
+    (href) => {
+      const sponsor = { id: 'acme', role: 'Sponsor', link: { label: 'Story', href } };
+      expect(
+        validateStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor }).sponsor
+          ?.link?.href
+      ).toBe(href.trim());
+    }
+  );
+
+  it.each(['//acme.example/story', '/\\acme.example', '/\t/acme.example', 'acme.example/story', ''])(
+    "refuses %j as a sponsor's second link",
+    (href) => {
+      const sponsor = { id: 'acme', role: 'Sponsor', link: { label: 'Story', href } };
+      expect(() =>
+        validateStarpodConfig({ ...validConfig, cast: castFile('./cast.json'), sponsor })
+      ).toThrow(/sponsor\.link\.href must be a page/);
+    }
+  );
+
+  it("names what is wrong with a sponsor", () => {
+    expect(() =>
+      validateStarpodConfig({
+        ...validConfig,
+        cast: castFile('./cast.json'),
+        sponsor: {
+          id: 'acme',
+          role: ' ',
+          action: '',
+          // @ts-expect-error: not a placement
+          placements: ['title'],
+          photo: 'photos/acme.webp',
+          until: 'June'
+        }
+      })
+    ).toThrow(
+      /sponsor\.role is required[\s\S]*can be: sidebar, band[\s\S]*sponsor\.photo must be[\s\S]*sponsor\.action needs text[\s\S]*a date like/
+    );
+  });
+
   it('takes a funding link, or false to hide the one in the feed', () => {
     const url = 'https://example.com/support';
     for (const funding of [{ url }, { url, label: 'Join' }, false] as const) {
@@ -57,6 +106,14 @@ describe('defineStarpodConfig', () => {
     expect(() =>
       validateStarpodConfig({ ...validConfig, funding: { url: 'javascript:alert(1)' } })
     ).toThrow(/funding.*must be an http\(s\) URL/);
+  });
+
+  it('takes a Starpod credit that is on or off, and leaves it out by default', () => {
+    expect(validateStarpodConfig({ ...validConfig, credit: true }).credit).toBe(true);
+    expect(validateStarpodConfig(validConfig)).not.toHaveProperty('credit');
+    expect(() =>
+      validateStarpodConfig({ ...validConfig, credit: 'yes' as unknown as boolean })
+    ).toThrow(/credit must be true or false/);
   });
 
   it('rejects a non-URL rssFeed and names the field', () => {

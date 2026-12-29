@@ -39,7 +39,9 @@ export const SponsorSchema = v.object({
   episodes: v.pipe(
     v.array(EpisodeIdSchema),
     v.check((ids) => new Set(ids).size === ids.length, 'An episode is listed twice.')
-  )
+  ),
+  /** The episodes with a link of their own, in place of `url`. */
+  links: v.optional(v.record(EpisodeIdSchema, v.string()))
 });
 export type Sponsor = v.InferOutput<typeof SponsorSchema>;
 
@@ -164,8 +166,19 @@ export function sponsorsOf(
   );
 }
 
-/** Adds or removes one episode from a sponsor. */
+/** Adds or removes one episode from a sponsor. Removing it forgets its own link. */
 export function withSponsored(sponsor: Sponsor, id: EpisodeId, on: boolean): Sponsor {
   const others = sponsor.episodes.filter((episode) => episode !== id);
-  return { ...sponsor, episodes: on ? [...others, id] : others };
+  return on ? { ...sponsor, episodes: [...others, id] } : { ...withSponsorLink(sponsor, id, ''), episodes: others };
+}
+
+/** The episode's own link for the sponsor, if it has one. */
+export const sponsorLinkOn = ({ links }: Sponsor, id: EpisodeId): string | undefined =>
+  links && Object.hasOwn(links, id) ? links[id] : undefined;
+
+/** Gives the episode a link of its own; an empty one goes back to the sponsor's. */
+export function withSponsorLink(sponsor: Sponsor, id: EpisodeId, url: string): Sponsor {
+  const { [id]: _, ...links } = sponsor.links ?? {};
+  if (url) links[id] = url;
+  return { ...sponsor, links: Object.keys(links).length ? links : undefined };
 }

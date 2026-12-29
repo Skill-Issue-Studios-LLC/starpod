@@ -276,15 +276,6 @@ export function voiceFor(
   return voice === 0 || voice === 1 ? voice : undefined;
 }
 
-/**
- * Which of a transcript's speakers one name is, on its own (no cast to weigh
- * it against): exact, or first names that agree (`matchNames`, without
- * surname-only matches). Undefined when none matches surely.
- */
-export function speakerFor(name: string, speakers: Array<string>) {
-  return matchNames([name], speakers).get(name);
-}
-
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
 export function ordinal(n: number) {
   const teen = n % 100 >= 11 && n % 100 <= 13;

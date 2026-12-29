@@ -8,7 +8,8 @@ export type Checked =
   | { ok: true; extension: string; contentType: string }
   | { ok: false; problem: string; status: number };
 
-const MAX_BYTES = 5 * 1024 * 1024;
+// Vercel refuses a request over 4.5 MB before it gets here, form and all.
+const MAX_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -48,8 +49,13 @@ const isSquare = ({ width, height }: { width: number; height: number }) =>
 const notSquare = ({ width, height }: { width: number; height: number }) =>
   refuse(`Use a square logo. This one is ${Math.round(width)} × ${Math.round(height)}.`);
 
+/** Why a file of this size can't be uploaded, if it can't. The page asks too, since the server may never see it. */
+export const tooLarge = (kind: ImageKind, size: number): string | null =>
+  size > MAX_BYTES ? `Use a ${kind} of 4 MB or less.` : null;
+
 export function checkImage(kind: ImageKind, type: string, bytes: Uint8Array): Checked {
-  if (bytes.length > MAX_BYTES) return refuse(`Use a ${kind} under 5 MB.`, 413);
+  const problem = tooLarge(kind, bytes.length);
+  if (problem) return refuse(problem, 413);
   if (kind === 'photo') {
     const extension = PHOTO_TYPES[type];
     return extension

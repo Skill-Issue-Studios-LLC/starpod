@@ -120,7 +120,7 @@ describe('searchWith', () => {
     return {
       data,
       search,
-      pagefind: { options: vi.fn(), init: vi.fn(), search }
+      pagefind: { search }
     };
   };
 
@@ -147,8 +147,6 @@ describe('searchWith', () => {
       (
         await searchWith(
           {
-            options: vi.fn(),
-            init: vi.fn(),
             search: async () => ({
               results: [{ data: async () => dataOf('/slug-1', excerpt) }]
             })
@@ -215,7 +213,7 @@ describe('searchWith', () => {
       ]
     });
     const hits = await searchWith(
-      { options: vi.fn(), init: vi.fn(), search },
+      { search },
       'react asdfqwer',
       []
     );

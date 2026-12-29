@@ -8,7 +8,6 @@ import {
   ordinal,
   personFact,
   sortCast,
-  speakerFor,
   voiceFor
 } from 'starpod/src/lib/cast';
 
@@ -158,7 +157,9 @@ describe('factGivesCount', () => {
   });
 });
 
-describe('speakerFor', () => {
+describe('matchNames, for one name', () => {
+  const speakerFor = (name: string, speakers: Array<string>) =>
+    matchNames([name], speakers).get(name);
   const speakers = ['Robbie Wagner', 'Jason', 'Shruti Kapoor'];
 
   it("finds a host by the configured name or id the transcript doesn't use", () => {

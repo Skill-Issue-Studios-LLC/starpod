@@ -41,6 +41,8 @@ import starpodConfig from '../starpod.config';
 import { decodeEntities } from 'starpod/src/lib/entities';
 import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { parseFeed } from 'starpod/src/lib/feed';
+import { fetchFeedXml } from 'starpod/src/lib/rss';
+import { reason } from 'starpod/src/utils/reason';
 import { reservedPaths } from 'starpod/src/utils/reserved-paths';
 
 const BACKFILL = process.argv.includes('--backfill');
@@ -51,13 +53,17 @@ const WAIT_FOR_SITE = process.env.WAIT_FOR_SITE === 'true';
 
 const PAGE_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
 const PAGE_WAIT_INTERVAL_MS = 15 * 1000;
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 async function waitForPage(url: string) {
   const deadline = Date.now() + PAGE_WAIT_TIMEOUT_MS;
 
   for (;;) {
     try {
-      const response = await fetch(url, { method: 'HEAD' });
+      const response = await fetch(url, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
       if (response.ok) {
         return;
       }
@@ -91,7 +97,7 @@ export const FeedSchema = object({
       // An episode without a pubDate is dated when it's published; one
       // whose pubDate doesn't parse (NaN) fails alone, below.
       published: optional(union([number(), nan()]), () => Date.now()),
-      description: string(),
+      description: optional(string(), ''),
       content_encoded: optional(string())
     })
   )
@@ -118,9 +124,15 @@ async function main() {
   const publicationRkey = process.env.STANDARD_SITE_PUBLICATION_RKEY;
 
   if (!identifier || !password || !siteUrl || !publicationRkey) {
+    const missing = Object.entries({
+      ATPROTO_HANDLE: identifier,
+      ATPROTO_APP_PASSWORD: password,
+      STANDARD_SITE_URL: siteUrl,
+      STANDARD_SITE_PUBLICATION_RKEY: publicationRkey
+    }).flatMap(([name, value]) => (value ? [] : name));
     console.log(
-      'ℹ️  standard.site/ATProto not configured — skipping episode publishing.\n' +
-        '   To enable, set: ATPROTO_HANDLE, ATPROTO_APP_PASSWORD, STANDARD_SITE_URL, STANDARD_SITE_PUBLICATION_RKEY'
+      'ℹ️  No episodes published: standard.site/ATProto is not set up.\n' +
+        `   To publish them, set: ${missing.join(', ')}`
     );
     return;
   }
@@ -130,11 +142,7 @@ async function main() {
   );
 
   // Fetch episodes from RSS
-  const response = await fetch(starpodConfig.rssFeed);
-  if (!response.ok) {
-    throw new Error(`Fetching ${starpodConfig.rssFeed} failed: ${response.status}`);
-  }
-  const episodes = readEpisodes(await response.text());
+  const episodes = readEpisodes(await fetchFeedXml(starpodConfig.rssFeed));
 
   // Initialize publisher
   const publisher = new StandardSitePublisher({
@@ -142,7 +150,12 @@ async function main() {
     password
   });
 
-  await publisher.login();
+  await publisher.login().catch((error) => {
+    throw new Error(
+      `Could not log in as ${identifier}, whose handle is looked up at https://public.api.bsky.app: ${reason(error)}.\nCheck ATPROTO_HANDLE, ATPROTO_APP_PASSWORD and your internet connection, then run this again.`,
+      { cause: error }
+    );
+  });
   console.log(`✅ Logged in as ${publisher.getDid()}`);
 
   // Get existing documents to avoid duplicates
@@ -152,12 +165,19 @@ async function main() {
   // Paginate through all existing documents (ATProto caps at 100 per request)
   do {
     const agent = publisher.getAtpAgent();
-    const response = await agent.com.atproto.repo.listRecords({
-      repo: publisher.getDid(),
-      collection: 'site.standard.document',
-      limit: 100,
-      cursor
-    });
+    const response = await agent.com.atproto.repo
+      .listRecords({
+        repo: publisher.getDid(),
+        collection: 'site.standard.document',
+        limit: 100,
+        cursor
+      })
+      .catch((error) => {
+        throw new Error(
+          `Could not read the episodes already published at ${publisher.getPdsUrl()}: ${reason(error)}.\nRun this again in a few minutes.`,
+          { cause: error }
+        );
+      });
 
     for (const record of response.data.records) {
       const doc = record.value as { path?: string };
@@ -234,7 +254,7 @@ async function main() {
         console.log(`  ⏭️  ${episode.title} (already exists)`);
         skipped++;
       } else {
-        console.error(`  ❌ ${episode.title}: ${message}`);
+        console.error(`  ❌ ${episode.title}: ${reason(err)} (${publisher.getPdsUrl()})`);
         failed++;
       }
     }
@@ -247,14 +267,16 @@ async function main() {
   // Exit nonzero so the workflow doesn't record the feed hash and the failed
   // episodes are retried on the next scheduled run.
   if (failed > 0) {
-    throw new Error(`${failed} episode(s) failed to publish.`);
+    throw new Error(
+      `${failed} episode(s) failed to publish, for the reasons above. Run this again to retry them.`
+    );
   }
 }
 
 // Run when executed, not when a test imports the schema.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch((err) => {
-    console.error('Fatal error:', err);
+    console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   });
 }

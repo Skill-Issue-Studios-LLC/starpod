@@ -14,6 +14,9 @@ import JsonLd from '../components/JsonLd.astro';
 import Island from '../components/media/Island';
 import SearchButton from '../components/SearchButton';
 import SearchDialog from '../components/SearchDialog';
+import SidebarSponsor from '../components/sponsor/SidebarSponsor.astro';
+import SponsorBand from '../components/sponsor/SponsorBand.astro';
+import StarpodCredit from '../components/StarpodCredit.astro';
 import SupportLink from '../components/SupportLink.astro';
 import UiFont from '../components/UiFont.astro';
 import {
@@ -25,7 +28,8 @@ import {
 } from '../components/icons';
 
 import { getShowInfo } from '../lib/rss';
-import { metaDescription, pageTitle, seriesJsonLd } from '../lib/seo';
+import { getShowSponsor } from '../lib/show-sponsor';
+import { metaDescription, pageTitle, seriesJsonLd, siteJsonLd } from '../lib/seo';
 import starpodConfig, { head, vercel } from 'virtual:starpod/config';
 
 import '../styles/global.css';
@@ -34,6 +38,9 @@ import '../styles/global.css';
 import 'virtual:starpod/user-css';
 
 const show = await getShowInfo();
+// Built pages only: an on-demand page such as the 404 would load the cast on
+// every request.
+const sponsor = Astro.isPrerendered ? await getShowSponsor() : undefined;
 
 export interface Props {
   /**
@@ -48,9 +55,14 @@ export interface Props {
   title: string;
   /** The last breadcrumb, when it should be shorter than the title. */
   crumb?: string;
+  /**
+   * The page has a markdown twin at its own path + `.html.md`, which it
+   * advertises. Pages without one leave it out.
+   */
+  markdown?: boolean;
 }
 
-const { crumb, imageUrl, ogType = 'website' } = Astro.props;
+const { crumb, imageUrl, markdown, ogType = 'website' } = Astro.props;
 const title = pageTitle(Astro.props.title, show.title);
 
 const canonicalURL =
@@ -115,6 +127,24 @@ const publicationLinkTag =
       href={starpodConfig.rssFeed}
     />
 
+    {
+      markdown && (
+        <link
+          rel="alternate"
+          type="text/markdown"
+          title={`${title} (markdown)`}
+          href={path === '/' ? '/index.html.md' : `${path}.html.md`}
+        />
+      )
+    }
+    {/* llms.txt is the site's own index for agents, so only the home page
+        offers it as an alternate of itself. */}
+    {
+      isHome && (
+        <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+      )
+    }
+
     <link rel="canonical" href={canonicalURL} />
     <meta content={canonicalURL} property="og:url" />
     <meta content={ogType} property="og:type" />
@@ -168,6 +198,7 @@ const publicationLinkTag =
     <Font cssVariable="--astro-font-young-serif" />
 
     <JsonLd item={seriesJsonLd(show, starpodConfig, Astro.site)} />
+    <JsonLd item={siteJsonLd(show, Astro.site)} />
 
     {publicationLinkTag && <Fragment set:html={publicationLinkTag} />}
 
@@ -302,6 +333,8 @@ const publicationLinkTag =
           <i class="rail-island-slot" {...{ 'data-⚓️-name': '--home-rail' }}
           ></i>
 
+          {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
+
           <div class="rail-follow mt-auto">
             <p
               class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted"
@@ -351,6 +384,8 @@ const publicationLinkTag =
               popovertarget="rail-hosts-fly"
               type="button"></button>
           </div>
+
+          <StarpodCredit class="rail-credit" />
         </div>
       </aside>
 
@@ -397,6 +432,10 @@ const publicationLinkTag =
           )
         }
         <slot />
+        {/* The home page places its own, above the archive. */}
+        {!isHome && sponsor?.inBand && <SponsorBand sponsor={sponsor} />}
+        {/* From lg up, the rail has it. */}
+        <StarpodCredit class="mx-auto mt-10 min-h-11 lg:hidden" />
       </main>
     </div>
 
@@ -496,6 +535,7 @@ const publicationLinkTag =
       <nav aria-label="More" class="sheet-nav">
         <InfoCard />
       </nav>
+      {sponsor?.inSidebar && <SidebarSponsor sponsor={sponsor} />}
       <p class="rail-label m-0 mb-[0.6rem] text-xs font-demibold tracking-label text-muted">Follow the show</p>
       <Platforms />
       <SupportLink class="-mt-2 mb-3 min-h-11 w-fit gap-2 text-md" />

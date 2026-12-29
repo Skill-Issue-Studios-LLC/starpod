@@ -1,5 +1,6 @@
 import { navigate } from 'astro:transitions/client';
 import { computed } from '@preact/signals';
+import type { TargetedMouseEvent } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
@@ -25,6 +26,8 @@ import {
   currentEpisode,
   currentTime,
   dockPicture,
+  failure,
+  FAILED,
   anchorPositioning,
   homeOnScreen,
   isMuted,
@@ -403,6 +406,20 @@ let opener: HTMLElement | null = null;
 /** The island's body toggles the card and the home it came from. */
 function toggleCard() {
   go(islandAt.value === 'card' ? islandBack.value : 'card');
+}
+
+/**
+ * The card's way to the episode's page: the card closes over the page coming
+ * in, or shows it, when that page is the one already open.
+ */
+function openEpisode(event: TargetedMouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  if (event.currentTarget.pathname === location.pathname.replace(/\/$/, '')) {
+    event.preventDefault();
+  }
+  go(islandBack.value);
 }
 
 /** The floating picture's own bar: what it is, where it goes, and how to leave it. */
@@ -819,8 +836,8 @@ export default function Island() {
       } else {
         return;
       }
-      // Handled here, so nothing else acts on it (the explorer's close-up
-      // behind the card, say): listened for first, on the window's capture.
+      // Handled here, so nothing else acts on it: listened for first, on the
+      // window's capture.
       event.preventDefault();
       event.stopPropagation();
     };
@@ -858,18 +875,29 @@ export default function Island() {
   const floating = mediaStation.value === 'corner' && !docked;
   const following = nextEpisode();
   const watching = activeMedium.value === 'watch';
+  const failed = failure.value?.of;
+  // Under the title: where this is up to, or why it isn't playing. The
+  // button around them is named by both, so what it says is what it shows.
+  const standing = failed
+    ? failed === 'video'
+      ? "Video couldn't load · Audio"
+      : "Couldn't load · Try again"
+    : [
+        shortEpisodeLabel(episode.episodeNumber),
+        currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
+      ]
+        .filter(Boolean)
+        .join(' · ');
   const name = (
     <>
       <b class="truncate font-display text-[length:var(--title-size,14px)] leading-tight font-demibold tracking-snug normal-nums">
         {episode.title}
       </b>
-      <span class="truncate font-ui text-xs leading-tight font-medium text-muted tabular-nums">
-        {[
-          shortEpisodeLabel(episode.episodeNumber),
-          currentChapter.value?.title ?? (watching ? 'Watching' : 'Listening')
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+      {/* The leading space keeps the two lines two phrases: run together
+          they read as one word, in the button's name and to anything else
+          reading the markup. */}
+      <span class={`truncate font-ui text-xs leading-tight font-medium tabular-nums ${failed ? 'text-ink' : 'text-muted'}`}>
+        {` ${standing}`}
       </span>
     </>
   );
@@ -960,10 +988,10 @@ export default function Island() {
           {anchorPositioning.value ? (
             <button
               aria-controls="player"
-              aria-expanded={at === 'card'}
-              aria-label={`${episode.title}. ${at === 'card' ? 'Close' : 'Open'} the now-playing card`}
+              aria-expanded={failed === 'episode' ? undefined : at === 'card'}
+              aria-label={`${episode.title}. ${standing}${failed === 'episode' ? '' : `. ${at === 'card' ? 'Close' : 'Open'} the now-playing card`}`}
               class="island-name grid min-w-0 cursor-pointer gap-1 border-0 bg-transparent p-0 text-start text-inherit [font:inherit] focus-visible:rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent"
-              onClick={toggleCard}
+              onClick={() => (failed === 'episode' ? playEpisode(episode) : toggleCard())}
               type="button"
             >
               {name}
@@ -977,6 +1005,7 @@ export default function Island() {
           <a
             class="island-open hidden w-max items-center gap-1.5 text-sm font-semibold text-muted no-underline decoration-auto transition-colors hover:text-ink"
             href={href}
+            onClick={openEpisode}
           >
             Open the episode
             <ArrowOutIcon size={14} />
@@ -1020,7 +1049,17 @@ export default function Island() {
           </button>
         </div>
         <div class="island-play PropFLIP grid size-[var(--play,40px)] place-items-center [--area:play] [--key:40px]">
-          <PlayToggle class="dock-play" shortcut size={20} />
+          <PlayToggle
+            class="dock-play"
+            labelFor={(playing) => (playing ? 'Pause' : failed === 'episode' ? 'Try again' : 'Play')}
+            shortcut
+            size={20}
+          />
+          {/* Here since the player says it wherever Play was pressed, and
+              every home shows this part. */}
+          <span class="sr-only" role="status">
+            {failed && FAILED[failed]}
+          </span>
         </div>
         <div class="island-next PropFLIP grid size-[var(--key,40px)] place-items-center [--area:next]">
           <button
