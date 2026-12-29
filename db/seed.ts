@@ -20,7 +20,7 @@ import sponsors from './data/sponsors';
 import sponsorsPerEpisode from './data/sponsors-per-episode';
 
 const url = process.env.ASTRO_DB_REMOTE_URL ?? '';
-if (!/^(libsql|https?|wss?|file):/.test(url)) {
+if (!/^(libsql|https?|wss?|file):/i.test(url)) {
   console.error(
     `✖ ASTRO_DB_REMOTE_URL ${url ? 'is not a database address' : 'is not set'}.\n` +
       '  Set it in .env, e.g. libsql://your-db.turso.io or file:local.db, then run pnpm db:seed again.'
