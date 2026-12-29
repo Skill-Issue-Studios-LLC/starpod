@@ -5,6 +5,7 @@ import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
+import { markdownNegotiation } from './md-negotiation.mjs';
 import { assertProductionEnv } from './src/server/platform/production-env.ts';
 
 // A production build fails here rather than ship a site that runs on fakes.
@@ -26,7 +27,7 @@ export default defineConfig({
     '/pricing': '/#pricing',
     '/docs': 'https://github.com/Skill-Issue-Studios-LLC/starpod#readme'
   },
-  integrations: [preact()],
+  integrations: [preact(), markdownNegotiation()],
   vite: {
     plugins: [tailwindcss()],
     // .data holds the local database, fake platform state and test builds.

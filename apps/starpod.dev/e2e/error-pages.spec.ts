@@ -39,6 +39,43 @@ test('an unknown address gets a page of ours', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('an unknown address answers a client that is not a browser in its own language', async ({ request }) => {
+  // A markdown client gets markdown it can read, and the way to every page.
+  const asMarkdown = await request.get('/no-such-page', { headers: { accept: 'text/markdown' } });
+  expect(asMarkdown.status()).toBe(404);
+  expect(asMarkdown.headers()['content-type']).toContain('text/markdown');
+  expect(asMarkdown.headers().vary).toContain('Accept');
+  const body = await asMarkdown.text();
+  expect(body).toContain('There is no page at `/no-such-page`');
+  expect(body).toContain('/llms.txt');
+  expect(body).toContain('/sitemap.xml');
+
+  // A browser still gets the page, and the answer says it turns on Accept.
+  const asHtml = await request.get('/no-such-page', { headers: { accept: 'text/html' } });
+  expect(asHtml.status()).toBe(404);
+  expect(asHtml.headers()['content-type']).toContain('text/html');
+  expect(asHtml.headers().vary).toContain('Accept');
+  expect(await asHtml.text()).toContain('No page here');
+});
+
+test('an unknown API endpoint answers JSON, with a code and what to read', async ({ request }) => {
+  const response = await request.get('/api/no-such-endpoint');
+  expect(response.status()).toBe(404);
+  expect(response.headers()['content-type']).toContain('application/json');
+  expect(await response.json()).toEqual({
+    error: {
+      code: 'not_found',
+      message: 'There is no API endpoint at /api/no-such-endpoint.',
+      hint: 'The endpoints are described at /openapi.json.'
+    }
+  });
+
+  // The signed-in routes still refuse the way they always did.
+  const guarded = await request.get('/api/shows');
+  expect(guarded.status()).toBe(401);
+  expect(await guarded.json()).not.toMatchObject({ error: { code: 'not_found' } });
+});
+
 test('the error page says whose fault it is and whom to write to', async ({ page }) => {
   await page.goto('/500');
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();

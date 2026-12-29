@@ -1,0 +1,31 @@
+---
+// Rendered on demand, so a path that is not there answers 404 with a body its
+// client can use: JSON under /api, markdown for a client that asked for
+// markdown, and the 404 page for a browser.
+import NotFound from '../components/NotFound.astro';
+import Plain from '../layouts/Plain.astro';
+import { asksForMarkdown, jsonNotFound, markdownNotFound } from '../lib/not-found';
+
+export const prerender = false;
+
+const { pathname } = Astro.url;
+
+if (pathname.startsWith('/api/')) {
+  return jsonNotFound(pathname);
+}
+
+if (asksForMarkdown(Astro.request.headers.get('accept'))) {
+  return new Response(markdownNotFound(pathname, Astro.site!), {
+    status: 404,
+    headers: { 'content-type': 'text/markdown; charset=utf-8', vary: 'Accept' }
+  });
+}
+
+Astro.response.status = 404;
+Astro.response.statusText = 'Not Found';
+Astro.response.headers.set('Vary', 'Accept');
+---
+
+<Plain title="Not found">
+  <NotFound />
+</Plain>
