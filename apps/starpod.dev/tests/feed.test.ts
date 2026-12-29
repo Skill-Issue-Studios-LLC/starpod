@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 
-import { draftFromFeed, parseFeed } from '../src/server/feed';
+import { draftFromFeed, parseFeed, parseImages } from '../src/server/feed';
 
 const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
 const fixtureUrl = 'https://feed.fixture.example/show.xml';
@@ -172,4 +172,18 @@ test('episode reads say what to do when the feed’s host answers with an error'
   fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
   await expect(readEpisodes('https://moved.example/feed.xml')).rejects.toThrow('Copy the feed link again from your podcast host.');
   fetch.mockRestore();
+});
+
+test('the images are the show’s, then each episode’s and its people’s, newest first, each once', () => {
+  const item = (day: number, art: string, person: string) =>
+    `<item><title>${day}</title><pubDate>0${day} Jan 2026 00:00:00 GMT</pubDate><itunes:image href="${art}"/><podcast:person img="${person}">P</podcast:person></item>`;
+  const images = parseImages(
+    `<rss><channel><title>S</title><image><url>https://a.example/show.jpg</url></image>${item(1, 'https://a.example/1.jpg', 'https://a.example/p.jpg')}${item(2, 'https://a.example/2.jpg', 'https://a.example/p.jpg')}${item(3, 'https://a.example/show.jpg', 'data:image/png;base64,AA')}</channel></rss>`
+  );
+  expect(images).toEqual([
+    'https://a.example/show.jpg',
+    'https://a.example/2.jpg',
+    'https://a.example/p.jpg',
+    'https://a.example/1.jpg'
+  ]);
 });

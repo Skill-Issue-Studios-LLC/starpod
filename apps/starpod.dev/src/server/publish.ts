@@ -89,9 +89,9 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   let files: SiteFile[];
   try {
     projectId = await projectOf(show);
-    const { episodes } = await readEpisodes(settings.rssFeed);
+    const { episodes, images } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
-    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes, images);
   } catch (error) {
     // Nothing was sent, so nothing counts.
     await deleteDeployment(reserved);
@@ -137,9 +137,9 @@ export async function deploy(
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
   if (!canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
-  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
+  const { episodes, images, fingerprint } = await readEpisodes(settings.rssFeed);
   let url = await siteUrl(show);
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes, images);
 
   // Production is checked and recorded under the show's submit lock, and
   // recorded as pending before the host hears of it, so a rebuild's check
@@ -175,7 +175,7 @@ export async function deploy(
     }
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes, images);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);

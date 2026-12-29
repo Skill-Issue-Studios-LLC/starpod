@@ -108,6 +108,23 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
     .toSorted((a, b) => a.published - b.published);
 }
 
+/**
+ * The addresses of the pictures a site shows from its feed, as Starpod reads
+ * them: the show's artwork, then each episode's and its people's, newest
+ * first.
+ */
+export function parseImages(xml: string): string[] {
+  const { image, people = [], items } = parseStarpodFeed(xml);
+  const newestFirst = items.toSorted((a, b) => (b.published || 0) - (a.published || 0));
+  return [
+    ...new Set([
+      image,
+      ...people.map(({ img }) => img),
+      ...newestFirst.flatMap((item) => [item.itunes_image?.href, ...(item.people ?? []).map(({ img }) => img)])
+    ])
+  ].filter((url): url is string => Boolean(url) && URL.canParse(url!) && /^https?:\/\//i.test(url!));
+}
+
 const sameFeed = (a: string, b: string) =>
   a.replace(/^https?:\/\//, '').replace(/\/$/, '') === b.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
@@ -236,8 +253,8 @@ export function forgetStale(cache: Map<string, { at: number }>, maxAgeMs: number
   for (const [key, { at }] of cache) if (now - at >= maxAgeMs) cache.delete(key);
 }
 
-/** A feed's episodes, and the fingerprint of the same read. */
-export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
+/** A feed's episodes, and the images and fingerprint of the same read. */
+export type EpisodeRead = { episodes: FeedEpisode[]; images: string[]; fingerprint: string };
 
 /** The feed's episodes, from a read at most `maxAgeMs` old: five minutes, unless told. */
 export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<EpisodeRead> {
@@ -247,7 +264,7 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
     .then(({ body: xml }) => {
       // First: it says in words what is wrong with a page that is no feed.
       const { fingerprint } = snapshotOf(xml, url);
-      return { episodes: parseEpisodes(xml), fingerprint };
+      return { episodes: parseEpisodes(xml), images: parseImages(xml), fingerprint };
     });
   read.catch(() => {
     if (episodeLists.get(url)?.read === read) episodeLists.delete(url);

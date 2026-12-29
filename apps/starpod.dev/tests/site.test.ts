@@ -19,7 +19,8 @@ test('a site is the template plus its config, cast and theme', () => {
   const files = siteFiles(
     { url: 'https://show.starpod.studio', dashboard: 'http://localhost:4335' },
     settings,
-    [{ id: 'ep-1', title: 'One', published: 1, people: [] }]
+    [{ id: 'ep-1', title: 'One', published: 1, people: [] }],
+    ['https://cdn.example/show.jpg', 'https://cdn.example/ep-1.jpg']
   );
   const byName = new Map(files.map(({ file, data }) => [file, data]));
 
@@ -28,14 +29,18 @@ test('a site is the template plus its config, cast and theme', () => {
     'cast.json',
     'package.json',
     'preview-bridge.mjs',
+    'public-fetch.ts',
     'src/content.config.ts',
     'starpod.json',
+    'stored-image-service.mjs',
+    'stored-images.mjs',
     'theme.css'
   ]);
   expect(JSON.parse(byName.get('starpod.json') as string)).toEqual({
     url: 'https://show.starpod.studio',
     dashboard: 'http://localhost:4335',
     analytics: false,
+    images: ['https://cdn.example/show.jpg', 'https://blob.example/ada.jpg', 'https://cdn.example/ep-1.jpg'],
     config: {
       blurb: 'A show.',
       description: 'About the show.',

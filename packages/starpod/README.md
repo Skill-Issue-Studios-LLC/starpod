@@ -699,10 +699,7 @@ Images go through Astro's own image service (sharp), so episode artwork is
 resized to real files under `dist/client/_astro/` at build time. A large back
 catalog makes that the slowest part of a cold build. Astro keeps the
 results in `node_modules/.astro/assets/` and reuses them on the next build,
-so keep that directory between builds (in CI, cache it). The running server
-resizes only the images its own pages show. If you add pages rendered on
-demand with images from elsewhere, name their hosts in Astro's
-`image.domains`.
+so keep that directory between builds (in CI, cache it).
 
 ### Vercel
 
@@ -729,10 +726,6 @@ Node build can't:
 
 - **Image CDN.** With `imageService: true`, artwork is resized on request by
   Vercel instead of at build time, so builds skip the image work.
-  `remotePatterns` lets the build use images from any host your feed names;
-  the finished deployment resizes only from the hosts its pages use. If you
-  add pages rendered on demand that show images from another host, name it in
-  Astro's `image.domains`.
 - **Web Analytics**, through the adapter's `webAnalytics` option.
 - **Speed Insights.** Starpod adds the script automatically under the Vercel
   adapter, and only there. Enable both in your Vercel project's dashboard.

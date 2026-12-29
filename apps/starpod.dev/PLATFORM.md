@@ -46,9 +46,14 @@ a migration only adds; drop a column a release after the code stops using it.
 
 `ShowSettings` is the one editable document. Everything the hosted site
 needs is derived from it by a pure function,
-`siteFiles({ url, dashboard }, settings, episodes) → SiteFile[]`, where
+`siteFiles({ url, dashboard }, settings, episodes, images) → SiteFile[]`, where
 `url` is the site's live domain or `https://<slug>.<SITES_DOMAIN>`; people's
-photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
+photos are Blob URLs. The feed's images and those photos are listed in
+`starpod.json`, and the site's build stores a copy of each with the site
+(`apps/hosted-site/stored-images.mjs`): fetched with Studio's own
+`public-fetch.ts`, at most 1280px wide, and kept in `.vercel/cache` for the
+next build. Vercel's image service resizes those copies and takes no address
+from elsewhere; an image that can't be stored is shown from its own address. Hosted sites are feed-only: Starpod runs
 with `database: false`, people come from `podcast:person`, and nothing per
 site is stored beyond the show row and its uploaded photos.
 

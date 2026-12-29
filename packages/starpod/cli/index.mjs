@@ -84,8 +84,7 @@ const ADAPTERS = {
     package: ['@astrojs/vercel', '^12.0.0'],
     importLine: "import vercel from '@astrojs/vercel';",
     call: `vercel({
-    // Vercel's image CDN resizes artwork on request, not at build time. Any
-    // host here; the build narrows it to the ones your pages use.
+    // Vercel's image CDN resizes artwork on request, not at build time.
     imageService: true,
     imagesConfig: {
       formats: ['image/avif'],

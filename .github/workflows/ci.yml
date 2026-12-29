@@ -77,6 +77,8 @@ jobs:
         run: pnpm install
       - name: Run starpod.dev's unit tests
         run: pnpm --filter starpod.dev test
+      - name: Build a site as Studio publishes it
+        run: pnpm --filter starpod.dev test:site
       # The specs use the runner's own Chrome (channel: 'chrome').
       - name: Run starpod.dev's e2e tests
         run: pnpm --filter starpod.dev test:e2e
