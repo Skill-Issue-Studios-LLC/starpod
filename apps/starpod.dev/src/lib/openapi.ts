@@ -3,8 +3,14 @@
 // changes the document too, and tests/openapi.test.ts checks that what the
 // document lists is what the valibot schemas take.
 import { CreateSiteSchema } from '../server/agents';
-import { PROBLEM_CODES, SETTINGS_FIELDS, SITE_FIELDS } from './agent-api';
-import { UNCLAIMED_SITE_DAYS, SITES_PER_CLIENT_PER_DAY, SITES_PER_CLIENT_PER_HOUR } from '../server/limits';
+import {
+  PROBLEM_CODES,
+  SETTINGS_FIELDS,
+  SITE_FIELDS,
+  SITES_PER_CLIENT_PER_DAY,
+  SITES_PER_CLIENT_PER_HOUR,
+  UNCLAIMED_SITE_DAYS
+} from './agent-api';
 import { PRICE } from './product';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -35,6 +41,7 @@ export function openApi(origin: string): object {
         `An agent can never publish, pay, connect a domain or see an email address: the podcaster does that, from $${PRICE} a month.`
     },
     servers: [{ url: origin }],
+    externalDocs: { description: 'What an agent can do, with examples', url: `${origin}/agents` },
     security: [{ siteToken: [] }],
     paths: {
       '/api/v1/sites': {

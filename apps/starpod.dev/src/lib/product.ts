@@ -91,6 +91,10 @@ export const faqs = [
     a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
   },
   {
+    q: 'Can my AI assistant set it up?',
+    a: 'Yes. Starpod Studio has an MCP server and a REST API, so an assistant like Claude or ChatGPT can read your feed, build the site, fill in your hosts and links and show you a free preview, then hand you a link that makes it yours. It cannot publish, pay or connect a domain: you do that. See starpod.studio/agents for the exact setup.'
+  },
+  {
     q: 'Can I host Starpod myself?',
     a: 'Yes. Starpod is open source under the MIT license, so you can run it on your own hosting whenever you want.'
   },

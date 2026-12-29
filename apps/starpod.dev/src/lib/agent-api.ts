@@ -78,3 +78,33 @@ export const PROBLEM_CODES: Record<AgentProblem['code'], string> = {
 
 /** The settings an agent may send, in the order the schema declares them. */
 export const SETTINGS_FIELDS = Object.keys(ShowSettingsSchema.entries);
+
+// What a caller with no account may do. Today that is an AI assistant
+// (agents.ts); a signed-out page on this site would come through here too.
+// Nobody signs in, so the counts are per client address and for all such
+// callers at once, and they are their own: a flood of them leaves signed-in
+// people's allowance whole. One address stands for many people, since
+// everyone talking to a hosted assistant reaches us through its addresses:
+// the per-address caps are set so other people's sites do not turn a
+// podcaster away, and the cap for all callers is what bounds the spending.
+/** Sites one client address may create without an account, an hour. */
+export const SITES_PER_CLIENT_PER_HOUR = 10;
+/** Sites one client address may create without an account, a day. */
+export const SITES_PER_CLIENT_PER_DAY = 50;
+/** Shows one client address may have looked up an hour, feed reads and searches alike. */
+export const LOOKUPS_PER_CLIENT_PER_HOUR = 60;
+/** Shows every caller with no account together may have looked up an hour. */
+export const LOOKUPS_PER_HOUR = 600;
+/** Sites every such caller together may create an hour: the circuit breaker. */
+export const SITES_WITHOUT_ACCOUNT_PER_HOUR = 20;
+/** Sites nobody has claimed, at once. Each holds an address and a hosting project until it expires. */
+export const UNCLAIMED_SITES = 200;
+/** Preview builds of one unclaimed site a day. */
+export const PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY = 20;
+/** Preview builds every such caller together may start an hour. */
+export const BUILDS_WITHOUT_ACCOUNT_PER_HOUR = 60;
+/** Questions to Apple an hour for every such caller together: their own budget, not an account's. */
+export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR = 60;
+/** Questions to Apple a minute for every such caller together. */
+export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE = 10;
+export { UNCLAIMED_SITE_DAYS } from '../server/house-account';
