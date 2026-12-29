@@ -1,6 +1,9 @@
 import type { APIRoute } from 'astro';
 import { htmlToText } from 'html-to-text';
+import { sitePaths } from 'virtual:starpod/config';
+
 import { peopleBySlug } from '../../lib/people';
+import { numberAliases } from '../../lib/number-aliases';
 import { getAllEpisodes } from '../../lib/rss';
 
 export const prerender = true;
@@ -17,6 +20,8 @@ export interface SearchRecord {
    * when the feed gave no readable date.
    */
   published?: number;
+  /** The episode's short path without its slash ("42"), when it has one. */
+  alias?: string;
 }
 
 /**
@@ -27,11 +32,17 @@ export interface SearchRecord {
  */
 export const GET: APIRoute = async () => {
   const cast = await peopleBySlug();
-  const records: SearchRecord[] = (await getAllEpisodes()).map((episode) => ({
+  const episodes = await getAllEpisodes();
+  const aliases = numberAliases(episodes, sitePaths);
+  const records: SearchRecord[] = episodes.map((episode) => ({
     url: `/${episode.episodeSlug}`,
     slug: episode.episodeSlug,
     title: episode.title,
     published: episode.undated ? undefined : episode.published,
+    alias:
+      aliases.get(episode.episodeNumber ?? '') === episode
+        ? episode.episodeNumber
+        : undefined,
     // The notes first, so a snippet from their opening lines does not run
     // on from the end of the people's names.
     content: [

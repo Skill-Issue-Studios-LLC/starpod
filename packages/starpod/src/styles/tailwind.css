@@ -54,6 +54,14 @@
   --text-xl: 1.0625rem; /* 17px, leads */
   --text-2xl: 1.125rem; /* 18px */
   --text-3xl: 1.3125rem; /* 21px */
+  --text-4xl: 1.5rem; /* 24px */
+  --text-5xl: 2.25rem; /* 36px */
+  --text-6xl: 3rem; /* 48px */
+
+  /* The titles, which grow with the window. */
+  --text-headline: clamp(1.45rem, 1.15rem + 0.85vw, 1.85rem); /* sections */
+  --text-display: clamp(2.1rem, 1.25rem + 2.75vw, 3.8rem); /* episodes, the 404 */
+  --text-title: clamp(2.4rem, 1.5rem + 3.2vw, 4.25rem); /* standalone pages */
 
   --leading-*: initial;
   --leading-none: 1;
@@ -73,15 +81,20 @@
 
   --tracking-tight: -0.025em;
   --tracking-snug: -0.01em;
+  --tracking-label: 0.04em;
 
-  /* Reading measures, narrowest first. */
+  /*
+    Reading measures, narrowest first. A ch is the width of a zero, and
+    Familjen's zero is wide: a line holds about 1.33 characters per ch, so
+    56ch is about 75 characters. The transcript's measure takes in its
+    8rem gutter of names and times.
+  */
   --container-headline: 18ch;
-  --container-title: 22ch;
   --container-blurb: 40ch;
   --container-bio: 48ch;
-  --container-lead: 60ch;
-  --container-notes: 70ch;
-  --container-transcript: 82ch;
+  --container-lead: 56ch;
+  --container-notes: 56ch;
+  --container-transcript: 74ch;
 
   --blur-xs: 4px;
   --blur-sm: 8px;

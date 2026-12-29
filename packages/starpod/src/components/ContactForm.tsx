@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { CONTACT_LIMITS } from '../lib/contact';
+import { CONTACT_LIMITS, CONTACT_TIMEOUTS_MS } from '../lib/contact';
 import { AlertIcon } from './icons';
 
 type Status =
   | { state: 'idle' }
   | { state: 'sending' }
   | { state: 'sent'; message: string }
-  | { state: 'error'; message: string };
+  | { state: 'error'; title: string; message: string };
+
+const NOT_SENT = 'Message not sent';
+const TIMED_OUT: Status = {
+  state: 'error',
+  title: 'Sending timed out',
+  message:
+    'We can’t tell whether your message reached us. It’s still here, so you can send it again.'
+};
 
 const FIELD =
   'block w-full rounded-thumb border border-line bg-surface px-4 py-3 text-ink placeholder:text-muted outline-none! transition-[border-color,box-shadow] duration-200 focus:border-accent focus:ring-4 focus:ring-accent-soft';
@@ -51,11 +59,17 @@ export default function ContactForm() {
     setStatus({ state: 'sending' });
 
     const formData = new FormData(e.target as HTMLFormElement);
+    const signal = AbortSignal.timeout(CONTACT_TIMEOUTS_MS.formForServer);
     try {
       const response = await fetch('/api/contact', {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal
       });
+      if (response.status === 504) {
+        setStatus(TIMED_OUT);
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       const message: string | undefined = data.message ?? data.error?.message;
 
@@ -64,14 +78,20 @@ export default function ContactForm() {
           ? { state: 'sent', message: message ?? 'Thanks! Your message is on its way.' }
           : {
               state: 'error',
+              title: NOT_SENT,
               message: message ?? 'Your message didn’t go through. Please try again.'
             }
       );
     } catch {
-      setStatus({
-        state: 'error',
-        message: 'We couldn’t reach the server. Check your connection and try again.'
-      });
+      setStatus(
+        signal.aborted
+          ? TIMED_OUT
+          : {
+              state: 'error',
+              title: NOT_SENT,
+              message: 'We couldn’t reach the server. Check your connection and try again.'
+            }
+      );
     }
   }
 
@@ -146,7 +166,7 @@ export default function ContactForm() {
         >
           <AlertIcon class="text-accent-ink flex-none" />
           <div>
-            <p class="m-0 font-bold">Message not sent</p>
+            <p class="m-0 font-bold">{status.title}</p>
             <p class="m-0">{status.message}</p>
           </div>
         </div>

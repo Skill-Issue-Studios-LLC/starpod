@@ -1,31 +1,30 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { slugTaken } from './db/store';
-import { draftFromFeed, forgetStale, readFeed } from './feed';
-import { addShow, startPreview, type Account, type Refusal } from './limits';
+import { slugTaken, type Creation } from './db/store';
+import { draftFromFeed, findAppleId, findFeed, forgetStale } from './feed';
+import { addShowWithoutAccount, addShow, canAskApple, startPreview, type Account, type CreationRefusal, type Refusal } from './limits';
 import type { FeedSnapshot, Show } from './model';
 import { deployPreview } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
-
-/** Podcast apps' own schemes and a bare domain both mean https. */
-export function feedAddress(input: string): string {
-  const text = input.trim();
-  const swapped = text.replace(/^(feed|itpc|pcast|podcast):(\/\/)?/i, 'https://');
-  return /^[a-z][a-z0-9+.-]*:/i.test(swapped) ? swapped : `https://${swapped}`;
-}
 
 // The feed read for the confirmation, kept briefly so creating the show
 // does not read it (and ask Apple) a second time. A miss reads it again.
 const recent = new Map<string, { feed: FeedSnapshot; at: number }>();
 const KEEP_MS = 10 * 60_000;
 
-export async function readNewFeed(ownerId: string, url: string): Promise<FeedSnapshot> {
-  const key = `${ownerId} ${url}`;
-  const kept = recent.get(key);
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.feed;
-  const feed = await readFeed(url);
+/** The feed at `url`, or linked from the page there, with its Apple Podcasts id: `knownId`, else one found by its title. */
+export async function readNewFeed(account: Account, url: string, knownId?: string): Promise<FeedSnapshot> {
+  const kept = recent.get(`${account.id} ${url}`);
+  if (kept && Date.now() - kept.at < KEEP_MS) {
+    if (knownId) kept.feed = { ...kept.feed, appleId: knownId };
+    return kept.feed;
+  }
+  const read = await findFeed(url);
+  const appleId =
+    knownId ?? ((await canAskApple(account)).ok ? await findAppleId(read.title, read.url) : undefined);
+  const feed = appleId ? { ...read, appleId } : read;
   forgetStale(recent, KEEP_MS);
-  recent.set(key, { feed, at: Date.now() });
+  recent.set(`${account.id} ${feed.url}`, { feed, at: Date.now() });
   return feed;
 }
 
@@ -47,8 +46,18 @@ export async function suggestSlug(title: string): Promise<string> {
   }
 }
 
-/** Creates the show on a trial with its settings drafted from the feed, unless the account has its limit. */
-export async function createShow(account: Account, slug: string, feed: FeedSnapshot): Promise<Show | Refusal> {
+/**
+ * Creates the show on a trial with its settings drafted from the feed, unless
+ * the account has its limit. With `creation`, it is a site made for a show by
+ * podcaster: it belongs to the house account, its claim link is out from the
+ * a caller with no account, and those caps apply in place of the trial one (limits.ts).
+ */
+export async function createShow(
+  account: Account,
+  slug: string,
+  feed: FeedSnapshot,
+  creation?: Creation
+): Promise<Show | Refusal | CreationRefusal> {
   const show: Show = {
     id: crypto.randomUUID(),
     ownerId: account.id,
@@ -58,10 +67,10 @@ export async function createShow(account: Account, slug: string, feed: FeedSnaps
     published: null,
     publication: null,
     projectId: null,
-    claimToken: null,
+    claimToken: creation?.claimToken ?? null,
     plan: { state: 'trial' }
   };
-  const added = await addShow(account, show);
+  const added = creation ? await addShowWithoutAccount(show, creation) : await addShow(account, show);
   return added.ok ? show : added;
 }
 

@@ -1,40 +1,13 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   buildNegotiationRoutes,
-  collectMarkdownPaths,
   patchConfig
 } from 'starpod/src/vercel-md-negotiation.mjs';
 
 const ACCEPT_MD = [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }];
 
 describe('vercel-md-negotiation', () => {
-  describe('collectMarkdownPaths', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'starpod-md-'));
-
-    afterAll(() => {
-      rmSync(dir, { recursive: true, force: true });
-    });
-
-    it('finds every .html.md twin, including nested ones', () => {
-      writeFileSync(join(dir, 'index.html.md'), '# home');
-      writeFileSync(join(dir, 'about.html.md'), '# about');
-      writeFileSync(join(dir, 'about.html'), '<html>');
-      writeFileSync(join(dir, 'llms.txt'), 'llms');
-      mkdirSync(join(dir, 'nested'));
-      writeFileSync(join(dir, 'nested', 'page.html.md'), '# nested');
-
-      expect(collectMarkdownPaths(dir)).toEqual([
-        '/about',
-        '/index',
-        '/nested/page'
-      ]);
-    });
-  });
-
   describe('buildNegotiationRoutes', () => {
     it('emits Vary stamps and Accept-conditional rewrites', () => {
       const routes = buildNegotiationRoutes(['/index', '/about', '/contact']);
@@ -123,17 +96,6 @@ describe('vercel-md-negotiation', () => {
       expect(rewriteIndex).toBeLessThan(filesystemIndex);
     });
 
-    it('is idempotent', () => {
-      const { config } = patchConfig(baseConfig(), ['/index', '/about']);
-      const { config: again, inserted } = patchConfig(config, [
-        '/index',
-        '/about'
-      ]);
-
-      expect(inserted).toBe(0);
-      expect(again.routes).toHaveLength(config.routes.length);
-    });
-
     it('still patches when an unrelated conditional markdown route exists', () => {
       const config = baseConfig();
       // A user-added Accept-conditional route pointing at a markdown file must
@@ -158,7 +120,7 @@ describe('vercel-md-negotiation', () => {
     it('throws when the filesystem handler is missing', () => {
       expect(() =>
         patchConfig({ version: 3, routes: [] }, ['/about'])
-      ).toThrow(/filesystem/);
+      ).toThrow(/^\[starpod\] .*"filesystem" route.*\nUpdate starpod and @astrojs\/vercel together/);
     });
   });
 });

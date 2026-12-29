@@ -27,7 +27,13 @@ spoken.
   Pagefind index of episodes' show notes to `<build dir>/pagefind/`, from the
   build-only `/_starpod/search-records.json` route, which it then deletes.
   The search palette's "In show notes" results read it
-  (`src/components/notes-search.ts`); `astro dev` has none.
+  (`src/components/notes-search.ts`). It also writes
+  `<build dir>/transcript-index/`, from the built `/api/palette.json` and
+  `/api/cues/*.json`, for the palette's "Said in episodes" results
+  (`src/lib/transcript-index.ts` is the format, and
+  `src/components/transcript-search.ts` reads it). `astro dev` has neither.
+- **Before pushing:** `pnpm check`, what CI's lint job runs: `pnpm lint`, then
+  `astro check` for the root and for starpod.dev. Lint does not check types.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
@@ -36,8 +42,9 @@ spoken.
 - **E2E tests only:** `pnpm test:e2e` (Playwright; builds and serves the
   fixture site in `tests/fixture-site`, see Testing). `E2E_DEV=1` serves it
   with the dev server instead, for iterating.
-- **E2E on another port:** `E2E_PORT=4340 pnpm test:e2e` (default 4400, where
-  outside CI Playwright reuses whatever server is running; use a free port in a worktree)
+- **E2E ports:** each checkout has its own default port, so worktrees can run
+  the suite at once. A run stops if its port is taken; `E2E_PORT` picks another.
+  `E2E_REUSE=1` tests the server already running on the port, whoever's it is.
 - **whiskey.fm preview:** a pull request that changes `packages/` gets a
   Vercel preview of the real whiskey.fm site (the `www-starpod` repo) built
   with its packages, linked in a comment
@@ -55,6 +62,22 @@ Starpod ships as the `starpod` Astro integration in `packages/starpod/`.
 images and transcripts. Below, `src/...` means `packages/starpod/src/...`
 unless it says the site's `src/`.
 
+### One way to do each
+
+| To do this | Use | Held by |
+| --- | --- | --- |
+| Change what is playing | the `Load` in `src/components/media/engine.ts` | types, `engine-order.test.ts` |
+| Say who is on an episode, or what was said, on a page or in markdown | `episodeRecord()` in `src/lib/episode-record.ts` | types, `starpod/owned-parts` |
+| Read a feed's XML | `parseFeed()` in `src/lib/feed.ts` (`starpod/feed` for starpod.dev) | `starpod/owned-parts`, `odd-feeds.test.ts` |
+| Read one of the site's `/api/*.json` files in the browser | `loadFile()` in `src/components/load-file.ts` | `starpod/owned-parts` |
+| Make any other request | `fetch` with `signal: AbortSignal.timeout(ms)`, or a signal that has a deadline | `starpod/fetch-signal`, which sees only that there is a signal |
+| Change a starpod.dev build's state | `moveDeployment()` in `apps/starpod.dev/src/server/db/store.ts` | types, `stale-write.test.ts` |
+| Run browser tests | `pnpm test:e2e`, which starts its own server | `playwright.config.ts` |
+
+The `starpod/` lint rules are in `eslint-rules/`. `owned-parts.js` lists each
+part and the one file that may import it. When a rule stops you, call what its
+message names instead.
+
 ### Framework Stack
 
 - **Astro 7** with static output (Node 22.23.4 or later). whiskey.fm deploys
@@ -70,7 +93,7 @@ unless it says the site's `src/`.
 
 - `starpod.config.ts` — the one object `starpod()` takes: podcast metadata
   (hosts, platforms, RSS feed URL, description, links) and the site's options
-  (`cast`, `components`, `customCss`, `head`). Uses
+  (`cast`, `sponsor`, `components`, `customCss`, `head`). Uses
   `defineStarpodConfig()` from `src/utils/config.ts` for type safety and
   validation. `starpod()` refuses a second argument.
 - `astro.config.mjs` — Astro config. It picks the Vercel adapter when
@@ -90,32 +113,48 @@ Episodes are fetched from the RSS feed at build time via `src/lib/rss.ts`.
 Each episode's hosts and guests come from the site's cast source where it
 lists the episode, else from the feed's `<podcast:person>` tags, else the
 config's `hosts` (`src/lib/people.ts`); its sponsors come from the cast
-source alone (`src/lib/sponsors.ts`). A cast source (`src/cast/index.ts`,
-the `cast` option) names an entrypoint module whose default export loads a
-`Cast`; the integration serves it as `virtual:starpod/cast`, and
-`src/lib/cast-source.ts` loads it once and validates it. A cast names each
-episode by feed id (guid, else audio URL) or slug, feed id first.
-`castFile(path)` (`src/cast/file.ts`, from `starpod/cast`) reads a JSON
-file; `tursoCast()` (`packages/turso`) reads Turso. whiskey.fm uses Turso:
-its guest/sponsor data lives in `db/data/` as TypeScript files and is seeded
-via `db/seed.ts`. The schema is in `packages/turso/src/schema.ts` (Drizzle
-ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
-`createDb` is in `packages/turso/src/db.ts`.
+source alone (`src/lib/sponsors.ts`). The show's own sponsor, on every page,
+is the config's `sponsor`, one of the cast's sponsors by id
+(`src/lib/show-sponsor.ts`, `src/components/sponsor/`). A cast source
+(`src/cast/index.ts`, the `cast` option) names an entrypoint module whose
+default export loads a `Cast`; the integration serves it as
+`virtual:starpod/cast`, and `src/lib/cast-source.ts` loads it once and
+validates it. A cast names each episode by feed id (guid, else audio URL) or
+slug, feed id first. `castFile(path)` (`src/cast/file.ts`, from
+`starpod/cast`) reads a JSON file; `tursoCast()` (`packages/turso`) reads
+Turso. whiskey.fm uses Turso: its guest/sponsor data lives in `db/data/` as
+TypeScript files and is seeded via `db/seed.ts`. The schema is in
+`packages/turso/src/schema.ts` (Drizzle ORM) with tables: Episode, Person,
+HostOrGuest, Sponsor, SponsorForEpisode; `createDb` is in
+`packages/turso/src/db.ts`.
 
 ### Source Structure
 
 - `src/pages/` — Astro pages and API routes. Dynamic episode pages use
-  `[episode].astro`. LLM-friendly `.html.md.ts` endpoints generate markdown
+  `[episode].astro`. `[number].astro` sends an episode's number (`/42`, or
+  `/Bonus` for the feed's oldest bonus; `src/lib/number-aliases.ts`) on to its slug:
+  a script redirect, or on Vercel a real one the build hook adds to the
+  output's routes (`src/vercel-number-redirects.mjs`). LLM-friendly `.html.md.ts` endpoints generate markdown
   versions. `openapi.json.ts` publishes an OpenAPI spec for the JSON API.
   `[...notFound].astro` is an on-demand (prerender=false) catch-all that
   returns agent-friendly 404s: JSON errors for `/api/*`, a markdown body for
-  `Accept: text/markdown` clients, and the styled 404 page otherwise. API
-  routes return structured JSON errors via `src/lib/api-errors.ts`.
+  `Accept: text/markdown` clients, and the styled 404 page otherwise. Once
+  built, it never reads the feed: `src/on-demand.ts` reads what the layout
+  needs during the build, and `virtual:starpod/on-demand` bundles it into the
+  on-demand pages (the built e2e server runs with the feed's host down to hold
+  that). `astro dev` reads the feed for it. API routes return structured JSON
+  errors via `src/lib/api-errors.ts`.
+- `src/pages/people/[person].astro` and `src/pages/people.astro` — a page for
+  everyone the show says something about, and the list of them.
+  `src/lib/person-pages.ts` decides who has one and their address. Link a
+  person through its `personHrefs()`, which falls back to the archive's
+  `/#guest=` filter. Which person a name in the feed or the config is, and
+  their id, is decided in `src/lib/identity.ts` alone.
 - `src/components/` — Mix of `.astro` (static) and `.tsx` (Preact interactive)
   components. The media player (`src/components/media/`) and search dialog are
   Preact. `src/components/explorer/` is the home page's episode explorer.
 - `src/components/state.ts` — Preact signals for shared player state
-  (current episode, Watch/Listen preference, playback readouts).
+  (current episode, Watch/Listen preference, speed, playback readouts).
 - `src/components/media/engine.ts` — one persistent `<video>` element for the
   whole visit. It plays the episode's HLS video (hls.js outside Safari) or MP3,
   and physically moves between an episode stage's `[data-media-slot]` and the
@@ -123,6 +162,10 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `<html data-*>` attributes so CSS can react without islands; progress is
   the media clock's `--live-progress`, written on elements that opt in with
   `data-props-for="media-clock"` (`src/components/media/publish.ts`).
+- `src/lib/moment.ts` — reads and writes the times in episode links (`?t=`,
+  `?end=`). `src/components/media/linked.ts` follows a link's moment from
+  waiting to playing to over, and the engine starts and stops by it. Quotes
+  from the transcript are `src/components/episode/quote.ts`.
 - `src/motion/propflip.ts` and `propflip.css` — the FLIP motion layer, a port
   of PropFLIP: the invert goes to typed custom properties and plays as a CSS
   transition. An interrupted or thrown flight keeps its speed: `spring.ts`
@@ -134,7 +177,8 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   and `search-icon.css` first, then tokens in `tokens.css`, the people
   identity in `people.css`, the app shell in `shell.css`, the episode stage
   in `stage.css` and `worlds.css`, hover/press states in
-  `interactions.css`, then the rail and player (`rail.css`, `player.css`),
+  `interactions.css`, then the rail, sponsors and player (`rail.css`,
+  `sponsor.css`, `player.css`),
   and `forced-colors.css` last.
   Pages import their own: `index.astro` imports `explorer.css`, and the
   episode and standalone pages import `episode.css`. Prefer Tailwind
@@ -145,9 +189,7 @@ ORM) with tables: Episode, Person, HostOrGuest, Sponsor, SponsorForEpisode;
   `tailwind.css`; use those named steps rather than arbitrary values, and
   `var(--text-sm)` and the like in the stylesheets.
 - Video comes from the feed's `<podcast:alternateEnclosure>` (HLS or another
-  video type), and people from its `<podcast:person>` tags, which
-  `src/lib/feed-media.ts` scans from the raw XML; `src/lib/feed.ts` parses
-  the rest of the feed with `fast-xml-parser`.
+  video type), and people from its `<podcast:person>` tags.
   `/api/cues/[episode].json` serves timed transcript lines for the stage's
   live transcript (`src/lib/cues.ts`).
 - `src/lib/` — Core utilities: RSS fetching, image optimization, LLM content

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "58bf05a1-e219-4d13-8acd-99f887f7b850",
+  "id": "dd63cf50-5e03-47c4-9494-d71a7a925dfa",
   "prevId": "31706b71-6b58-4c2c-9f0f-981364d6c36e",
   "tables": {
     "account": {
@@ -548,9 +548,16 @@
           "notNull": false,
           "autoincrement": false
         },
-        "deleting_at": {
-          "name": "deleting_at",
-          "type": "integer",
+        "creation_key": {
+          "name": "creation_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "creation_client": {
+          "name": "creation_client",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -585,6 +592,13 @@
           ],
           "isUnique": true
         },
+        "show_creation_key_unique": {
+          "name": "show_creation_key_unique",
+          "columns": [
+            "creation_key"
+          ],
+          "isUnique": true
+        },
         "show_owner_id_created_at_idx": {
           "name": "show_owner_id_created_at_idx",
           "columns": [
@@ -597,6 +611,14 @@
           "name": "show_created_by_idx",
           "columns": [
             "created_by"
+          ],
+          "isUnique": false
+        },
+        "show_creation_client_created_at_idx": {
+          "name": "show_creation_client_created_at_idx",
+          "columns": [
+            "creation_client",
+            "created_at"
           ],
           "isUnique": false
         }

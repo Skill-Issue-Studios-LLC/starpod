@@ -16,7 +16,7 @@ async function shot(page: Page, name: string) {
 /** Makes the fixture show at `slug`, from /app/new, and waits for its first preview. */
 async function create(page: Page, feedUrl: string, slug: string) {
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();

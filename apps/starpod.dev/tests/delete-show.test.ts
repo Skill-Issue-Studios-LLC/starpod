@@ -340,7 +340,7 @@ describe('deleting a show', () => {
   test('a show whose plan has ended is deleted, its offline page with it', async () => {
     await makeShow('ended', { plan: active });
     await publishes('ended', settings());
-    await store.updateShow('ended', { plan: canceled });
+    await store.changePlan('ended', () => canceled);
     await publish.syncWithPlan('ended');
     const show = await now('ended');
     expect(await deletion.deleteForOwner(show)).toBe(true);
@@ -379,7 +379,7 @@ describe('deleting a show', () => {
   test('a site still going offline after its plan ended is waited for, then deleted with the show', async () => {
     await makeShow('leaving', { plan: active });
     await publishes('leaving', settings());
-    await store.updateShow('leaving', { plan: canceled });
+    await store.changePlan('leaving', () => canceled);
     const show = await now('leaving');
     // Polar was answered already; the offline page is on its way to the host.
     let arrive = () => {};
@@ -404,7 +404,7 @@ describe('deleting a show', () => {
   test('an offline page whose answer was lost goes with the show, and nothing looks for it again', async () => {
     await makeShow('lostpage', { plan: active });
     await publishes('lostpage', settings());
-    await store.updateShow('lostpage', { plan: canceled });
+    await store.changePlan('lostpage', () => canceled);
     const show = await now('lostpage');
     const { takeOffline } = platform.hosting;
     vi.spyOn(platform.hosting, 'takeOffline').mockImplementationOnce(async (...args) => {
@@ -432,7 +432,7 @@ describe('deleting a show', () => {
     const failed = { seq: show.publication!.seq, siteUrl: '', fingerprint: '', startedAt: '', count: 2 };
     const telling = tellOwner(show, { state: 'error', id: 'dpl_failed', target: 'production', message: 'exit code 1', failed }, false);
     await vi.waitFor(() => expect(mail).toHaveBeenCalled());
-    await store.updateShow('told', { plan: canceled });
+    await store.changePlan('told', () => canceled);
     expect(await deletion.deleteForOwner(await now('told'))).toBe(true);
     answer();
     await telling;
@@ -445,7 +445,7 @@ describe('deleting a show', () => {
   test('a rebuild for a resumed plan is not sent to a show deleted meanwhile', async () => {
     await makeShow('resumed', { plan: active });
     await publishes('resumed', settings());
-    await store.updateShow('resumed', { plan: canceled });
+    await store.changePlan('resumed', () => canceled);
     await publish.syncWithPlan('resumed');
     pass(60 * MINUTE);
     await publish.refreshBuildingDeployments();
@@ -680,7 +680,7 @@ describe('deleting a show', () => {
   test('its settings go at once, though its row stays for a day', async () => {
     await makeShow('private', { plan: active });
     await publishes('private', { ...settings(), blurb: 'a private matter' });
-    await store.updateShow('private', { plan: canceled });
+    await store.changePlan('private', () => canceled);
     expect(await held('private')).toContain('a private matter');
     await deletion.deleteForOwner(await now('private'));
     expect(await store.deletedShows('private')).toHaveLength(1);
@@ -714,7 +714,7 @@ describe('deleting a show', () => {
       const late = answersLate('deploymentStatus');
       const refreshed = publish.refreshDeployment(id);
       await late.asked();
-      await store.updateShow('ready', { plan: canceled });
+      await store.changePlan('ready', () => canceled);
       await marked('ready');
       late.release();
       await refreshed;
@@ -728,7 +728,7 @@ describe('deleting a show', () => {
       const late = answersLate('deploy');
       const sent = publish.deploy(show, secret);
       await late.asked();
-      await store.updateShow('sending', { plan: canceled });
+      await store.changePlan('sending', () => canceled);
       await marked('sending');
       late.release();
       await sent;
@@ -764,7 +764,8 @@ describe('deleting a show', () => {
         startedAt: new Date().toISOString(),
         publishes: { seq: 1, build: 1, settings: secret, siteUrl: '', fingerprint: '' }
       });
-      await store.updateShow('typing', { draft: secret, feed: show.feed });
+      expect(await store.changeDraft('typing', 'u1', () => secret)).toBeUndefined();
+      await store.updateShow('typing', { feed: show.feed });
       for (const late of ['a private matter', 'tok-late', 'Fixture']) expect(await held('typing')).not.toContain(late);
     });
   });
@@ -950,6 +951,19 @@ test('the hourly pass finishes a deletion', async () => {
   await deletion.deleteForOwner(show);
   expect((await hourly()).status).toBe(200);
   expect(await leftOf(show)).toEqual(nothing);
+});
+
+test('the hourly pass goes on when it can’t list the deleted shows, or the sites nobody claimed', async () => {
+  const show = await fullShow('goeson');
+  vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
+  await deletion.deleteForOwner(show);
+  const unlisted = vi.spyOn(store, 'expiredUnclaimedSites').mockRejectedValueOnce(new Error('down'));
+  expect((await hourly()).status).toBe(200);
+  expect(await leftOf(show)).toEqual(nothing);
+  expect(unlisted).toHaveBeenCalled();
+  const deletions = vi.spyOn(store, 'deletedShows').mockRejectedValueOnce(new Error('down'));
+  expect((await hourly()).status).toBe(200);
+  expect(deletions).toHaveBeenCalled();
 });
 
 test('the hourly pass leaves time for live shows when deletions hang, and gives each deletion its turn', async () => {

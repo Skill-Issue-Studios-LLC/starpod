@@ -70,7 +70,7 @@ export default function PersonPage(props: {
               />
             )}
           </Field>
-          <Field label="Bio" hint="A sentence or two, for hosts on your About page.">
+          <Field label="Bio" hint="A sentence or two, for their page on your site. Hosts’ also show on your About page.">
             {(control) => (
               <textarea
                 id={control.id}

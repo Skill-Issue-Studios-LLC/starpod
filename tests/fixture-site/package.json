@@ -10,7 +10,7 @@
     "dev": "ASTRO_TELEMETRY_DISABLED=1 NODE_OPTIONS='--import ./feed/msw.mjs' astro dev",
     "feed:write": "tsx feed/write-feed.ts",
     "media": "bash feed/media.sh",
-    "start": "node --import ./feed/msw.mjs dist/server/entry.mjs"
+    "start": "FEED_DOWN=1 node --import ./feed/msw.mjs dist/server/entry.mjs"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.15",

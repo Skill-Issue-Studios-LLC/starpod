@@ -9,7 +9,9 @@ vi.mock('starpod/src/components/media/cue-cache', () => ({
 vi.mock('starpod/src/components/media/engine', () => ({ seek: vi.fn(), skip: vi.fn() }));
 
 import { seek, skip } from 'starpod/src/components/media/engine';
-import Scrubber from 'starpod/src/components/media/Scrubber';
+import { chapters } from 'starpod/src/components/media/chapters';
+import Scrubber, { ChapterTicks } from 'starpod/src/components/media/Scrubber';
+import { mediaDuration } from 'starpod/src/components/state';
 
 const episode = (slug: string) => ({
   id: slug,
@@ -40,6 +42,30 @@ describe('Scrubber', () => {
     const particles = container.querySelector('input + .ship-particles')!;
     expect(particles.getAttribute('aria-hidden')).toBe('true');
     expect(particles.children).toHaveLength(5);
+  });
+
+  it('marks where chapters begin, and names the one under the finger', () => {
+    mediaDuration.value = 200;
+    chapters.value = [
+      { start: 0, title: 'First' },
+      { start: 50, title: 'Second' },
+      { start: 400, title: 'Past the end of this file' }
+    ];
+    const { container } = render(
+      <>
+        <Scrubber duration={200} episode={episode('g')} time={10} />
+        <ChapterTicks episode={episode('g')} />
+      </>
+    );
+    const ticks = [...container.querySelectorAll<HTMLElement>('.chapter-tick')];
+    expect(ticks.map(({ style }) => style.left)).toEqual(['25%']);
+    const input = container.querySelector('input')!;
+    expect(input.getAttribute('aria-valuetext')).toMatch(/First$/);
+    input.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 10 }) as DOMRect;
+    fireEvent.pointerDown(input, { pointerType: 'touch', clientX: 60 });
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    chapters.value = [];
+    mediaDuration.value = 0;
   });
 
   it('drops cues that arrive after the episode has changed', async () => {

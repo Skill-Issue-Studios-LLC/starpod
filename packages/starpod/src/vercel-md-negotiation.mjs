@@ -12,13 +12,12 @@
  * never run for prerendered pages. Routes injected before the `filesystem`
  * handler in the Build Output API config do run first.
  *
- * Runs as part of `pnpm build`. No-ops when there is no Vercel build output.
+ * Runs in the integration's `astro:build:done` hook. No-ops when there is no
+ * Vercel build output.
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import process from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const MD_SUFFIX = '.html.md';
 
@@ -32,33 +31,9 @@ const ACCEPT_MARKDOWN = [
 const CHUNK_SIZE = 50;
 
 /**
- * Find every prerendered markdown twin in the static output directory and
- * return the negotiated URL paths they belong to ('/index' for the homepage).
- */
-export function collectMarkdownPaths(staticDir) {
-  const paths = [];
-
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.name.endsWith(MD_SUFFIX)) {
-        const rel = relative(staticDir, full).split(sep).join('/');
-        paths.push('/' + rel.slice(0, -MD_SUFFIX.length));
-      }
-    }
-  };
-
-  walk(staticDir);
-  return paths.sort();
-}
-
-/**
  * Derive negotiated URL paths from Astro's generated page pathnames (as given
- * to the `astro:build:done` hook), e.g. 'about.html.md' -> '/about'. Used by
- * the integration, where the static output directory is not yet populated at
- * hook time.
+ * to the `astro:build:done` hook), e.g. 'about.html.md' -> '/about'. The
+ * static output directory is not yet populated at hook time.
  */
 export function pagesToMarkdownPaths(pathnames) {
   return pathnames
@@ -68,7 +43,8 @@ export function pagesToMarkdownPaths(pathnames) {
     .sort();
 }
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const chunk = (items, size) => {
   const chunks = [];
@@ -123,47 +99,23 @@ export function buildNegotiationRoutes(mdPaths) {
   return routes;
 }
 
+const unexpectedOutput = (missing) =>
+  new Error(
+    `[starpod] Could not add the markdown pages and episode-number redirects to your Vercel build: .vercel/output/config.json has no ${missing}, so @astrojs/vercel may have changed what it writes.\nUpdate starpod and @astrojs/vercel together and build again. If it still fails, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.`
+  );
+
 /**
  * Return a copy of the Vercel Build Output config with the negotiation routes
- * inserted ahead of the `filesystem` handler. Idempotent: an already patched
- * config is returned unchanged.
+ * inserted ahead of the `filesystem` handler.
  */
-// Canonical JSON encoding (sorted object keys) so routes can be compared for
-// exact equality regardless of key order.
-const canonical = (value) => {
-  if (Array.isArray(value)) {
-    return value.map(canonical);
-  }
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, canonical(value[key])])
-    );
-  }
-  return value;
-};
-
-const routeKey = (route) => JSON.stringify(canonical(route));
-
-export function patchConfig(config, mdPaths) {
+export function patchConfig(config, mdPaths, redirects = []) {
   if (!Array.isArray(config.routes)) {
-    throw new Error('config.json has no routes array');
+    throw unexpectedOutput('list of routes');
   }
 
-  const negotiationRoutes = buildNegotiationRoutes(mdPaths);
-  if (negotiationRoutes.length === 0) {
-    return { config, inserted: 0 };
-  }
-
-  // Idempotency: only skip when every generated route is already present
-  // exactly. A user-added conditional markdown route must not suppress the
-  // generated set.
-  const existingRoutes = new Set(config.routes.map(routeKey));
-  const alreadyPatched = negotiationRoutes.every((route) =>
-    existingRoutes.has(routeKey(route))
-  );
-  if (alreadyPatched) {
+  // Redirects first: a redirected path has no variants to negotiate.
+  const newRoutes = [...redirects, ...buildNegotiationRoutes(mdPaths)];
+  if (newRoutes.length === 0) {
     return { config, inserted: 0 };
   }
 
@@ -171,25 +123,22 @@ export function patchConfig(config, mdPaths) {
     (route) => route.handle === 'filesystem'
   );
   if (filesystemIndex === -1) {
-    throw new Error(
-      'config.json has no `handle: "filesystem"` route; the Vercel build output format may have changed'
-    );
+    throw unexpectedOutput('"filesystem" route');
   }
 
   const routes = [
     ...config.routes.slice(0, filesystemIndex),
-    ...negotiationRoutes,
+    ...newRoutes,
     ...config.routes.slice(filesystemIndex)
   ];
 
-  return { config: { ...config, routes }, inserted: negotiationRoutes.length };
+  return { config: { ...config, routes }, inserted: newRoutes.length };
 }
 
-export function main(outputDir = '.vercel/output', mdPaths = null) {
+export function main(outputDir, mdPaths, redirects = []) {
   const configPath = join(outputDir, 'config.json');
-  const staticDir = join(outputDir, 'static');
 
-  if (!existsSync(configPath) || (mdPaths === null && !existsSync(staticDir))) {
+  if (!existsSync(configPath)) {
     console.log(
       `[md-negotiation] No Vercel build output at ${outputDir}, skipping`
     );
@@ -197,10 +146,11 @@ export function main(outputDir = '.vercel/output', mdPaths = null) {
   }
 
   const config = JSON.parse(readFileSync(configPath, 'utf-8'));
-  if (mdPaths === null) {
-    mdPaths = collectMarkdownPaths(staticDir);
-  }
-  const { config: patched, inserted } = patchConfig(config, mdPaths);
+  const { config: patched, inserted } = patchConfig(
+    config,
+    mdPaths,
+    redirects
+  );
 
   if (inserted === 0) {
     console.log('[md-negotiation] Nothing to patch');
@@ -209,13 +159,6 @@ export function main(outputDir = '.vercel/output', mdPaths = null) {
 
   writeFileSync(configPath, JSON.stringify(patched, null, 2));
   console.log(
-    `[md-negotiation] Added ${inserted} routes negotiating markdown for ${mdPaths.length} pages`
+    `[md-negotiation] Added ${inserted} routes: ${redirects.length} redirects, and markdown negotiation for ${mdPaths.length} pages`
   );
-}
-
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  main(process.argv[2]);
 }

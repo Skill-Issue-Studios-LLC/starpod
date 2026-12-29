@@ -1,4 +1,4 @@
-// A show's address on starpod.dev: `<slug>.<SITES_DOMAIN>`. Shared by the
+// A show's address on starpod.studio: `<slug>.<SITES_DOMAIN>`. Shared by the
 // onboarding form, which checks as you type, and the server, which decides.
 
 const RESERVED = new Set([

@@ -9,7 +9,7 @@ import { draftProblems } from '../../lib/fields';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
-import { useAutosave } from './autosave';
+import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
 import DeleteSection from './DeleteSection';
@@ -44,6 +44,8 @@ export type SettingsProps = {
    * onboarding) or failed, so a reload keeps its message and retry.
    */
   building: Deployment | null;
+  /** `building` is of the published settings, not of a draft. */
+  updating: boolean;
   /** Back from Standard's checkout. */
   subscribed: 'paid' | 'pending' | null;
   /** Which look for a pending payment this page is, from 1. */
@@ -70,7 +72,7 @@ const SECTIONS = [
   ['plan', 'Plan']
 ] as const;
 
-function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
+function SaveState({ state }: Pick<Save, 'state'>) {
   return (
     <p class="flex shrink-0 items-center gap-1.5 text-[14px] text-muted" role="status" aria-live="polite">
       {state === 'saving' && 'Saving…'}
@@ -79,7 +81,32 @@ function SaveState({ state }: { state: 'saved' | 'saving' | 'error' }) {
           <CheckIcon /> Saved
         </>
       )}
-      {state === 'error' && <span class="text-iris">Not saved. Retrying…</span>}
+      {state === 'failed' && <span class="text-iris">Not saved</span>}
+    </p>
+  );
+}
+
+/** Why the draft isn't saved, on a line of its own under the bar. */
+function SaveProblem({ why }: { why: SaveFailure }) {
+  return (
+    <p class="basis-full text-[14px] text-iris" role="alert">
+      {SAVE_FAILURES[why]}
+      {why === 'signed-out' && (
+        <>
+          {' '}
+          <a href="/sign-in" target="_blank" class="text-aqua underline-offset-4 hover:underline">
+            Sign in<span class="sr-only"> (opens in a new tab)</span> ↗
+          </a>
+        </>
+      )}
+      {why === 'gone' && (
+        <>
+          {' '}
+          <a href="/app" class="text-aqua underline-offset-4 hover:underline">
+            Go to your shows
+          </a>
+        </>
+      )}
     </p>
   );
 }
@@ -148,12 +175,16 @@ export default function Settings(props: SettingsProps) {
   // published when it is, so a build resumed after a reload updates it too.
   const onScreen = useRef(draft);
   onScreen.current = draft;
-  const builds = useBuilds(show.id, show.ownerId, props.building, {
+  const builds = useBuilds(show.id, show.ownerId, props.building, props.updating, {
     beforeStart: save.flush,
     current: () => onScreen.current,
     started: (_deployment, saved) => setBuiltTheme(saved.theme),
     ready: (deployment, nowPublished) => {
-      setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
+      // A site updated from its feed is no preview of a draft that differs.
+      const built = deployment.publishes?.settings;
+      if (!builds.updating || !built || sameSettings(built, onScreen.current)) {
+        setPreview((p) => ({ ...p, url: deployment.url, version: p.version + 1 }));
+      }
       // What the server published, which is this build's settings unless a
       // newer publish overtook it.
       if (nowPublished !== undefined) setPublished(nowPublished);
@@ -170,7 +201,7 @@ export default function Settings(props: SettingsProps) {
   // would drop one still on its way, and the page that would retry it.
   const lookAgain = async (look: number) => {
     const saved = await save.flush();
-    if (saved && sameSettings(saved, onScreen.current)) {
+    if (saved.ok && sameSettings(saved.draft, onScreen.current)) {
       location.replace(`${location.pathname}?subscribed=${look}`);
       return true;
     }
@@ -212,7 +243,7 @@ export default function Settings(props: SettingsProps) {
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   // Every field, labeled or not (such as the Apple ID behind the site's app banner).
   const unpublished = published ? !sameSettings(published, draft) : false;
-  const problems = useMemo(() => draftProblems(draft), [draft]);
+  const problems = useMemo(() => draftProblems(draft, props.episodes), [draft, props.episodes]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
 
@@ -229,8 +260,25 @@ export default function Settings(props: SettingsProps) {
           >
             {address}
           </a>
+          {published && props.canGoLive && (
+            <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                class={quietButton}
+                aria-describedby="update-hint"
+                disabled={building || builds.build.state === 'checkout'}
+                onClick={() => void builds.update()}
+              >
+                Update from feed
+              </button>
+              <p id="update-hint" class="max-w-prose min-w-0 flex-1 basis-64 text-[14px] text-muted">
+                New episodes appear on their own within about an hour. Press this after you edit an episode, or your show’s
+                name or artwork, at your podcast host.
+              </p>
+            </div>
+          )}
         </div>
-        <div class="sticky top-0 z-20 -mx-6 mt-4 flex items-center gap-3 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+        <div class="sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
             <a
               href={`${base}#${kind}`}
@@ -243,19 +291,20 @@ export default function Settings(props: SettingsProps) {
               <span aria-hidden="true">‹ </span>All {kind === 'sponsors' ? 'sponsors' : 'people'}
             </a>
           ) : (
-          <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+          // Fades at the edge, so a section cut off there shows there is more; the padding lets the last one clear it.
+          <nav aria-label="Settings sections" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto mask-r-from-[calc(100%-2.5rem)] pr-10 [scrollbar-width:none] lg:gap-0">
             {SECTIONS.map(([id, label]) => (
               <a
                 key={id}
                 href={`#${id}`}
-                class="shrink-0 rounded-full px-3 py-1 text-[14px] whitespace-nowrap text-muted transition hover:bg-raised hover:text-ink"
+                class="shrink-0 rounded-full px-3 py-1 text-[14px] whitespace-nowrap text-muted transition hover:bg-raised hover:text-ink lg:px-2"
               >
                 {label}
               </a>
             ))}
           </nav>
           )}
-          <SaveState state={save.state} />
+          <SaveState state={save.state.state} />
           <button
             type="button"
             class="shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-soft ring-1 ring-hair-strong hover:text-ink lg:hidden"
@@ -264,6 +313,7 @@ export default function Settings(props: SettingsProps) {
           >
             Preview
           </button>
+          {save.state.state === 'failed' && <SaveProblem why={save.state.why} />}
         </div>
 
         {props.subscribed === 'pending' && wait === null ? (
@@ -271,7 +321,8 @@ export default function Settings(props: SettingsProps) {
             <p class="display text-xl text-ink">We haven’t heard about your payment yet</p>
             <p class="max-w-prose text-[15px] text-soft">
               If you paid, you don’t need to pay again. Polar can take up to half an hour to tell us. Your plan starts by
-              itself when it does, and then you can press Publish. If it hasn’t started by then,{' '}
+              itself when it does, and then you can press Publish. If it hasn’t started by then, press Start Standard: we ask
+              Polar about your payment and don’t charge you twice. If that doesn’t help,{' '}
               <a class="text-aqua underline-offset-4 hover:underline" href={mail(`My payment for ${show.slug} is not confirmed`)}>
                 email us
               </a>
@@ -370,6 +421,7 @@ export default function Settings(props: SettingsProps) {
         <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar
             build={builds.build}
+            updating={builds.updating}
             changes={changed}
             unpublished={unpublished}
             neverPublished={!published}
@@ -378,6 +430,7 @@ export default function Settings(props: SettingsProps) {
             siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}
+            onUpdate={() => void builds.update()}
             onDismiss={builds.dismiss}
             onShowSection={(section) => open('', `#${section}`)}
           />
@@ -399,7 +452,7 @@ export default function Settings(props: SettingsProps) {
             version={preview.version}
             theme={draft.theme}
             builtTheme={builtTheme}
-            building={building}
+            building={building && !builds.updating}
             failed={builds.build.state === 'error' && builds.build.target === 'preview' ? builds.build.message : null}
             onRetry={() => builds.start('preview')}
             address={address}

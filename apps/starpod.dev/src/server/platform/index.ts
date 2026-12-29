@@ -1,5 +1,7 @@
+import { appleDirectory } from './apple-directory';
 import { dohDns } from './doh-dns';
 import { fakeBilling, fakeRevoked, payFakeCheckout } from './fake/billing';
+import { fakeDirectory } from './fake/directory';
 import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
@@ -13,10 +15,10 @@ const env = process.env;
 assertProductionEnv(env);
 
 /** The dashboard's own origin: the only page allowed to restyle a preview. */
-export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.dev').origin;
+export const DASHBOARD_ORIGIN = new URL(env.BETTER_AUTH_URL ?? 'https://starpod.studio').origin;
 
 /** Where shows live: `<slug>.<SITES_DOMAIN>`. */
-export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.dev';
+export const SITES_DOMAIN = env.SITES_DOMAIN ?? 'starpod.studio';
 
 const { VERCEL_TOKEN: vercel, POLAR_ACCESS_TOKEN: polar, RESEND_API_KEY: resend, BLOB_READ_WRITE_TOKEN: blob } = env;
 
@@ -35,6 +37,15 @@ const noBilling: Billing = {
     throw new Error('Billing is not set up.');
   },
   openSubscriptions: async () => [],
+  checkoutState: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  boughtWith: async () => {
+    throw new Error('Billing is not set up.');
+  },
+  readSubscriptions: async () => {
+    throw new Error('Billing is not set up.');
+  },
   revokeSubscription: async () => {
     throw new Error('Billing is not set up.');
   }
@@ -63,10 +74,12 @@ export const platform: Platform = {
       : fakeBilling,
   mailer: resend
     ? onFirstCall(async () =>
-        (await import('./resend-mailer')).resendMailer(resend, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.dev>')
+        (await import('./resend-mailer')).resendMailer(resend, env.MAIL_FROM ?? 'Starpod <signin@mail.starpod.studio>')
       )
     : fakeMailer,
-  storage: blob ? onFirstCall(async () => (await import('./blob-storage')).blobStorage(blob)) : fakeStorage
+  storage: blob ? onFirstCall(async () => (await import('./blob-storage')).blobStorage(blob)) : fakeStorage,
+  // Apple needs no key, so it goes with the host: tests and local dev leave it alone.
+  directory: vercel ? appleDirectory : fakeDirectory
 };
 
 /**
@@ -79,5 +92,13 @@ const allFake = !vercel && !polar;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
   payCheckout: allFake ? payFakeCheckout : undefined,
-  revokedSubscriptions: allFake ? fakeRevoked : undefined
+  revokedSubscriptions: allFake ? fakeRevoked : undefined,
+  /** Runs the hourly expiry pass as if every unclaimed site were already due. */
+  expireUnclaimedSites: allFake
+    ? async () => {
+        const { expireUnclaimedSites } = await import('../expire-unclaimed-sites');
+        const { UNCLAIMED_SITE_DAYS } = await import('../limits');
+        return expireUnclaimedSites(Date.now() + UNCLAIMED_SITE_DAYS * 24 * 60 * 60 * 1000 + 1000);
+      }
+    : undefined
 };

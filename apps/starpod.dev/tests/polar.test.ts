@@ -20,7 +20,7 @@ const hold = (id: string, status: string, started: string, metadata?: Record<str
   held.push({ id, status, started_at: started, created_at: started, modified_at: null, metadata });
 /** Polar's lookup has the subscription's new status, since `at`. */
 const becomes = (of: Held, status: string, at: string) => Object.assign(of, { status, modified_at: at });
-const withStatus = (status: string[]) => held.filter((s) => status.includes(s.status));
+const withStatus = (status?: string[]) => held.filter((s) => status?.includes(s.status) ?? true);
 const subscriptions: Subscriptions = {
   get: async (id) => held.find((s) => s.id === id)!,
   list: async ({ status }) => ({ items: withStatus(status) }),

@@ -12,7 +12,7 @@ async function createShow(page: Page, feedUrl: string) {
   await signIn(page, `${slug}@example.com`);
   await expect(page).toHaveURL(/\/app\/new$/);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
@@ -127,7 +127,17 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await presents.getByRole('searchbox').fill('Part 8');
   await presents.getByRole('button', { name: /^Add all \d+$/ }).click();
   await expect(presents).toContainText(`${partEights} episodes`);
+  // One episode can have a link of its own, which a reload keeps.
+  const first = presents.getByRole('listitem').first();
+  await first.getByRole('button', { name: /^Link on/ }).click();
+  await first.getByLabel('Link on this episode').fill('https://acme.example/tracked');
+  await expect(first.getByRole('button', { name: /^Own link on/ })).toBeVisible();
+  await saved(page);
   await shot(page, '3-sponsor');
+  await page.reload();
+  await hydrated(page);
+  await first.getByRole('button', { name: /^Own link on/ }).click();
+  await expect(first.getByLabel('Link on this episode')).toHaveValue('https://acme.example/tracked');
   await page.getByRole('link', { name: 'All sponsors' }).click();
   await expect(page.locator('#sponsors li').filter({ hasText: 'Acme Hosting' })).toContainText(
     `Presents ${partEights} episodes`

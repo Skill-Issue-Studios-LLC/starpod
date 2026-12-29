@@ -14,7 +14,7 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 
 ## The comparison
 
-| | Starpod | Podpage |
+| Feature | Starpod | Podpage |
 | --- | --- | --- |
 | Free option | Free if you host it yourself, and a free hosted preview | 14-day trial, no credit card |
 | Lowest monthly price with your own domain | $19 | $12 on Basic, billed yearly |
@@ -53,4 +53,4 @@ Podpage shows two prices for each plan. The lower one is the price billed yearly
 - Starpod: [source code](https://github.com/Skill-Issue-Studios-LLC/starpod), [pricing](/#pricing), [example site](https://whiskey.fm)
 - More tools: [podcast website builders compared](/guides/podcast-website-builders)
 
-If something here is out of date, email [hello@starpod.dev](mailto:hello@starpod.dev) and we will fix it.
+If something here is out of date, email [hello@starpod.studio](mailto:hello@starpod.studio) and we will fix it.

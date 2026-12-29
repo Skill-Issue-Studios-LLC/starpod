@@ -1,0 +1,29 @@
+name: PR label
+# release-plan sorts merged PRs into the changelog, and picks the next version,
+# by these labels (see RELEASE.md), and can't plan a release past a PR without
+# one. Its own workflow, so a label change doesn't run all of CI again.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr-label:
+    name: PR has a release label
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Asks for the labels as they are now: the event's own copy is stale when
+      # a run is retried, or when a PR is opened and labeled at once.
+      - name: Check for a release label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS_PATH: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        run: |
+          labels=$(gh api "$LABELS_PATH" --paginate --jq '.[].name')
+          if ! grep -qxE 'breaking|enhancement|bug|documentation|internal' <<< "$labels"; then
+            echo "::error::Label this PR breaking, enhancement, bug, documentation or internal. RELEASE.md says when to use each."
+            exit 1
+          fi

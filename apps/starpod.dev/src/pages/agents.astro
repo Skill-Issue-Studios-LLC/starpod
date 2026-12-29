@@ -1,0 +1,115 @@
+---
+// What an AI assistant can do with Studio. The content is agents-doc.ts, so
+// this page and its markdown copy say the same thing.
+import Site from '../layouts/Site.astro';
+import { AGENTS_DESCRIPTION, AGENTS_TITLE, agentsDoc, inlineHtml } from '../lib/agents-doc';
+
+const site = Astro.site!;
+const sections = agentsDoc(site);
+const url = new URL('/agents', site).href;
+const schema = [
+  {
+    '@type': 'TechArticle',
+    '@id': `${url}#article`,
+    headline: AGENTS_TITLE,
+    description: AGENTS_DESCRIPTION,
+    url,
+    about: { '@id': new URL('/#software', site).href },
+    publisher: { '@id': new URL('/#organization', site).href }
+  },
+  {
+    '@type': 'WebAPI',
+    '@id': `${url}#api`,
+    name: 'Starpod Studio API',
+    description: 'Create, fill in and preview a podcast website for a show from its public RSS feed.',
+    documentation: url,
+    provider: { '@id': new URL('/#organization', site).href },
+    termsOfService: new URL('/terms', site).href
+  }
+];
+---
+
+<Site title={`${AGENTS_TITLE} · Starpod`} description={AGENTS_DESCRIPTION} type="article" markdown="/agents.html.md" schema={schema}>
+  <Fragment slot="head">
+    <link rel="service-desc" type="application/json" href="/openapi.json" />
+  </Fragment>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <h1 class="display text-section">Starpod Studio API and MCP server</h1>
+    <p class="mt-5 text-lede text-muted">{AGENTS_DESCRIPTION}</p>
+    <nav class="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-[15px]" aria-label="On this page">
+      {
+        sections.map((section) => (
+          <a class="inline-flex items-center text-muted transition-colors hover:text-aqua pointer-coarse:min-h-11" href={`#${section.id}`}>
+            {section.heading}
+          </a>
+        ))
+      }
+    </nav>
+
+    {
+      sections.map((section) => (
+        <section id={section.id} class="mt-16 scroll-mt-24" aria-labelledby={`${section.id}-heading`}>
+          <h2 class="text-xl font-semibold" id={`${section.id}-heading`}>
+            {section.heading}
+          </h2>
+          {section.blocks.map((block) => {
+            if (block.kind === 'text') return <p class="mt-5 leading-relaxed text-muted" set:html={inlineHtml(block.text)} />;
+            if (block.kind === 'list') {
+              return (
+                <ul class="mt-5 list-disc space-y-2 pl-5 leading-relaxed text-muted">
+                  {block.items.map((item) => (
+                    <li set:html={inlineHtml(item)} />
+                  ))}
+                </ul>
+              );
+            }
+            if (block.kind === 'steps') {
+              return (
+                <ol class="mt-5 list-decimal space-y-2 pl-5 leading-relaxed text-muted">
+                  {block.items.map((item) => (
+                    <li set:html={inlineHtml(item)} />
+                  ))}
+                </ol>
+              );
+            }
+            if (block.kind === 'table') {
+              return (
+                <div class="mt-5 overflow-x-auto">
+                  <table class="w-full border-collapse text-left text-[15px]">
+                    <thead>
+                      <tr class="border-b border-hair">
+                        {block.columns.map((column) => (
+                          <th scope="col" class="py-2 pr-4 font-semibold">
+                            {column}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="text-muted">
+                      {block.rows.map((row) => (
+                        <tr class="border-b border-hair">
+                          {row.map((cell) => (
+                            <td class="py-2 pr-4 align-top" set:html={inlineHtml(cell)} />
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            }
+            return (
+              <figure class="mt-5">
+                <figcaption class="text-[15px] text-muted" set:html={inlineHtml(block.caption)} />
+                <pre
+                  class="mt-2 overflow-x-auto rounded-card border border-hair bg-raised p-4 text-[13px] leading-relaxed"
+                  tabindex="0"
+                ><code>{block.code}</code></pre>
+              </figure>
+            );
+          })}
+        </section>
+      ))
+    }
+  </main>
+</Site>

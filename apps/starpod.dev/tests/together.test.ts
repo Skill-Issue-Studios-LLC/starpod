@@ -1,337 +1,390 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import type { APIContext } from 'astro';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { errors } from '@polar-sh/sdk/2026-10';
+import type { APIContext, APIRoute } from 'astro';
+import { afterEach, beforeAll, beforeEach, expect, onTestFailed, test, vi } from 'vitest';
 
+import { FeedError } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
-import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
-import { delivery, secret } from './polar-webhook';
+import { canGoLive } from '../src/server/plan';
+import { dice, HOUR, Lost, MINUTE, simulatedVercel, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
-// Publishing, billing, failing rebuilds and deletion on one show, in random
-// orders, against a host that knows which build visitors get. Studio can't
-// know that: it goes by the target the host names, which may be a build that
-// failed. Polar's events are held up and sent again, two are handled at once,
-// and its lookup lags behind.
-const migrations = resolve('drizzle');
-let store: typeof import('../src/server/db/store');
-let billing: typeof import('../src/server/billing');
-let publish: typeof import('../src/server/publish');
-let deletion: typeof import('../src/server/delete-show');
-let cron: typeof import('../src/pages/api/cron/feeds');
-let platform: typeof import('../src/server/platform').platform;
+// On demand:
+//   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
+//   TOGETHER_FROM=300 TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
+//   TOGETHER_SEED=17 pnpm --filter starpod.dev test tests/together.test.ts
+const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 100);
+const FROM = Number(process.env.TOGETHER_FROM ?? 0);
+const ONE = process.env.TOGETHER_SEED;
+const seeds = ONE ? [Number(ONE)] : Array.from({ length: SEEDS }, (_, i) => FROM + i + 1);
+const STEPS = 40;
+const PAST_LOCK_LEASE = 3 * MINUTE;
+const LONGEST_RETRY_WAIT = 24 * HOUR;
 
-// What the hourly pass leaves running: the emails to the owner.
-const left: Promise<unknown>[] = [];
-vi.mock('@vercel/functions', () => ({ waitUntil: (work: Promise<unknown>) => void left.push(work) }));
+/** One per show: the server caches what it read by address. */
+const feedUrlOf = (id: string) => `https://feeds.example/${id}.xml`;
+/** Where the show was imported from, before its feed moved. No new episode appears there. */
+const oldFeedUrlOf = (id: string) => `https://old-feeds.example/${id}.xml`;
 
-let episodes = 1;
-const feed = () =>
-  `<rss><channel><title>Fixture</title>${Array.from({ length: episodes }, (_, i) => `<item><guid>ep-${episodes - i}</guid><title>One</title></item>`).join('')}</channel></rss>`;
-
-beforeAll(async () => {
-  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
-  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-together-')));
-  process.env.TURSO_DATABASE_URL = ':memory:';
-  process.env.CRON_SECRET = 'cron-secret';
-  vi.stubGlobal('fetch', async () => new Response(feed()));
-  const { db } = await import('../src/server/db');
-  await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
-  const { user } = await import('../src/server/db/schema');
-  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
-  store = await import('../src/server/db/store');
-  billing = await import('../src/server/billing');
-  publish = await import('../src/server/publish');
-  deletion = await import('../src/server/delete-show');
-  cron = await import('../src/pages/api/cron/feeds');
-  ({ platform } = await import('../src/server/platform'));
-});
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-
-beforeEach(() => {
-  vi.useFakeTimers({ now: Date.parse('2026-12-22T12:00:00.000Z'), toFake: ['Date'] });
-  for (const method of ['error', 'warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.useRealTimers();
-});
-
-type Built = { id: string; state: 'building' | 'ready' | 'failed'; ref?: string; offline: boolean; works: boolean; settlesAt: number };
-
-/** Vercel, for one show: each production build that turns ready takes over the domains. */
-function simulatedHost(slug: string) {
-  const builds: Built[] = [];
-  const wrong: string[] = [];
-  let served: string | undefined;
-  const next = { works: true, takes: MINUTE, cutOff: false };
-
-  const settle = () => {
-    const due = builds.filter((b) => b.state === 'building' && b.settlesAt <= Date.now()).sort((a, b) => a.settlesAt - b.settlesAt);
-    for (const b of due) {
-      b.state = b.works ? 'ready' : 'failed';
-      if (b.works) served = b.id;
-    }
-  };
-  const start = async (offline: boolean, ref?: string) => {
-    const id = `dpl_${crypto.randomUUID().slice(0, 8)}`;
-    builds.push({ id, state: 'building', ref, offline, works: next.works, settlesAt: Date.now() + next.takes });
-    // The function reached its time limit: the host has the build, and nothing after this line runs.
-    if (next.cutOff) return new Promise<never>(() => {});
-    return { id, url: `https://${id}.example` };
-  };
-  const { hosting } = platform;
-  vi.spyOn(hosting, 'deploy').mockImplementation((_project, _files, _target, ref) => start(false, ref));
-  vi.spyOn(hosting, 'takeOffline').mockImplementation((_project, ref) => start(true, ref));
-  vi.spyOn(hosting, 'findDeployment').mockImplementation(async (_project, ref) => builds.find((b) => b.ref === ref) ?? null);
-  vi.spyOn(hosting, 'deploymentStatus').mockImplementation(async (id) => {
-    settle();
-    const state = builds.find((b) => b.id === id)?.state ?? 'failed';
-    return state === 'ready' ? { state, url: `https://${id}.example` } : state === 'building' ? { state } : { state: 'error', message: 'exit code 1' };
-  });
-  vi.spyOn(hosting, 'productionDeployment').mockImplementation(async () => {
-    settle();
-    const newest = builds.at(-1);
-    if (!newest) return null;
-    return newest.state === 'ready' ? { id: served!, state: 'ready' } : { id: newest.id, state: newest.state };
-  });
-  vi.spyOn(hosting, 'deleteProject').mockImplementation(async ({ slug: deleted }, fence) => {
-    await fence();
-    // The hourly pass looks for what is left of the shows before this one, too.
-    if (deleted !== slug) return;
-    builds.length = 0;
-    served = undefined;
-  });
-  return {
-    builds,
-    wrong,
-    next,
-    served: () => (settle(), builds.find((b) => b.id === served))
-  };
-}
-
-type Status = 'active' | 'past_due' | 'paused' | 'canceled';
-const EVENT = { active: 'active', past_due: 'past_due', paused: 'paused', canceled: 'revoked' } as const;
-
-/** Polar, for one show: each change of a subscription makes an event with a copy of it. */
-function simulatedPolar(showId: string, lags: () => boolean) {
-  const subscription = (id: string) => {
-    const at = new Date(Date.now()).toISOString();
-    return { id, status: 'active' as Status, started_at: at, created_at: at, modified_at: at, metadata: { showId, ownerId: 'u1' } };
-  };
-  let now = [subscription('sub_1')];
-  /** What a replica that lags still answers: everything as it was before the last change. */
-  let before = now;
-  const answer = () => (lags() ? before : now);
-  const subscriptions: Pick<Subscriptions, 'get' | 'list'> = {
-    get: async (id) => answer().find((s) => s.id === id) ?? now.find((s) => s.id === id)!,
-    list: async ({ status }) => ({ items: answer().filter((s) => (status as string[]).includes(s.status)) })
-  };
-  const { parseWebhook } = polarBilling({
-    accessToken: 'unused',
-    webhookSecret: secret,
-    environment: 'sandbox',
-    subscriptions: subscriptions as Subscriptions
-  });
-  return {
-    newest: () => now.at(-1)!,
-    change(status: Status) {
-      before = now;
-      now = now.map((s, i) => (i === now.length - 1 ? { ...s, status, modified_at: new Date(Date.now()).toISOString() } : s));
-      return { type: `subscription.${EVENT[status]}`, data: now.at(-1)! };
-    },
-    buy() {
-      before = now;
-      now = [...now, subscription(`sub_${now.length + 1}`)];
-      return { type: 'subscription.active', data: now.at(-1)! };
-    },
-    read: async (event: PolarEvent) => (await parseWebhook(delivery(event)))!
-  };
-}
-type PolarEvent = { type: string; data: { id: string } };
-
-const settings: Show['draft'] = {
+const settings = (id: string): Show['draft'] => ({
   blurb: 'b',
   description: 'd',
   people: [{ id: 'ada', name: 'Ada', bio: '', photo: 'ada.jpg', hosting: {}, exceptions: {} }],
   sponsors: [],
   platforms: {},
-  rssFeed: 'https://example.com/feed.xml',
+  rssFeed: feedUrlOf(id),
   theme: { accent: hue(292), mode: 'system' },
   analytics: true
-};
+});
 
-/** Repeatable random numbers from 0 to 1. */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let n = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
-  return ((n ^ (n >>> 14)) >>> 0) / 2 ** 32;
-};
+type Running = { background: Promise<unknown>[]; cutOff: () => void };
+const running = new AsyncLocalStorage<Running>();
+vi.mock('@vercel/functions', () => ({
+  waitUntil: (work: Promise<unknown>) => void running.getStore()!.background.push(work)
+}));
 
-const STEPS = 40;
-// More on demand, such as TOGETHER_SEEDS=1000.
-const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 20);
+vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+  createPolar: () => sdk.polar
+}));
 
-test(
-  'whatever happens to a show, its owner hears of a run of failures once, and it settles where its plan says',
-  { timeout: 60_000 + SEEDS * 5_000 },
-  async () => {
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const id = `show${seed}`;
-      const roll = random(seed);
-      const pick = <T,>(from: T[]): T | undefined => from[Math.floor(roll() * from.length)];
-      const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
-      const host = simulatedHost(id);
-      const did: string[] = [];
-      const show = async () => (await store.getShow(id))!;
-      const explain = (what: string) => `seed ${seed}: ${what}\nafter ${did.join(', ')}`;
-      let upToDate = false;
-      const polar = simulatedPolar(id, () => !upToDate && roll() < 0.3);
-      const onTheirWay: PolarEvent[] = [];
-      const unsaved = new Set<PolarEvent>();
-      /** Once every change has been saved, however old what came after it, the plan is as Polar has it. */
-      const followsPolar = async () => {
-        if (unsaved.size > 0) return;
-        const { id: subscriptionId, status: state } = polar.newest();
-        // Of several that ended, any may be the one a canceled plan names.
-        const expected = state === 'canceled' ? { state } : { state, subscriptionId };
-        expect((await show()).plan, explain('the plan is as Polar has the subscription')).toMatchObject(expected);
-      };
-      let told: string | undefined;
-      vi.spyOn(platform.mailer, 'sendRebuildFailing').mockImplementation(async (_email, { offline }) => {
-        if (offline !== Boolean(host.served()?.offline)) host.wrong.push(`an email that says offline is ${offline}`);
-        const builds = (await store.deploymentsOf(id)).filter((d) => d.target === 'production');
-        const since = builds.slice(0, builds.findIndex((d) => d.id === told));
-        // A production build that worked ends the run of failures.
-        if (told && !since.some((d) => d.state === 'ready')) host.wrong.push('a second email in one run of failures');
-        told = builds.find((d) => d.state === 'error')?.id;
-        // A billing event that comes in while it is sent has the site looked at again.
-        if (roll() < 0.5) await billing.syncAfterBilling(id);
-      });
+let store: typeof import('../src/server/db/store');
+let platform: typeof import('../src/server/platform').platform;
+let deletion: typeof import('../src/server/delete-show');
+let unrecorded: typeof import('../src/server/publish').unrecorded;
+let routes: Record<'publish' | 'build' | 'webhook' | 'cron', APIRoute>;
+let clear: () => Promise<void>;
 
-      episodes = 1;
-      await store.saveShow({
-        id,
-        ownerId: 'u1',
-        slug: id,
-        feed: { url: settings.rssFeed, title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
-        draft: settings,
-        published: null,
-        publication: null,
-        projectId: null,
-        claimToken: null,
-        plan: { state: 'active', subscriptionId: 'sub_1' }
-      });
+beforeAll(async () => {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
+  const migrations = resolve('drizzle');
+  process.chdir(mkdtempSync(join(tmpdir(), 'starpod-together-')));
+  process.env.TURSO_DATABASE_URL = ':memory:';
+  process.env.CRON_SECRET = 'cron-secret';
+  const { db } = await import('../src/server/db');
+  await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
+  const { deployment, show, user } = await import('../src/server/db/schema');
+  await db.insert(user).values({ id: 'u1', name: 'Ada', email: 'ada@example.com' });
+  clear = async () => {
+    await db.delete(deployment);
+    await db.delete(show);
+  };
+  store = await import('../src/server/db/store');
+  ({ platform } = await import('../src/server/platform'));
+  deletion = await import('../src/server/delete-show');
+  ({ unrecorded } = await import('../src/server/publish'));
+  routes = {
+    publish: (await import('../src/pages/api/shows/[id]/publish')).POST,
+    build: (await import('../src/pages/api/shows/[id]/deployments/[deploymentId]')).GET,
+    webhook: (await import('../src/pages/api/billing/webhook')).POST,
+    cron: (await import('../src/pages/api/cron/feeds')).GET
+  };
+});
 
-      const hourly = async () => {
-        const request = new Request('http://localhost/api/cron/feeds', { headers: { authorization: 'Bearer cron-secret' } });
-        await publish.refreshBuildingDeployments();
-        expect((await cron.GET({ request } as unknown as APIContext)).status).toBe(200);
-        await Promise.all(left.splice(0));
-      };
-      const bill = async (event: PolarEvent) => {
-        onTheirWay.push(event);
-        unsaved.add(event);
-        if (roll() < 0.3) did.push(`(${event.type} held up)`);
-        else await arrives(event);
-      };
-      const change = async (status: Status) => {
-        // An ended one changes no more.
-        if (polar.newest().status !== 'canceled') await bill(polar.change(status));
-      };
-      const arrives = async (event: PolarEvent) => {
-        // Polar may send it again all the same.
-        if (roll() < 0.8) onTheirWay.splice(onTheirWay.indexOf(event), 1);
-        const read = await polar.read(event);
-        did.push(`(${event.type} of ${event.data.id} read)`);
-        // Another change is made and handled while this one waits to be saved.
-        if (roll() < 0.3) {
-          pass(1000);
-          await change(pick<Status>(['active', 'paused', 'canceled'])!);
-        }
-        await billing.handleBillingEvent(read);
-        unsaved.delete(event);
-        did.push(`(${event.type} of ${event.data.id} saved)`);
-        // Polar has its answer. The site follows, unless the function is cut off first.
-        host.next.cutOff = roll() < 0.2;
-        const synced = billing.syncAfterBilling(id);
-        await (host.next.cutOff ? Promise.race([synced, new Promise((done) => setTimeout(done, 40))]) : synced);
-        if (host.next.cutOff) {
-          did.push('(cut off)');
-          // Past the lease of the lock it left behind.
-          pass(3 * MINUTE);
-        }
-        host.next.cutOff = false;
-      };
+beforeEach(async () => {
+  await clear();
+  vi.useFakeTimers({ now: Date.parse('2026-12-22T12:00:00.000Z'), toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
-      const actions: Record<string, () => Promise<unknown>> = {
-        hour: async () => (pass(HOUR), hourly()),
-        poll: publish.refreshBuildingDeployments,
-        publish: async () => publish.deploy(await show(), settings).catch(() => {}),
-        episode: async () => void (episodes += 1),
-        pause: () => change('paused'),
-        resume: () => change('active'),
-        'late payment': () => change('past_due'),
-        end: () => change('canceled'),
-        'late event': async () => {
-          const event = pick(onTheirWay);
-          if (event) await arrives(event);
-        },
-        'buy again': async () => {
-          if (polar.newest().status === 'canceled' && (await show()).plan.state === 'canceled') await bill(polar.buy());
-        }
-      };
-      const likely = [
-        ...Array.from({ length: 6 }, () => 'hour'),
-        'poll', 'poll', 'publish', 'publish', 'episode', 'episode',
-        'pause', 'resume', 'late payment', 'late event', 'late event', 'end', 'buy again', 'buy again'
-      ];
+test.each(seeds)('show %i settles where its plan says, and its owner hears of a run of failures once', async (seed) => {
+  const id = `show${seed}`;
+  const draft = settings(id);
+  const random = dice(seed);
+  const { chance, pick, upTo } = random;
+  const pass = (ms: number) => void vi.setSystemTime(Date.now() + ms);
+  let weather: Weather = 'rough';
+  let episodes = 1;
+  const world = { dice: random, weather: () => weather, pass };
+  const episodesIn = (feedUrl: string) => {
+    if (feedUrl === feedUrlOf(id)) return episodes;
+    if (feedUrl === oldFeedUrlOf(id)) return 1;
+    throw new Error(`No feed is at ${feedUrl}`);
+  };
+  const host = simulatedVercel(world, episodesIn, () => running.getStore()!.cutOff());
+  const polar = simulatedPolar(world, { showId: id, ownerId: 'u1' });
+  const show = async () => (await store.getShow(id))!;
 
-      await publish.deploy(await show(), settings);
-      for (let step = 0; step < STEPS; step++) {
-        pass(MINUTE + Math.floor(roll() * 12 * MINUTE));
-        Object.assign(host.next, { works: roll() < 0.4, takes: pick([MINUTE / 2, MINUTE, 5 * MINUTE])! });
-        const action = pick(likely)!;
-        did.push(action);
-        await actions[action]();
-        await followsPolar();
-        expect(host.wrong, explain('went wrong')).toEqual([]);
-      }
+  const did: string[] = [];
+  const wrong: string[] = [];
+  const { error: say } = console;
+  onTestFailed(() =>
+    say(`TOGETHER_SEED=${seed} pnpm --filter starpod.dev test tests/together.test.ts\nShow ${seed} went through: ${did.join(', ')}`)
+  );
+  for (const method of ['warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation((...said) => {
+    const error = said.find((part) => part instanceof Error);
+    if (!(error instanceof Lost || error instanceof FeedError || error instanceof errors.ResourceNotFound || /not revoking|behind its events/.test(String(error)))) wrong.push(`logged: ${said.join(' ')}`);
+  });
 
-      // Left alone, with builds that work, the site is where its plan says.
-      Object.assign(host.next, { works: true, takes: MINUTE });
-      upToDate = true;
-      while (onTheirWay.length > 0) await arrives(pick(onTheirWay)!);
-      await followsPolar();
-      for (let i = 0; i < 4; i++) {
-        pass(HOUR);
-        await hourly();
-      }
-      expect(host.wrong, explain('went wrong')).toEqual([]);
-      const last = await show();
-      const live = last.plan.state === 'active' || last.plan.state === 'past_due';
-      const records = await store.deploymentsOf(id);
-      if (live && last.publication) {
-        const record = records.find((d) => d.id === host.served()?.id);
-        expect(record?.state === 'ready' && record.publishes?.build, explain('a live show serves its published build')).toBe(last.publication.build);
-      } else if (!live && host.served()) {
-        expect(host.served()?.offline, explain('a show whose plan is not live is offline')).toBe(true);
-      }
-
-      const ended = last.plan.state === 'canceled';
-      expect(await deletion.deleteForOwner(last), explain('only an ended plan lets the show go')).toBe(ended);
-      expect(host.builds.length === 0, explain('its builds go with it')).toBe(ended);
-      // Out of the next show's hourly passes.
-      if (!ended) {
-        await store.updateShow(id, { plan: { state: 'canceled', subscriptionId: 'sub_x' } });
-        await deletion.deleteForOwner((await show())!);
-      }
-      vi.restoreAllMocks();
-      for (const method of ['error', 'warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
+  let feedFailures = 0;
+  vi.stubGlobal('fetch', async (feedUrl: URL) => {
+    if (weather === 'rough' && chance(0.1)) {
+      feedFailures += 1;
+      return new Response('', { status: 503 });
     }
+    const count = episodesIn(feedUrl.href);
+    const items = Array.from({ length: count }, (_, i) => `<item><guid>ep-${count - i}</guid><title>One</title></item>`);
+    return new Response(`<rss><channel><title>Fixture</title>${items.join('')}</channel></rss>`);
+  });
+
+  const runToEndOrLimit = async (route: APIRoute, request: Request, params = {}) => {
+    let cutOff = () => {};
+    const limit = new Promise<undefined>((done) => {
+      cutOff = () => done(undefined);
+    });
+    const background: Promise<unknown>[] = [];
+    const locals = { signedIn: { user: { id: 'u1', email: 'ada@example.com' } } };
+    const context = { request, params, locals, url: new URL(request.url) } as unknown as APIContext;
+    let ended = false;
+    const response = await Promise.race([running.run({ background, cutOff }, async () => route(context)), limit]);
+    const rest = async () => {
+      while (background.length > 0) await background.shift();
+      ended = true;
+    };
+    if (response) await Promise.race([rest(), limit]);
+    if (!ended) {
+      did.push('(cut off)');
+      pass(PAST_LOCK_LEASE);
+    }
+    return response;
+  };
+  const at = (path: string, init?: RequestInit) => new Request(`https://starpod.dev/api/${path}`, init);
+
+  const sent: PolarEvent[] = [];
+  const onTheirWay: PolarEvent[] = [];
+  const unsaved = new Set<PolarEvent>();
+  const deliver = async (event: PolarEvent) => {
+    const response = await runToEndOrLimit(routes.webhook, polar.request(event));
+    if (response?.status !== 204) return void did.push(`(${event.type} refused)`);
+    unsaved.delete(event);
+    did.push(`(${event.type} of ${event.data.id} saved)`);
+    // Polar may send it again all the same.
+    if (weather !== 'rough' || chance(0.8)) onTheirWay.splice(0, Infinity, ...onTheirWay.filter((e) => e !== event));
+  };
+  const happens = async (event: PolarEvent) => {
+    sent.push(event);
+    onTheirWay.push(event);
+    unsaved.add(event);
+    if (chance(0.3)) did.push(`(${event.type} held up)`);
+    else await deliver(event);
+  };
+  const change = async (status: Parameters<typeof polar.change>[1]) => {
+    const notEnded = polar.notEnded();
+    if (notEnded.length > 0) await happens(polar.change(pick(notEnded).id, status));
+  };
+
+  const maybeOvertakenByAnotherChange = async () => {
+    if (weather !== 'rough' || !chance(0.3)) return;
+    pass(1000);
+    await change(pick(['active', 'paused', 'canceled']));
+  };
+
+  for (const [name, method] of Object.entries(host.hosting)) {
+    vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-);
+  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
+    vi.spyOn(platform.billing, name).mockImplementation(polar.billing[name] as never);
+  }
+  vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
+    const event = await polar.billing.parseWebhook(request);
+    await maybeOvertakenByAnotherChange();
+    return event;
+  });
+
+  const emails = new Map<string, { offline: boolean; worked: number }>();
+  vi.spyOn(platform.mailer, 'sendRebuildFailing').mockImplementation(async (_to, notice) => {
+    // Resend drops a second one of the same name.
+    if (!emails.has(notice.id)) {
+      did.push('(email)');
+      const last = [...emails.values()].at(-1);
+      const email = { offline: notice.offline, worked: host.worked() };
+      emails.set(notice.id, email);
+      if (email.offline !== Boolean(host.served()?.offline)) wrong.push(`an email said offline: ${email.offline}`);
+      if (last?.worked === email.worked) wrong.push('a second email in one run of failures');
+    }
+    if (weather !== 'rough') return;
+    const polarSendsOneAgainMeanwhile = chance(0.5);
+    if (polarSendsOneAgainMeanwhile) await deliver(pick(sent));
+    if (chance(0.1)) throw new Lost('The mailer’s answer was lost');
+  });
+
+  const publish = async () => {
+    const { plan } = await show();
+    const feedFailuresBefore = feedFailures;
+    const request = at(`shows/${id}/publish`, { method: 'POST', body: JSON.stringify(draft) });
+    const response = await runToEndOrLimit(routes.publish, request, { id }).catch((error: unknown) => {
+      if (!(error instanceof Lost || error instanceof errors.ResourceNotFound || /not revoking|behind its events/.test(String(error)))) throw error;
+    });
+    if (plan.state === 'paused') {
+      expect(response?.status, 'a paused subscription is not sold again').toBe(409);
+      return;
+    }
+    if (!canGoLive(plan)) {
+      if (!response) return;
+      if (response.status === 409 && polar.notEnded().some((s) => s.status === 'paused')) return;
+      expect(response.status, 'a show that is not paid for gets a checkout').toBe(200);
+      const { checkout } = (await response.json()) as { checkout: string };
+      if (checkout.endsWith('?subscribed=1')) {
+        did.push('(waits)');
+        const starts = canGoLive((await show()).plan) || unsaved.size > 0 || polar.beingPaid();
+        expect(starts, 'an owner waits only for a plan that has started or will').toBe(true);
+        return;
+      }
+      if (chance(0.2)) return void did.push('(not paid)');
+      if (weather === 'rough' && chance(0.1)) return void did.push(polar.startToBuy(checkout) ? '(paying)' : '(no longer payable)');
+      const event = polar.buy(checkout);
+      if (!event) return void did.push('(no longer payable)');
+      did.push('(paid)');
+      await happens(event);
+      return;
+    }
+    const hostGaveNoAnswer = !response;
+    if (hostGaveNoAnswer) return;
+    expect(response.status, 'a paid show builds, unless its feed fails').toBe(feedFailures > feedFailuresBefore ? 422 : 202);
+  };
+  const bankAnswers = async (paid: boolean) => {
+    if (!polar.beingPaid()) return;
+    const event = polar.finishBuying(paid);
+    did.push(paid ? '(bank paid)' : '(bank refused)');
+    if (event) await happens(event);
+  };
+  const hour = async () => {
+    pass(HOUR);
+    const response = await runToEndOrLimit(routes.cron, at('cron/feeds', { headers: { authorization: 'Bearer cron-secret' } }));
+    if (response) expect(response.status).toBe(200);
+  };
+  const actions = {
+    hour,
+    publish,
+    'settings page polls': async () => {
+      const [last] = await store.deploymentsOf(id);
+      if (last) await runToEndOrLimit(routes.build, at(`shows/${id}/deployments/${last.id}`), { id, deploymentId: last.id });
+    },
+    episode: async () => void (episodes += 1),
+    pause: () => change('paused'),
+    resume: () => change('active'),
+    'cancel at period end': async () => {
+      const on = polar.goingOn();
+      if (on.length > 0) polar.cancelAtPeriodEnd(pick(on).id);
+    },
+    'second payment': async () => {
+      if (!polar.everSold()) return;
+      await happens(polar.sellAnother());
+    },
+    'late payment': () => change('past_due'),
+    end: () => change('canceled'),
+    'late event': async () => {
+      if (onTheirWay.length > 0) await deliver(pick(onTheirWay));
+    }
+  };
+  const likely: (keyof typeof actions)[] = [
+    ...['hour', 'hour', 'hour', 'hour', 'hour', 'hour', 'publish', 'publish', 'publish', 'settings page polls', 'settings page polls', 'episode', 'episode'] as const,
+    ...['pause', 'resume', 'late payment', 'end', 'late event', 'late event', 'second payment', 'cancel at period end'] as const
+  ];
+
+  const revokedEvents = async () => {
+    for (const event of polar.ownEvents()) await happens(event);
+  };
+  const planFollowsPolar = async () => {
+    await revokedEvents();
+    if (unsaved.size > 0) return;
+    const { plan } = await show();
+    expect(polar.goingOn().map((s) => s.id), 'no show keeps two').toHaveLength(Math.min(1, polar.goingOn().length));
+    const notEnded = polar.notEnded();
+    const paid = notEnded.some((s) => s.status !== 'paused');
+    expect(canGoLive(plan), 'the show may go live while a subscription is paid for').toBe(paid);
+    if (notEnded.length === 0) {
+      expect(plan.state, 'nothing is left of the plan').toBe(polar.everSold() ? 'canceled' : 'trial');
+    } else if (notEnded.length === 1) {
+      const [{ id: subscriptionId, status: state }] = notEnded;
+      expect(plan, 'the plan is the one subscription that Polar has').toMatchObject({ state, subscriptionId });
+    } else {
+      expect(notEnded.map((s) => s.id), 'the plan is one of those that Polar has').toContain('subscriptionId' in plan && plan.subscriptionId);
+    }
+  };
+
+  await store.saveShow({
+    id,
+    ownerId: 'u1',
+    slug: id,
+    feed: { url: oldFeedUrlOf(id), title: 'Fixture', description: '', people: [], fingerprint: 'g:1' },
+    draft,
+    published: null,
+    publication: null,
+    projectId: null,
+    claimToken: null,
+    plan: { state: 'trial' }
+  });
+  did.push('publish');
+  await publish();
+  for (let step = 0; step < STEPS; step++) {
+    pass(MINUTE + upTo(12 * MINUTE));
+    const action = pick(likely);
+    did.push(action);
+    await actions[action]();
+    if (chance(0.7)) await bankAnswers(chance(0.7));
+    await planFollowsPolar();
+    expect(wrong.join('\n')).toBe('');
+  }
+
+  await bankAnswers(true);
+  did.push('calm');
+  weather = 'calm';
+  while (onTheirWay.length > 0) {
+    await deliver(pick(onTheirWay));
+    await revokedEvents();
+  }
+  await planFollowsPolar();
+  expect(unsaved.size).toBe(0);
+  expect(polar.goingOn().length, 'no show keeps two').toBeLessThan(2);
+  pass(LONGEST_RETRY_WAIT);
+  for (let i = 0; i < 5; i++) await hour();
+  expect(wrong.join('\n')).toBe('');
+
+  const { plan, publication } = await show();
+  const recorded = (await store.deploymentsOf(id)).filter((d) => !unrecorded(d.id));
+  const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+  expect(
+    recorded.map((d) => ({ id: d.id, state: d.state, offline: Boolean(d.offline) })).sort(byId),
+    'Studio has the builds that the host has'
+  ).toEqual(host.builds.map(({ id, state, offline }) => ({ id, state, offline })).sort(byId));
+  const served = host.served();
+  if (!canGoLive(plan)) {
+    expect(served?.offline ?? true, 'a show whose plan is not live is offline').toBe(true);
+    did.push('delete');
+    const mayGo = plan.state !== 'paused';
+    expect(await deletion.deleteForOwner(await show()), 'a show goes unless its subscription can bill again').toBe(mayGo);
+    if (mayGo) {
+      expect(await store.getShow(id)).toBeUndefined();
+      expect(host.builds, 'its builds go with it').toEqual([]);
+      expect(polar.goingOn(), 'nothing bills for it').toEqual([]);
+      // Polar sends old events again, and the hourly pass goes on.
+      for (const event of sent.slice(-3)) await deliver(event);
+      await hour();
+      expect(await store.deploymentsOf(id), 'nothing puts any of it back').toEqual([]);
+      expect(host.builds).toEqual([]);
+    }
+    expect(wrong.join('\n')).toBe('');
+    return;
+  }
+  if (!publication) return;
+  const record = recorded.find((d) => d.id === served?.id);
+  expect(record?.state === 'ready' && record.publishes?.build, 'a live show serves its published build').toBe(publication.build);
+  expect(served?.episodes, 'a live show has its newest episode').toBe(episodes);
+
+  did.push('failing');
+  weather = 'failing';
+  episodes += 1;
+  const before = emails.size;
+  for (let i = 0; i < 8; i++) await hour();
+  expect(wrong.join('\n')).toBe('');
+  expect(emails.size - before, 'the owner hears once that new episodes don’t appear').toBe(1);
+});

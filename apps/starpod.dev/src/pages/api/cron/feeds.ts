@@ -3,6 +3,7 @@ import type { APIRoute } from 'astro';
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
 import { finishDeletions } from '../../../server/delete-show';
 import { reconcileDomains } from '../../../server/domains';
+import { expireUnclaimedSites } from '../../../server/expire-unclaimed-sites';
 import { fetchFeed } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
@@ -11,7 +12,8 @@ export const prerender = false;
 
 /**
  * Hourly (vercel.json): finishDeletions removes what is left of shows their
- * owners deleted. Then it settles builds no tab watched to the end, takes
+ * owners deleted, and expireUnclaimedSites removes sites nobody claimed in
+ * two weeks. Both free addresses. Then it settles builds no tab watched to the end, takes
  * offline each published show whose plan ended, and rebuilds each other
  * one whose published feed has a new episode or whose site is still built
  * for an old address or was offline. Then reconcileDomains takes off each
@@ -25,8 +27,16 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
-  // Before the feeds, which can take the rest of the function's time. It waits a minute at most.
-  await finishDeletions();
+  // Before the feeds, which can take the rest of the function's time, and side
+  // by side: each takes about a minute at most. One show or site that won't go
+  // is logged, and the rest still get their turn.
+  const [expired] = await Promise.all([
+    expireUnclaimedSites().catch((error: unknown) => {
+      console.error('Expiring unclaimed sites failed', error);
+      return [];
+    }),
+    finishDeletions().catch((error: unknown) => console.error('Finishing deletions failed', error))
+  ]);
   await refreshBuildingDeployments();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
@@ -58,6 +68,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);
   }
   return Response.json({
+    ...(expired.length > 0 && { expired }),
     shows,
     domains: reconciled.flatMap((result) =>
       result.status === 'fulfilled' && result.value.removed.length + result.value.restored.length + result.value.released.length > 0

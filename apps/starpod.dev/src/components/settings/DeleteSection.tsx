@@ -47,7 +47,9 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
     const response = await fetch(`/api/shows/${encodeURIComponent(props.showId)}`, {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ confirm: typed.trim() })
+      body: JSON.stringify({ confirm: typed.trim() }),
+      // The server waits up to 10 seconds for each of the show’s two locks before the rest of its work.
+      signal: AbortSignal.timeout(60_000)
     }).catch(() => null);
     // A 404 may mean that someone else has the show by now, so it goes back to the list without saying it was deleted.
     if (response?.ok || response?.status === 404) {

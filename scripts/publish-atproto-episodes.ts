@@ -26,7 +26,9 @@ import {
   object,
   optional,
   parse,
+  pipe,
   string,
+  transform,
   union
 } from 'valibot';
 
@@ -36,8 +38,11 @@ import {
 } from '@bryanguffey/astro-standard-site';
 
 import starpodConfig from '../starpod.config';
+import { decodeEntities } from 'starpod/src/lib/entities';
+import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { parseFeed } from 'starpod/src/lib/feed';
-import { dasherize } from 'starpod/src/utils/dasherize';
+import { fetchFeedXml } from 'starpod/src/lib/rss';
+import { reason } from 'starpod/src/utils/reason';
 
 const BACKFILL = process.argv.includes('--backfill');
 // Set by the GitHub workflow when it has just triggered a site rebuild:
@@ -47,13 +52,17 @@ const WAIT_FOR_SITE = process.env.WAIT_FOR_SITE === 'true';
 
 const PAGE_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
 const PAGE_WAIT_INTERVAL_MS = 15 * 1000;
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 async function waitForPage(url: string) {
   const deadline = Date.now() + PAGE_WAIT_TIMEOUT_MS;
 
   for (;;) {
     try {
-      const response = await fetch(url, { method: 'HEAD' });
+      const response = await fetch(url, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
       if (response.ok) {
         return;
       }
@@ -79,16 +88,32 @@ async function waitForPage(url: string) {
 export const FeedSchema = object({
   items: array(
     object({
-      title: string(),
+      // As the site reads it (src/lib/rss.ts): its page is named after it.
+      title: pipe(
+        union([string(), number()]),
+        transform((title) => decodeEntities(`${title}`))
+      ),
       // An episode without a pubDate is dated when it's published; one
       // whose pubDate doesn't parse (NaN) fails alone, below.
       published: optional(union([number(), nan()]), () => Date.now()),
-      description: string(),
-      content_encoded: optional(string()),
-      itunes_episodeType: optional(string())
+      description: optional(string(), ''),
+      content_encoded: optional(string())
     })
   )
 });
+
+/** The feed's episodes, each with the path of the page the site has for it. */
+export function readEpisodes(xml: string) {
+  const feed = parseFeed(xml);
+  const { items } = parse(FeedSchema, feed);
+  const slugs = episodeSlugs(
+    items.map(({ title }, index) => ({ ...feed.items[index]!, title }))
+  );
+  return items.flatMap((item, index) => {
+    const slug = slugs[index];
+    return slug === undefined ? [] : { ...item, path: `/${slug}` };
+  });
+}
 
 async function main() {
   const identifier = process.env.ATPROTO_HANDLE;
@@ -97,9 +122,15 @@ async function main() {
   const publicationRkey = process.env.STANDARD_SITE_PUBLICATION_RKEY;
 
   if (!identifier || !password || !siteUrl || !publicationRkey) {
+    const missing = Object.entries({
+      ATPROTO_HANDLE: identifier,
+      ATPROTO_APP_PASSWORD: password,
+      STANDARD_SITE_URL: siteUrl,
+      STANDARD_SITE_PUBLICATION_RKEY: publicationRkey
+    }).flatMap(([name, value]) => (value ? [] : name));
     console.log(
-      'ℹ️  standard.site/ATProto not configured — skipping episode publishing.\n' +
-        '   To enable, set: ATPROTO_HANDLE, ATPROTO_APP_PASSWORD, STANDARD_SITE_URL, STANDARD_SITE_PUBLICATION_RKEY'
+      'ℹ️  No episodes published: standard.site/ATProto is not set up.\n' +
+        `   To publish them, set: ${missing.join(', ')}`
     );
     return;
   }
@@ -109,16 +140,7 @@ async function main() {
   );
 
   // Fetch episodes from RSS
-  const response = await fetch(starpodConfig.rssFeed);
-  if (!response.ok) {
-    throw new Error(`Fetching ${starpodConfig.rssFeed} failed: ${response.status}`);
-  }
-  const feed = parseFeed(await response.text());
-  const { items } = parse(FeedSchema, feed);
-
-  const episodes = items.filter(
-    (item) => item.itunes_episodeType !== 'trailer'
-  );
+  const episodes = readEpisodes(await fetchFeedXml(starpodConfig.rssFeed));
 
   // Initialize publisher
   const publisher = new StandardSitePublisher({
@@ -126,7 +148,12 @@ async function main() {
     password
   });
 
-  await publisher.login();
+  await publisher.login().catch((error) => {
+    throw new Error(
+      `Could not log in as ${identifier}, whose handle is looked up at https://public.api.bsky.app: ${reason(error)}.\nCheck ATPROTO_HANDLE, ATPROTO_APP_PASSWORD and your internet connection, then run this again.`,
+      { cause: error }
+    );
+  });
   console.log(`✅ Logged in as ${publisher.getDid()}`);
 
   // Get existing documents to avoid duplicates
@@ -136,17 +163,25 @@ async function main() {
   // Paginate through all existing documents (ATProto caps at 100 per request)
   do {
     const agent = publisher.getAtpAgent();
-    const response = await agent.com.atproto.repo.listRecords({
-      repo: publisher.getDid(),
-      collection: 'site.standard.document',
-      limit: 100,
-      cursor
-    });
+    const response = await agent.com.atproto.repo
+      .listRecords({
+        repo: publisher.getDid(),
+        collection: 'site.standard.document',
+        limit: 100,
+        cursor
+      })
+      .catch((error) => {
+        throw new Error(
+          `Could not read the episodes already published at ${publisher.getPdsUrl()}: ${reason(error)}.\nRun this again in a few minutes.`,
+          { cause: error }
+        );
+      });
 
     for (const record of response.data.records) {
       const doc = record.value as { path?: string };
       if (doc.path) {
-        existingPaths.add(doc.path);
+        // Slugs are NFC; a record from before they were may not be.
+        existingPaths.add(doc.path.normalize());
       }
     }
 
@@ -158,10 +193,8 @@ async function main() {
   // of feed ordering or previously failed publishes.
   if (WAIT_FOR_SITE && !BACKFILL) {
     const pendingUrls = episodes
-      .filter((episode) => !existingPaths.has(`/${dasherize(episode.title)}`))
-      .map(
-        (episode) => `${siteUrl.replace(/\/$/, '')}/${dasherize(episode.title)}`
-      );
+      .filter(({ path }) => !existingPaths.has(path))
+      .map(({ path }) => siteUrl.replace(/\/$/, '') + path);
     if (pendingUrls.length > 0) {
       console.log(
         `⏳ Waiting for rebuilt site to serve ${pendingUrls.length} new episode page(s)...`
@@ -176,8 +209,7 @@ async function main() {
   let failed = 0;
 
   for (const episode of episodes) {
-    const slug = dasherize(episode.title);
-    const path = `/${slug}`;
+    const { path } = episode;
 
     if (!BACKFILL && existingPaths.has(path)) {
       skipped++;
@@ -220,7 +252,7 @@ async function main() {
         console.log(`  ⏭️  ${episode.title} (already exists)`);
         skipped++;
       } else {
-        console.error(`  ❌ ${episode.title}: ${message}`);
+        console.error(`  ❌ ${episode.title}: ${reason(err)} (${publisher.getPdsUrl()})`);
         failed++;
       }
     }
@@ -233,14 +265,16 @@ async function main() {
   // Exit nonzero so the workflow doesn't record the feed hash and the failed
   // episodes are retried on the next scheduled run.
   if (failed > 0) {
-    throw new Error(`${failed} episode(s) failed to publish.`);
+    throw new Error(
+      `${failed} episode(s) failed to publish, for the reasons above. Run this again to retry them.`
+    );
   }
 }
 
 // Run when executed, not when a test imports the schema.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch((err) => {
-    console.error('Fatal error:', err);
+    console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   });
 }

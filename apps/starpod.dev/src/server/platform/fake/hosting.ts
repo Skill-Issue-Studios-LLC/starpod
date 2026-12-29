@@ -110,9 +110,10 @@ export function fakeHosting(siteUrl: string): Hosting {
       await fence();
       update((state) => {
         const gone = projectId ?? (Object.hasOwn(state.projects, slug) ? state.projects[slug] : null);
-        const without = <T,>(entries: Record<string, T>, isGone: (entry: T) => boolean) =>
+        const without = <T>(entries: Record<string, T>, isGone: (entry: T) => boolean) =>
           Object.fromEntries(Object.entries(entries).filter(([, entry]) => !isGone(entry)));
         return {
+          ...state,
           projects: without(state.projects, (id) => id === gone),
           deployments: without(state.deployments, (d) => d.projectId === gone),
           domains: without(state.domains, (d) => d.projectId === gone)

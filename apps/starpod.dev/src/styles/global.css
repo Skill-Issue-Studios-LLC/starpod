@@ -13,7 +13,8 @@
   --color-ink: oklch(97.5% 0.005 275);
   --color-soft: oklch(84% 0.014 278);
   --color-muted: oklch(68% 0.018 278);
-  --color-faint: oklch(50% 0.016 278);
+  /* The quietest text still reads: 4.5:1 on every surface above. */
+  --color-faint: oklch(61% 0.016 278);
   --color-hair: oklch(100% 0 0 / 0.08);
   --color-hair-strong: oklch(100% 0 0 / 0.15);
   --color-aqua: oklch(78.86% 0.125 223.67);
@@ -178,11 +179,14 @@
   & strong {
     color: var(--color-ink);
   }
+  /* Underlined, so a link in a paragraph is not the color alone. */
   & a {
     color: var(--color-aqua);
+    text-decoration: underline;
     text-underline-offset: 4px;
+    text-decoration-thickness: from-font;
     &:hover {
-      text-decoration: underline;
+      text-decoration-thickness: 2px;
     }
   }
   & code {

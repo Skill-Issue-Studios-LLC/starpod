@@ -1,41 +1,29 @@
 import type { TranscriptCue } from '../../lib/cues';
+import { loadFile, readFile } from '../load-file';
 
-const cache = new Map<string, Promise<Array<TranscriptCue>>>();
+const path = (slug: string) => `/api/cues/${slug}.json`;
+
+/** cueIndexAt() searches by start time, and not every transcript source lists
+ * its lines in order. */
+const inOrder = (cues: Array<TranscriptCue>) =>
+  Array.isArray(cues) ? [...cues].sort((a, b) => a.s - b.s) : [];
+
+/**
+ * Timed transcript lines for an episode, in order of time, for a reader that
+ * may cancel. The endpoint answers every episode, with [] when it has no
+ * transcript, so a failure is the network's or the server's; it throws.
+ */
+export const fetchCues = (slug: string, signal: AbortSignal) =>
+  readFile<Array<TranscriptCue>>(path(slug), signal).then(inOrder);
 
 /**
  * Timed transcript lines for an episode, fetched once per visit and shared by
  * everything that reads them (the live script, the scrubber preview).
- * Resolves to an empty list when the episode has no transcript.
+ * Resolves to an empty list when the episode has no transcript, or when its
+ * lines can't be had: the next reader asks again.
  */
-export function loadCues(slug: string): Promise<Array<TranscriptCue>> {
-  let request = cache.get(slug);
-  if (!request) {
-    // The endpoint answers every episode, with [] when it has no transcript,
-    // so a failure is the network's or the server's: forget it, and the next
-    // reader asks again.
-    const attempt: Promise<Array<TranscriptCue>> = fetch(`/api/cues/${slug}.json`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`cues: ${response.status}`);
-        }
-        return response.json();
-      })
-      // cueIndexAt() searches by start time: not every transcript source
-      // lists its lines in order.
-      .then((cues: Array<TranscriptCue>) =>
-        Array.isArray(cues) ? [...cues].sort((a, b) => a.s - b.s) : []
-      )
-      .catch(() => {
-        if (cache.get(slug) === attempt) {
-          cache.delete(slug);
-        }
-        return [];
-      });
-    request = attempt;
-    cache.set(slug, request);
-  }
-  return request;
-}
+export const loadCues = (slug: string): Promise<Array<TranscriptCue>> =>
+  loadFile<TranscriptCue>(path(slug)).then(inOrder, () => []);
 
 /** The index of the line being spoken at `time` (binary search). */
 export function cueIndexAt(cues: Array<TranscriptCue>, time: number) {

@@ -63,6 +63,8 @@ export default function PlayToggle({
   const label = labelFor(playing);
   const own = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
+    // Hydrating doesn't correct an attribute the server left out.
+    own.current?.toggleAttribute('data-buffering', buffering);
     if (buffering && own.current && 'IntersectionObserver' in window) {
       return watchOnScreen(own.current);
     }

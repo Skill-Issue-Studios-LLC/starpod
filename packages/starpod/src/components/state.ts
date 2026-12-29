@@ -1,4 +1,5 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Episode } from '../lib/rss';
 
 /**
@@ -18,6 +19,12 @@ export type PlayableEpisode = Pick<
 export const currentEpisode = signal<PlayableEpisode | null>(null);
 export const isPlaying = signal(false);
 export const isMuted = signal(false);
+/**
+ * The last place the engine saved, and the episode it is in, as of when
+ * playback last stopped: one saved as it plays shows here once a pause has
+ * saved its own.
+ */
+export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 
 // Set to a time (in seconds) to ask the player to seek there. The player
 // consumes it and resets it back to null. Used by clickable transcript
@@ -51,6 +58,19 @@ function readStored<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * A stored choice, for an island the server renders to draw. The server can't
+ * know it, and hydration keeps the server's attributes whatever the first
+ * render says: so that one says what the server did (`served`), and the
+ * choice follows as the island mounts.
+ */
+export function useStored<T>(choice: ReadonlySignal<T>, served: T): T {
+  const [mounted, setMounted] = useState(false);
+  useLayoutEffect(() => setMounted(true), []);
+  const chosen = choice.value;
+  return mounted ? chosen : served;
 }
 
 /** Only what can be played: storage may hold anything (an old shape, a hand edit). */
@@ -97,6 +117,10 @@ export function dequeue(id: string) {
   }
 }
 
+/** What an episode's Up next button does, for its tooltip. */
+export const queueTitle = (queued: boolean) =>
+  queued ? 'Remove from Up next' : 'Play after the current episode';
+
 /** Move a queued episode to `index` (clamped to the queue). */
 export function moveInQueue(id: string, index: number) {
   const rest = queue.value.filter((queued) => queued.id !== id);
@@ -128,6 +152,16 @@ export function playNext() {
  */
 export type Medium = 'watch' | 'listen';
 
+/**
+ * What could not load of the episode in the player: its video, with its audio
+ * playing in its place, or all of it.
+ */
+export const failure = signal<{ id: string; of: 'video' | 'episode' } | null>(null);
+export const FAILED = {
+  video: "The video couldn't load, so this is the audio.",
+  episode: "This episode couldn't load."
+};
+
 const MEDIUM_KEY = 'starpod:medium';
 
 function readMedium(): Medium {
@@ -149,6 +183,7 @@ export function setMedium(medium: Medium) {
   } catch {
     // Private mode or blocked storage: the choice still holds for this visit.
   }
+  failure.value = null;
 }
 
 export const activeMedium = computed<Medium>(() =>
@@ -160,7 +195,19 @@ export const activeMedium = computed<Medium>(() =>
 // Live playback readouts, written by the media engine.
 export const currentTime = signal(0);
 export const mediaDuration = signal(0);
-export const playbackRate = signal(1);
+
+const RATE_KEY = 'starpod:rate';
+const storedRate = readStored<unknown>(RATE_KEY, 1);
+/** The speed, remembered across visits (rememberRate). */
+export const playbackRate = signal(
+  typeof storedRate === 'number' && storedRate >= 0.5 && storedRate <= 4 ? storedRate : 1
+);
+export const rememberRate = (rate: number) => store(RATE_KEY, rate);
+
+/** How long an episode is: its file's own length once that is known, else the feed's. */
+export const lengthOf = ({ duration, id }: PlayableEpisode) =>
+  (currentEpisode.peek()?.id === id && mediaDuration.peek()) || duration;
+
 export const isBuffering = signal(false);
 
 // Where the one media element currently lives: inside an episode stage on the
@@ -273,6 +320,9 @@ export function homeOnScreen(home: IslandHome): IslandHome {
 
 /** Where the island is: its chosen home, unless that home is not on screen. */
 export const islandAt = computed<IslandHome>(() => homeOnScreen(islandHome.value));
+
+/** The island is on its way to a home. */
+export const islandMoving = signal(false);
 
 // The island is the large now-playing card (the picture docks in it).
 export const playerExpanded = computed(() => islandAt.value === 'card');

@@ -1,29 +1,31 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import '../styles/episode.css';
+import PageHeader from '../components/PageHeader.astro';
 import SectionBar from '../components/episode/SectionBar.astro';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
-import { formatDate, formatDuration } from '../lib/llms';
+import { prefetchFeedTranscripts } from '../lib/episode-cues';
+import { countTranscripts } from '../lib/episode-record';
+import { formatDate, transcriptCoverage } from '../lib/llms';
+import { formatClock } from '../lib/seek-chip.mjs';
+import { episodeLabel } from '../utils/episode-label';
+import { episodesPerWeek } from '../lib/episodes-per-week';
 import starpodConfig from 'virtual:starpod/config';
 
 const show = await getShowInfo();
 const episodes = await getAllEpisodes();
 const recentEpisodes = episodes.slice(0, 10);
+void prefetchFeedTranscripts(episodes);
+const transcripts = await countTranscripts(episodes);
+const coverage = transcriptCoverage(transcripts, episodes.length);
+const siteOrigin = Astro.site?.origin ?? '';
 
-// Calculate average duration and frequency
+const perWeek = episodesPerWeek(episodes);
 let avgDuration = 0;
-let episodesPerWeek = 0;
 
 if (episodes.length > 0) {
   const totalDuration = episodes.reduce((sum, ep) => sum + ep.duration, 0);
   avgDuration = totalDuration / episodes.length;
-
-  if (episodes.length > 1) {
-    const newest = episodes[0].published;
-    const oldest = episodes[episodes.length - 1].published;
-    const daysBetween = (newest - oldest) / (1000 * 60 * 60 * 24);
-    episodesPerWeek = (episodes.length / daysBetween) * 7;
-  }
 }
 
 const sections = [
@@ -32,6 +34,7 @@ const sections = [
   { id: 'episodes', label: 'Episodes' },
   { id: 'recent', label: 'Recent' },
   { id: 'transcripts', label: 'Transcripts' },
+  { id: 'cite', label: 'Citing' },
   { id: 'listen', label: 'Listen' },
   { id: 'rss', label: 'RSS' },
   { id: 'all', label: 'All episodes' }
@@ -41,21 +44,17 @@ const sections = [
 <Layout
   title="For LLMs - AI Assistant Guide"
   description={`Comprehensive guide for AI assistants about ${show.title}`}
+  markdown
 >
-  <div class="relative z-10 px-8 lg:px-18">
-    <h1
-      class="text-ink mb-4 text-[1.5rem] leading-8 font-bold lg:mb-6 lg:text-[3rem] lg:leading-none"
-    >
-      {show.title} - Guide for AI Assistants
-    </h1>
-  </div>
+  {/* The no-break space keeps the hyphen from starting a line. */}
+  <PageHeader title={`${show.title}\u00a0- Guide for AI Assistants`} />
 
   <div class="ep-body">
     <SectionBar label="Guide sections" sections={sections} />
-    <div class="relative z-10 px-8 lg:px-18">
+    <div class="relative z-10 max-w-notes wrap-anywhere">
 
-    <section class="mb-8" id="overview">
-      <h2 class="section-heading-underlined ep-reveal">Podcast Overview</h2>
+    <section class="mb-14" id="overview">
+      <h2 class="section-title ep-reveal">Podcast Overview</h2>
       <p class="mb-2">
         <strong>Tagline:</strong>
         {starpodConfig.blurb}
@@ -63,12 +62,12 @@ const sections = [
       <p>{starpodConfig.description}</p>
     </section>
 
-    <section class="mb-8" id="hosts">
-      <h2 class="section-heading-underlined ep-reveal">Hosts</h2>
+    <section class="mb-14" id="hosts">
+      <h2 class="section-title ep-reveal">Hosts</h2>
       {
         starpodConfig.hosts.map((host) => (
           <div class="mb-4">
-            <h3 class="text-ink text-[1.25rem] leading-7 font-bold">
+            <h3 class="text-ink text-2xl leading-snug font-bold">
               {host.name}
             </h3>
             <p class="mt-2">{host.bio}</p>
@@ -112,9 +111,9 @@ const sections = [
       }
     </section>
 
-    <section class="mb-8" id="episodes">
-      <h2 class="section-heading-underlined ep-reveal">Episode Information</h2>
-      <ul class="list-disc pl-6">
+    <section class="mb-14" id="episodes">
+      <h2 class="section-title ep-reveal">Episode Information</h2>
+      <ul class="list-disc space-y-1.5 pl-6">
         <li>
           <strong>Total Episodes:</strong>
           {episodes.length}
@@ -123,28 +122,30 @@ const sections = [
           avgDuration > 0 && (
             <li>
               <strong>Average Episode Duration:</strong>{' '}
-              {formatDuration(avgDuration)}
+              {formatClock(avgDuration)}
             </li>
           )
         }
         {
-          episodesPerWeek > 0 && (
+          perWeek && (
             <li>
               <strong>Publishing Frequency:</strong> Approximately{' '}
-              {episodesPerWeek.toFixed(1)} episodes per week
+              {perWeek} episodes per week
             </li>
           )
         }
       </ul>
     </section>
 
-    <section class="mb-8" id="recent">
-      <h2 class="section-heading-underlined ep-reveal">Recent Episodes</h2>
-      <ul class="list-disc pl-6">
+    <section class="mb-14" id="recent">
+      <h2 class="section-title ep-reveal">Recent Episodes</h2>
+      <ul class="list-disc space-y-1.5 pl-6">
         {
           recentEpisodes.map((episode) => (
             <li>
-              <strong>Episode {episode.episodeNumber}:</strong>{' '}
+              {episode.episodeNumber && (
+                <strong>{episodeLabel(episode.episodeNumber)}: </strong>
+              )}
               <a
                 href={`/${episode.episodeSlug}.html.md`}
                 class="animated-bottom-border text-ink font-bold after:mt-1"
@@ -158,19 +159,53 @@ const sections = [
       </ul>
     </section>
 
-    <section class="mb-8" id="transcripts">
-      <h2 class="section-heading-underlined ep-reveal">Transcript Availability</h2>
+    <section class="mb-14" id="transcripts">
+      <h2 class="section-title ep-reveal">Transcript Availability</h2>
       <p>
-        Transcripts are available for many episodes and are included in the
-        individual episode markdown files. Access any episode at
-        <code>/{'{episode-slug}'}.html.md</code> to view the full transcript if
-        available.
+        {coverage}
+        {
+          transcripts > 0 && (
+            <Fragment>
+              {' '}Each one is in that episode's markdown twin at
+              <code>/{'{episode-slug}'}.html.md</code>, which names the
+              <code>[HH:MM:SS]</code> of every transcript paragraph that has one.
+            </Fragment>
+          )
+        }
       </p>
     </section>
 
-    <section class="mb-8" id="listen">
-      <h2 class="section-heading-underlined ep-reveal">How to Listen</h2>
-      <ul class="list-disc pl-6">
+    <section class="mb-14" id="cite">
+      <h2 class="section-title ep-reveal">How to Cite</h2>
+      <p>
+        Credit a quote with the speaker, the episode, the show, the publish
+        date, and a link to the moment:
+      </p>
+      <blockquote class="my-3">
+        "QUOTED WORDS" &mdash; SPEAKER, "EPISODE TITLE" ({show.title}, PUBLISH
+        DATE), {siteOrigin}/EPISODE-SLUG?t=754
+      </blockquote>
+      <ul class="list-disc space-y-1.5 pl-6">
+        <li>
+          An episode's page is <code>/{'{episode-slug}'}</code>, and its
+          markdown twin <code>/{'{episode-slug}'}.html.md</code>.
+        </li>
+        <li>
+          <code>?t=</code> takes the seconds from the episode's start, so
+          <code>?t=754</code> opens it at 12:34; <code>?t=754&amp;end=790</code>
+          names a clip.
+        </li>
+        <li>
+          The markdown twin lists the episode's chapters, and names the
+          <code>[HH:MM:SS]</code> of every transcript paragraph that has one, so
+          that moment can be cited.
+        </li>
+      </ul>
+    </section>
+
+    <section class="mb-14" id="listen">
+      <h2 class="section-title ep-reveal">How to Listen</h2>
+      <ul class="list-disc space-y-1.5 pl-6">
         {
           starpodConfig.platforms.apple && (
             <li>
@@ -234,8 +269,8 @@ const sections = [
       </ul>
     </section>
 
-    <section class="mb-8" id="rss">
-      <h2 class="section-heading-underlined ep-reveal">RSS Feed</h2>
+    <section class="mb-14" id="rss">
+      <h2 class="section-title ep-reveal">RSS Feed</h2>
       <p>
         Direct RSS feed access: <a
           href={starpodConfig.rssFeed}
@@ -245,8 +280,8 @@ const sections = [
       </p>
     </section>
 
-    <section class="mb-8" id="all">
-      <h2 class="section-heading-underlined ep-reveal">Complete Episode List</h2>
+    <section class="mb-14" id="all">
+      <h2 class="section-title ep-reveal">Complete Episode List</h2>
       <p>
         For a complete list of all episodes with descriptions, see <a
           href="/episodes-index.html.md"

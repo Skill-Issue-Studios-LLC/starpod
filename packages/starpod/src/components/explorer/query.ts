@@ -4,9 +4,8 @@
  *
  * The hash is a contract other pages link into:
  * `/#q=<text>&kind=video|audio&guest=<person id>&year=<yyyy>&sort=newest|oldest|longest|shortest&view=grid|list`,
- * plus `progress=1` for episodes the visitor has started, and `open=<slug>`
- * for the episode in the close-up over that cut. Defaults are left out of
- * the URL. It is the hash, not the query, because Astro's router
+ * plus `progress=1` for episodes the visitor has started. Defaults are left
+ * out of the URL. It is the hash, not the query, because Astro's router
  * treats a change of hash alone as a move within the page (no fetch, no
  * swap, and Back and Forward step through it), and any change of query as
  * another page.
@@ -44,8 +43,7 @@ const KEYS = new Set([
   'year',
   'progress',
   'sort',
-  'view',
-  'open'
+  'view'
 ]);
 
 /**
@@ -82,14 +80,8 @@ export function parseState(hash: string): ExplorerState {
   };
 }
 
-/** The slug of the episode a hash opens in the close-up, or `''`. */
-export function parseOpen(hash: string): string {
-  return new URLSearchParams(hash.replace(/^#/, '')).get('open') ?? '';
-}
-
-/** The hash for a state, with an episode open over it if there is one:
- * `''` when everything is at its default. */
-export function toHash(state: ExplorerState, open = ''): string {
+/** The hash for a state: `''` when everything is at its default. */
+export function toHash(state: ExplorerState): string {
   const params = new URLSearchParams();
   if (state.q) {
     params.set('q', state.q);
@@ -111,9 +103,6 @@ export function toHash(state: ExplorerState, open = ''): string {
   }
   if (state.view !== 'grid') {
     params.set('view', state.view);
-  }
-  if (open) {
-    params.set('open', open);
   }
   const hash = params.toString();
   return hash ? `#${hash}` : '';
@@ -247,10 +236,8 @@ function compoundParts(raw: string): string[] {
 }
 
 /** Pagefind indexes a compound part of two or more bytes of UTF-8. */
-const longEnough = (part: string) =>
+export const longEnough = (part: string) =>
   part.length > 1 || part.charCodeAt(0) > 0x7f;
-
-const wordsCache = new Map<string, string[]>();
 
 /**
  * The words Pagefind 1.6 would index for a text, before stemming: each
@@ -258,14 +245,9 @@ const wordsCache = new Map<string, string[]>();
  * dropped ("Next.js" → "nextjs", "don't" → "dont"), and, for a word with
  * punctuation or a capital after its first letter, its parts of two or
  * more characters too ("Next.js" → "next", "js"; "EmberConf" → "ember",
- * "conf"; "vue3" → "vue"). All lowercased, diacritics folded. Remembered
- * per text, so the palette does not split every episode on every keystroke.
+ * "conf"; "vue3" → "vue"). All lowercased, diacritics folded.
  */
-export function searchWords(text: string): string[] {
-  const cached = wordsCache.get(text);
-  if (cached) {
-    return cached;
-  }
+export function splitWords(text: string): string[] {
   const words = new Set<string>();
   for (const raw of text.split(WHITESPACE)) {
     const whole = foldDiacritics(
@@ -285,12 +267,23 @@ export function searchWords(text: string): string[] {
       }
     }
   }
-  const result = [...words];
-  if (wordsCache.size > 5000) {
-    wordsCache.clear();
+  return [...words];
+}
+
+const wordsCache = new Map<string, string[]>();
+
+/** `splitWords`, remembered per text, so the palette does not split every
+ * episode on every keystroke. */
+export function searchWords(text: string): string[] {
+  let words = wordsCache.get(text);
+  if (!words) {
+    words = splitWords(text);
+    if (wordsCache.size > 5000) {
+      wordsCache.clear();
+    }
+    wordsCache.set(text, words);
   }
-  wordsCache.set(text, result);
-  return result;
+  return words;
 }
 
 /**

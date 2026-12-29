@@ -114,12 +114,22 @@ export const show = sqliteTable(
     claimToken: text('claim_token'),
     /** When its owner deleted it: nothing shows it from then on, and delete-show.ts removes what is left. */
     deletingAt: integer('deleting_at', { mode: 'timestamp_ms' }),
+    /**
+     * The Idempotency-Key of a site made without an account, scoped to the client it came
+     * from: a retry of a creation whose answer was lost finds the site it
+     * already made instead of making a second one. See agents.ts.
+     */
+    creationKey: text('creation_key'),
+    /** Who asked for it, as a keyed hash of their address: what the creation counts against. */
+    creationClient: text('creation_client'),
     ...timestamps
   },
   (table) => [
     uniqueIndex('show_claim_token_unique').on(table.claimToken),
+    uniqueIndex('show_creation_key_unique').on(table.creationKey),
     index('show_owner_id_created_at_idx').on(table.ownerId, table.createdAt),
-    index('show_created_by_idx').on(table.createdBy)
+    index('show_created_by_idx').on(table.createdBy),
+    index('show_creation_client_created_at_idx').on(table.creationClient, table.createdAt)
   ]
 );
 

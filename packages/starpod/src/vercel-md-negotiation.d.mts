@@ -1,5 +1,6 @@
-interface VercelRoute {
+export interface VercelRoute {
   src?: string;
+  caseSensitive?: boolean;
   dest?: string;
   headers?: Record<string, string>;
   status?: number;
@@ -17,11 +18,16 @@ interface VercelOutputConfig {
   [key: string]: unknown;
 }
 
-export function collectMarkdownPaths(staticDir: string): string[];
+export const escapeRegex: (value: string) => string;
 export function pagesToMarkdownPaths(pathnames: string[]): string[];
 export function buildNegotiationRoutes(mdPaths: string[]): NegotiationRoute[];
 export function patchConfig(
   config: VercelOutputConfig,
-  mdPaths: string[]
+  mdPaths: string[],
+  redirects?: VercelRoute[]
 ): { config: VercelOutputConfig; inserted: number };
-export function main(outputDir?: string, mdPaths?: string[] | null): void;
+export function main(
+  outputDir: string,
+  mdPaths: string[],
+  redirects?: VercelRoute[]
+): void;

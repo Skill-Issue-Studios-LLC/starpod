@@ -9,8 +9,10 @@ import { ArrowOutIcon, GithubIcon, LinkIcon, XIcon } from '../components/icons';
 import { matchNames } from '../lib/cast';
 import { optimizeImage } from '../lib/optimize-episode-image';
 import { peopleBySlug, photoOf } from '../lib/people';
+import { personHrefs } from '../lib/person-pages';
 import { fitWidth } from '../lib/remote-image';
 import { getAllEpisodes, getShowInfo, type Episode } from '../lib/rss';
+import { shortEpisodeLabel } from '../utils/episode-label';
 import starpodConfig from 'virtual:starpod/config';
 import LargePlatforms from 'virtual:starpod/components/LargePlatforms';
 
@@ -37,6 +39,7 @@ const everyone = [
     [...castBySlug.values()].flat().map((person) => [person.id, person])
   ).values()
 ];
+const hrefOf = await personHrefs();
 const show = await getShowInfo();
 const description = `Meet the hosts of ${show.title}: ${new Intl.ListFormat('en').format(hosts.map((host) => host.name))}. ${starpodConfig.blurb}`;
 const bySlug = new Map(
@@ -48,7 +51,7 @@ const bySlug = new Map(
 
 const tile = async (item: Episode) => ({
   href: `/${item.episodeSlug}`,
-  number: item.episodeNumber === 'Bonus' ? 'Bonus' : `Ep ${item.episodeNumber}`,
+  number: shortEpisodeLabel(item.episodeNumber),
   title: item.title,
   art:
     (await optimizeImage(item.episodeImage ?? show.image, {
@@ -145,7 +148,7 @@ const voiceName: Record<number, string> = {
 };
 ---
 
-<Layout description={description} title="About">
+<Layout description={description} markdown title="About">
   <div class="relative z-10">
     <PageHeader title="About the show">
       <p class="m-0">{starpodConfig.description}</p>
@@ -241,7 +244,7 @@ const voiceName: Record<number, string> = {
                     <a
                       aria-label={`All ${host.count} episodes with ${host.name}`}
                       class="ep-pill"
-                      href={`/#guest=${encodeURIComponent(host.id)}`}
+                      href={hrefOf(host.id)}
                     >
                       All {host.count}
                       <ArrowOutIcon size={14} />
@@ -254,7 +257,7 @@ const voiceName: Record<number, string> = {
                   <a
                     aria-label={`All ${host.count} episodes with ${host.name}`}
                     class="ep-pill"
-                    href={`/#guest=${encodeURIComponent(host.id)}`}
+                    href={hrefOf(host.id)}
                   >
                     All {host.count}
                     <ArrowOutIcon size={14} />

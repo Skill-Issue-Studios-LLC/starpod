@@ -44,6 +44,40 @@ test('a failure is named as one, and keeps the message and the place', async ({ 
   await expect(send(page)).toBeFocused();
 });
 
+test('a server that never answers is given up on, and the message can be sent again', async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => timeout(ms / 50);
+  });
+  const sent = await open(page, { status: 200, json: { message: 'Thanks!' } });
+  await page.route('**/api/contact', () => new Promise(() => {}), { times: 1 });
+  await fill(page, 'Hello!');
+  await send(page).press('Enter');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Sending timed out');
+  await expect(alert).not.toContainText('not sent');
+  await expect(page.getByLabel('Name')).toHaveValue('Test Person');
+  await expect(page.getByLabel('Email')).toHaveValue('test@example.com');
+  await expect(page.getByLabel('Message')).toHaveValue('Hello!');
+  await expect(send(page)).toBeFocused();
+
+  await send(page).press('Enter');
+  await expect(page.getByText('Message sent')).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
+test('a delivery the server could not confirm is not called unsent', async ({ page }) => {
+  await open(page, { status: 504, json: { error: { message: 'It may not have arrived' } } });
+  await fill(page, 'Hello!');
+  await send(page).press('Enter');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Sending timed out');
+  await expect(alert).not.toContainText('not sent');
+  await expect(page.getByLabel('Message')).toHaveValue('Hello!');
+});
+
 test('a message of only spaces is not sent', async ({ page }) => {
   const sent = await open(page, { status: 200, json: { message: 'Thanks!' } });
   await fill(page, '  \n ');

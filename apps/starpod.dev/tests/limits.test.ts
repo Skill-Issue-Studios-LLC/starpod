@@ -154,6 +154,39 @@ describe('deleted shows', () => {
   });
 });
 
+describe('updates from the feed', () => {
+  test('ten production builds in a day, whatever started them, and previews don’t count', async () => {
+    const show = await makeShow('live', 'ada', paid);
+    await previews('live', 15);
+    await previews('live', 1, 25 * 60, 'ready', 'production');
+    await previews('live', 1, 23 * 60, 'ready', 'production');
+    await previews('live', 8, 5, 'ready', 'production');
+    expect(await limits.canUpdate(ada, show, NOW)).toEqual({ ok: true });
+    await previews('live', 1, 5, 'ready', 'production');
+    expect(await limits.canUpdate(ada, show, NOW)).toEqual({
+      ok: false,
+      message: 'Your site has been built 10 times today. Try again in about 60 minutes. New episodes still appear on their own.',
+      retryAfterSeconds: 60 * 60
+    });
+    expect(await limits.canUpdate(staff, show, NOW)).toEqual({ ok: true });
+    // Publish may go past ten: it waits until fewer than ten are left, not for the first to pass.
+    await previews('live', 2, 5, 'ready', 'production');
+    expect(await limits.canUpdate(ada, show, NOW)).toMatchObject({ ok: false, retryAfterSeconds: (24 * 60 - 5) * 60 });
+    // Another show has its own.
+    expect(await limits.canUpdate(ada, await makeShow('second', 'ada', paid), NOW)).toEqual({ ok: true });
+  });
+
+  test('one waits for a build under way, but not for one that finished with nobody watching', async () => {
+    const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
+    const show = await makeShow('busy', 'ada', paid);
+    await previews('busy', 1, 1, 'building', 'production');
+    expect(await limits.canUpdate(ada, show, NOW)).toMatchObject({ ok: false, message: expect.stringContaining('already being built') });
+    status.mockResolvedValue({ state: 'ready', url: 'https://done.example' });
+    expect(await limits.canUpdate(ada, show, NOW)).toEqual({ ok: true });
+    status.mockRestore();
+  });
+});
+
 describe('previews', () => {
   test('a show builds one at a time, paid or not', async () => {
     const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
@@ -286,7 +319,7 @@ describe('previews', () => {
     const late = { state: 'building', id: 'dpl_late', target: 'preview', startedAt: new Date(NOW).toISOString() } as const;
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
-    await store.saveDeployment('midway', { state: 'error', id: started.reserved, target: 'preview', message: 'm' });
+    await store.moveDeployment(started.reserved, 'error', { state: 'error', id: started.reserved, target: 'preview', message: 'm' });
     expect(await store.recordSubmitted('midway', started.reserved, late)).toBe(false);
     expect(await store.getDeployment('dpl_late')).toBeUndefined();
     expect(await store.getDeployment(started.reserved)).toMatchObject({ state: 'error' });
@@ -313,7 +346,7 @@ describe('previews', () => {
     const status = vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'building' });
     expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new', state: 'building' });
     // Its own build still, once it has been saved again and a newer one is out.
-    await store.saveDeployment('followed', { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
+    await store.moveDeployment('dpl_new', 'building', { state: 'building', id: 'dpl_new', target: 'preview', startedAt: new Date(NOW).toISOString() });
     await store.saveDeployment('followed', { state: 'building', id: 'dpl_newer', target: 'preview', startedAt: new Date(NOW + 1).toISOString() });
     expect(await (await ask(started.reserved)).json()).toMatchObject({ id: 'dpl_new' });
     expect((await ask('dpl_other')).status).toBe(404);

@@ -5,7 +5,7 @@ test('a payment nobody confirms is looked for a while, then the page says what t
   const slug = `fixture-wait-${Date.now()}`;
   await signIn(page, `wait-${Date.now()}@example.com`);
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await page.getByLabel('Your site’s address').fill(slug);
   await expect(page.getByText('Available.')).toBeVisible();
