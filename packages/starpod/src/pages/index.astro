@@ -14,7 +14,7 @@ const sponsor = await getShowSponsor();
 const { cards, people, years } = await loadArchive(episodes, show);
 ---
 
-<Layout title={show.title}>
+<Layout markdown title={show.title}>
   <h1 class="sr-only">{show.title}</h1>
   {cards[0] && <Hero card={cards[0]} show={show} />}
   {

@@ -4,7 +4,9 @@ import '../styles/episode.css';
 import PageHeader from '../components/PageHeader.astro';
 import SectionBar from '../components/episode/SectionBar.astro';
 import { getAllEpisodes, getShowInfo } from '../lib/rss';
-import { formatDate } from '../lib/llms';
+import { prefetchFeedTranscripts } from '../lib/episode-cues';
+import { countTranscripts } from '../lib/episode-record';
+import { formatDate, transcriptCoverage } from '../lib/llms';
 import { formatClock } from '../lib/seek-chip.mjs';
 import { episodeLabel } from '../utils/episode-label';
 import { episodesPerWeek } from '../lib/episodes-per-week';
@@ -13,6 +15,9 @@ import starpodConfig from 'virtual:starpod/config';
 const show = await getShowInfo();
 const episodes = await getAllEpisodes();
 const recentEpisodes = episodes.slice(0, 10);
+void prefetchFeedTranscripts(episodes);
+const coverage = transcriptCoverage(await countTranscripts(episodes), episodes.length);
+const siteOrigin = Astro.site?.origin ?? '';
 
 const perWeek = episodesPerWeek(episodes);
 let avgDuration = 0;
@@ -28,6 +33,7 @@ const sections = [
   { id: 'episodes', label: 'Episodes' },
   { id: 'recent', label: 'Recent' },
   { id: 'transcripts', label: 'Transcripts' },
+  { id: 'cite', label: 'Citing' },
   { id: 'listen', label: 'Listen' },
   { id: 'rss', label: 'RSS' },
   { id: 'all', label: 'All episodes' }
@@ -37,6 +43,7 @@ const sections = [
 <Layout
   title="For LLMs - AI Assistant Guide"
   description={`Comprehensive guide for AI assistants about ${show.title}`}
+  markdown
 >
   {/* The no-break space keeps the hyphen from starting a line. */}
   <PageHeader title={`${show.title}\u00a0- Guide for AI Assistants`} />
@@ -154,11 +161,37 @@ const sections = [
     <section class="mb-14" id="transcripts">
       <h2 class="section-title ep-reveal">Transcript Availability</h2>
       <p>
-        Transcripts are available for many episodes and are included in the
-        individual episode markdown files. Access any episode at
-        <code>/{'{episode-slug}'}.html.md</code> to view the full transcript if
-        available.
+        {coverage} Each one is in that episode's markdown twin at
+        <code>/{'{episode-slug}'}.html.md</code>, with the
+        <code>[HH:MM:SS]</code> every paragraph is spoken at.
       </p>
+    </section>
+
+    <section class="mb-14" id="cite">
+      <h2 class="section-title ep-reveal">How to Cite</h2>
+      <p>
+        Credit a quote with the speaker, the episode, the show, the publish
+        date, and a link to the moment:
+      </p>
+      <blockquote class="my-3">
+        "QUOTED WORDS" &mdash; SPEAKER, "EPISODE TITLE" ({show.title}, PUBLISH
+        DATE), {siteOrigin}/EPISODE-SLUG?t=754
+      </blockquote>
+      <ul class="list-disc space-y-1.5 pl-6">
+        <li>
+          An episode's page is <code>/{'{episode-slug}'}</code>, and its
+          markdown twin <code>/{'{episode-slug}'}.html.md</code>.
+        </li>
+        <li>
+          <code>?t=</code> takes the seconds from the episode's start, so
+          <code>?t=754</code> opens it at 12:34; <code>?t=754&amp;end=790</code>
+          names a clip.
+        </li>
+        <li>
+          The markdown twin lists the episode's chapters, so any moment of it
+          can be cited.
+        </li>
+      </ul>
     </section>
 
     <section class="mb-14" id="listen">

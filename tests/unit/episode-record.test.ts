@@ -45,6 +45,6 @@ it('reads afresh for each request in dev', async () => {
   vi.stubGlobal('fetch', vi.fn(up));
   expect(await episodeRecord(episode)).toMatchObject({
     people,
-    transcript: { from: 'feed', text: 'Hello there.' }
+    transcript: { from: 'feed', text: '[00:00:01] Hello there.' }
   });
 });

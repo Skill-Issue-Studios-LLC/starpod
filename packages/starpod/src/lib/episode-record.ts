@@ -38,3 +38,14 @@ export function episodeRecord(episode: Episode): Promise<EpisodeRecord> {
   }
   return record;
 }
+
+/**
+ * How many of the episodes have a transcript, so the site can say so instead
+ * of guessing. Server-only.
+ */
+export async function countTranscripts(
+  episodes: Array<Episode>
+): Promise<number> {
+  const records = await Promise.all(episodes.map(episodeRecord));
+  return records.filter(({ transcript }) => transcript).length;
+}

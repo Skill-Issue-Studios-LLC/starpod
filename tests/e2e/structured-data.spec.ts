@@ -161,3 +161,59 @@ test('the sitemap lists episodes by slug with their dates', async ({
   );
   expect(sitemap).not.toMatch(/<loc>[^<]*\/(?:\d+|Bonus)<\/loc>/);
 });
+
+test('the show says what the feed says it is, and nothing more', async ({ page }) => {
+  const [series] = ofType(await structuredData(page, '/'), 'PodcastSeries');
+
+  expect(series).toMatchObject({
+    inLanguage: show.language,
+    genre: show.categories
+  });
+  // The tagline is not a thing the show is about.
+  expect(series).not.toHaveProperty('about');
+});
+
+test('the site is one website, about the show', async ({ page }) => {
+  for (const path of ['/', featured.hero.path]) {
+    const items = await structuredData(page, path);
+    const [site] = ofType(items, 'WebSite');
+    const [series] = ofType(items, 'PodcastSeries');
+
+    expect(site).toMatchObject({
+      '@id': `${SITE}/#website`,
+      url: `${SITE}/`,
+      name: show.title,
+      inLanguage: show.language,
+      about: { '@id': series['@id'] }
+    });
+  }
+});
+
+test("an episode's audio is audio, so a reader knows what to transcribe", async ({
+  page
+}) => {
+  const [episode] = ofType(
+    await structuredData(page, featured.markdownAndFeed.path),
+    'PodcastEpisode'
+  );
+
+  expect(episode.associatedMedia).toMatchObject({ '@type': 'AudioObject' });
+  expect(episode).toHaveProperty('inLanguage', show.language);
+});
+
+test('a guest has the same id on their own page and on an episode', async ({
+  page
+}) => {
+  const { path } = featured.ethics;
+  const [episode] = ofType(await structuredData(page, path), 'PodcastEpisode');
+  const credited = (episode.contributor as Array<{ '@id'?: string; name: string }>).find(
+    ({ name }) => name === guests.casey.name
+  )!;
+  const [profile] = ofType(
+    await structuredData(page, new URL(credited['@id']!).pathname),
+    'ProfilePage'
+  );
+
+  expect(credited['@id']).toBeTruthy();
+  expect((profile.mainEntity as { '@id': string })['@id']).toBe(credited['@id']);
+});

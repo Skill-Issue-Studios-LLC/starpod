@@ -5,6 +5,8 @@
 <link>https://fixture.starpod.dev</link>
 <description>The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.</description>
 <language>en</language>
+<itunes:category text="Technology"/>
+<itunes:category text="Society &amp; Culture"><itunes:category text="Personal Journals"/></itunes:category>
 <itunes:image href="https://art.fixture.example/show.jpg"/>
 <podcast:funding url="https://example.com/support?from=feed&amp;tier=1">Support The Fixture Show</podcast:funding>
 <image><url>https://art.fixture.example/show.jpg</url><title>The Fixture Show</title><link>https://fixture.starpod.dev</link></image>

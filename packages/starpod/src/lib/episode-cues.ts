@@ -1,7 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 
 import { getRssCues, parseMarkdownCues, type TranscriptCue } from './cues';
-import { cleanTranscript } from './llms';
+import { cleanTranscript, tidyMarkdown } from './llms';
 import type { Episode } from './rss';
 import {
   getRssTranscriptParagraphs,
@@ -57,17 +57,18 @@ const loadTranscripts = () =>
  * URL slug (`my-bonus-episode.md`). A bonus episode only has the slug: the
  * number a feed gives one is often that of the episode it goes with.
  * Undefined when there is none, or it has no words, only timestamps, so the
- * feed's stands in.
+ * feed's stands in. Its text keeps the times, which a reader cites by.
  */
 const siteTranscript = (entries: Array<TranscriptEntry>, episode: Episode) => {
   const entry = pick(entries, episode);
-  const text = entry?.body && cleanTranscript(entry.body);
-  return entry && text ? { entry, text } : undefined;
+  const words = entry?.body && cleanTranscript(entry.body);
+  return entry && words ? { entry, text: tidyMarkdown(entry.body!) } : undefined;
 };
 
 /**
  * An episode's transcript, from the site's markdown or else the feed, with
- * its `text` as plain markdown without timestamps.
+ * its `text` as plain markdown whose paragraphs open with the `[HH:MM:SS]`
+ * they are spoken at.
  */
 export type EpisodeTranscript = { text: string } & (
   | { from: 'site'; entry: TranscriptEntry }

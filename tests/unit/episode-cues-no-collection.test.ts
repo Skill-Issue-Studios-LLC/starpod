@@ -45,7 +45,7 @@ it("uses the feed's transcripts on a site with no transcripts collection", async
   ]);
   expect(await getEpisodeTranscript(episode)).toMatchObject({
     from: 'feed',
-    text: 'From the feed.'
+    text: '[00:00:01] From the feed.'
   });
   // Astro warns on every read of a missing collection; a build reads it once.
   expect(warn).toHaveBeenCalledOnce();

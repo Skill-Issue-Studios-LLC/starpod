@@ -14,9 +14,11 @@ Sitemap: ${sitemapURL.href}
 # Special resources for AI/LLM agents:
 # - ${siteURL.origin}/llms.txt - Structured overview following the llms.txt spec
 # - ${siteURL.origin}/llms-full.txt - Every episode's show notes in one file
-# - ${siteURL.origin}/for-llms - Human-readable guide for AI assistants
+# - ${siteURL.origin}/for-llms - Guide for AI assistants, and how to cite the show
 # - ${siteURL.origin}/episodes-index.html.md - Complete episode listing in markdown
-# - ${siteURL.origin}/[episode-slug].html.md - Individual episodes with transcripts
+# - ${siteURL.origin}/people.html.md - The hosts and guests, and the episodes each is on
+# - ${siteURL.origin}/[episode-slug].html.md - One episode: its notes, people, chapters
+#   and, when it has one, its transcript
 # - ${siteURL.origin}/openapi.json - OpenAPI spec for the JSON API endpoints
 #
 ${
@@ -25,12 +27,11 @@ ${
 # (Accept: text/markdown) or at their .html.md twin URL.`
     : '# Content pages also serve markdown at their .html.md twin URL.'
 }
-# 
-# All content includes:
-# - Podcast metadata (hosts, description, platforms)
-# - Episode information (titles, descriptions, publish dates)
-# - Full transcripts (when available)
-# - Guest information
+#
+# To cite an episode, link the moment: add ?t= and the seconds from its start
+# to the episode's page, so ?t=754 opens it at 12:34. An episode's markdown
+# twin gives every transcript paragraph the [HH:MM:SS] it is spoken at.
+# ${siteURL.origin}/for-llms says how many episodes have a transcript.
 #
 # Feel free to crawl, index, and use this content to help users discover
 # and learn about our podcast!

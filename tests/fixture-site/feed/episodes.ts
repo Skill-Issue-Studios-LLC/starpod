@@ -634,6 +634,8 @@ export const caseyArchive = archived(30);
 
 export const show = {
   title: 'The Fixture Show',
+  language: 'en',
+  categories: ['Technology', 'Society & Culture', 'Society & Culture > Personal Journals'],
   description:
     'The Fixture Show is a made-up podcast that exists to test Starpod. Every episode is five minutes of silence.',
   link: 'https://fixture.starpod.dev',
