@@ -25,7 +25,8 @@ import {
 // One show's whole life, because every build is a real one on Vercel: one
 // preview and one production build, plus two static pages (the project's
 // placeholder and the offline page). A new check belongs on those; a new show
-// costs its own, as the host's second one does: nothing waits for its builds.
+// costs its own, as the host's second one does: a preview, which has to finish
+// before it can be paid for, and a production build, which nothing waits for.
 //
 // The rebuilds when a domain goes live or is removed on a published site send
 // the same production build again, so tests/domains.test.ts covers them. The
@@ -69,7 +70,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   browser,
   baseURL
 }) => {
-  test.setTimeout(2 * BUILD_MS + 20 * 60_000);
+  test.setTimeout(3 * BUILD_MS + 20 * 60_000);
   const { slug, projectName, email: builderEmail } = await createShow(builder, 'show');
   const { id: showId } = await storedPlan(slug);
 
@@ -237,7 +238,8 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   const second = await test.step('the host pays for a second show, and keeps both', async () => {
     await host.goto('/app/new');
     const { slug: secondSlug } = await onboard(host, 'show2');
-    await host.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+    // Shown once the first preview is built.
+    await host.getByRole('button', { name: 'Start Standard — $19/mo' }).click({ timeout: BUILD_MS });
     await payWithTestCard(host);
     await expect(host).toHaveURL(new RegExp(`/app/${secondSlug}`), { timeout: 60_000 });
     await expect.poll(async () => (await storedPlan(secondSlug)).state, { timeout: 2 * 60_000 }).toBe('active');
