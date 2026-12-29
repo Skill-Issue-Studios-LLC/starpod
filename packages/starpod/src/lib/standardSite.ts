@@ -62,7 +62,7 @@ const DocumentRecordSchema = pipe(
     uri: pipe(
       string(),
       regex(
-        /^at:\/\/did:[^/]+\/[^/]+\/[^/]+$/,
+        /^at:\/\/did:[a-z]+:[^/]+\/[^/]+\/[^/]+$/,
         'Expected at://<did>/<collection>/<rkey>'
       )
     ),

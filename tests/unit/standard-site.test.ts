@@ -127,6 +127,11 @@ describe('published documents', () => {
       { uri: uri('bad').replace(DID, 'not-a-did'), value: { path: '/bad' } },
       ['at://not-a-did/', '<did>']
     ],
+    [
+      'a uri with half a DID',
+      { uri: uri('bad').replace(DID, 'did:plc'), value: { path: '/bad' } },
+      ['at://did:plc/', '<did>']
+    ],
     ['nothing in it', null, ['records.1 on page 1', 'Object']]
   ])('are kept when another has %s', async (_, bad, named) => {
     expect(
