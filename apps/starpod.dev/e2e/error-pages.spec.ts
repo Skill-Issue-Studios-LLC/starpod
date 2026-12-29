@@ -8,6 +8,10 @@ test('a sign-in email that can’t be sent keeps the address, and says to try ag
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Email me a link' }).click();
   await expect(page.getByText('We could not send the email. Try again in a minute.')).toBeVisible();
+  // The address is fine, so the field says what happened without calling it invalid.
+  const field = page.getByLabel('Email');
+  await expect(field).toHaveAccessibleDescription('We could not send the email. Try again in a minute.');
+  await expect(field).not.toHaveAttribute('aria-invalid');
   await expect(page.getByLabel('Email')).toHaveValue(email);
   await shot(page, 'sign-in-unsent');
 });
