@@ -82,7 +82,10 @@ async function report(
   for (const violation of violations) {
     for (const node of violation.nodes) {
       const where = node.target.join(' ');
-      if (violation.id === 'color-contrast' && !(await stands(page, where))) {
+      if (
+        violation.id === 'color-contrast' &&
+        ((await comingUp(page, where)) || !(await stands(page, where)))
+      ) {
         continue;
       }
       lines.push(
@@ -94,6 +97,17 @@ async function report(
   }
   return lines;
 }
+
+/**
+ * Is this a live script line other than the current one? Those are faded on
+ * purpose, to show what is coming, and the same words are in the transcript
+ * further down the page, whose contrast is checked.
+ */
+const comingUp = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => !!el.closest(".script-line:not([data-d='0'])"));
 
 /** Does this one element still fail on contrast once it is on screen? */
 async function stands(page: Page, selector: string) {

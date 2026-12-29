@@ -299,7 +299,7 @@ Cool violet-gray neutrals carrying two rationed accents: Iris (violet) owns the 
 ### Named Rules
 **The One Face Per Voice Rule.** In the script and the cast, voice 0 is condensed Archivo in the voice-0 color, voice 1 is Young Serif in the voice-1 color and right-aligned, and further voices or unattributed captions are Familjen in ink. A voice face always identifies a speaker.
 
-**The Volume Rule.** Size, width and the script's own mask carry distance from the live line; they are set by the engine's `data-d` attribute and never by hand. Opacity only softens, never below 0.9, because text no one can read is text no one can use.
+**The Volume Rule.** Size, width, and opacity carry distance from the live line. They are set by the engine's `data-d` attribute and never by hand.
 
 **The Wide Zero Rule.** Measures are set in `ch`, the width of a zero, and Familjen's zero is wide: a line holds about 1.33 characters per `ch`. 56ch is the longest measure for prose, about 75 characters. The transcript's 74ch takes in its 8rem gutter.
 
