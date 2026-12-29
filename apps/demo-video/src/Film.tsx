@@ -19,8 +19,8 @@ function Themes() {
     <Sheet
       {...PAGE}
       poses={[
-        { t: 0, x: 720, y: 450, s: 1.12, rx: 14, ry: -22, rz: 3, dx: 170, dy: -120 },
-        { t: 4, x: 720, y: 450, s: 0.98, rx: 6, ry: 12, rz: -1, dx: 90, dy: -112 }
+        { t: 0, x: 720, y: 450, s: 1.1, rx: 6, ry: -9, rz: 0.8, dx: 120, dy: -112 },
+        { t: 4, x: 720, y: 450, s: 1.01, rx: 3.5, ry: -4, rz: 0.2, dx: 80, dy: -108 }
       ]}
       lens={{ light: 2600 }}
     >
@@ -28,7 +28,7 @@ function Themes() {
         const at = 0.1 + i * 1;
         const k = i === 0 ? 1 : interpolate(t, [at - 0.1, at + 0.5], [0, 1], { ...clamp, easing: glide });
         if (k === 0) return null;
-        const edge = k * 130 - 15;
+        const edge = k * 150 - 20;
         return (
           <div key={look} style={{ position: 'absolute', inset: 0 }}>
             <Img
@@ -83,8 +83,8 @@ function Wall() {
       height={height}
       radius={0}
       poses={[
-        { t: 0, x, y, s: 1.1, rx: 6, ry: -8, rz: 1 },
-        { t: 3.4, x: width / 2, y: height / 2 + 40, s: 0.34, rx: 34, ry: 0, rz: -14 }
+        { t: 0, x, y, s: 1.1, rx: 3, ry: -4 },
+        { t: 3.4, x: width / 2, y: height / 2 + 40, s: 0.36, rx: 16, ry: -3, rz: -5 }
       ]}
       lens={{ light: 5600 }}
     >
@@ -118,8 +118,8 @@ export function Phone() {
   const t = useSeconds();
   const screen = useScreenSeconds();
   const { width, height } = useVideoConfig();
-  const turn = interpolate(t, [0, 3], [-34, 16], { ...clamp, easing: glide });
-  const s = interpolate(t, [0, 3], [1.62, 1.14], { ...clamp, easing: glide }) * (height > width ? 1.35 : 1);
+  const turn = interpolate(t, [0, 3], [-22, -8], { ...clamp, easing: glide });
+  const s = interpolate(t, [0, 3], [1.36, 1.14], { ...clamp, easing: glide }) * (height > width ? 1.35 : 1);
   const times = clips.phone.recording.times;
   const index = times.findLastIndex((time) => time <= 0.5 + screen * 1.5);
   // The body is a stack of slices, so it has a side when it turns.
@@ -132,7 +132,7 @@ export function Phone() {
             ...PHONE,
             position: 'relative',
             transformStyle: 'preserve-3d',
-            transform: `translate(${width > height ? 300 : 0}px, ${interpolate(t, [0, 3], [110, 0], { ...clamp, easing: glide })}px) rotateX(8deg) rotateY(${turn}deg) rotateZ(${turn * -0.16}deg) scale(${s})`
+            transform: `translate(${width > height ? 300 : 0}px, ${interpolate(t, [0, 3], [60, 0], { ...clamp, easing: glide })}px) rotateX(4deg) rotateY(${turn}deg) rotateZ(${turn * -0.08}deg) scale(${s})`
           }}
         >
           {Array.from({ length: slices }, (_, i) => (
@@ -211,7 +211,8 @@ const still = (pose: Omit<Pose, 't'>, by: Partial<Pose>, seconds: number): Pose[
   { t: seconds, ...pose, ...by }
 ];
 
-// Each shot runs until the next begins.
+// Each shot runs until the next begins. The page always leans the same way, by
+// a few degrees, and straightens as a shot settles.
 const SHOTS: Scene[] = [
   // The play button fills, a click, and the episode comes alive.
   {
@@ -221,12 +222,11 @@ const SHOTS: Scene[] = [
         clip={clips.play}
         pace={[[0, 0.25], [1.5, 1.5], [5, 5]]}
         poses={[
-          { t: 0, x: 400, y: 268, s: 5, rx: 20, ry: -28, rz: 5 },
-          { t: 1.5, x: 392, y: 262, s: 4.5, rx: 17, ry: -24, rz: 4 },
-          { t: 3.6, x: 590, y: 232, s: 1.95, rx: 5, ry: -9, rz: 1 },
-          { t: 5, x: 600, y: 236, s: 1.86, rx: 4, ry: -6, rz: 0.5 }
+          { t: 0, x: 400, y: 268, s: 5, rx: 7, ry: -11, rz: 1 },
+          { t: 1.5, x: 394, y: 264, s: 4.6, rx: 6, ry: -9.5, rz: 0.8 },
+          { t: 3.6, x: 590, y: 232, s: 1.95, rx: 2, ry: -3.5 }
         ]}
-        lens={{ sharp: 300, blur: 9, light: 1150 }}
+        lens={{ sharp: 340, blur: 6, light: 1150 }}
       />
     )
   },
@@ -238,12 +238,11 @@ const SHOTS: Scene[] = [
         clip={clips.play}
         pace={[[0, 3.5], [3, 6.5]]}
         pointer={false}
-        move="steady"
         poses={[
-          { t: 0, x: 1050, y: 372, s: 4.3, rx: 30, ry: -30, rz: 9 },
-          { t: 2.5, x: 1190, y: 430, s: 3.9, rx: 24, ry: -20, rz: 6 }
+          { t: 0, x: 1080, y: 372, s: 3.7, rx: 9, ry: -11, rz: 1.5 },
+          { t: 2.5, x: 1170, y: 420, s: 3.4, rx: 7, ry: -8, rz: 1 }
         ]}
-        lens={{ sharp: 170, blur: 14, light: 560 }}
+        lens={{ sharp: 230, blur: 8, light: 640 }}
       />
     )
   },
@@ -255,12 +254,11 @@ const SHOTS: Scene[] = [
         clip={clips.play}
         pace={[[0, 6], [4, 10]]}
         pointer={false}
-        move="steady"
         poses={[
-          { t: 0, x: 1100, y: 395, s: 2.5, rx: 24, ry: 24, rz: -7 },
-          { t: 4, x: 1120, y: 405, s: 2.2, rx: 14, ry: 13, rz: -3 }
+          { t: 0, x: 1090, y: 392, s: 2.45, rx: 6, ry: -7, rz: 0.6 },
+          { t: 4, x: 1100, y: 400, s: 2.15, rx: 3, ry: -3 }
         ]}
-        lens={{ sharp: 250, blur: 11, light: 820 }}
+        lens={{ sharp: 320, blur: 6, light: 860 }}
       />
     )
   },
@@ -281,11 +279,11 @@ const SHOTS: Scene[] = [
         clip={clips.studio}
         pace={[[0, 0.3], [1.9, 1.75], [2.5, 2.4], [3, 2.75]]}
         poses={[
-          { t: 0, x: 560, y: 312, s: 3.3, rx: 22, ry: -26, rz: 5, dy: -60 },
-          { t: 1.5, x: 625, y: 322, s: 2.9, rx: 18, ry: -18, rz: 3, dy: -60 },
-          { t: 3, x: 710, y: 360, s: 2.4, rx: 12, ry: -8, rz: 1, dy: -80 }
+          { t: 0, x: 580, y: 312, s: 3.2, rx: 7, ry: -9, rz: 1, dy: -60 },
+          { t: 1.5, x: 630, y: 322, s: 2.85, rx: 5.5, ry: -7, rz: 0.7, dy: -60 },
+          { t: 3, x: 710, y: 355, s: 2.4, rx: 4, ry: -4.5, rz: 0.3, dy: -78 }
         ]}
-        lens={{ sharp: 330, blur: 9, light: 900 }}
+        lens={{ sharp: 380, blur: 6, light: 900 }}
       />
     )
   },
@@ -298,11 +296,12 @@ const SHOTS: Scene[] = [
         clip={clips.studio}
         pace={[[0, 3.83], [1.3, 5.12], [2.2, 6.01], [3, 6.11]]}
         poses={[
-          { t: 0, x: 610, y: 215, s: 2.7, rx: 16, ry: 20, rz: -4 },
-          { t: 1.3, x: 640, y: 235, s: 2.5, rx: 12, ry: 14, rz: -3 },
-          { t: 2.4, x: 720, y: 430, s: 2.3, rx: 16, ry: -4, rz: 0, dy: -110 }
+          { t: 0, x: 625, y: 218, s: 2.65, rx: 5, ry: -7, rz: 0.5 },
+          { t: 1.3, x: 645, y: 240, s: 2.5, rx: 4.5, ry: -5.5, rz: 0.4 },
+          { t: 2.4, x: 716, y: 420, s: 2.3, rx: 4, ry: -4, rz: 0.2, dy: -108 },
+          { t: 3, x: 720, y: 430, s: 2.27, rx: 4, ry: -3.5, rz: 0.2, dy: -110 }
         ]}
-        lens={{ sharp: 380, blur: 8, light: 900 }}
+        lens={{ sharp: 420, blur: 5, light: 900 }}
       />
     )
   },
@@ -316,10 +315,10 @@ const SHOTS: Scene[] = [
         pace={[[0, 0.8], [3, 3.7]]}
         pointer={false}
         poses={[
-          { t: 0, x: 820, y: 420, s: 1.18, rx: 38, ry: 0, rz: -10 },
-          { t: 3, x: 860, y: 520, s: 1.72, rx: 50, ry: 4, rz: -22 }
+          { t: 0, x: 820, y: 420, s: 1.22, rx: 24, rz: -4 },
+          { t: 3, x: 850, y: 500, s: 1.5, rx: 28, rz: -7 }
         ]}
-        lens={{ sharp: 560, blur: 8, light: 1500 }}
+        lens={{ sharp: 620, blur: 6, light: 1500 }}
       />
     )
   },
@@ -331,11 +330,11 @@ const SHOTS: Scene[] = [
         clip={clips.filter}
         pace={[[0, 0.92], [2.2, 2.75], [3, 3.3]]}
         poses={[
-          { t: 0, x: 620, y: 130, s: 2.5, rx: 14, ry: -18, rz: 3 },
-          { t: 0.9, x: 760, y: 330, s: 1.5, rx: 10, ry: -10, rz: 1.5 },
-          { t: 3, x: 800, y: 420, s: 1.34, rx: 7, ry: 5, rz: 0 }
+          { t: 0, x: 640, y: 130, s: 2.4, rx: 5, ry: -7, rz: 0.5 },
+          { t: 0.9, x: 760, y: 320, s: 1.55, rx: 4, ry: -5, rz: 0.3 },
+          { t: 3, x: 800, y: 420, s: 1.36, rx: 2.5, ry: -2.5 }
         ]}
-        lens={{ sharp: 640, blur: 7, light: 1500 }}
+        lens={{ sharp: 700, blur: 5, light: 1500 }}
       />
     )
   },
@@ -348,13 +347,13 @@ const SHOTS: Scene[] = [
         clip={clips.search}
         pace={[[0, 0.4], [0.5, 1.1], [1.6, 2.1], [2.4, 2.8], [3.2, 4.02], [4, 4.12]]}
         poses={[
-          { t: 0, x: 720, y: 330, s: 1.25, rx: 16, ry: 14, rz: -3 },
-          { t: 1, x: 610, y: 150, s: 2.9, rx: 20, ry: 20, rz: -5, dy: -90 },
-          { t: 1.9, x: 640, y: 170, s: 2.7, rx: 18, ry: 16, rz: -4, dy: -90 },
-          { t: 3.1, x: 700, y: 315, s: 2.45, rx: 14, ry: 9, rz: -2, dy: -60 },
-          { t: 4, x: 706, y: 315, s: 2.55, rx: 13, ry: 8, rz: -2, dy: -60 }
+          { t: 0, x: 720, y: 330, s: 1.3, rx: 3, ry: -4 },
+          { t: 1, x: 620, y: 155, s: 2.7, rx: 5.5, ry: -6.5, rz: 0.5, dy: -90 },
+          { t: 1.9, x: 640, y: 175, s: 2.65, rx: 5.5, ry: -6, rz: 0.5, dy: -88 },
+          { t: 3.1, x: 698, y: 312, s: 2.45, rx: 4.5, ry: -4.5, rz: 0.3, dy: -62 },
+          { t: 4, x: 704, y: 315, s: 2.5, rx: 4, ry: -4, rz: 0.3, dy: -60 }
         ]}
-        lens={{ sharp: 330, blur: 9, light: 900 }}
+        lens={{ sharp: 380, blur: 6, light: 900 }}
       />
     )
   },
@@ -368,11 +367,11 @@ const SHOTS: Scene[] = [
         pace={[[0, 7.75], [4, 11.75]]}
         pointer={false}
         poses={[
-          { t: 0, x: 600, y: 210, s: 2.5, rx: 12, ry: -20, rz: 3 },
-          { t: 2.2, x: 850, y: 300, s: 1.62, rx: 8, ry: -4, rz: 0.5 },
-          { t: 4, x: 880, y: 310, s: 1.54, rx: 6, ry: 4, rz: 0 }
+          { t: 0, x: 620, y: 210, s: 2.4, rx: 5, ry: -8, rz: 0.6 },
+          { t: 2.2, x: 850, y: 300, s: 1.6, rx: 3, ry: -4, rz: 0.2 },
+          { t: 4, x: 875, y: 310, s: 1.54, rx: 2, ry: -2.5 }
         ]}
-        lens={{ sharp: 620, blur: 7, light: 1300 }}
+        lens={{ sharp: 680, blur: 5, light: 1300 }}
       />
     )
   },
@@ -386,13 +385,14 @@ const SHOTS: Scene[] = [
         clip={clips.dock}
         pace={[[0, 0.95], [0.5, 1.4], [0.65, 1.47], [1.75, 1.9], [2.6, 3.2], [5, 6.4]]}
         poses={[
-          { t: 0, x: 560, y: 300, s: 1.62, rx: 10, ry: 15, rz: -2 },
-          { t: 0.6, x: 700, y: 430, s: 1.18, rx: 11, ry: 9, rz: -1 },
-          { t: 1.5, x: 790, y: 470, s: 1.22, rx: 11, ry: -2, rz: 0 },
-          { t: 2.5, x: 1180, y: 640, s: 1.96, rx: 13, ry: -13, rz: 3 },
-          { t: 4.5, x: 800, y: 460, s: 1.22, rx: 8, ry: -5, rz: 1 }
+          { t: 0, x: 580, y: 300, s: 1.58, rx: 4, ry: -6, rz: 0.4 },
+          { t: 0.6, x: 700, y: 430, s: 1.2, rx: 4, ry: -5, rz: 0.3 },
+          { t: 1.5, x: 800, y: 475, s: 1.24, rx: 4, ry: -5, rz: 0.3 },
+          { t: 2.5, x: 1040, y: 610, s: 1.75, rx: 5, ry: -7, rz: 0.6 },
+          { t: 4.4, x: 800, y: 460, s: 1.24, rx: 3, ry: -3, rz: 0.1 },
+          { t: 5, x: 796, y: 456, s: 1.23, rx: 3, ry: -2.7, rz: 0.1 }
         ]}
-        lens={{ sharp: 640, blur: 7, light: 1500 }}
+        lens={{ sharp: 700, blur: 5, light: 1500 }}
       />
     )
   },
@@ -404,9 +404,8 @@ const SHOTS: Scene[] = [
       <Shot
         clip={clips.chapters}
         pace={[[0, 0.72], [2, 2.72]]}
-        poses={still({ x: 560, y: 180, s: 2.25, rx: 18, ry: 24, rz: -5 }, { x: 600, s: 2.05, ry: 14 }, 2)}
-        move="steady"
-        lens={{ sharp: 300, blur: 9, light: 900 }}
+        poses={still({ x: 580, y: 180, s: 2.2, rx: 5.5, ry: -7, rz: 0.6 }, { x: 605, s: 2.05, ry: -4.5 }, 2)}
+        lens={{ sharp: 360, blur: 6, light: 900 }}
       />
     )
   },
@@ -419,11 +418,11 @@ const SHOTS: Scene[] = [
         clip={clips.people}
         pace={[[0, 0.35], [0.85, 1.72], [1.3, 2.2], [2, 2.9]]}
         poses={[
-          { t: 0, x: 900, y: 420, s: 1.7, rx: 30, ry: -16, rz: 7 },
-          { t: 0.9, x: 860, y: 380, s: 1.6, rx: 22, ry: -12, rz: 5 },
-          { t: 2, x: 700, y: 200, s: 1.75, rx: 10, ry: -10, rz: 2 }
+          { t: 0, x: 860, y: 420, s: 1.65, rx: 9, ry: -7, rz: 1 },
+          { t: 0.9, x: 840, y: 380, s: 1.58, rx: 7, ry: -6, rz: 0.8 },
+          { t: 2, x: 700, y: 210, s: 1.72, rx: 4, ry: -4, rz: 0.4 }
         ]}
-        lens={{ sharp: 640, blur: 7, light: 1500 }}
+        lens={{ sharp: 700, blur: 5, light: 1500 }}
       />
     )
   },
@@ -435,8 +434,8 @@ const SHOTS: Scene[] = [
       <Shot
         clip={clips.listen}
         pace={[[0, 0.6], [2, 2.6]]}
-        poses={still({ x: 590, y: 400, s: 1.7, rx: 14, ry: 20, rz: -4 }, { y: 330, s: 1.62, ry: 8, rz: -1 }, 2)}
-        lens={{ sharp: 520, blur: 8, light: 1200 }}
+        poses={still({ x: 600, y: 390, s: 1.7, rx: 5, ry: -6, rz: 0.4 }, { y: 340, s: 1.62, ry: -3.5, rz: 0.1 }, 2)}
+        lens={{ sharp: 580, blur: 5, light: 1200 }}
       />
     )
   },

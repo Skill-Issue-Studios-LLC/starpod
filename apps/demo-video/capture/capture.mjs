@@ -17,6 +17,8 @@ const MAIL = fileURLToPath(new URL('../../starpod.dev/.data/mail.json', import.m
 const EPISODE = '/bot-vs-dot-the-ai-agent-wars-begin';
 // "But yes, this is Whiskey Web and Whatnot", then at 72.3s "Yo, yo, I'm here."
 const LINE = 65.9;
+// "I'd rather it be 200 small PRs that I can understand"
+const QUOTE = 1207;
 
 const DESK = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 4, isMobile: true, hasTouch: true };
@@ -28,6 +30,12 @@ const THEMES = [
   { name: 'mint', accent: 165, mode: 'light' },
   { name: 'rose', accent: 355, mode: 'dark' }
 ];
+
+/** The straight screenshots go beside the finished images. */
+const SHOTS = fileURLToPath(new URL('../out/screens/', import.meta.url));
+/** 16:9, as Astro's theme pages show, and 4:3 for BetaList. */
+const WIDE = { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 };
+const FOUR_BY_THREE = { viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 };
 
 mkdirSync(OUT, { recursive: true });
 
@@ -44,10 +52,12 @@ const stagePlay = '.stage[data-variant="page"] .stage-play';
 /** Has the episode's video at `at` seconds, at its sharpest, paused or playing. */
 async function cue(page, at, { playing = false } = {}) {
   await page.locator(stagePlay).click();
-  await page.waitForFunction((media) => document.querySelector(media)?.currentTime > 0, media, { timeout: 30_000 });
-  await page.waitForTimeout(2500);
+  // Sharp before the seek too: a far one can leave the player on a soft picture.
+  const sharp = () => page.waitForFunction((media) => document.querySelector(media)?.videoWidth >= 1920, media, { timeout: 45_000 });
+  await sharp();
+  await page.waitForTimeout(1000);
   await page.evaluate(([media, at]) => (document.querySelector(media).currentTime = at), [media, at - (playing ? 0 : 0.2)]);
-  await page.waitForFunction((media) => document.querySelector(media).videoWidth >= 1920, media, { timeout: 30_000 });
+  await sharp();
   await page.waitForTimeout(1500);
   await page.evaluate(
     ([media, at, playing]) => {
@@ -61,6 +71,70 @@ async function cue(page, at, { playing = false } = {}) {
 }
 
 const mediaTime = (page) => page.evaluate((media) => document.querySelector(media).currentTime, media);
+
+/** Studio's first page, for someone new. */
+async function signIn(open, options) {
+  const page = await open(STUDIO + '/sign-in', options);
+  const email = `film-${Date.now()}@example.com`;
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+  const link = () => (existsSync(MAIL) ? JSON.parse(readFileSync(MAIL, 'utf8'))[email] : undefined);
+  while (!link()) await page.waitForTimeout(200);
+  await page.goto(link());
+  await page.waitForTimeout(2500);
+  return page;
+}
+
+/**
+ * The pages as they are, straight on: what a theme gallery or a directory
+ * asks for. Each is one screen of the site in one window size.
+ */
+const screens = {
+  async home(open, size) {
+    const page = await open(SITE + '/', size);
+    await page.waitForTimeout(2500);
+    return page;
+  },
+  async episode(open, size) {
+    const page = await open(SITE + EPISODE, size);
+    await cue(page, QUOTE);
+    await page.locator(stagePlay).click();
+    await page.mouse.move(700, size.viewport.height - 20);
+    await page.waitForTimeout(3500);
+    return page;
+  },
+  async archive(open, size) {
+    const page = await open(SITE + '/', size);
+    const heading = page.getByRole('heading', { name: /All episodes/ });
+    await heading.evaluate((it) => scrollTo(0, it.getBoundingClientRect().top + scrollY - 44));
+    await page.waitForTimeout(2500);
+    return page;
+  },
+  async search(open, size) {
+    const page = await open(SITE + '/', size);
+    await page.keyboard.press('Meta+k');
+    await page.waitForTimeout(700);
+    await page.keyboard.type('margarita', { delay: 60 });
+    await page.getByRole('option').filter({ hasText: 'Bot vs Dot' }).first().waitFor();
+    await page.waitForTimeout(1500);
+    return page;
+  },
+  async people(open, size) {
+    const page = await open(SITE + '/people', size);
+    await page.waitForTimeout(2500);
+    return page;
+  },
+  async studio(open, size) {
+    const page = await signIn(open, size);
+    await page.getByLabel('Your show’s name or link').fill('Whiskey Web and Whatnot');
+    await page.getByRole('button', { name: 'Find my show' }).click();
+    await page.getByRole('button', { name: /Whiskey Web and Whatnot/ }).click();
+    await page.getByRole('button', { name: 'Create my site' }).waitFor();
+    await page.waitForTimeout(2500);
+    return page;
+  }
+};
 
 const clips = {
   // The hook and the transcript: the play button fills, the episode plays,
@@ -140,11 +214,27 @@ const clips = {
     for (const { name, accent, mode } of THEMES) {
       const page = await open(SITE + EPISODE, { colorScheme: mode });
       await page.addStyleTag({ content: themeCss({ accent, mode }) });
-      await cue(page, 85);
+      await cue(page, QUOTE);
       await page.mouse.move(700, 700);
       await page.waitForTimeout(3000);
       await page.screenshot({ path: `${OUT}themes/${name}.jpg`, type: 'jpeg', quality: 94 });
       await page.context().close();
+    }
+  },
+
+  async screens({ open }) {
+    mkdirSync(SHOTS, { recursive: true });
+    for (const [shape, size] of Object.entries({ wide: WIDE, '4x3': FOUR_BY_THREE })) {
+      await Promise.all(
+        Object.entries(screens).map(async ([name, show]) => {
+          // Studio is always dark.
+          for (const colorScheme of name === 'studio' ? ['dark'] : ['dark', 'light']) {
+            const page = await show(open, { ...size, colorScheme });
+            await page.screenshot({ path: `${SHOTS}${shape}-${name}-${colorScheme}.png` });
+            await page.context().close();
+          }
+        })
+      );
     }
   },
 
@@ -232,15 +322,7 @@ const clips = {
 
   // Studio: a show's name in, its site out.
   async studio({ open }) {
-    const page = await open(STUDIO + '/sign-in');
-    const email = `film-${Date.now()}@example.com`;
-    await page.getByLabel('Email').fill(email);
-    await page.getByRole('button', { name: 'Email me a link' }).click();
-    await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-    const link = () => (existsSync(MAIL) ? JSON.parse(readFileSync(MAIL, 'utf8'))[email] : undefined);
-    while (!link()) await page.waitForTimeout(200);
-    await page.goto(link());
-    await page.waitForTimeout(2500);
+    const page = await signIn(open);
     const rec = new Recorder(page, 'studio', OUT);
     rec.pointer = { x: 1000, y: 760 };
     const field = page.getByLabel('Your show’s name or link');

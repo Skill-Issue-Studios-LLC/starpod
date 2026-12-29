@@ -1,6 +1,8 @@
-// Cuts everything the launch posts need from out/film-1440p.mp4 and out/icon.png.
-// Usage: node cuts.mjs, after `pnpm film` and `pnpm stills`.
+// Cuts everything the launch posts need from out/film-1440p.mp4, out/icon.png
+// and the straight screenshots in out/screens.
+// Usage: node cuts.mjs, after `pnpm film`, `pnpm stills` and `pnpm capture screens`.
 import { execFile } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -29,3 +31,18 @@ const cut = async ([name, parts]) => {
 
 await Promise.all([cut(['film', cuts.film]), (async () => { for (const entry of Object.entries(cuts).slice(1)) await cut(entry); })()]);
 for (const size of [240, 512]) await ffmpeg('-i', 'out/icon.png', '-vf', `scale=${size}:-1:flags=lanczos`, '-frames:v', '1', `out/icon-${size}.png`);
+
+// The set for Astro's theme page, at the size it holds, and BetaList's, which
+// takes no file over 3 MB.
+const sets = {
+  'astro-theme': ['wide-home-dark', 'wide-episode-dark', 'wide-archive-light', 'wide-search-light', 'wide-people-dark'],
+  betalist: ['4x3-studio-dark', '4x3-episode-dark', '4x3-search-light', '4x3-archive-dark', '4x3-home-light']
+};
+for (const [set, names] of Object.entries(sets)) {
+  mkdirSync(`out/${set}`, { recursive: true });
+  for (const [i, name] of names.entries()) {
+    const [shape, page] = name.split('-');
+    const size = shape === 'wide' ? '2560:1440' : '1600:1200';
+    await ffmpeg('-i', `out/screens/${name}.png`, '-vf', `scale=${size}:flags=lanczos`, '-frames:v', '1', `out/${set}/${i + 1}-${page}.png`);
+  }
+}

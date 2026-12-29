@@ -21,8 +21,10 @@ its launch, made from real recordings of both.
    to `out/film-1440p.mp4`. Both need `ffmpeg` on your `PATH`.
 5. `pnpm stills` renders the images to `out/`. Name some to render only those:
    `pnpm stills og icon`.
-6. `pnpm cuts` makes the 1080p film, the 17 second teaser, two short clips and
-   the small icons from those.
+6. `pnpm capture screens` takes the straight screenshots, dark and light, into
+   `out/screens/`. Use these where a site asks for screenshots.
+7. `pnpm cuts` makes the 1080p film, the 17 second teaser, two short clips, the
+   small icons, and the screenshot sets for Astro's theme page and BetaList.
 
 `pnpm look` puts two frames of each second on one sheet, `out/look.jpg`, in a
 few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
@@ -36,7 +38,8 @@ few seconds. `pnpm look Film 10 24 32` looks closer, at 10 frames a second from
 - `src/Film.tsx` is the edit: a list of shots, each a clip, the pace it plays
   at, and the camera's poses over it. Cuts sit on a grid of half seconds, the
   music's beat.
-- `src/camera.tsx` is the camera: tilt, focus, light and the cursor.
+- `src/camera.tsx` is the camera: a slight lean, focus, light and the cursor. It
+  moves on one smooth curve through a shot's poses, with a little sway.
 - `film.mjs` draws four pictures for every frame and blends them, which gives
   motion blur.
 - `sound/score.mjs` synthesizes the music and the interface sounds, so there is

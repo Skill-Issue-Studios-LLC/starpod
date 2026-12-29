@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { AbsoluteFill, Img, interpolate, staticFile, useVideoConfig } from 'remotion';
 
-import { C, clamp, glide, settle, useScreenSeconds, useSeconds } from './look';
+import { C, clamp, settle, useScreenSeconds, useSeconds } from './look';
 
 /** What capture/recorder.mjs writes beside a clip's frames. */
 export type Recording = {
@@ -18,30 +18,52 @@ export type Clip = { name: string; recording: Recording };
 /**
  * Where the camera is at `t` seconds into the shot. `x`, `y` is the point of
  * the page at the center of the frame, `s` how close, `rx`, `ry`, `rz` how the
- * page tilts, and `dx`, `dy` moves that point off center, in frame pixels.
+ * page leans, and `dx`, `dy` moves that point off center, in frame pixels.
  */
 export type Pose = { t: number; x: number; y: number; s: number; rx?: number; ry?: number; rz?: number; dx?: number; dy?: number };
 
-/** A pose to the next, eased, or steady for a drift. */
-type Move = 'glide' | 'steady';
-
 const AXES = ['x', 'y', 's', 'rx', 'ry', 'rz', 'dx', 'dy'] as const;
 
-function poseAt(poses: Pose[], t: number, move: Move) {
+/**
+ * One smooth curve through every value: it slows for each without stopping,
+ * and never swings past one (a monotone cubic).
+ */
+function through(times: number[], values: number[], t: number) {
+  const last = times.length - 1;
+  if (last === 0 || t <= times[0]) return values[0];
+  if (t >= times[last]) return values[last];
+  const slope = (i: number) => (values[i + 1] - values[i]) / (times[i + 1] - times[i]);
+  const speed = (i: number) => {
+    // A shot is already moving when it cuts in, and still moving when it cuts out.
+    if (i === 0) return slope(0) * 0.5;
+    if (i === last) return slope(last - 1) * 0.5;
+    const [before, after] = [slope(i - 1), slope(i)];
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  };
+  const i = times.findLastIndex((time) => time <= t);
+  const span = times[i + 1] - times[i];
+  const k = (t - times[i]) / span;
+  return (
+    values[i] * (1 + 2 * k) * (1 - k) ** 2 +
+    speed(i) * span * k * (1 - k) ** 2 +
+    values[i + 1] * k * k * (3 - 2 * k) +
+    speed(i + 1) * span * k * k * (k - 1)
+  );
+}
+
+function poseAt(poses: Pose[], t: number) {
   const at = {} as Record<(typeof AXES)[number], number>;
+  const times = poses.map((pose) => pose.t);
   for (const axis of AXES) {
     const values = poses.map((pose) => pose[axis] ?? 0);
     // Distance is felt as a ratio, so zooms interpolate in logs.
-    const zoom = axis === 's';
-    const value =
-      poses.length === 1
-        ? values[0]
-        : interpolate(t, poses.map((pose) => pose.t), zoom ? values.map(Math.log) : values, {
-            ...clamp,
-            easing: move === 'glide' ? glide : undefined
-          });
-    at[axis] = zoom && poses.length > 1 ? Math.exp(value) : value;
+    at[axis] = axis === 's' ? Math.exp(through(times, values.map(Math.log), t)) : through(times, values, t);
   }
+  // The breath of a camera held by hand.
+  at.rx += 0.3 * Math.sin(t * 0.7);
+  at.ry += 0.45 * Math.sin(t * 0.9);
+  at.dx += 5 * Math.sin(t * 0.6);
+  at.dy += 4 * Math.sin(t * 0.8);
   return at;
 }
 
@@ -51,7 +73,7 @@ const paced = (pace: Pace, t: number) =>
   interpolate(t, pace.map(([shot]) => shot), pace.map(([, clip]) => clip), { extrapolateLeft: 'extend', extrapolateRight: 'extend' });
 
 /** The last frame drawn by `t`. */
-function frameAt(times: number[], t: number) {
+export function frameAt(times: number[], t: number) {
   let low = 0;
   let high = times.length - 1;
   while (low < high) {
@@ -127,12 +149,11 @@ export type Lens = {
   light?: number;
 };
 
-/** A picture `width` by `height`, tilted in the dark and seen through a lens. */
+/** A picture `width` by `height`, leaning in the dark and seen through a lens. */
 export function Sheet({
   width,
   height,
   poses,
-  move = 'glide',
   lens = {},
   radius = 14,
   children,
@@ -141,7 +162,6 @@ export function Sheet({
   width: number;
   height: number;
   poses: Pose[];
-  move?: Move;
   lens?: Lens;
   radius?: number;
   children: ReactNode;
@@ -150,7 +170,7 @@ export function Sheet({
 }) {
   const t = useSeconds();
   const frame = useVideoConfig();
-  const pose = poseAt(poses, t, move);
+  const pose = poseAt(poses, t);
   const fit = frame.height > frame.width ? 0.86 : 1;
   const scale = pose.s * fit;
   const { sharp = 420, blur = 0, light = 1500 } = lens;
@@ -221,7 +241,6 @@ export function Shot({
   pointer?: boolean;
   radius?: number;
   poses: Pose[];
-  move?: Move;
   lens?: Lens;
 }) {
   const t = paced(pace, useScreenSeconds());
