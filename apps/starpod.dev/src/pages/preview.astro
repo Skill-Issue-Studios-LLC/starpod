@@ -1,0 +1,28 @@
+---
+// The one public page anybody can see their own show on, with no account.
+// Prerendered: the page itself is a static file on the CDN, and the only
+// thing that runs on a server is the feed read its island asks for.
+import ShowPreview from '../components/preview/ShowPreview';
+import Site from '../layouts/Site.astro';
+import { GO_LIVE } from '../lib/product';
+
+const title = 'Preview your podcast site';
+const description =
+  'See your show as a Starpod site before you sign up. Type your show’s name or paste its RSS feed, pick your colors, and look at a simplified preview. Free, no account.';
+const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/preview', Astro.site).href }];
+---
+
+<Site title={`${title} · Starpod`} description={description} schema={schema}>
+  <!-- A preview of somebody's show is theirs, not a page for an index: the
+       island sets this to noindex as soon as one is on screen. -->
+  <meta slot="head" name="robots" content="index,follow" />
+  <main id="main" tabindex="-1" class="relative px-6">
+    <div class="glow pointer-events-none absolute inset-x-0 top-0 h-[700px]" aria-hidden="true"></div>
+    <div class="relative">
+      <ShowPreview client:load />
+      <p class="mx-auto max-w-xl pb-16 text-center text-[14px] text-muted">
+        Setting your site up and previewing the real thing is free. {GO_LIVE}.
+      </p>
+    </div>
+  </main>
+</Site>

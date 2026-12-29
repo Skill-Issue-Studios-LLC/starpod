@@ -6,8 +6,9 @@
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted. Nobody
 // signs in for a site made without an account (today an agent's, agents.ts),
-// so those have caps of their own, counted per client address and across
-// every such caller, and kept apart from what signed-in people may build.
+// nor to preview a show on the public page (peek.ts), so those have caps of
+// their own, counted per client address and across every such caller, and
+// kept apart from what signed-in people may build and from each other.
 import {
   siteCountsForClient,
   countPreviews,
@@ -28,6 +29,7 @@ import { HOUSE_ACCOUNT, isHouseAccount } from './house-account';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
+import { isVisitor } from './visitor';
 
 /** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;
@@ -78,6 +80,19 @@ export {
   UNCLAIMED_SITE_DAYS,
   UNCLAIMED_SITES
 };
+
+// What a signed-out visitor may do on the preview page (/preview, peek.ts).
+// They create nothing: a preview is a feed read and some CSS, so these bound
+// reading, nothing else. Their own keys again, so a flood of visitors leaves
+// both signed-in people and agents with their allowances whole.
+/** Shows one client address may look up without signing in, an hour. */
+export const LOOKUPS_PER_VISITOR_PER_HOUR = 20;
+/** Shows every signed-out visitor together may look up an hour: the circuit breaker. */
+export const LOOKUPS_BY_VISITORS_PER_HOUR = 300;
+/** Questions to Apple an hour for every signed-out visitor together. */
+export const APPLE_ASKS_BY_VISITORS_PER_HOUR = 200;
+/** Questions to Apple a minute for every signed-out visitor together. */
+export const APPLE_ASKS_BY_VISITORS_PER_MINUTE = 10;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -216,14 +231,29 @@ export async function addShowWithoutAccount(
 }
 
 /**
+ * Whose allowance a lookup comes out of. A caller with no account is either
+ * an agent making a site or a visitor previewing one, and neither may spend
+ * the other's: `key` names the budget, and a visitor's is smaller because a
+ * preview is worth less than a site.
+ */
+const LOOKUP_BUDGETS = {
+  agent: { key: 'look', perClient: LOOKUPS_PER_CLIENT_PER_HOUR, all: LOOKUPS_PER_HOUR },
+  visitor: { key: 'peek', perClient: LOOKUPS_PER_VISITOR_PER_HOUR, all: LOOKUPS_BY_VISITORS_PER_HOUR }
+} as const;
+
+/** Which caller with no account is asking, for the lookup and Apple budgets. */
+export type Caller = keyof typeof LOOKUP_BUDGETS;
+
+/**
  * Whether this client may have a show looked up: a feed read, or a search at
  * Apple. Counted before anything leaves the machine, so nobody can make
  * Studio fetch addresses of their choosing without limit.
  */
-export async function canLookUpShow(client: string, now = Date.now()): Promise<Verdict> {
+export async function canLookUpShow(client: string, who: Caller = 'agent', now = Date.now()): Promise<Verdict> {
+  const budget = LOOKUP_BUDGETS[who];
   for (const { key, max } of [
-    { key: `look:${client}`, max: LOOKUPS_PER_CLIENT_PER_HOUR },
-    { key: 'look', max: LOOKUPS_PER_HOUR }
+    { key: `${budget.key}:${client}`, max: budget.perClient },
+    { key: budget.key, max: budget.all }
   ]) {
     const { count, endsAt } = await countUse(key, HOUR_MS, now);
     if (count > max) {
@@ -239,23 +269,36 @@ export async function canLookUpShow(client: string, now = Date.now()): Promise<V
 }
 
 /**
+ * Which keys and caps Apple's directory is asked under. Agents and visitors
+ * have their own, so their searches never use up what a signed-in account, or
+ * everyone, may ask.
+ */
+function appleBudget(accountId: string) {
+  if (isVisitor(accountId)) {
+    return [
+      { key: 'apple:visitor', windowMs: HOUR_MS, max: APPLE_ASKS_BY_VISITORS_PER_HOUR },
+      { key: 'apple:visitor:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_BY_VISITORS_PER_MINUTE }
+    ];
+  }
+  if (isHouseAccount(accountId)) {
+    return [
+      { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
+      { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
+    ];
+  }
+  return [
+    { key: `apple:${accountId}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
+    { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
+  ];
+}
+
+/**
  * Counts one question to Apple's directory for `account`, and says whether
  * it may be asked. An account past its own limit doesn't use up everyone's.
  */
 export async function canAskApple(account: Account, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
-  // Agents have their own keys, so their searches never use up what a
-  // signed-in account, or everyone, may ask.
-  const budget = isHouseAccount(account.id)
-    ? [
-        { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
-        { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
-      ]
-    : [
-        { key: `apple:${account.id}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
-        { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
-      ];
-  for (const { key, windowMs, max } of budget) {
+  for (const { key, windowMs, max } of appleBudget(account.id)) {
     const { count, endsAt } = await countUse(key, windowMs, now);
     if (count > max) {
       const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
