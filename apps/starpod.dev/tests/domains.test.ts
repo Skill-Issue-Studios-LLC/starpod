@@ -1708,8 +1708,9 @@ test('the TXT record sits right below the domain it proves', async () => {
 
 test('a domain the host had before proof was asked for needs none', async () => {
   const show = showFor('grandfathered', { state: 'trial' });
-  const projectId = await platform.platform.hosting.ensureProject('grandfathered', async () => true);
-  await store.saveShow({ ...show, projectId });
+  await store.saveShow(show);
+  const { projectOf } = await import('../src/server/publish');
+  const projectId = await projectOf(show);
   await store.addDomain('grandfathered', 'grandfathered.com', { state: 'awaiting_dns', records: [] });
   await platform.platform.hosting.addDomain(projectId, 'grandfathered.com');
   await platform.platform.hosting.addDomain(projectId, 'www.grandfathered.com', 'grandfathered.com');
