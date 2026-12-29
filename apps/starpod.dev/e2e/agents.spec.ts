@@ -10,7 +10,7 @@ let seq = 0;
 // creating sites are shared. Clearing the sites nobody claimed, as the hourly
 // pass does, gives each run its own allowance.
 test.beforeEach(async ({ page }) => {
-  expect((await page.request.delete('/api/dev/agents')).status()).toBe(200);
+  expect((await page.request.delete('/api/dev/unclaimed-sites')).status()).toBe(200);
 });
 
 /** One JSON-RPC call to /mcp, as a client that speaks Streamable HTTP does. */
@@ -51,8 +51,16 @@ test('an assistant builds a site and the podcaster takes it over', async ({ page
     'update_settings'
   ]);
 
+  // A key that is not a random UUID is refused, so nobody reaches a site by
+  // guessing one.
+  const guessable = await call(page, 'create_site', { show: feedUrl, slug, idempotencyKey: 'create-my-show' });
+  expect(guessable.failed).toBe(true);
+  expect(guessable.out.error.code).toBe('bad_request');
+  expect(guessable.out.error.message).toContain('UUID');
+
   // It makes the site from the show's public feed.
-  const made = await call(page, 'create_site', { show: feedUrl, slug, idempotencyKey: `e2e-${stamp}` });
+  const key = crypto.randomUUID();
+  const made = await call(page, 'create_site', { show: feedUrl, slug, idempotencyKey: key });
   expect(made.failed).toBe(false);
   expect(made.out.title).toBe('The Fixture Show');
   expect(made.out.address.slug).toBe(slug);
@@ -62,9 +70,13 @@ test('an assistant builds a site and the podcaster takes it over', async ({ page
   expect(made.out.claimUrl).toContain(`/claim/${token}`);
   expect(made.out.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}/);
 
-  // Sending the same key again does not make a second site.
-  const again = await call(page, 'create_site', { show: feedUrl, slug: `${slug}-two`, idempotencyKey: `e2e-${stamp}` });
+  // Sending the same key with the same request again does not make a second
+  // site; with a different show it is a different request, and the first
+  // site's token stays out of the answer.
+  const again = await call(page, 'create_site', { show: feedUrl, slug, idempotencyKey: key });
   expect(again.out.claimUrl).toBe(made.out.claimUrl);
+  const elsewhere = await call(page, 'create_site', { show: feedUrl, slug: `${slug}-two`, idempotencyKey: key });
+  expect(elsewhere.out.token).not.toBe(token);
 
   // It fills the site in, and the answer says what is left to do.
   const edited = await call(page, 'update_settings', { token, settings: { blurb: 'Five minutes of silence, weekly.' } });
@@ -117,7 +129,7 @@ test('the REST routes answer an agent the same way, and never from a cookie', as
   const slug = `agent-rest-${stamp}`;
 
   const created = await page.request.post('/api/v1/sites', {
-    headers: { 'content-type': 'application/json', 'idempotency-key': `rest-${stamp}` },
+    headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
     data: { show: feedUrl, slug }
   });
   expect(created.status()).toBe(201);
@@ -143,6 +155,14 @@ test('the REST routes answer an agent the same way, and never from a cookie', as
   expect(await refused.json()).toMatchObject({
     error: { code: 'invalid_settings', fields: [{ field: 'rssFeed' }] }
   });
+
+  // A body past the limit is turned away before it is stored.
+  const huge = await page.request.patch('/api/v1/site', {
+    headers: { authorization, 'content-type': 'application/json' },
+    data: { blurb: 'x'.repeat(200_000) }
+  });
+  expect(huge.status()).toBe(413);
+  expect(await huge.json()).toMatchObject({ error: { code: 'bad_request' } });
 
   // A token in the URL is not a credential.
   expect((await page.request.get(`/api/v1/site?token=${token}`)).status()).toBe(401);

@@ -92,12 +92,12 @@ export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
   payCheckout: allFake ? payFakeCheckout : undefined,
   revokedSubscriptions: allFake ? fakeRevoked : undefined,
-  /** Runs the hourly expiry pass as if every unclaimed agent site were already due. */
-  expireAgentSites: allFake
+  /** Runs the hourly expiry pass as if every unclaimed site were already due. */
+  expireUnclaimedSites: allFake
     ? async () => {
-        const { expireAgentSites } = await import('../expire-agent-sites');
-        const { AGENT_SITE_DAYS } = await import('../limits');
-        return expireAgentSites(Date.now() + AGENT_SITE_DAYS * 24 * 60 * 60 * 1000 + 1000);
+        const { expireUnclaimedSites } = await import('../expire-unclaimed-sites');
+        const { UNCLAIMED_SITE_DAYS } = await import('../limits');
+        return expireUnclaimedSites(Date.now() + UNCLAIMED_SITE_DAYS * 24 * 60 * 60 * 1000 + 1000);
       }
     : undefined
 };

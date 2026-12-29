@@ -4,7 +4,7 @@
 // document lists is what the valibot schemas take.
 import { CreateSiteSchema } from '../server/agents';
 import { PROBLEM_CODES, SETTINGS_FIELDS, SITE_FIELDS } from './agent-api';
-import { AGENT_SITE_DAYS, AGENT_SITES_PER_CLIENT_PER_DAY, AGENT_SITES_PER_CLIENT_PER_HOUR } from '../server/limits';
+import { UNCLAIMED_SITE_DAYS, SITES_PER_CLIENT_PER_DAY, SITES_PER_CLIENT_PER_HOUR } from '../server/limits';
 import { PRICE } from './product';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -31,7 +31,7 @@ export function openApi(origin: string): object {
       summary: 'Create a podcast website for someone from the RSS feed they already publish.',
       description:
         'An agent with no account creates a site, fills it in, builds a free preview, and hands the podcaster a claim ' +
-        `link. The site token the creation answers with is the only credential. An unclaimed site is removed after ${AGENT_SITE_DAYS} days. ` +
+        `link. The site token the creation answers with is the only credential. An unclaimed site is removed after ${UNCLAIMED_SITE_DAYS} days. ` +
         `An agent can never publish, pay, connect a domain or see an email address: the podcaster does that, from $${PRICE} a month.`
     },
     servers: [{ url: origin }],
@@ -43,26 +43,31 @@ export function openApi(origin: string): object {
           operationId: 'createSite',
           summary: 'Create a site for a show',
           description:
-            'Needs no token. Send an Idempotency-Key header: the same one again answers with the site it already made, ' +
-            `so a lost answer costs nothing. At most ${AGENT_SITES_PER_CLIENT_PER_HOUR} sites an hour and ` +
-            `${AGENT_SITES_PER_CLIENT_PER_DAY} a day from one address.`,
+            'Needs no token. Send a random UUID as the Idempotency-Key header: the same one with the same body again ' +
+            'within ten minutes answers with the site it already made, so a lost answer costs nothing. After that it is ' +
+            `refused and you start again with a new UUID. At most ${SITES_PER_CLIENT_PER_HOUR} sites an hour and ` +
+            `${SITES_PER_CLIENT_PER_DAY} a day from one address, which everyone using the same hosted assistant shares.`,
           security: [],
           parameters: [
             {
               name: 'Idempotency-Key',
               in: 'header',
               required: true,
-              description: 'Any id of your own for this creation. Send it again to retry.',
-              schema: { type: 'string', minLength: 1 }
+              description: 'A random UUID of your own for this creation. Send it again, with the same body, to retry.',
+              schema: { type: 'string', format: 'uuid' }
             }
           ],
           requestBody: { required: true, ...json(ref('CreateSite')) },
           responses: {
             '200': { description: 'More than one show answers to that name: pick one and call again.', ...json(ref('Matches')) },
             '201': { description: 'The site, with its token in `claimUrl`.', ...json(ref('Site')) },
-            '400': { description: 'The body could not be read, or the Idempotency-Key is missing.', ...json(ref('Problem')) },
-            '409': { description: 'That address is taken.', ...json(ref('Problem')) },
-            '422': { description: 'The feed could not be read, or there is no show by that name.', ...json(ref('Problem')) },
+            '400': { description: 'The body could not be read, or the Idempotency-Key is not a random UUID.', ...json(ref('Problem')) },
+            '409': { description: 'That Idempotency-Key was used more than ten minutes ago.', ...json(ref('Problem')) },
+            '422': {
+              description: 'The feed could not be read, that address is taken, or there is no show by that name.',
+              ...json(ref('Problem'))
+            },
+            '413': { description: 'The body is longer than the limit.', ...json(ref('Problem')) },
             '429': { description: 'A limit was reached.', ...json(ref('Problem')) }
           }
         }
@@ -84,7 +89,11 @@ export function openApi(origin: string): object {
           responses: {
             '200': { description: 'The site, with the settings as they are now.', ...json(ref('Site')) },
             '401': { description: 'No token, or one that no longer works.', ...json(ref('Problem')) },
-            '422': { description: 'Settings that would stop the site being published, named in `fields`.', ...json(ref('Problem')) }
+            '413': { description: 'The body is longer than the limit.', ...json(ref('Problem')) },
+            '422': {
+              description: 'Settings that would stop the site being published or are too big to store, named in `fields`.',
+              ...json(ref('Problem'))
+            }
           }
         }
       },

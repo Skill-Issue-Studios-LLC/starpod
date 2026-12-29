@@ -50,14 +50,55 @@ const unreadable = (detail: string): AgentProblem => ({
   message: `That request body could not be read: ${detail}`
 });
 
+/** The most a request body may be. A site's settings are small, and we store them. */
+export const BODY_MAX = 128 * 1024;
+
+const tooBig: AgentProblem = {
+  code: 'bad_request',
+  status: 413,
+  message: `That request body is longer than ${Math.floor(BODY_MAX / 1024)} KB. Send less.`
+};
+
+/**
+ * The body as text, or the problem to answer with. Counted as it arrives and
+ * dropped the moment it is over, so nothing unbounded is ever held.
+ */
+export async function text(request: Request, max = BODY_MAX): Promise<string | AgentProblem> {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > max) return tooBig;
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return tooBig;
+    }
+    parts.push(value);
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.length;
+  }
+  return new TextDecoder().decode(whole);
+}
+
 /** The JSON body as `schema` reads it, or the problem to answer with. */
 export async function body<S extends v.GenericSchema>(
   request: Request,
   schema: S
 ): Promise<v.InferOutput<S> | AgentProblem> {
+  const sent = await text(request);
+  if (isProblem(sent)) return sent;
   let json: unknown;
   try {
-    json = await request.json();
+    json = JSON.parse(sent);
   } catch {
     return unreadable('send JSON.');
   }

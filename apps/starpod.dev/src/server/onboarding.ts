@@ -1,8 +1,8 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { getShowBySlug, type AgentStamp } from './db/store';
+import { getShowBySlug, type Creation } from './db/store';
 import { draftFromFeed, findAppleId, findFeed, forgetStale } from './feed';
-import { addAgentShow, addShow, canAskApple, startPreview, type Account, type AgentRefusal, type Refusal } from './limits';
+import { addShowWithoutAccount, addShow, canAskApple, startPreview, type Account, type CreationRefusal, type Refusal } from './limits';
 import type { FeedSnapshot, Show } from './model';
 import { deployPreview } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
@@ -48,16 +48,16 @@ export async function suggestSlug(title: string): Promise<string> {
 
 /**
  * Creates the show on a trial with its settings drafted from the feed, unless
- * the account has its limit. With `agent`, it is a site an agent made for a
+ * the account has its limit. With `creation`, it is a site made for a show by
  * podcaster: it belongs to the house account, its claim link is out from the
- * start, and the agent caps apply in place of the trial one (limits.ts).
+ * a caller with no account, and those caps apply in place of the trial one (limits.ts).
  */
 export async function createShow(
   account: Account,
   slug: string,
   feed: FeedSnapshot,
-  agent?: AgentStamp
-): Promise<Show | Refusal | AgentRefusal> {
+  creation?: Creation
+): Promise<Show | Refusal | CreationRefusal> {
   const show: Show = {
     id: crypto.randomUUID(),
     ownerId: account.id,
@@ -67,10 +67,10 @@ export async function createShow(
     published: null,
     publication: null,
     projectId: null,
-    claimToken: agent?.claimToken ?? null,
+    claimToken: creation?.claimToken ?? null,
     plan: { state: 'trial' }
   };
-  const added = agent ? await addAgentShow(show, agent) : await addShow(account, show);
+  const added = creation ? await addShowWithoutAccount(show, creation) : await addShow(account, show);
   return added.ok ? show : added;
 }
 

@@ -18,6 +18,13 @@ export const ALL: APIRoute = async ({ request, url }) => {
       { status: 403 }
     );
   }
+  const { text } = await import('../server/agent-http');
+  const { isProblem } = await import('../lib/agent-api');
+  // Counted before the SDK sees it, so one call cannot send us a book.
+  const sent = await text(request);
+  if (isProblem(sent)) {
+    return Response.json({ jsonrpc: '2.0', error: { code: -32600, message: sent.message } }, { status: sent.status });
+  }
   const { mcpHandler } = await import('../server/mcp');
-  return mcpHandler(url.origin).fetch(request);
+  return mcpHandler(url.origin).fetch(new Request(request, { body: sent || null }));
 };

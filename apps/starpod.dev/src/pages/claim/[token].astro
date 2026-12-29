@@ -6,7 +6,7 @@ import Plain from '../../layouts/Plain.astro';
 import { auth } from '../../server/auth';
 import { expiresAt } from '../../server/agents';
 import { createdAtOf, deploymentsOf, getShowByClaimToken } from '../../server/db/store';
-import { isAgentAccount } from '../../server/house-account';
+import { isHouseAccount } from '../../server/house-account';
 import { refreshDeployment } from '../../server/publish';
 
 export const prerender = false;
@@ -29,7 +29,7 @@ const src = preview?.state === 'ready' ? (/^https?:/.test(preview.url) ? preview
 const host = src ? new URL(src).host : null;
 // A site an AI assistant or tool made, which the show's own people never
 // asked for: the page says so, and when it goes if nobody claims it.
-const madeByAgent = show ? isAgentAccount(show.ownerId) : false;
+const madeByAgent = show ? isHouseAccount(show.ownerId) : false;
 const made = madeByAgent ? await createdAtOf(show!.id) : undefined;
 const goes = made
   ? expiresAt(made).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })

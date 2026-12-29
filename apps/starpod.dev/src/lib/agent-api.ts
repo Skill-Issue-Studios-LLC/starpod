@@ -14,6 +14,7 @@ export type AgentProblem = {
     | 'not_found'
     | 'address_taken'
     | 'feed_unreadable'
+    | 'duplicate_request'
     | 'rate_limited'
     | 'unavailable';
   message: string;
@@ -64,12 +65,13 @@ export const SITE_FIELDS: Record<keyof AgentSiteAnswer, string> = {
 
 /** Every problem code, with when it happens. */
 export const PROBLEM_CODES: Record<AgentProblem['code'], string> = {
-  bad_request: 'The request could not be read, or an Idempotency-Key is missing.',
+  bad_request: 'The request could not be read, or the Idempotency-Key is not a random UUID.',
   invalid_settings: 'Some settings would stop the site being published; `fields` names them.',
   unauthorized: 'No token, or one that has been claimed, has expired, or was never ours.',
   not_found: 'There is no such endpoint or method.',
   address_taken: 'Another site already has that address.',
   feed_unreadable: "The show's RSS feed could not be read, or there is no show by that name.",
+  duplicate_request: 'That Idempotency-Key has already been used, and the ten minutes in which a retry answers with the same site have passed.',
   rate_limited: 'A limit was reached; Retry-After says when to try again.',
   unavailable: 'Something on our side failed. Try again in a minute.'
 };

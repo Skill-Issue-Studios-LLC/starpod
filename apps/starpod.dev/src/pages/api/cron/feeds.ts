@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 
 import { publishedShows, showsToReconcile } from '../../../server/db/store';
 import { reconcileDomains } from '../../../server/domains';
-import { expireAgentSites } from '../../../server/expire-agent-sites';
+import { expireUnclaimedSites } from '../../../server/expire-unclaimed-sites';
 import { fetchFeed } from '../../../server/feed';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
@@ -10,7 +10,7 @@ import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../
 export const prerender = false;
 
 /**
- * Hourly (vercel.json): expireAgentSites removes agent-made sites nobody
+ * Hourly (vercel.json): expireUnclaimedSites removes sites nobody
  * claimed in two weeks, which frees their addresses. Then it settles builds no tab watched to the end, takes
  * offline each published show whose plan ended, and rebuilds each other
  * one whose published feed has a new episode or whose site is still built
@@ -27,8 +27,8 @@ export const GET: APIRoute = async ({ request }) => {
   }
   // Before the feeds, which can take the rest of the function's time. One
   // site that won't go is logged, and the rest still get their turn.
-  const expired = await expireAgentSites().catch((error: unknown) => {
-    console.error('Expiring agent sites failed', error);
+  const expired = await expireUnclaimedSites().catch((error: unknown) => {
+    console.error('Expiring unclaimed sites failed', error);
     return [];
   });
   await refreshBuildingDeployments();

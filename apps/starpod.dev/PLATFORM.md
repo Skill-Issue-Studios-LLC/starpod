@@ -332,7 +332,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the dashboard does. The site is an ordinary trial show owned by one house
   account (`house-account.ts`: a row with a `.invalid` address nobody can
   receive mail at, never staff), with a claim token from the moment it is
-  created. That token is the agent's only credential, in
+  created. `agents.ts` is the agent-facing layer; what it stands on — the
+  house account, the caps, the creation write and the expiry pass — is named
+  for a site made without an account, whoever the caller is, so a signed-out
+  page on this site could be one too without renaming anything. That token is the agent's only credential, in
   `Authorization: Bearer` or an MCP tool's `token`, never in a URL;
   `/api/v1` and `/mcp` are outside the middleware's guard, so no cookie
   reaches them and a signed-in visitor's session grants nothing.
@@ -343,14 +346,29 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   connect a domain or see an email address: it gives the person the claim
   link, and the claim page says an assistant made the site from the public
   feed, that the show's own people may not have asked for it, and when it
-  goes. Creating takes an `Idempotency-Key`, stored as
-  `show.agent_key` = HMAC(key, client, the key) with a unique index, so a
-  retry after a lost answer finds the site it already made instead of
-  spending another creation. The client is `ipAddress()` from
-  `@vercel/functions` — Vercel overwrites the forwarding headers, so an
-  external client cannot claim another's address — kept only as
-  `show.agent_client`, a keyed hash. Unclaimed agent sites go 14 days after
-  they were made: the hourly cron runs `expireAgentSites`, which takes the
+  goes. Creating takes an `Idempotency-Key` that must be a random UUID,
+  stored as `show.creation_key` = HMAC of the key with the request it came
+  with (the show, the Apple id, the address) and a unique index, so a retry
+  after a lost answer finds the site it already made instead of spending
+  another creation, while the same key sent for another show never answers
+  with this site's token. It replays only for ten minutes after the
+  creation, and only while the site is still the house account's with its
+  token out; after that the key is refused with `duplicate_request`, which
+  says nothing about the site. The client's address is deliberately not part
+  of the key: the key is unguessable on its own, and a hosted assistant's
+  address can change between its tries. What the client's address does bound
+  is the caps and the lookups, as `ipAddress()` from `@vercel/functions` —
+  Vercel overwrites the forwarding headers, so an external client cannot
+  claim another's address — kept only as `show.creation_client`, a keyed
+  hash of it (we hold the key, so this is not anonymous; it is stored
+  instead of the address, not in a way that cannot be undone). Nothing is
+  fetched on a caller's behalf until `roomForAnotherSite` says a site could
+  still be created and `canLookUpShow` counts the lookup, so a pasted
+  address cannot make Studio read URLs without limit. A request body is
+  counted as it arrives and dropped past 128 KB (`text()` in
+  `agent-http.ts`, for `/api/v1` and `/mcp` alike), and a merged draft past
+  64 KB is refused. Unclaimed sites go 14 days after
+  they were made: the hourly cron runs `expireUnclaimedSites`, which takes the
   show's submit and domain locks, reads it again under them (a claim may
   have landed since the list), deletes its Vercel project and then its row,
   each write re-checking that the show is still the house account's, still
@@ -385,10 +403,15 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   host someone else's count. Agent traffic is counted apart so it cannot
   use up what signed-in people may build: the site-wide 200 an hour leaves
   the house account out (`countPreviews({ exceptFor })`), the Apple
-  questions have their own keys, and `createAgentShowWithin` counts the
-  agent caps in its own INSERT instead of the 2-trial rule — 5 sites an
-  hour and 20 a day for one client, 20 an hour for all agents together,
-  200 unclaimed sites in all, 60 builds an hour and 20 a day for one site.
+  questions have their own keys, and `createShowWithoutAccount` counts the
+  caps in its own INSERT instead of the 2-trial rule — 10 sites an hour and
+  50 a day for one client address, 20 an hour for every such caller
+  together, 200 unclaimed sites in all, 60 builds an hour and 20 a day for
+  one site, and 60 lookups an hour for one address with 600 for all. One
+  address stands for many people, since everyone talking to a hosted
+  assistant reaches us through its addresses: the per-address caps are set
+  so other people's sites do not turn a podcaster away, and the cap for all
+  callers is what bounds the spending.
 - **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
   that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
   looked up by its id, and anything that isn't an address searches Apple's

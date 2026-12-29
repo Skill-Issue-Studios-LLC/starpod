@@ -33,9 +33,8 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
         </li>
         <li>
           <strong>Sites an AI assistant makes.</strong> When an assistant or tool builds a site for a show through our
-          API, we store what it sends and a one-way hash of the IP address it came from, so we can limit how many sites
-          one caller makes; we cannot read the address back from it. If nobody claims the site, we remove it after 14
-          days.
+          API, we store what it sends and a keyed hash of the IP address it came from, so we can limit how many sites
+          one caller makes. We store the hash, not the address. If nobody claims the site, we remove it after 14 days.
         </li>
       </ul>
       <p>

@@ -5,15 +5,15 @@
 // at once can't all pass. What an account made and built stays its own when
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted. Nobody
-// signs in for an agent-made site (agents.ts), so those have caps of their
-// own, counted per client address and across every agent, and kept apart from
-// what signed-in people may build.
+// signs in for a site made without an account (today an agent's, agents.ts),
+// so those have caps of their own, counted per client address and across
+// every such caller, and kept apart from what signed-in people may build.
 import {
-  agentSiteCounts,
+  siteCountsForClient,
   countPreviews,
   countTrialShows,
   countUse,
-  createAgentShowWithin,
+  createShowWithoutAccount,
   createShowWithin,
   deploymentsOf,
   getShow,
@@ -21,9 +21,10 @@ import {
   productionBuildsSince,
   reservePreview,
   saveShow,
-  type AgentStamp
+  type Creation,
+  type CreationCaps
 } from './db/store';
-import { HOUSE_ACCOUNT, isAgentAccount } from './house-account';
+import { HOUSE_ACCOUNT, isHouseAccount } from './house-account';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
@@ -46,27 +47,37 @@ export const APPLE_ASKS_PER_ACCOUNT_PER_HOUR = 40;
 /** Questions to Apple a minute across every account: it turns away an address that asks too often. */
 export const APPLE_ASKS_PER_MINUTE = 20;
 
-// What agents may do (agents.ts). Nobody signs in for these, so the counts
-// are per client address and for every agent at once, and they are the
-// agents' own: a flood of them leaves signed-in people's allowance whole.
-/** Sites one client address may have agents create an hour. */
-export const AGENT_SITES_PER_CLIENT_PER_HOUR = 5;
-/** Sites one client address may have agents create a day. */
-export const AGENT_SITES_PER_CLIENT_PER_DAY = 20;
-/** Sites every agent together may create an hour: the circuit breaker. */
-export const AGENT_SITES_PER_HOUR = 20;
-/** Agent sites nobody has claimed, at once. Each holds an address and a hosting project until it expires. */
-export const AGENT_SITES_UNCLAIMED = 200;
-/** Preview builds of one agent site a day. */
-export const AGENT_PREVIEWS_PER_SITE_PER_DAY = 20;
-/** Preview builds every agent together may start an hour. */
-export const AGENT_BUILDS_PER_HOUR = 60;
-/** Questions to Apple an hour for every agent together: their own budget, not an account's. */
-export const AGENT_APPLE_ASKS_PER_HOUR = 60;
-/** Questions to Apple a minute for every agent together. */
-export const AGENT_APPLE_ASKS_PER_MINUTE = 10;
-/** How long an unclaimed agent site lives before the hourly pass removes it. */
-export const AGENT_SITE_DAYS = 14;
+// What a caller with no account may do. Today that is an AI assistant
+// (agents.ts); a signed-out page on this site would come through here too.
+// Nobody signs in, so the counts are per client address and for all such
+// callers at once, and they are their own: a flood of them leaves signed-in
+// people's allowance whole.
+// One address stands for many people: everyone talking to a hosted assistant
+// reaches us through its addresses. These are set so a show's own podcaster
+// is not turned away by other people's sites, and the cap for all callers is
+// what really bounds the spending.
+/** Sites one client address may create without an account, an hour. */
+export const SITES_PER_CLIENT_PER_HOUR = 10;
+/** Sites one client address may create without an account, a day. */
+export const SITES_PER_CLIENT_PER_DAY = 50;
+/** Shows one client address may have looked up an hour, feed reads and searches alike. */
+export const LOOKUPS_PER_CLIENT_PER_HOUR = 60;
+/** Shows every caller with no account together may have looked up an hour. */
+export const LOOKUPS_PER_HOUR = 600;
+/** Sites every such caller together may create an hour: the circuit breaker. */
+export const SITES_WITHOUT_ACCOUNT_PER_HOUR = 20;
+/** Sites nobody has claimed, at once. Each holds an address and a hosting project until it expires. */
+export const UNCLAIMED_SITES = 200;
+/** Preview builds of one unclaimed site a day. */
+export const PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY = 20;
+/** Preview builds every such caller together may start an hour. */
+export const BUILDS_WITHOUT_ACCOUNT_PER_HOUR = 60;
+/** Questions to Apple an hour for every such caller together: their own budget, not an account's. */
+export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR = 60;
+/** Questions to Apple a minute for every such caller together. */
+export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE = 10;
+/** How long an unclaimed site lives before the hourly pass removes it. */
+export const UNCLAIMED_SITE_DAYS = 14;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -124,49 +135,107 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
   return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
 }
 
-/** What an agent's creation is counted against, and which cap it reached. */
-export type AgentRefusal = Refusal & { cap: 'client-hour' | 'client-day' | 'all-hour' | 'unclaimed' | 'taken' };
+/** What such a creation is counted against, and which cap it reached. */
+export type CreationRefusal = Refusal & { cap: 'client-hour' | 'client-day' | 'all-hour' | 'unclaimed' | 'taken' };
+
+const capsFor = (now: number) => ({
+  perClientHour: SITES_PER_CLIENT_PER_HOUR,
+  perClientDay: SITES_PER_CLIENT_PER_DAY,
+  perHour: SITES_WITHOUT_ACCOUNT_PER_HOUR,
+  unclaimed: UNCLAIMED_SITES,
+  hourAgo: new Date(now - HOUR_MS),
+  dayAgo: new Date(now - DAY_MS)
+});
+
+const refused = (cap: CreationRefusal['cap'], message: string, retryAfterSeconds: number): CreationRefusal => ({
+  ok: false,
+  cap,
+  message,
+  retryAfterSeconds
+});
 
 /**
- * Records an agent-made site, unless one of the agent caps has no room by
- * now. The counts are in the write itself (createAgentShowWithin), so
- * requests at once can't all pass; this then reads them to say which cap it
- * was. `taken` means the address or the Idempotency-Key is already in use.
+ * Which cap has no room, by the counts as they stand. The messages speak of
+ * the address, not of the caller: everyone using one hosted assistant shares
+ * an address, so a caller who has made nothing can still be the one refused.
  */
-export async function addAgentShow(show: Show, agent: AgentStamp, now = Date.now()): Promise<Verdict | AgentRefusal> {
-  const window = { hourAgo: new Date(now - HOUR_MS), dayAgo: new Date(now - DAY_MS) };
-  const caps = {
-    perClientHour: AGENT_SITES_PER_CLIENT_PER_HOUR,
-    perClientDay: AGENT_SITES_PER_CLIENT_PER_DAY,
-    perHour: AGENT_SITES_PER_HOUR,
-    unclaimed: AGENT_SITES_UNCLAIMED,
-    ...window
-  };
-  if (await createAgentShowWithin(show, agent, caps)) return OK;
-  const counts = await agentSiteCounts(HOUSE_ACCOUNT.id, agent.client, window);
-  const refused = (cap: AgentRefusal['cap'], message: string, retryAfterSeconds: number): AgentRefusal => ({
-    ok: false,
-    cap,
-    message,
-    retryAfterSeconds
-  });
+function capReached(counts: { clientHour: number; clientDay: number; hour: number; unclaimed: number }, caps: CreationCaps) {
   if (counts.clientHour >= caps.perClientHour) {
-    return refused('client-hour', `You can create ${caps.perClientHour} sites an hour. Try again in an hour.`, HOUR_MS / 1000);
+    return refused(
+      'client-hour',
+      `Too many sites were made from this address in the last hour (${caps.perClientHour}). Try again in an hour.`,
+      HOUR_MS / 1000
+    );
   }
   if (counts.clientDay >= caps.perClientDay) {
-    return refused('client-day', `You can create ${caps.perClientDay} sites a day. Try again tomorrow.`, DAY_MS / 1000);
+    return refused(
+      'client-day',
+      `Too many sites were made from this address today (${caps.perClientDay}). Try again tomorrow.`,
+      DAY_MS / 1000
+    );
   }
   if (counts.hour >= caps.perHour) {
-    return refused('all-hour', 'Agents are creating a lot of sites right now. Try again in a few minutes.', 5 * 60);
+    return refused('all-hour', 'A lot of sites are being created right now. Try again in a few minutes.', 5 * 60);
   }
   if (counts.unclaimed >= caps.unclaimed) {
     return refused(
       'unclaimed',
-      `${caps.unclaimed} agent-made sites are waiting to be claimed. Try again once some have been claimed or have expired.`,
+      `${caps.unclaimed} sites are waiting to be claimed. Try again once some have been claimed or have expired.`,
       HOUR_MS / 1000
     );
   }
-  return refused('taken', 'That address or Idempotency-Key is already in use. Pick another address.', 0);
+  return undefined;
+}
+
+/**
+ * Whether a site could be created for this client at all, read before
+ * anything is fetched on its behalf. The write still counts for itself, so
+ * this is a door, not the lock.
+ */
+export async function roomForAnotherSite(client: string, now = Date.now()): Promise<Verdict | CreationRefusal> {
+  const caps = capsFor(now);
+  const counts = await siteCountsForClient(HOUSE_ACCOUNT.id, client, caps);
+  return capReached(counts, caps) ?? OK;
+}
+
+/**
+ * Records a site made without an account, unless one of those caps has no room by
+ * now. The counts are in the write itself (createShowWithoutAccount), so
+ * requests at once can't all pass; this then reads them to say which cap it
+ * was. `taken` means the address or the Idempotency-Key is already in use.
+ */
+export async function addShowWithoutAccount(
+  show: Show,
+  creation: Creation,
+  now = Date.now()
+): Promise<Verdict | CreationRefusal> {
+  const caps = capsFor(now);
+  if (await createShowWithoutAccount(show, creation, caps)) return OK;
+  const counts = await siteCountsForClient(HOUSE_ACCOUNT.id, creation.client, caps);
+  return capReached(counts, caps) ?? refused('taken', 'That address or Idempotency-Key is already in use. Pick another address.', 0);
+}
+
+/**
+ * Whether this client may have a show looked up: a feed read, or a search at
+ * Apple. Counted before anything leaves the machine, so nobody can make
+ * Studio fetch addresses of their choosing without limit.
+ */
+export async function canLookUpShow(client: string, now = Date.now()): Promise<Verdict> {
+  for (const { key, max } of [
+    { key: `look:${client}`, max: LOOKUPS_PER_CLIENT_PER_HOUR },
+    { key: 'look', max: LOOKUPS_PER_HOUR }
+  ]) {
+    const { count, endsAt } = await countUse(key, HOUR_MS, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return {
+        ok: false,
+        message: `Too many shows have been looked up from this address. Try again ${inAbout(wait)}.`,
+        retryAfterSeconds: wait
+      };
+    }
+  }
+  return OK;
 }
 
 /**
@@ -177,10 +246,10 @@ export async function canAskApple(account: Account, now = Date.now()): Promise<V
   if (isStaff(account)) return OK;
   // Agents have their own keys, so their searches never use up what a
   // signed-in account, or everyone, may ask.
-  const budget = isAgentAccount(account.id)
+  const budget = isHouseAccount(account.id)
     ? [
-        { key: 'apple:agents', windowMs: HOUR_MS, max: AGENT_APPLE_ASKS_PER_HOUR },
-        { key: 'apple:agents:minute', windowMs: MINUTE_MS, max: AGENT_APPLE_ASKS_PER_MINUTE }
+        { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
+        { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
       ]
     : [
         { key: `apple:${account.id}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
@@ -222,7 +291,7 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
   if (await paid(show)) return OK;
-  if (isAgentAccount(account.id)) return agentBuilds(account.id, show.id, now);
+  if (isHouseAccount(account.id)) return buildsWithoutAccount(account.id, show.id, now);
 
   const { day, hour } = since(now);
   const today = await countPreviews({ countedFor: account.id, showId: show.id, since: day });
@@ -245,21 +314,21 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
     };
   }
 
-  // Everyone's, the agents left out: a flood of theirs must not stop a
-  // signed-in person previewing their own show.
+  // Everyone's, the house account left out: a flood of sites made without an
+  // account must not stop a signed-in person previewing their own show.
   const site = await countPreviews({ exceptFor: HOUSE_ACCOUNT.id, since: hour });
   return site.count >= TRIAL_PREVIEWS_PER_HOUR ? BUSY : OK;
 }
 
-/** The agents' own build caps: this site today, and every agent's this hour. */
-const agentCaps = (houseId: string, showId: string, now: number) => [
-  { countedFor: houseId, showId, since: since(now).day, max: AGENT_PREVIEWS_PER_SITE_PER_DAY },
-  { countedFor: houseId, since: since(now).hour, max: AGENT_BUILDS_PER_HOUR }
+/** The build caps for a site with no account behind it: this site today, and all of them this hour. */
+const creationCaps = (houseId: string, showId: string, now: number) => [
+  { countedFor: houseId, showId, since: since(now).day, max: PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY },
+  { countedFor: houseId, since: since(now).hour, max: BUILDS_WITHOUT_ACCOUNT_PER_HOUR }
 ];
 
-/** Whether an agent may build a preview of its site, and why not. */
-async function agentBuilds(houseId: string, showId: string, now: number): Promise<Verdict> {
-  const [site, all] = agentCaps(houseId, showId, now);
+/** Whether a site with no account behind it may build a preview, and why not. */
+async function buildsWithoutAccount(houseId: string, showId: string, now: number): Promise<Verdict> {
+  const [site, all] = creationCaps(houseId, showId, now);
   const today = await countPreviews(site);
   if (today.count >= site.max) {
     const wait = secondsUntil(today.oldest, DAY_MS, now);
@@ -342,8 +411,8 @@ export async function startPreview(
       alone: staff ? undefined : new Date(now - PREVIEW_STALE_MS),
       caps: !limited
         ? []
-        : isAgentAccount(account.id)
-          ? agentCaps(account.id, show.id, now)
+        : isHouseAccount(account.id)
+          ? creationCaps(account.id, show.id, now)
           : [
               { countedFor: account.id, showId: show.id, since: day, max: PREVIEWS_PER_SHOW_PER_DAY },
               { countedFor: account.id, since: hour, max: TRIAL_PREVIEWS_PER_ACCOUNT_PER_HOUR },

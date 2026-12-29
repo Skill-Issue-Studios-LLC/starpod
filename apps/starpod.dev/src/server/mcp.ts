@@ -105,8 +105,9 @@ function build(origin: string): McpServer {
           .describe('The address to ask for, as in `<slug>.starpod.studio`. One is suggested from the title.'),
         idempotencyKey: z
           .string()
-          .min(1)
-          .describe('An id of your own for this creation. Send the same one again to retry, so no second site is made.')
+          .describe(
+            'A random UUID of your own for this creation, as crypto.randomUUID() gives you. Sending the same one with the same arguments again within ten minutes answers with the site it already made, so a lost answer costs nothing. After that it is refused and you start again with a new UUID.'
+          )
       }),
       outputSchema: z.union([z.object(siteShape), z.object(matchShape)]),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }

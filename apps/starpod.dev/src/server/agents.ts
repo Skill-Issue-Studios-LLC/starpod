@@ -8,7 +8,10 @@
 // connect a domain or see an email address.
 //
 // The REST routes under /api/v1 and the MCP server at /mcp are two faces of
-// what is in here.
+// what is in here. This file is the agent-facing one; what it stands on —
+// the house account, the caps, the creation write and the expiry pass — is
+// named for a site made without an account, whoever the caller is, so a
+// signed-out page on this site could be one too.
 import { createHmac } from 'node:crypto';
 
 import { ipAddress } from '@vercel/functions';
@@ -29,14 +32,14 @@ import {
   getShowByClaimToken,
   getShowBySlug,
   saveDraft,
-  showByAgentKey,
+  showByCreationKey,
   createdAtOf,
-  type AgentStamp
+  type Creation
 } from './db/store';
 import { FeedError } from './feed';
 import { AppleId, findShow } from './find-show';
-import { HOUSE_ACCOUNT, isAgentAccount } from './house-account';
-import { AGENT_SITE_DAYS, startPreview, type Account } from './limits';
+import { HOUSE_ACCOUNT, isHouseAccount } from './house-account';
+import { canLookUpShow, roomForAnotherSite, UNCLAIMED_SITE_DAYS, startPreview, type Account } from './limits';
 import { ShowSettingsSchema, type Deployment, type Show, type ShowSettings } from './model';
 import { createShow, firstPreview, suggestSlug } from './onboarding';
 import { deployPreview, refreshDeployment } from './publish';
@@ -48,7 +51,7 @@ export const houseAccount: Account = { id: HOUSE_ACCOUNT.id, email: HOUSE_ACCOUN
 const DAY_MS = 24 * 60 * 60_000;
 
 /** When an unclaimed agent site is removed, counted from when it was created. */
-export const expiresAt = (createdAt: Date) => new Date(createdAt.getTime() + AGENT_SITE_DAYS * DAY_MS);
+export const expiresAt = (createdAt: Date) => new Date(createdAt.getTime() + UNCLAIMED_SITE_DAYS * DAY_MS);
 
 /**
  * Who is asking, as a keyed hash of the client's address: the only thing
@@ -67,12 +70,28 @@ const keyed = (value: string) =>
     .digest('base64url')
     .slice(0, 32);
 
+/** How long after a creation the same key answers with the site it made. */
+const REPLAY_MS = 10 * 60_000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * An Idempotency-Key as it is stored: scoped to the client that sent it, so
- * only the sender's own retry finds the site the key made, and one agent
- * cannot reach another's site by guessing a key.
+ * Whether the Idempotency-Key is a UUID with randomness in it. A random v4
+ * UUID has 32 hex digits from 16 values, so having fewer than 8 of those
+ * values means it was written by hand: 0000-, 1234- and the like.
  */
-const keyFor = (client: string, idempotencyKey: string) => keyed(`key\n${client}\n${idempotencyKey}`);
+const randomUuid = (key: string) => UUID.test(key) && new Set(key.replaceAll('-', '').toLowerCase()).size >= 8;
+
+/**
+ * An Idempotency-Key as it is stored: bound to the request it came with, so
+ * the same key sent for another show never answers with this site's token.
+ * The client's address is deliberately not part of it. The key must be a
+ * random UUID, which nobody else can guess, and a hosted assistant's address
+ * can change between its tries — scoping by address would turn its retry
+ * into a second site.
+ */
+const keyFor = (idempotencyKey: string, { show, appleId, slug }: CreateSite) =>
+  keyed(['key', idempotencyKey, show.trim(), appleId ?? '', slug ?? ''].join('\n'));
 
 const problem = (code: AgentProblem['code'], status: number, message: string): AgentProblem => ({ code, status, message });
 
@@ -82,7 +101,7 @@ export async function agentSiteFor(token: string): Promise<Show | AgentProblem> 
   // getShowByClaimToken finds only trial shows, so a site that has been
   // claimed or has subscribed is already gone from here. Owning it is what
   // makes it the agents': a link a signed-in owner put out is not.
-  if (!show || !isAgentAccount(show.ownerId)) {
+  if (!show || !isHouseAccount(show.ownerId)) {
     return problem('unauthorized', 401, 'This site token is not valid. It was claimed, it expired, or it was never ours.');
   }
   return show;
@@ -159,27 +178,50 @@ export type CreateSite = v.InferOutput<typeof CreateSiteSchema> & { idempotencyK
 
 /**
  * Creates a site for the show that was named, or answers with the shows to
- * pick from. A retry carrying the same Idempotency-Key from the same client
- * answers with the site that key already made, so a lost answer never leaves
- * an agent without its token or an allowance spent for nothing.
+ * pick from. Sending the same Idempotency-Key with the same request again
+ * within ten minutes answers with the site it already made, so a lost answer
+ * never leaves an agent without its token or an allowance spent for nothing.
  */
 export async function createAgentSite(
-  { show: named, appleId, slug: wanted, idempotencyKey }: CreateSite,
+  sent: CreateSite,
   request: Request,
   origin: string
 ): Promise<AgentSiteAnswer | AgentMatches | AgentProblem> {
-  if (!idempotencyKey.trim()) {
-    return problem('bad_request', 400, 'Send an Idempotency-Key: any id of your own, so a retry finds the same site.');
+  const { show: named, appleId, slug: wanted, idempotencyKey } = sent;
+  if (!randomUuid(idempotencyKey.trim())) {
+    return problem(
+      'bad_request',
+      400,
+      'Send a random UUID as the Idempotency-Key, such as the one crypto.randomUUID() gives you. Sending the same one again within ten minutes answers with the same site.'
+    );
   }
-  const client = clientOf(request);
-  const key = keyFor(client, idempotencyKey.trim());
-  const already = await showByAgentKey(key);
-  if (already) return siteAnswer(already, origin);
+  const key = keyFor(idempotencyKey.trim(), sent);
+  const already = await showByCreationKey(key);
+  if (already) {
+    const made = await createdAtOf(already.id);
+    const replayable = isHouseAccount(already.ownerId) && already.claimToken !== null;
+    if (made && replayable && Date.now() - made.getTime() <= REPLAY_MS) return siteAnswer(already, origin, made);
+    // Past that, the key says nothing: not the site, not its address, not
+    // whether anybody has claimed it.
+    return problem(
+      'duplicate_request',
+      409,
+      'That Idempotency-Key has already been used. A retry answers with the same site for ten minutes; after that, send a new random UUID to create another site.'
+    );
+  }
 
   if (wanted !== undefined) {
     const wrong = slugProblem(wanted);
     if (wrong) return problem('bad_request', 400, `Address: ${wrong}`);
   }
+
+  // Nothing is fetched until the caller has room for a site and for the
+  // lookup itself: a pasted address must not make Studio read URLs for free.
+  const client = clientOf(request);
+  const room = await roomForAnotherSite(client);
+  if (!room.ok) return rateLimited(room);
+  const mayLookUp = await canLookUpShow(client);
+  if (!mayLookUp.ok) return rateLimited(mayLookUp);
 
   await ensureAccount(HOUSE_ACCOUNT);
   let found;
@@ -195,11 +237,11 @@ export async function createAgentSite(
   const slug = wanted ?? (await suggestSlug(found.feed.title));
   if (await getShowBySlug(slug)) return problem('address_taken', 409, `${slug} is taken. Pick another address.`);
 
-  const stamp: AgentStamp = { key, client, claimToken: newClaimToken() };
+  const stamp: Creation = { key, client, claimToken: newClaimToken() };
   const created = await createShow(houseAccount, slug, found.feed, stamp);
   if ('ok' in created) {
     // The key may have landed from a retry that raced this one.
-    const raced = await showByAgentKey(key);
+    const raced = await showByCreationKey(key);
     if (raced) return siteAnswer(raced, origin);
     if ('cap' in created && created.cap === 'taken') return problem('address_taken', 409, created.message);
     return rateLimited(created);
@@ -239,6 +281,13 @@ export async function patchAgentSettings(
     };
   }
   const draft: ShowSettings = { ...show.draft, ...patch };
+  if (sizeOf(draft) > DRAFT_MAX) {
+    return problem(
+      'invalid_settings',
+      422,
+      `These settings come to more than ${Math.floor(DRAFT_MAX / 1024)} KB, which is too big to store. Shorten the long ones and send them again.`
+    );
+  }
   const fields = [...webOnly(draft), ...draftProblems(draft).map(({ field, message }) => ({ field, message }))];
   if (fields.length > 0) {
     return { code: 'invalid_settings', status: 422, message: 'Some settings are not ready to publish.', fields };
@@ -248,6 +297,11 @@ export async function patchAgentSettings(
   }
   return siteAnswer({ ...show, draft }, origin);
 }
+
+/** The most a site's settings may come to, stored for a site nobody has paid for. */
+export const DRAFT_MAX = 64 * 1024;
+
+const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /**
  * Pictures a site links to, which draftProblems leaves to the upload form.

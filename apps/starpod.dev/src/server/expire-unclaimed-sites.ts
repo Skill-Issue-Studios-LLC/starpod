@@ -1,4 +1,4 @@
-// Agent-made sites nobody claimed go after AGENT_SITE_DAYS, so no address
+// Agent-made sites nobody claimed go after UNCLAIMED_SITE_DAYS, so no address
 // and no hosting project is held for a podcaster who never asked for one.
 // The hourly pass removes the project first, then the row, which frees the
 // address: the row is how the project is found, so a failure in between
@@ -7,9 +7,9 @@
 // show is still the house account's, still a trial and still unclaimed, so a
 // claim that lands meanwhile keeps the site (claimShow needs the same domain
 // lock). Shaped after the deletion in #222 (delete-shows), so the two merge.
-import { deleteAgentShow, expiredAgentSites, renewLock, type AgentSite, type LockKind } from './db/store';
+import { deleteUnclaimedShow, expiredUnclaimedSites, renewLock, type AgentSite, type LockKind } from './db/store';
 import { HOUSE_ACCOUNT } from './house-account';
-import { AGENT_SITE_DAYS } from './limits';
+import { UNCLAIMED_SITE_DAYS } from './limits';
 import { releaseLock, waitForLock } from './lock';
 import { platform } from './platform';
 import { loaded } from './platform/on-first-call';
@@ -20,13 +20,13 @@ const DAY_MS = 24 * 60 * 60_000;
 const PATIENCE_MS = 0;
 
 /**
- * Removes every unclaimed agent site that is older than AGENT_SITE_DAYS, and
+ * Removes every unclaimed site that is older than UNCLAIMED_SITE_DAYS, and
  * answers with the addresses that are free again. One whose project or row
  * would not go is logged and left to the next pass.
  */
-export async function expireAgentSites(now = Date.now()): Promise<string[]> {
-  const before = new Date(now - AGENT_SITE_DAYS * DAY_MS);
-  const sites = await expiredAgentSites(HOUSE_ACCOUNT.id, before);
+export async function expireUnclaimedSites(now = Date.now()): Promise<string[]> {
+  const before = new Date(now - UNCLAIMED_SITE_DAYS * DAY_MS);
+  const sites = await expiredUnclaimedSites(HOUSE_ACCOUNT.id, before);
   if (sites.length === 0) return [];
   await loaded(platform.hosting);
   const gone: string[] = [];
@@ -34,7 +34,7 @@ export async function expireAgentSites(now = Date.now()): Promise<string[]> {
     try {
       if (await expire(site, before)) gone.push(site.slug);
     } catch (error) {
-      console.error(`[agents] could not expire ${site.slug}`, error);
+      console.error(`[unclaimed] could not expire ${site.slug}`, error);
     }
   }
   return gone;
@@ -59,10 +59,10 @@ async function expire(site: AgentSite, before: Date): Promise<boolean> {
     }
     // Again under the locks: a claim may have landed since the list was read,
     // and then the site is its owner's and its project stays.
-    const [still] = await expiredAgentSites(HOUSE_ACCOUNT.id, before, site.id);
+    const [still] = await expiredUnclaimedSites(HOUSE_ACCOUNT.id, before, site.id);
     if (!still) return false;
     await platform.hosting.deleteProject(still, fence);
-    return await deleteAgentShow(HOUSE_ACCOUNT.id, still, before, token);
+    return await deleteUnclaimedShow(HOUSE_ACCOUNT.id, still, before, token);
   } finally {
     for (const kind of held) await releaseLock(kind, site.id, token);
   }

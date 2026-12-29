@@ -548,15 +548,15 @@
           "notNull": false,
           "autoincrement": false
         },
-        "agent_key": {
-          "name": "agent_key",
+        "creation_key": {
+          "name": "creation_key",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "agent_client": {
-          "name": "agent_client",
+        "creation_client": {
+          "name": "creation_client",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -592,10 +592,10 @@
           ],
           "isUnique": true
         },
-        "show_agent_key_unique": {
-          "name": "show_agent_key_unique",
+        "show_creation_key_unique": {
+          "name": "show_creation_key_unique",
           "columns": [
-            "agent_key"
+            "creation_key"
           ],
           "isUnique": true
         },
@@ -614,10 +614,10 @@
           ],
           "isUnique": false
         },
-        "show_agent_client_created_at_idx": {
-          "name": "show_agent_client_created_at_idx",
+        "show_creation_client_created_at_idx": {
+          "name": "show_creation_client_created_at_idx",
           "columns": [
-            "agent_client",
+            "creation_client",
             "created_at"
           ],
           "isUnique": false

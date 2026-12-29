@@ -10,8 +10,20 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { HOUSE_ACCOUNT } from '../src/server/house-account';
 import { hue, type Plan, type Show, type ShowSettings } from '../src/server/model';
 
+// Reading the feed and building the first preview are somebody else's job;
+// these tests are about everything that happens around them.
+const found = vi.hoisted(() => vi.fn());
+vi.mock('../src/server/find-show', async (original) => ({
+  ...(await original<typeof import('../src/server/find-show')>()),
+  findShow: found
+}));
+vi.mock('../src/server/onboarding', async (original) => ({
+  ...(await original<typeof import('../src/server/onboarding')>()),
+  firstPreview: vi.fn(async () => {})
+}));
+
 let agents: typeof import('../src/server/agents');
-let expire: typeof import('../src/server/expire-agent-sites');
+let expire: typeof import('../src/server/expire-unclaimed-sites');
 let limits: typeof import('../src/server/limits');
 let store: typeof import('../src/server/db/store');
 let db: typeof import('../src/server/db').db;
@@ -34,7 +46,7 @@ beforeAll(async () => {
   store = await import('../src/server/db/store');
   limits = await import('../src/server/limits');
   agents = await import('../src/server/agents');
-  expire = await import('../src/server/expire-agent-sites');
+  expire = await import('../src/server/expire-unclaimed-sites');
   ({ platform } = await import('../src/server/platform'));
 });
 
@@ -42,6 +54,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   await db.delete(t.deployment);
   await db.delete(t.show);
+  await db.delete(t.rateLimit);
   await db.delete(t.user);
   await db.insert(t.user).values([{ id: 'ada', name: 'Ada', email: 'ada@example.com' }]);
   await store.ensureAccount(HOUSE_ACCOUNT);
@@ -74,9 +87,9 @@ const showFor = (id: string, ownerId: string, plan: Plan = { state: 'trial' }): 
 /** An agent's creation, as the routes make it: a token of its own and the key the client sent. */
 const stamp = (id: string, client = 'c1') => ({ key: `${client}:${id}`, client, claimToken: `tok-${id}` });
 
-/** Creates an agent site and answers with the verdict, as addAgentShow does. */
+/** Creates an agent site and answers with the verdict, as addShowWithoutAccount does. */
 const create = (id: string, client = 'c1', now = NOW) =>
-  limits.addAgentShow(showFor(id, HOUSE_ACCOUNT.id), stamp(id, client), now);
+  limits.addShowWithoutAccount(showFor(id, HOUSE_ACCOUNT.id), stamp(id, client), now);
 
 /** Moves a site's created_at, for the windows the caps count over. */
 const madeAt = (id: string, at: number) => db.update(t.show).set({ createdAt: new Date(at) }).where(eq(t.show.id, id));
@@ -98,35 +111,36 @@ describe('what an agent may create', () => {
   });
 
   test('one client gets five an hour, counted from when each was made', async () => {
-    for (let n = 0; n < limits.AGENT_SITES_PER_CLIENT_PER_HOUR; n++) expect(await create(`s${n}`)).toEqual({ ok: true });
+    for (let n = 0; n < limits.SITES_PER_CLIENT_PER_HOUR; n++) expect(await create(`s${n}`)).toEqual({ ok: true });
     expect(await create('over')).toMatchObject({ ok: false, cap: 'client-hour' });
     // Another client has its own allowance.
     expect(await create('other', 'c2')).toEqual({ ok: true });
     // An hour on, the first ones no longer count.
-    for (let n = 0; n < limits.AGENT_SITES_PER_CLIENT_PER_HOUR; n++) await madeAt(`s${n}`, NOW - 2 * HOUR);
+    for (let n = 0; n < limits.SITES_PER_CLIENT_PER_HOUR; n++) await madeAt(`s${n}`, NOW - 2 * HOUR);
     expect(await create('later')).toEqual({ ok: true });
   });
 
-  test('and twenty a day', async () => {
-    for (let n = 0; n < limits.AGENT_SITES_PER_CLIENT_PER_DAY; n++) {
+  test('and fifty a day', async () => {
+    for (let n = 0; n < limits.SITES_PER_CLIENT_PER_DAY; n++) {
       expect(await create(`s${n}`)).toEqual({ ok: true });
-      await madeAt(`s${n}`, NOW - (n + 2) * 65 * MINUTE);
+      // Older than an hour, so only the day's count stands in the way.
+      await madeAt(`s${n}`, NOW - 23 * HOUR);
     }
     expect(await create('over')).toMatchObject({ ok: false, cap: 'client-day' });
   });
 
   test('every agent together gets twenty an hour', async () => {
-    for (let n = 0; n < limits.AGENT_SITES_PER_HOUR; n++) {
+    for (let n = 0; n < limits.SITES_WITHOUT_ACCOUNT_PER_HOUR; n++) {
       expect(await create(`s${n}`, `client-${n}`)).toEqual({ ok: true });
     }
     expect(await create('over', 'fresh')).toMatchObject({ ok: false, cap: 'all-hour' });
   });
 
   test('unclaimed sites are capped in all, and claiming one makes room', async () => {
-    const was = limits.AGENT_SITES_UNCLAIMED;
+    const was = limits.UNCLAIMED_SITES;
     // Fill the all-time cap with sites made long ago, so only that cap bites.
     for (let n = 0; n < was; n++) {
-      await store.createAgentShowWithin(showFor(`s${n}`, HOUSE_ACCOUNT.id), stamp(`s${n}`, `c${n}`), {
+      await store.createShowWithoutAccount(showFor(`s${n}`, HOUSE_ACCOUNT.id), stamp(`s${n}`, `c${n}`), {
         perClientHour: 9, perClientDay: 9, perHour: was + 1, unclaimed: was + 1,
         hourAgo: new Date(NOW - HOUR), dayAgo: new Date(NOW - DAY)
       });
@@ -141,7 +155,7 @@ describe('what an agent may create', () => {
 describe('retrying a creation whose answer was lost', () => {
   test('the same key answers with the site it already made', async () => {
     expect(await create('first')).toEqual({ ok: true });
-    const again = await store.showByAgentKey(stamp('first').key);
+    const again = await store.showByCreationKey(stamp('first').key);
     expect(again?.slug).toBe('first');
     expect(again?.claimToken).toBe('tok-first');
     // Only one site, and only one of the client's allowance spent.
@@ -151,7 +165,7 @@ describe('retrying a creation whose answer was lost', () => {
   test('a second creation with a key already used is refused, not silently doubled', async () => {
     expect(await create('first')).toEqual({ ok: true });
     const clash = { ...showFor('second', HOUSE_ACCOUNT.id), slug: 'second' };
-    expect(await limits.addAgentShow(clash, { ...stamp('first'), claimToken: 'tok-second' }, NOW)).toMatchObject({
+    expect(await limits.addShowWithoutAccount(clash, { ...stamp('first'), claimToken: 'tok-second' }, NOW)).toMatchObject({
       ok: false,
       cap: 'taken'
     });
@@ -161,7 +175,7 @@ describe('retrying a creation whose answer was lost', () => {
   test('another client sending the same key gets a site of its own', async () => {
     expect(await create('mine')).toEqual({ ok: true });
     const theirs = showFor('theirs', HOUSE_ACCOUNT.id);
-    expect(await limits.addAgentShow(theirs, { key: 'c2:mine', client: 'c2', claimToken: 'tok-theirs' }, NOW)).toEqual({
+    expect(await limits.addShowWithoutAccount(theirs, { key: 'c2:mine', client: 'c2', claimToken: 'tok-theirs' }, NOW)).toEqual({
       ok: true
     });
     expect((await store.showsOf(HOUSE_ACCOUNT.id)).length).toBe(2);
@@ -261,13 +275,13 @@ describe('builds an agent starts', () => {
   test('and the agents have a cap of their own', async () => {
     expect(await create('busy')).toEqual({ ok: true });
     const site = (await store.getShow('busy'))!;
-    await previews('busy', HOUSE_ACCOUNT.id, limits.AGENT_BUILDS_PER_HOUR);
+    await previews('busy', HOUSE_ACCOUNT.id, limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR);
     expect(await limits.canPreview(agents.houseAccount, site, NOW)).toMatchObject({ ok: false });
   });
 });
 
 describe('sites nobody claims', () => {
-  const twoWeeksOn = () => NOW + (limits.AGENT_SITE_DAYS + 1) * DAY;
+  const twoWeeksOn = () => NOW + (limits.UNCLAIMED_SITE_DAYS + 1) * DAY;
 
   /** An agent site with a hosting project, as its first preview leaves it. */
   async function hosted(id: string) {
@@ -281,14 +295,14 @@ describe('sites nobody claims', () => {
   test('go after two weeks, project first, and free their address', async () => {
     const projectId = await hosted('old');
     const deleted = vi.spyOn(platform.hosting, 'deleteProject');
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual(['old']);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual(['old']);
     expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ slug: 'old', projectId }), expect.any(Function));
     expect(await store.getShowBySlug('old')).toBeUndefined();
   });
 
   test('a younger one stays', async () => {
     await hosted('young');
-    expect(await expire.expireAgentSites(NOW + 13 * DAY)).toEqual([]);
+    expect(await expire.expireUnclaimedSites(NOW + 13 * DAY)).toEqual([]);
     expect(await store.getShowBySlug('young')).toBeDefined();
   });
 
@@ -296,7 +310,7 @@ describe('sites nobody claims', () => {
     await hosted('claimed');
     expect(await claim('claimed', 'ada')).toMatchObject({ ownerId: 'ada' });
     const deleted = vi.spyOn(platform.hosting, 'deleteProject');
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(deleted).not.toHaveBeenCalled();
     expect(await store.getShowBySlug('claimed')).toBeDefined();
   });
@@ -306,23 +320,23 @@ describe('sites nobody claims', () => {
     // handOver holds the domain lock across the claim.
     await store.takeLock('domain', 'claiming', 'handing-over');
     const deleted = vi.spyOn(platform.hosting, 'deleteProject');
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(deleted).not.toHaveBeenCalled();
     expect(await store.getShowBySlug('claiming')).toBeDefined();
   });
 
   test('a claim that lands between the list and the locks keeps the site', async () => {
     await hosted('raced');
-    const sites = store.expiredAgentSites;
+    const sites = store.expiredUnclaimedSites;
     let listed = 0;
-    vi.spyOn(store, 'expiredAgentSites').mockImplementation(async (houseId, before, id) => {
+    vi.spyOn(store, 'expiredUnclaimedSites').mockImplementation(async (houseId, before, id) => {
       const found = await sites(houseId, before, id);
       // The claim lands after the pass has listed the site and before it reads it again.
       if (listed++ === 0) await claim('raced', 'ada');
       return found;
     });
     const deleted = vi.spyOn(platform.hosting, 'deleteProject');
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(deleted).not.toHaveBeenCalled();
     expect(await store.getShow('raced')).toMatchObject({ ownerId: 'ada' });
   });
@@ -330,17 +344,17 @@ describe('sites nobody claims', () => {
   test('a project that will not go leaves the row for the next pass', async () => {
     await hosted('stuck');
     vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('Vercel is down'));
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(await store.getShowBySlug('stuck')).toBeDefined();
     // The next pass, once the host answers, finishes it.
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual(['stuck']);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual(['stuck']);
     expect(await store.getShowBySlug('stuck')).toBeUndefined();
   });
 
   test('a paid one is never expired', async () => {
     await hosted('paid');
     await store.changePlan('paid', () => ({ state: 'active', subscriptionId: 'sub_1' }));
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(await store.getShowBySlug('paid')).toBeDefined();
   });
 
@@ -349,7 +363,116 @@ describe('sites nobody claims', () => {
     await store.saveShow(mine);
     await db.update(t.show).set({ createdBy: 'ada', createdAt: new Date(NOW - 100 * DAY) }).where(eq(t.show.id, 'mine'));
     await store.setClaimToken('mine', 'ada', 'tok-mine');
-    expect(await expire.expireAgentSites(twoWeeksOn())).toEqual([]);
+    expect(await expire.expireUnclaimedSites(twoWeeksOn())).toEqual([]);
     expect(await store.getShowBySlug('mine')).toBeDefined();
+  });
+});
+
+describe('creating a site through the API', () => {
+  const feed = {
+    url: 'https://example.com/feed.xml',
+    title: 'Fixture',
+    description: 'A show.',
+    people: [],
+    fingerprint: 'f'
+  };
+  const uuid = () => crypto.randomUUID();
+  const request = (ip = '203.0.113.7') => new Request('https://studio.example/api/v1/sites', { headers: { 'x-forwarded-for': ip } });
+
+  /** Creates through the public path, with the feed read stubbed out. */
+  const create = (body: { show: string; slug?: string; idempotencyKey: string }, ip?: string) =>
+    agents.createAgentSite({ appleId: undefined, ...body }, request(ip), 'https://studio.example');
+
+  beforeEach(() => {
+    found.mockResolvedValue({ ok: true, feed });
+  });
+
+  test('an Idempotency-Key that is not a random UUID is refused, before any feed is read', async () => {
+    const refused = await create({ show: feed.url, idempotencyKey: 'create-my-show' });
+    expect(refused).toMatchObject({ code: 'bad_request', status: 400 });
+    expect((refused as { message: string }).message).toContain('UUID');
+    expect(found).not.toHaveBeenCalled();
+    // Nor one that is a UUID in shape but not in substance.
+    expect(await create({ show: feed.url, idempotencyKey: '00000000-0000-0000-0000-000000000000' })).toMatchObject({
+      code: 'bad_request'
+    });
+  });
+
+  test('a retry of the same request answers with the site it already made', async () => {
+    const key = uuid();
+    const made = (await create({ show: feed.url, slug: 'retried', idempotencyKey: key })) as Record<string, any>;
+    expect(made.address.slug).toBe('retried');
+    const again = (await create({ show: feed.url, slug: 'retried', idempotencyKey: key })) as Record<string, any>;
+    expect(again.token).toBe(made.token);
+    expect((await store.showsOf(HOUSE_ACCOUNT.id)).length).toBe(1);
+  });
+
+  test('a retry from another address still finds it: a hosted assistant may move', async () => {
+    const key = uuid();
+    const made = (await create({ show: feed.url, slug: 'moved', idempotencyKey: key }, '203.0.113.7')) as Record<string, any>;
+    const again = (await create({ show: feed.url, slug: 'moved', idempotencyKey: key }, '198.51.100.9')) as Record<string, any>;
+    expect(again.token).toBe(made.token);
+  });
+
+  test('the same key for a different show makes its own site, and leaks nothing', async () => {
+    const key = uuid();
+    const mine = (await create({ show: feed.url, slug: 'mine', idempotencyKey: key })) as Record<string, any>;
+    found.mockResolvedValue({ ok: true, feed: { ...feed, url: 'https://other.example/feed.xml', title: 'Other' } });
+    const theirs = (await create({ show: 'https://other.example/feed.xml', slug: 'theirs', idempotencyKey: key })) as Record<
+      string,
+      any
+    >;
+    expect(theirs.token).toBeTruthy();
+    expect(theirs.token).not.toBe(mine.token);
+    expect((await store.showsOf(HOUSE_ACCOUNT.id)).length).toBe(2);
+  });
+
+  test('a replay long after the creation is refused, and says nothing about the site', async () => {
+    const key = uuid();
+    const made = (await create({ show: feed.url, slug: 'stale', idempotencyKey: key })) as Record<string, any>;
+    await madeAt((await store.getShowBySlug('stale'))!.id, Date.now() - 20 * MINUTE);
+    const late = (await create({ show: feed.url, slug: 'stale', idempotencyKey: key })) as Record<string, any>;
+    expect(late.code).toBe('duplicate_request');
+    expect(JSON.stringify(late)).not.toContain(made.token);
+    expect(JSON.stringify(late)).not.toContain('stale');
+  });
+
+  test('looking a show up is capped per address, and for everyone', async () => {
+    const mine = 'client-of-mine';
+    for (let n = 0; n < limits.LOOKUPS_PER_CLIENT_PER_HOUR; n++) {
+      expect(await limits.canLookUpShow(mine)).toEqual({ ok: true });
+    }
+    expect(await limits.canLookUpShow(mine)).toMatchObject({ ok: false });
+    // Another address has its own allowance, until everyone's runs out.
+    expect(await limits.canLookUpShow('someone-else')).toEqual({ ok: true });
+  });
+
+  test('a creation is refused before the feed is read once lookups run out', async () => {
+    // Spend this client's lookups without making anything.
+    const client = agents.clientOf(request('203.0.113.7'));
+    for (let n = 0; n <= limits.LOOKUPS_PER_CLIENT_PER_HOUR; n++) await limits.canLookUpShow(client);
+    const reads = found.mock.calls.length;
+    expect(await create({ show: feed.url, idempotencyKey: uuid() })).toMatchObject({ code: 'rate_limited' });
+    expect(found.mock.calls.length).toBe(reads);
+  });
+
+  test('a creation is refused before the feed is read once the caps are full', async () => {
+    for (let n = 0; n < limits.SITES_PER_CLIENT_PER_HOUR; n++) {
+      expect(await create({ show: feed.url, slug: `full-${n}`, idempotencyKey: uuid() })).not.toMatchObject({
+        code: 'rate_limited'
+      });
+    }
+    const reads = found.mock.calls.length;
+    expect(await create({ show: feed.url, idempotencyKey: uuid() })).toMatchObject({ code: 'rate_limited' });
+    expect(found.mock.calls.length).toBe(reads);
+  });
+
+  test('settings that would make the site’s draft too big are refused', async () => {
+    await create({ show: feed.url, slug: 'big', idempotencyKey: uuid() });
+    const site = (await agents.agentSiteFor((await store.getShowBySlug('big'))!.claimToken!)) as Show;
+    const refused = await agents.patchAgentSettings(site, { description: 'x'.repeat(200_000) }, 'https://studio.example');
+    expect(refused).toMatchObject({ code: 'invalid_settings' });
+    expect((refused as { message: string }).message).toContain('too big');
+    expect((await store.getShow(site.id))?.draft.description).toBe('A show.');
   });
 });
