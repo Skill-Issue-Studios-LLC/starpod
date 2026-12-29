@@ -297,8 +297,11 @@ test('a claim that never gets its turn says so, and its link still works', async
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
     expect(await store.takeLock('domain', 'busyclaim', 'connecting')).toBe(true);
+    // It has begun to wait once it has asked for the lock.
+    const asked = vi.spyOn(store, 'takeLock');
     const pressed = press();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    asked.mockRestore();
     vi.setSystemTime(Date.now() + 16_000);
     expect((await pressed).headers.get('location')).toBe('/claim/tok-busyclaim?again');
   } finally {
