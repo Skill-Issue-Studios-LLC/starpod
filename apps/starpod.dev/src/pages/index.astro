@@ -33,6 +33,14 @@ const clipOf = async (name: string, widest = 1440) => {
 const clips = Object.fromEntries(
   await Promise.all(features.map(async ({ clip }) => [clip, await clipOf(clip)]))
 );
+// A phone gets a closer view of each clip recorded at desktop size.
+const narrowClips = Object.fromEntries(
+  await Promise.all(
+    features
+      .filter(({ clip }) => image(`${clip}-narrow`))
+      .map(async ({ clip }) => [clip, await clipOf(`${clip}-narrow`)])
+  )
+);
 // The film fills the page's width, so a sharp screen shows all of its 2560 pixels.
 const film = await clipOf('film', 2560);
 // Under half the download, where it plays.
@@ -50,9 +58,9 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
       <!-- Hero: the product itself, live. -->
       <section class="relative px-6 pt-20 pb-24 md:pt-28">
         <div class="glow pointer-events-none absolute inset-x-0 top-40 h-[900px]" aria-hidden="true"></div>
-        <div class="relative mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.25fr_1fr] md:items-end">
+        <div class="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.25fr_1fr] xl:items-end">
           <h1 class="display text-hero" data-intro>A website as good as your podcast.</h1>
-          <div class="space-y-7 md:pb-3" data-intro>
+          <div class="space-y-7 xl:pb-3" data-intro>
             <p class="max-w-md text-lede text-soft">
               Starpod turns your podcast feed into a fast, video-first site with a transcript that follows along line by
               line, instant search and a player that keeps going while people browse. Open source under the MIT license,
@@ -116,7 +124,7 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
         <div class="mx-auto max-w-7xl">
           <h2 class="display max-w-2xl text-section">Everything your listeners reach for.</h2>
           <p class="mt-5 max-w-xl text-lede text-muted">
-            Recorded on whiskey.fm. Every Starpod site gets all of it from day one.
+            Recorded on whiskey.fm. Every Starpod site can do all of it from day one, with the video and transcripts in your feed.
           </p>
           <button
             type="button"
@@ -137,10 +145,11 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                       <p class="mt-3 max-w-sm leading-relaxed text-muted">{f.body}</p>
                       <div class="frame mt-6 lg:hidden">
                         <video
-                          class="block h-auto w-full"
-                          src={clips[f.clip].src}
+                          class:list={['block h-auto w-full', narrowClips[f.clip] && 'object-cover max-sm:aspect-4/5']}
                           data-poster={clips[f.clip].poster}
                           data-poster-webp={clips[f.clip].posterWebp}
+                          data-poster-narrow={narrowClips[f.clip]?.poster}
+                          data-poster-narrow-webp={narrowClips[f.clip]?.posterWebp}
                           width={clips[f.clip].width}
                           height={clips[f.clip].height}
                           muted
@@ -148,7 +157,12 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                           playsinline
                           preload="none"
                           data-autoplay
-                        />
+                        >
+                          {narrowClips[f.clip] && (
+                            <source media="(width < 40rem)" src={narrowClips[f.clip].src} type="video/mp4" />
+                          )}
+                          <source src={clips[f.clip].src} type="video/mp4" />
+                        </video>
                       </div>
                     </div>
                   </li>
@@ -350,7 +364,7 @@ Hosted by: RobbieTheWagner, Adam Argyle
             </div>
 
             <div class="relative flex flex-col rounded-frame bg-panel p-8 ring-1 ring-aqua/50 md:p-10">
-              <div class="glow pointer-events-none absolute inset-x-0 -inset-y-10 -z-10 opacity-70 md:-inset-10" aria-hidden="true"></div>
+              <div class="glow pointer-events-none absolute inset-x-0 -inset-y-10 -z-10 opacity-70 lg:-inset-x-10" aria-hidden="true"></div>
               <h3 class="text-lg font-semibold">Standard</h3>
               <p class="mt-6 flex items-baseline gap-2">
                 <span class="font-display text-6xl font-semibold tracking-tight">${PRICE}</span>
@@ -485,15 +499,19 @@ Hosted by: RobbieTheWagner, Adam Argyle
         probe.src =
           'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=';
       });
+      const narrow = matchMedia('(width < 40rem)');
+      const setPoster = async (v: HTMLVideoElement) => {
+        const ok = await avif;
+        const { poster, posterWebp, posterNarrow, posterNarrowWebp } = v.dataset;
+        v.poster = (narrow.matches && (ok ? posterNarrow : posterNarrowWebp)) || (ok ? poster! : posterWebp!);
+      };
       const posters = new IntersectionObserver(
         (entries) => {
           for (const e of entries) {
             if (!e.isIntersecting) continue;
             const v = e.target as HTMLVideoElement;
             posters.unobserve(v);
-            avif.then((ok) => {
-              v.poster = ok ? v.dataset.poster! : v.dataset.posterWebp!;
-            });
+            setPoster(v);
           }
         },
         { rootMargin: '100% 0px' }
@@ -561,6 +579,14 @@ Hosted by: RobbieTheWagner, Adam Argyle
         { threshold: 0.5 }
       );
       inlineClips.forEach((v) => inline.observe(v));
+      // A turned phone can cross the width where the closer view gives way.
+      narrow.addEventListener('change', () => {
+        for (const v of inlineClips) {
+          if (v.poster) setPoster(v);
+          v.load();
+          playInline(v);
+        }
+      });
 
       const toggle = document.querySelector<HTMLButtonElement>('[data-clips-toggle]');
       toggle?.setAttribute('aria-pressed', String(paused));

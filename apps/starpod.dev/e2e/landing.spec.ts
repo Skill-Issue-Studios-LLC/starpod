@@ -78,3 +78,51 @@ test('legacy icon paths resolve', async ({ request }) => {
     expect(response.headers()['content-type'], path).toMatch(type);
   }
 });
+
+test('the page is no wider than a tablet, and its headline comes first', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+
+  const headline = (await page.locator('main h1').boundingBox())!;
+  const pitch = (await page.locator('main h1 + div').boundingBox())!;
+  expect(headline.y + headline.height).toBeLessThanOrEqual(pitch.y);
+});
+
+test('the footer’s links are tall enough to click', async ({ page }) => {
+  await page.goto('/');
+  for (const link of await page.getByRole('contentinfo').getByRole('link').all()) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  }
+});
+
+test('the feature tour never blurs a clip', async ({ page }) => {
+  await page.goto('/');
+  const clips = page.locator('[data-stage]');
+  expect(await clips.count()).toBeGreaterThan(1);
+  expect(await clips.evaluateAll((all) => all.map((clip) => getComputedStyle(clip).filter))).toEqual(
+    Array(await clips.count()).fill('none')
+  );
+});
+
+test('a phone plays a closer view of a clip, and a tablet all of it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const clip = page.locator('video[data-autoplay]').nth(1);
+  await clip.scrollIntoViewIfNeeded();
+  const playing = () => clip.evaluate((v: HTMLVideoElement) => v.currentSrc);
+  await expect(clip).toHaveAttribute('poster', /transcript-narrow/);
+  await expect.poll(playing).toMatch(/transcript-narrow.*mp4/);
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.clientWidth / v.clientHeight)).toBeCloseTo(4 / 5, 1);
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect.poll(playing).toMatch(/transcript\..*mp4/);
+  await expect(clip).not.toHaveAttribute('poster', /narrow/);
+});
+
+test('transcripts are promised only to shows whose feed has them', async ({ page, request }) => {
+  const promise = 'a transcript that follows along when your feed includes one';
+  await page.goto('/');
+  await expect(page.locator('details', { hasText: 'My show is audio only' })).toContainText(promise);
+  expect(await (await request.get('/index.html.md')).text()).toContain(promise);
+});

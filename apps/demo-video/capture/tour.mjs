@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { themeCss } from '../../starpod.dev/src/server/site/theme.ts';
+import { cutNarrow, narrowClips } from './narrow.mjs';
 import { cue, DESK, EPISODE, launch, LINE, loaded, media, PHONE, SITE, stagePlay } from './pages.mjs';
 import { Recorder } from './recorder.mjs';
 
@@ -222,6 +223,7 @@ for (const name of wanted.length ? wanted : [...Object.keys(clips), ...Object.ke
     await play(rec);
     await rec.stop();
     await encode(name, device);
+    if (narrowClips.includes(name)) await cutNarrow(name);
   } finally {
     await close();
   }
