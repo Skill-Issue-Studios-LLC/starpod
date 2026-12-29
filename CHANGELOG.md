@@ -1,5 +1,71 @@
 # Changelog
 
+## Release (2026-12-29)
+
+* starpod 4.0.0 (major)
+* @starpod/turso 2.0.0 (major)
+
+#### :boom: Breaking Change
+* `starpod`
+  * [#285](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/285) refactor(starpod): drop the old #open= episode links ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :rocket: Enhancement
+* `starpod`
+  * [#279](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/279) fix(starpod): say why a build or script failed and what to do ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#278](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/278) fix(starpod): say what went wrong when search or the contact form fails ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#185](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/185) feat(starpod): show a sponsor of the whole show in the sidebar and a page band ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#246](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/246) feat(starpod): open an episode with one click ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#259](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/259) perf(starpod): make the home page usable before its images load ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#254](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/254) perf(starpod): render transcripts about ten times faster ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#266](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/266) feat(starpod): drop the Watch, Balanced and Read buttons ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#281](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/281) fix(starpod.dev): tell owners what went wrong and what to do ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#247](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/247) feat(starpod.dev): give a sponsor its own link on one episode ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#244](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/244) feat(starpod.dev): find a show by its name ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#237](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/237) feat(starpod.dev): build hosted sites with starpod 3.2.0 ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :bug: Bug Fix
+* `starpod`
+  * [#280](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/280) ci: lint the shared owners and request deadlines ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#243](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/243) fix(starpod): show the whole of a g or y in an episode card's title ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#261](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/261) fix(starpod): load the site's own files one way ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#256](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/256) fix(starpod): leave times of day in show notes alone ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#264](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/264) fix(starpod): keep a feed's text as it is written ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#255](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/255) fix(starpod): read odd but valid feeds ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#251](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/251) fix(starpod): say when an episode can't load, and play a lost video's audio ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#257](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/257) fix(starpod): credit each episode's own hosts, and find its own neighbors ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#250](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/250) fix(starpod): show the remembered Listen and Up next after a reload ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#249](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/249) fix(starpod): close the now-playing card when its link opens the episode ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#253](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/253) fix(starpod): lead to people's own pages from the home page, search and About ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#252](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/252) fix(starpod): keep a long turn's timestamp off its words on phones ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#271](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/271) fix(starpod.dev): never keep two paid subscriptions for one show ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#260](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/260) fix(starpod.dev): change a build only from the state it was read in ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#245](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/245) fix(starpod.dev): show every settings section link ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#239](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/239) fix(starpod.dev): send people's bios and links to their site ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* `starpod`
+  * [#283](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/283) fix(starpod): check ATProto responses instead of casting them ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#262](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/262) refactor(starpod): one record for an episode's page and markdown ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#269](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/269) refactor(starpod): keep one Load for each source ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#268](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/268) refactor(starpod.dev): read feeds with starpod's reader ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#258](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/258) refactor(starpod): remove unused code ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#277](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/277) test(starpod.dev): check billing's rules against made-up histories ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#282](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/282) test(starpod): give the old-address test the time its page changes take ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#276](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/276) ci: split the e2e suite across machines ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#275](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/275) feat(starpod.dev): move email to starpod.studio ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#274](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/274) feat(starpod.dev): serve Starpod Studio from starpod.studio ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#270](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/270) test(starpod): settle the three flakiest tests ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#267](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/267) test(starpod.dev): run the platform in random order ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#263](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/263) test: give each checkout its own browser-test server ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#265](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/265) test(starpod): play the player in random order ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#272](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/272) chore: ask for CodeRabbit reviews by hand ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-12-28)
 
 * starpod 3.2.0 (minor)
