@@ -92,7 +92,9 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
             </div>
             {src ? (
               <div class="demo-viewport" style="background: var(--color-night)" data-demo>
-                <iframe src={src} title={`${show.feed.title}, as previewed`} loading="eager" />
+                {/* Out of the tab order, as the landing page's demo is: the
+                    caption's link opens the preview for real. */}
+                <iframe src={src} title={`${show.feed.title}, as previewed`} loading="eager" tabindex={-1} />
               </div>
             ) : (
               <div class="grid aspect-[1440/900] place-items-center bg-night p-6 text-center">

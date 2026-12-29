@@ -49,8 +49,12 @@ if (Astro.request.method === 'POST') {
   <section class="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center pb-24">
     {
       sentTo ? (
-        <div class="space-y-4" role="status">
-          <h1 class="display text-4xl">Check your email</h1>
+        <div class="space-y-4">
+          {/* A new document, so nothing is announced on its own: focus says
+              what happened. */}
+          <h1 class="display text-4xl outline-none" tabindex="-1" autofocus>
+            Check your email
+          </h1>
           <p class="text-lede text-soft">
             We sent a sign-in link to <span class="text-ink">{sentTo}</span>. It works once and
             expires in 30 minutes.
@@ -79,7 +83,8 @@ if (Astro.request.method === 'POST') {
               autocomplete="email"
               autofocus
               aria-describedby={problem ? 'email-problem' : undefined}
-              class="w-full rounded-xl bg-panel px-4 py-3 text-ink ring-1 ring-hair-strong transition outline-none placeholder:text-faint focus:ring-2 focus:ring-aqua"
+              aria-invalid={problem ? 'true' : undefined}
+              class="w-full rounded-xl bg-panel px-4 py-3 text-ink ring-1 ring-hair-strong transition outline-none placeholder:text-faint focus:ring-2 focus:ring-aqua aria-[invalid=true]:ring-iris"
               placeholder="you@yourshow.fm"
             />
             {problem && (

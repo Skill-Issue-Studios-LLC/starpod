@@ -28,7 +28,7 @@ const SITE = new URL(process.env.FAKE_SITE_URL ?? 'https://whiskey.fm').origin;
 // A page that runs the bridge every built site carries in its head.
 const stubSite = (dashboard: string) => `<!doctype html>
 <html><head><title>Preview stub</title><script>${previewBridge(dashboard)}</script></head>
-<body style="background: var(--ground, oklch(20% 0 0))"><h1>Stub site</h1></body></html>`;
+<body style="background: var(--ground, oklch(20% 0 0)); color: var(--ink, oklch(98% 0 0))"><h1>Stub site</h1></body></html>`;
 
 /** Latest sign-in link the fake mailer wrote for an address. */
 export const latestLink = (email: string): string | undefined => {

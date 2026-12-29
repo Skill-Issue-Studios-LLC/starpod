@@ -14,7 +14,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 ## The comparison
 
-| | Starpod | PodView |
+| Feature | Starpod | PodView |
 | --- | --- | --- |
 | Free plan | Free if you host it yourself, and a free hosted preview | Yes, on a podview.com address |
 | Lowest monthly price with your own domain | $19 | $5.99, billed yearly at $71.88 |
