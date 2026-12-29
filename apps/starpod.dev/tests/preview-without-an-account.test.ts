@@ -68,7 +68,7 @@ afterEach(() => {
 const ask = (params: Record<string, string>, client = '1.2.3.4') =>
   GET({
     request: new Request(`https://starpod.studio/api/preview?${new URLSearchParams(params)}`, {
-      headers: { 'x-forwarded-for': client }
+      headers: { 'x-real-ip': client }
     }),
     url: new URL(`https://starpod.studio/api/preview?${new URLSearchParams(params)}`)
   } as never);
@@ -129,15 +129,17 @@ describe('what a visitor cannot do', () => {
 
   test('is read a feed before the lookup is counted', async () => {
     const { clientOf } = await import('../src/server/agents');
-    const client = clientOf(new Request('https://starpod.studio/api/preview', { headers: { 'x-forwarded-for': '1.2.3.4' } }));
+    const client = clientOf(new Request('https://starpod.studio/api/preview', { headers: { 'x-real-ip': '1.2.3.4' } }));
     for (let n = 0; n < limits.LOOKUPS_PER_VISITOR_PER_HOUR; n++) {
       expect(await limits.canLookUpShow(client, 'visitor')).toEqual({ ok: true });
     }
     web[FEED] = () => new Response(feedXml);
-    const refused = await ask({ show: FEED }, client);
+    const refused = await ask({ show: FEED }, '1.2.3.4');
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(asked).toEqual([]);
+    // Somebody else still has their own.
+    expect((await ask({ show: FEED }, '5.6.7.8')).status).toBe(200);
   });
 
   test('is use up what signed-in people and agents may look up', async () => {

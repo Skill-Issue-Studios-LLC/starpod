@@ -178,16 +178,15 @@ export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleI
   snapshotOf((await getText(url)).body, url);
 
 /**
- * The feed XML at `url`, or at the podcast feed the web page there links to,
- * with the address to record it under. A FeedError says what is there when
- * neither is a feed.
+ * The feed at `url`, or the podcast feed the web page there links to, with
+ * its XML for a caller that reads the episodes too. A FeedError says what is
+ * there when neither is a feed.
  */
-async function feedXml(url: string, maxBytes: number): Promise<{ xml: string; at: string }> {
+async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; feed: Omit<FeedSnapshot, 'appleId'> }> {
   const { body, at } = await getText(url, maxBytes);
   const links = feedLinks(body, at);
   try {
-    snapshotOf(body, url);
-    return { xml: body, at: url };
+    return { xml: body, feed: snapshotOf(body, url) };
   } catch (error) {
     if (!links.length && !isPage(body)) throw error;
   }
@@ -195,10 +194,7 @@ async function feedXml(url: string, maxBytes: number): Promise<{ xml: string; at
     try {
       const { body: xml } = await getText(link, maxBytes);
       // A blog's posts or comments are a feed too, with at most pictures.
-      if (hasMedia(xml)) {
-        snapshotOf(xml, link);
-        return { xml, at: link };
-      }
+      if (hasMedia(xml)) return { xml, feed: snapshotOf(xml, link) };
     } catch {
       // Try the next one.
     }
@@ -208,8 +204,7 @@ async function feedXml(url: string, maxBytes: number): Promise<{ xml: string; at
 
 /** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
 export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
-  const { xml, at } = await feedXml(url, FEED_MAX_BYTES);
-  return snapshotOf(xml, at);
+  return (await readFeed(url, FEED_MAX_BYTES)).feed;
 }
 
 /** An episode as a signed-out preview lists it: no audio, no people, just the line in the list. */
@@ -243,8 +238,7 @@ const webUrl = (value: string | undefined) =>
  * is sent back and cached is bounded whatever the feed holds.
  */
 export async function peekFeed(url: string, most: number): Promise<Peek> {
-  const { xml, at } = await feedXml(url, PEEK_MAX_BYTES);
-  const feed = snapshotOf(xml, at);
+  const { xml, feed } = await readFeed(url, PEEK_MAX_BYTES);
   const episodes = parseEpisodes(xml);
   const artwork = webUrl(feed.artwork);
   return {
