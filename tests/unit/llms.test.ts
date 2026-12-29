@@ -213,6 +213,21 @@ describe('LLM Utilities', () => {
       );
     });
 
+    it('keeps a query that spells an entity, and leaves the rest alone', () => {
+      expect(htmlToMarkdown('<a href="https://example.com/?x=1&amp;copy;=2">Next</a>')).toBe(
+        '[Next](https://example.com/?x=1\\&copy;=2)'
+      );
+      expect(htmlToMarkdown('<a href="https://example.com/?x=1&amp;b=2">Next</a>')).toBe(
+        '[Next](https://example.com/?x=1&b=2)'
+      );
+    });
+
+    it('escapes a backslash that would undo the end of the link', () => {
+      expect(htmlToMarkdown('<a href="https://example.com/x">C:\\</a>')).toBe(
+        '[C:\\\\](https://example.com/x)'
+      );
+    });
+
     it('removes images', () => {
       const html = '<img src="test.jpg" alt="Test"> Text content';
       const result = htmlToMarkdown(html);

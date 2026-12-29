@@ -16,7 +16,8 @@ Sitemap: ${sitemapURL.href}
 # - ${siteURL.origin}/llms-full.txt - Every episode's show notes in one file
 # - ${siteURL.origin}/for-llms - Guide for AI assistants, and how to cite the show
 # - ${siteURL.origin}/episodes-index.html.md - Complete episode listing in markdown
-# - ${siteURL.origin}/people.html.md - The hosts and guests, and the episodes each is on
+# - ${siteURL.origin}/people.html.md - The hosts and guests with a page of their own, which
+#   lists their episodes
 # - ${siteURL.origin}/[episode-slug].html.md - One episode: its notes, people, chapters
 #   and, when it has one, its transcript
 # - ${siteURL.origin}/openapi.json - OpenAPI spec for the JSON API endpoints

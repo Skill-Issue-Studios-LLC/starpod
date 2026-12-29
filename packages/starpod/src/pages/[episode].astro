@@ -296,7 +296,10 @@ const documentLinkTag =
       duration,
       ...(show.language && { inLanguage: show.language }),
       associatedMedia: {
-        '@type': 'AudioObject',
+        // An item with no audio falls back to whatever file it has.
+        '@type': /^(?!audio\/)./.test(episode.audio?.type ?? '')
+          ? 'MediaObject'
+          : 'AudioObject',
         contentUrl: episode.audio?.src,
         encodingFormat: episode.audio?.type || 'audio/mpeg',
         ...(!episode.video && keyMoments)

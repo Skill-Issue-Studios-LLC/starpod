@@ -46,6 +46,11 @@ export function episodeRecord(episode: Episode): Promise<EpisodeRecord> {
 export async function countTranscripts(
   episodes: Array<Episode>
 ): Promise<number> {
-  const records = await Promise.all(episodes.map(episodeRecord));
-  return records.filter(({ transcript }) => transcript).length;
+  // One at a time: a record not yet read downloads its own transcript,
+  // outside the prefetch's limit on how many run at once.
+  let count = 0;
+  for (const episode of episodes) {
+    if ((await episodeRecord(episode)).transcript) count++;
+  }
+  return count;
 }

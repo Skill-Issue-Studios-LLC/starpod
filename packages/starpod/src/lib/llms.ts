@@ -77,10 +77,13 @@ export function linkTranscriptTimes(text: string, page: string): string {
 
 /**
  * A link's address as a markdown target: in angle brackets when it holds
- * anything that would end the link early.
+ * anything that would end the link early, and with an `&copy;` in its query
+ * kept from turning into a character.
  */
 const linkTarget = (href: string) => {
-  const url = href.replace(/[<>]/g, encodeURIComponent);
+  const url = href
+    .replace(/[<>]/g, encodeURIComponent)
+    .replace(/\\|&(?=#?\w+;)/g, '\\$&');
   return /[()\s]/.test(url) ? `<${url}>` : url;
 };
 
@@ -88,7 +91,8 @@ const linkTarget = (href: string) => {
  * An `<a>` as a markdown link, so a reader of the markdown can follow it.
  * html-to-text's own anchor format writes `text [url]`, which is only text.
  * A link around nothing but an image has no text of its own, so its address
- * stands in; a bracket in the text is escaped, as it would end the link early.
+ * stands in; a bracket or a backslash in the text is escaped, as it would
+ * end the link early or keep it from ending.
  */
 const markdownLink: FormatCallback = (elem, walk, builder) => {
   const href = (elem.attribs?.href as string | undefined) ?? '';
@@ -100,12 +104,12 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
   builder.addInline('[', { noWordTransform: true });
   builder.pushWordTransform((word) => {
     text += word;
-    return word.replace(/[[\]]/g, '\\$&');
+    return word.replace(/[\\[\]]/g, '\\$&');
   });
   walk(elem.children, builder);
   builder.popWordTransform();
   if (!text.trim()) {
-    builder.addInline(href.replace(/[[\]]/g, '\\$&'), { noWordTransform: true });
+    builder.addInline(href.replace(/[\\[\]]/g, '\\$&'), { noWordTransform: true });
   }
   builder.addInline(`](${linkTarget(href)})`, { noWordTransform: true });
 };
@@ -239,7 +243,7 @@ export function generateLlmsTxt(
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
   content += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Complete list of all episodes\n`;
-  content += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
+  content += `- [People](${baseUrl}/people.html.md): The hosts and guests with a page of their own, which lists their episodes\n`;
   content += `- [llms-full.txt](${baseUrl}/llms-full.txt): Every episode's show notes in one file\n`;
   content += `- [Contact](${baseUrl}/contact.html.md): How to get in touch with the show\n\n`;
 
@@ -578,7 +582,7 @@ export function generateHomeMarkdown(
   markdown += `## Explore\n\n`;
   markdown += `- [About the Show](${baseUrl}/about.html.md)\n`;
   markdown += `- [Episodes Index](${baseUrl}/episodes-index.html.md): Every episode with descriptions\n`;
-  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests, and the episodes each is on\n`;
+  markdown += `- [People](${baseUrl}/people.html.md): The hosts and guests with a page of their own, which lists their episodes\n`;
   markdown += `- [Contact](${baseUrl}/contact.html.md)\n`;
   markdown += `- [Guide for AI Assistants](${baseUrl}/for-llms.html.md)\n`;
   markdown += `- [llms.txt](${baseUrl}/llms.txt)\n`;
