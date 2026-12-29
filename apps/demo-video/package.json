@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "capture": "node capture/capture.mjs",
+    "tour": "node capture/tour.mjs",
     "studio": "remotion studio src/index.ts",
     "look": "node look.mjs",
     "sound": "node sound/score.mjs",

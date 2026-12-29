@@ -35,9 +35,19 @@ export const features = [
     body: 'Click anywhere in the transcript and the player jumps straight to that moment.'
   },
   {
+    clip: 'quote',
+    title: 'Quotes that link to the moment',
+    body: 'Select what someone said to share it, with a link that opens the episode at those words.'
+  },
+  {
     clip: 'search',
     title: 'Search the whole back catalog',
     body: 'Press ⌘K on any page to find an episode, a guest or something someone said, then play it from that moment.'
+  },
+  {
+    clip: 'people',
+    title: 'A page for every guest',
+    body: 'The hosts and guests in your feed each get a page with their episodes. When your transcripts name who is speaking, one tap plays their first words.'
   },
   {
     clip: 'follow',
