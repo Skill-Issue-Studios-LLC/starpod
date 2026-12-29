@@ -5,6 +5,7 @@ import {
   metaDescription,
   pageTitle,
   seriesJsonLd,
+  siteJsonLd,
   sitemapPage
 } from 'starpod/src/lib/seo';
 import type { Show } from 'starpod/src/lib/rss';
@@ -125,7 +126,49 @@ describe('seriesJsonLd', () => {
     ]);
   });
 
+  it("says what the feed says the show is about, and nothing it doesn't", () => {
+    const told = seriesJsonLd(
+      { ...show, language: 'en-us', categories: ['Technology', 'Technology > Podcasting'] },
+      config,
+      'https://example.com/'
+    );
+
+    expect(told).toMatchObject({
+      inLanguage: 'en-us',
+      genre: ['Technology', 'Technology > Podcasting']
+    });
+    expect(series).not.toHaveProperty('inLanguage');
+    expect(series).not.toHaveProperty('genre');
+  });
+
+  it('has no `about` holding the tagline, which is not a thing the show is about', () => {
+    expect(series).not.toHaveProperty('about');
+    expect(JSON.stringify(series)).not.toContain('Test blurb');
+  });
+
   it('serializes to JSON that parses back', () => {
     expect(JSON.parse(JSON.stringify(series))).toEqual(series);
+  });
+});
+
+describe('siteJsonLd', () => {
+  const site = siteJsonLd(show, 'https://example.com/about');
+
+  it('is the one website, and says it is about the show', () => {
+    expect(site).toMatchObject({
+      '@type': 'WebSite',
+      '@id': 'https://example.com/#website',
+      url: 'https://example.com/',
+      name: 'Test Podcast',
+      about: { '@id': 'https://example.com/#series' }
+    });
+  });
+
+  it('gives the language only when the feed does', () => {
+    expect(site).not.toHaveProperty('inLanguage');
+    expect(siteJsonLd({ ...show, language: 'en-us' }, 'https://example.com/')).toHaveProperty(
+      'inLanguage',
+      'en-us'
+    );
   });
 });

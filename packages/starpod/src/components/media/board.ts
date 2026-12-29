@@ -22,6 +22,7 @@ import { fling, flip, hold, nudge, type FlipProps } from '../../motion/propflip'
 import { trail, type Trail } from '../../motion/trail';
 import { shortEpisodeLabel } from '../../utils/episode-label';
 import { formatDuration } from '../../utils/playable';
+import { loadFile } from '../load-file';
 import {
   currentEpisode,
   currentTime,
@@ -72,36 +73,15 @@ function text(el: Element, value: string) {
   }
 }
 
-function showImage() {
-  return document.querySelector<HTMLImageElement>('.rail-art img, .topbar-show img')?.src;
-}
-
 /**
- * The shelf comes from the JSON API (see mountBoard() for when). Resolves
+ * The shelf comes from /api/shelf.json (see mountBoard() for when). Resolves
  * whether it loaded: only a shelf that did is kept for later boards, so a
  * failed request can be made again.
  */
 function loadShelf(): Promise<boolean> {
-  loading ??= fetch('/api/episodes/1.json')
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error(`Shelf: ${response.status}`);
-      }
-      return response.json();
-    })
-    .then((body) => {
-      const fallback = showImage();
-      for (const episode of body?.episodes?.data ?? []) {
-        const playable: PlayableEpisode = {
-          audio: episode.audio,
-          duration: episode.duration,
-          episodeNumber: episode.episodeNumber,
-          id: episode.id,
-          image: episode.episodeThumbnail ?? fallback,
-          slug: episode.episodeSlug,
-          title: episode.title,
-          video: episode.video
-        };
+  loading ??= loadFile<PlayableEpisode>('/api/shelf.json')
+    .then((episodes) => {
+      for (const playable of episodes) {
         known.set(playable.id, { ...playable, ...known.get(playable.id) });
         if (!shelf.includes(playable.id)) {
           shelf.push(playable.id);

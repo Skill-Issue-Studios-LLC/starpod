@@ -150,6 +150,39 @@ test('the picture leaves its stage for a corner, comes back, moves, expands and 
   await expectPlaying(page);
 });
 
+test("the dock's menu opens over its button on a scrolled page", async ({ page }) => {
+  // Placed by CSS anchors, WebKit put it as far off as the page was scrolled.
+  await open(page, AUDIO_EPISODE);
+  await page.getByRole('button', { name: playEpisode(audioEpisode) }).first().click();
+  await expect(page.locator('#player')).toHaveAttribute('data-state', 'dock');
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+
+  const button = page.locator('.island-more-button');
+  const menu = page.locator('#island-more');
+  await button.click();
+  await expect(menu).toBeVisible();
+  const expectOverButton = () =>
+    expect(async () => {
+      const [over, under] = [(await menu.boundingBox())!, (await button.boundingBox())!];
+      const gap = under.y - (over.y + over.height);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(30);
+      expect(Math.abs(over.x + over.width - (under.x + under.width))).toBeLessThan(12);
+    }).toPass({ timeout: 5000 });
+  await expectOverButton();
+
+  // It follows the button when the dock moves under it, and goes when it goes.
+  const before = (await button.boundingBox())!.x;
+  await page.keyboard.press('[');
+  await expect.poll(async () => Math.abs((await button.boundingBox())!.x - before)).toBeGreaterThan(20);
+  await expect(menu).toBeVisible();
+  await expectOverButton();
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
 test('an audio episode docks its artwork in the player and plays Up next when it ends', async ({
   page,
   browserName
@@ -180,6 +213,27 @@ test('an audio episode docks its artwork in the player and plays Up next when it
     timeout: 20_000
   });
   expect(await page.evaluate(() => localStorage.getItem('starpod:queue'))).toBe('[]');
+});
+
+test('Listen and Up next show as they were left, after a reload and on the next page', async ({
+  page
+}) => {
+  await open(page, VIDEO_EPISODE);
+  const actions = page.locator('.stage-actions');
+  const listen = actions.getByRole('radio', { name: 'Listen' });
+  await listen.click();
+  await actions.getByRole('button', { name: 'Up next' }).click();
+
+  await open(page, VIDEO_EPISODE);
+  await expect(listen).toBeChecked();
+  await expect(actions.getByRole('radio', { name: 'Watch' })).not.toBeChecked();
+  await expect(actions.getByRole('button', { name: 'Up next' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+
+  await navigateBy(page, page.locator('a.ep-pager-link').first());
+  await expect(listen).toBeChecked();
 });
 
 test('an episode that ends is not heard again while the next one loads its player', async ({
@@ -292,6 +346,66 @@ test("a new episode played from its hero starts on its own stage, not from anoth
       expect(Math.abs(width - corner.width)).toBeLessThan(1);
     }
   }
+});
+
+test("a video that won't load gives way to its audio, and says so", async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.context().route(/\.m3u8/, (route) => route.fulfill({ status: 404 }));
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  const actions = page.locator('.stage-actions');
+  await expect(actions).toContainText("The video couldn't load, so this is the audio.");
+  await expect(actions.getByRole('radio', { name: 'Listen' })).toBeChecked();
+  await expect(page.locator('#player').getByRole('status')).toHaveText(/video couldn't load/);
+  await expectPlaying(page);
+  // Not the visitor's choice: the next video is watched.
+  await open(page, VIDEO_EPISODE);
+  await expect(actions.getByRole('radio', { name: 'Watch' })).toBeChecked();
+});
+
+test('a video whose first request is dropped still plays as video', async ({ page, browserName }) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  let asked = 0;
+  await page.context().route(/\.m3u8/, (route) =>
+    asked++ === 0 ? route.abort('connectionreset') : route.fallback()
+  );
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await expectPlaying(page);
+  expect(asked).toBeGreaterThan(1);
+  await expect(page.locator('.stage-actions').getByRole('radio', { name: 'Watch' })).toBeChecked();
+  await expect(page.locator('.stage-actions')).not.toContainText("couldn't load");
+});
+
+test("an episode that won't load says so where it was pressed, and tries again", async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  let down = true;
+  await page.context().route(/\.(m3u8|ts|mp3)$/, (route) =>
+    down ? route.abort('failed') : route.fallback()
+  );
+  // From the home page's hero.
+  await page.goto('/');
+  const pill = page.locator('.xp-hero').getByRole('button', { name: 'Try again' });
+  await page.locator('.xp-hero-meta').getByRole('button', { name: 'Play episode' }).click();
+  await expect(pill).toBeVisible({ timeout: 15_000 });
+  const island = page.locator('#player');
+  await expect(island.getByRole('status')).toHaveText("This episode couldn't load.");
+  await expect(island.locator('.island-name')).toContainText("Couldn't load");
+  await expect(island.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+
+  // And on the episode's own page.
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  const actions = page.locator('.stage-actions');
+  await expect(actions).toContainText("This episode couldn't load.", { timeout: 15_000 });
+  down = false;
+  await actions.getByRole('button', { name: 'Try again' }).click();
+  await expectPlaying(page);
+  await expect(actions).not.toContainText("couldn't load");
+  await expect(island.getByRole('status')).toBeEmpty();
 });
 
 test('flies back to its own stage from its corner after a client-side navigation', async ({
@@ -409,10 +523,10 @@ async function openCard(page: Page) {
 async function brokenShelfMidway(page: Page) {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/episodes/1.json', async (route) => {
+  await page.route('**/api/shelf.json', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    for (const episode of body.episodes.data) {
+    for (const episode of body) {
       episode.title = { toString: null };
     }
     await held;
@@ -421,12 +535,12 @@ async function brokenShelfMidway(page: Page) {
   await open(page, VIDEO_EPISODE);
   await page.addStyleTag({ content: ':root { --slomo: 4 !important; }' });
   const opener = page.locator('.stage-play');
-  const asked = page.waitForRequest('**/api/episodes/1.json');
+  const asked = page.waitForRequest('**/api/shelf.json');
   await opener.click();
   await asked;
   await opener.focus();
   const broken = page.waitForEvent('pageerror');
-  const arrived = page.waitForResponse('**/api/episodes/1.json');
+  const arrived = page.waitForResponse('**/api/shelf.json');
   await page.keyboard.press('2');
   const island = page.locator('#player');
   await expect(island).toHaveAttribute('data-state', 'card');
@@ -434,6 +548,31 @@ async function brokenShelfMidway(page: Page) {
   await (await arrived).finished();
   return { broken, island, opener };
 }
+
+test("the card's link to its episode closes the card", async ({ page }) => {
+  await open(page, VIDEO_EPISODE);
+  await page.locator('.stage-play').click();
+  await page.locator('#player').getByRole('button', { name: 'Pause', exact: true }).click();
+  expect(await navigateBy(page, page.locator('a[href="/"]:visible').first())).toBe('/');
+  const island = page.locator('#player');
+  const link = island.getByRole('link', { name: 'Open the episode' });
+
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  expect(await navigateBy(page, link)).toBe(VIDEO_EPISODE);
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  await expect(page.locator('body > [inert]')).toHaveCount(0);
+
+  // On that page already, the link is only the card's way out.
+  await expect(island).not.toHaveAttribute('data-moving');
+  await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' }));
+  await page.keyboard.press('2');
+  await expect(island).toHaveAttribute('data-state', 'card');
+  const entries = await page.evaluate(() => history.length);
+  await link.click();
+  await expect(island).toHaveAttribute('data-state', 'dock');
+  expect(await page.evaluate(() => [history.length, scrollY])).toEqual([entries, 300]);
+});
 
 test('the card lands whole though its shelf cannot be drawn', async ({ page }) => {
   const { broken, island } = await brokenShelfMidway(page);

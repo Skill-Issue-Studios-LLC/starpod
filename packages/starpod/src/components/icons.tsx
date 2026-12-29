@@ -235,17 +235,6 @@ export const NextIcon = (p: IconProps) => (
   </Svg>
 );
 
-export const GripIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="9" cy="6.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="6.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="9" cy="12" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="12" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="9" cy="17.5" fill="currentColor" r="1.4" stroke="none" />
-    <circle cx="15" cy="17.5" fill="currentColor" r="1.4" stroke="none" />
-  </Svg>
-);
-
 export const MoreIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="5.5" cy="12" fill="currentColor" r="1.4" stroke="none" />

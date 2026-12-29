@@ -225,15 +225,26 @@ describe('domainStatus', () => {
       domainStatus({
         state: 'live',
         name: 'myshow.fm',
-        canGoLive: true
+        canGoLive: true,
+        paused: false
       }).title
     ).toBe('Connected — HTTPS is on');
     expect(
       domainStatus({
         state: 'live',
         name: 'myshow.fm',
-        canGoLive: false
+        canGoLive: false,
+        paused: false
       }).title
     ).toBe('Connected — goes live when you start Standard');
+    // A paused plan resumes: starting one would be a second subscription.
+    expect(
+      domainStatus({
+        state: 'live',
+        name: 'myshow.fm',
+        canGoLive: false,
+        paused: true
+      }).title
+    ).toBe('Connected — goes live when you resume Standard');
   });
 });

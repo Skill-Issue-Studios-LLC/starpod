@@ -1,0 +1,45 @@
+---
+/**
+ * A platform's logo, as a mask over the icon gradient (`--icon-a` to
+ * `--icon-b`, styles/interactions.css), so it takes the color of the control
+ * it sits in and turns into the gradient with it on hover. An inline SVG
+ * would not: an outlined control strokes the SVGs in it, which suits line
+ * icons and draws over a filled logo.
+ */
+export type Platform =
+  | 'apple'
+  | 'overcast'
+  | 'pocket-casts'
+  | 'rss'
+  | 'spotify'
+  | 'youtube';
+
+export interface Props {
+  platform: Platform;
+}
+
+const { platform } = Astro.props;
+---
+
+<span aria-hidden="true" class:list={['platform-icon flex-none', platform]}></span>
+
+<style>
+  .apple {
+    mask-image: url('../assets/apple.svg');
+  }
+  .overcast {
+    mask-image: url('../assets/overcast.svg');
+  }
+  .pocket-casts {
+    mask-image: url('../assets/pocket-casts.svg');
+  }
+  .spotify {
+    mask-image: url('../assets/spotify.svg');
+  }
+  .youtube {
+    mask-image: url('../assets/youtube.svg');
+  }
+  .rss {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10.5a9.5 9.5 0 0 1 9.5 9.5H11a7 7 0 0 0-7-7zM4 4a16 16 0 0 1 16 16h-2.5A13.5 13.5 0 0 0 4 6.5z'/%3E%3Ccircle cx='5.6' cy='18.4' r='2'/%3E%3C/svg%3E");
+  }
+</style>

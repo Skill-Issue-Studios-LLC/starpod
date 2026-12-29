@@ -72,14 +72,19 @@ export async function hydrated(page: Page) {
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** Signs in, onboards the staging feed under a tagged slug, and lands on its settings. */
+/** Signs in, which leads a new account to onboarding, and makes its first show. */
 export async function createShow(page: Page, label: string) {
   const email = await signIn(page, label);
+  return { email, ...(await onboard(page, label)) };
+}
+
+/** From /app/new, onboards the staging feed under a tagged slug, and lands on its settings. */
+export async function onboard(page: Page, label: string) {
   const slug = tag(label);
   await expect(page).toHaveURL(/\/app\/new$/);
   // Typing before the island hydrates is lost when it does: Astro drops `ssr` once hydrated.
   await hydrated(page);
-  await page.getByLabel('Paste your podcast’s RSS feed').fill(staging.feedUrl);
+  await page.getByLabel('Your show’s name or link').fill(staging.feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();
   await expect(page.getByLabel('Your site’s address')).toBeVisible({ timeout: 60_000 });
   await page.getByLabel('Your site’s address').fill(slug);
@@ -87,7 +92,13 @@ export async function createShow(page: Page, label: string) {
   await page.getByRole('button', { name: 'Create my site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 60_000 });
   await hydrated(page);
-  return { email, slug, projectName: `starpod-${slug}` };
+  return { slug, projectName: `starpod-${slug}` };
+}
+
+/** A show's subscriptions at Polar: each one's status, by id. */
+export async function subscriptionsOf(showId: string) {
+  const { items } = await polar().subscriptions.list({ metadata: { showId }, limit: 10 });
+  return Object.fromEntries(items.map((s) => [s.id, s.status]));
 }
 
 /**
@@ -101,8 +112,11 @@ export async function payWithTestCard(page: Page) {
   // goes first: once a card number is in, Stripe's Link prompt can take the
   // focus, which closes an open picker.
   await pick(page, /country/i, 'United States');
-  // For the US, Polar then asks for the full address.
-  await page.getByRole('textbox', { name: 'Street address' }).fill('1 Market St');
+  // For the US, Polar then asks for the full address, unless it refuses the
+  // sale: "You already have an active subscription."
+  const street = page.getByRole('textbox', { name: 'Street address' });
+  await expect(street, 'is “Allow multiple subscriptions” on in Polar’s sandbox?').toBeVisible();
+  await street.fill('1 Market St');
   await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
   await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
   await pick(page, /^State$/, 'California');

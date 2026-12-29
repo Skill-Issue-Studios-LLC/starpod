@@ -241,11 +241,13 @@ export default function LiveScript({ episode, opening }: Props) {
             key={index}
           >
             <button
-              aria-label={`Play from ${formatClock(cue.s)}${cue.n ? `, ${cue.n}` : ''}`}
               class="script-seek"
               onClick={() => seekToEpisode(episode, cue.s)}
               type="button"
             >
+              {/* What the button does, before the line it is named by: its
+                  words are the line, so they have to be in its name. */}
+              <span class="sr-only">Play from</span>
               <span class="script-meta">
                 {formatClock(cue.s)}
                 {cue.n && ` · ${cue.n}`}

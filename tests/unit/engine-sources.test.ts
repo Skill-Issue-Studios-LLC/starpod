@@ -24,9 +24,11 @@ import {
   currentTime,
   dequeue,
   enqueue,
+  failure as unloaded,
   isPlaying,
   miniClosed,
   playEpisode,
+  preferredMedium,
   savedPlace,
   seekTo,
   seekToEpisode,
@@ -138,6 +140,25 @@ describe('the engine', () => {
     currentEpisode.value = episode('cors-video', true);
     await vi.waitFor(() => expect(video.getAttribute('src')).toBe('blob:stream'));
     expect(video.crossOrigin).toBe('anonymous');
+  });
+
+  it("gives the system's player the chapters once they are known", async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ chapters: [{ startTime: 0, title: 'One' }, { startTime: 60, title: 'Two' }] })
+    );
+    currentEpisode.value = { ...episode('chaptered'), slug: 'chaptered' };
+    await vi.waitFor(() =>
+      expect(navigator.mediaSession.metadata).toMatchObject({
+        title: 'chaptered',
+        chapterInfo: [
+          { startTime: 0, title: 'One' },
+          { startTime: 60, title: 'Two' }
+        ]
+      })
+    );
+    // The next episode does not inherit them.
+    currentEpisode.value = episode('unchaptered');
+    expect(navigator.mediaSession.metadata).toMatchObject({ title: 'unchaptered', chapterInfo: [] });
   });
 
   it('loads a source that ran out of retries again on the next Play, where it stopped', () => {
@@ -438,6 +459,111 @@ describe('the engine', () => {
     arrive();
     expect(time).toBe(600);
     expect(isPlaying.value).toBe(false);
+  });
+
+  describe('a source that will not load', () => {
+    const src = () => video.getAttribute('src');
+
+    /** The video fails for good: without CORS too, and once more. */
+    const loseVideo = (id: string) => {
+      setMedium('watch');
+      playEpisode(episode(id, 'mp4'));
+      time = 0;
+      fail();
+      fail();
+      fail();
+    };
+
+    it("plays the audio from the same place when it was the video's, for that episode only", () => {
+      localStorage.setItem(POSITION_PREFIX + 'lost-video', '120');
+      loseVideo('lost-video');
+      expect(unloaded.value).toEqual({ id: 'lost-video', of: 'video' });
+      expect(src()).toBe('https://cdn.example/lost-video.mp3');
+      expect(preferredMedium.value).toBe('listen');
+      expect(localStorage.getItem('starpod:medium')).toBe('watch');
+      time = 0;
+      arrive();
+      expect(time).toBe(120);
+      expect(isPlaying.value).toBe(true);
+
+      playEpisode(episode('next-video', 'mp4'));
+      expect(unloaded.value).toBe(null);
+      expect(preferredMedium.value).toBe('watch');
+      expect(src()).toBe('https://cdn.example/next-video.mp4');
+    });
+
+    it('tries the video again when Watch is chosen, and lets Listen be a choice', () => {
+      loseVideo('watch-again');
+      arrive();
+      setMedium('watch');
+      expect(src()).toBe('https://cdn.example/watch-again.mp4');
+      expect(unloaded.value).toBe(null);
+
+      loseVideo('listen-then');
+      setMedium('listen');
+      expect(unloaded.value).toBe(null);
+      expect(localStorage.getItem('starpod:medium')).toBe('listen');
+      expect(src()).toBe('https://cdn.example/listen-then.mp3');
+    });
+
+    it('stops when the audio fails as well, and Play starts over with the video', () => {
+      loseVideo('all-lost');
+      fail();
+      expect(unloaded.value).toEqual({ id: 'all-lost', of: 'episode' });
+      expect(isPlaying.value).toBe(false);
+      const loads = load.mock.calls.length;
+      isPlaying.value = true;
+      expect(load.mock.calls.length).toBe(loads + 1);
+      expect(unloaded.value).toBe(null);
+      expect(src()).toBe('https://cdn.example/all-lost.mp4');
+      arrive();
+      expect(isPlaying.value).toBe(true);
+    });
+
+    it('gives up on a source that takes long to fail, rather than reloading it for ever', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      playEpisode(episode('slow-fail'));
+      fail();
+      vi.advanceTimersByTime(30_000);
+      fail();
+      vi.useRealTimers();
+      expect(unloaded.value?.of).toBe('episode');
+    });
+
+    it('says nothing of a refused autoplay, a switch or a pause', async () => {
+      const refuse = async (name: string) => {
+        play.mockImplementationOnce(() => Promise.reject(new DOMException('', name)));
+        isPlaying.value = true;
+        await Promise.resolve();
+        await Promise.resolve();
+      };
+      playEpisode(episode('refused'));
+      arrive();
+      isPlaying.value = false;
+      await refuse('NotAllowedError');
+      expect(isPlaying.value).toBe(false);
+      await refuse('AbortError');
+      expect(isPlaying.value).toBe(true);
+      failure = { code: 1 };
+      video.dispatchEvent(new Event('error'));
+      failure = null;
+      isPlaying.value = false;
+      expect(unloaded.value).toBe(null);
+    });
+
+    it('leaves a play() the failed source refused to its error event', async () => {
+      play.mockImplementationOnce(() => {
+        failure = { code: 4 };
+        return Promise.reject(new DOMException('', 'NotSupportedError'));
+      });
+      playEpisode(episode('refused-first'));
+      arrive();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(isPlaying.value).toBe(true);
+      fail();
+      expect(isPlaying.value).toBe(true);
+    });
   });
 
   describe("a link's moment", () => {

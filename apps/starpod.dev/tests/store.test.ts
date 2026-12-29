@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
 
@@ -60,7 +60,7 @@ test('a show comes back as it went in', async () => {
 test('an update writes only its own fields', async () => {
   await store.saveShow(show);
   // Billing cancels while a deploy holds the older, active show.
-  await store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+  await store.changePlan('s1', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   await store.updateShow('s1', { projectId: 'prj_1' });
   expect(await store.getShow('s1')).toEqual({
     ...show,
@@ -94,7 +94,7 @@ test('a plan change starts again when another lands first', async () => {
   await store.changePlan('s1', (plan) => {
     seen.push(plan.state);
     // Another webhook cancels between this one's read and its write.
-    meanwhile ??= store.updateShow('s1', { plan: { state: 'canceled', subscriptionId: 'sub_1' } });
+    meanwhile ??= store.saveShow({ ...show, plan: { state: 'canceled', subscriptionId: 'sub_1' } });
     return plan.state === 'active' ? { ...plan, state: 'past_due' } : plan;
   });
   await meanwhile;
@@ -109,7 +109,7 @@ test('deployments and domains come back as their unions', async () => {
     target: 'preview',
     startedAt: '2026-12-08T00:00:00.000Z'
   });
-  await store.saveDeployment('s1', {
+  await store.moveDeployment('d1', 'building', {
     state: 'ready',
     id: 'd1',
     target: 'preview',
@@ -127,6 +127,21 @@ test('deployments and domains come back as their unions', async () => {
     since: expect.any(Date),
     domain: { state: 'awaiting_dns', records }
   });
+});
+
+test('a build changes only from the state it was read in', async () => {
+  await store.saveShow({ ...show, id: 'moves', slug: 'moves' });
+  const build = { id: 'd2', target: 'preview' } as const;
+  const ready = { ...build, state: 'ready', url: 'https://d2.example' } as const;
+  const failed = { ...build, state: 'error', message: 'm' } as const;
+  await store.saveDeployment('moves', { ...build, state: 'building', startedAt: '2026-12-08T00:00:00.000Z' });
+  expect(await store.moveDeployment('d2', 'building', ready)).toBe(true);
+  expect(await store.moveDeployment('d2', 'building', failed)).toBe(false);
+  await expect(store.saveDeployment('moves', failed)).rejects.toThrow();
+  expect(await store.deploymentsOf('moves')).toEqual([ready]);
+  await store.deleteDeployment('d2');
+  expect(await store.moveDeployment('d2', 'building', failed)).toBe(false);
+  expect(await store.getDeployment('d2')).toBeUndefined();
 });
 
 describe('claim links', () => {
@@ -224,4 +239,20 @@ test('a cache forgets entries past their age', async () => {
   ]);
   forgetStale(cache, 5 * 60_000);
   expect([...cache.keys()]).toEqual(['new']);
+});
+
+test('a show saved in a state this version can’t read holds up no other in the hourly pass', async () => {
+  const site = { published: show.draft, projectId: 'prj' };
+  await store.saveShow({ ...show, ...site, id: 'readable', slug: 'readable' });
+  await store.saveShow({ ...show, ...site, id: 'from-later', slug: 'from-later' });
+  const { db } = await import('../src/server/db');
+  await db.run("update show set plan_state = 'from a later version' where id = 'from-later'");
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  for (const walked of [store.publishedShows, store.showsToReconcile]) {
+    const ids = (await walked()).map((s) => s.id);
+    expect(ids).toContain('readable');
+    expect(ids).not.toContain('from-later');
+  }
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining('from-later'), expect.anything());
+  logged.mockRestore();
 });

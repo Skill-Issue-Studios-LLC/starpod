@@ -29,6 +29,7 @@ import {
   type OverridableComponent,
   type StarpodConfig
 } from './utils/config';
+import { reason } from './utils/reason';
 import {
   main as applyVercelMarkdownNegotiation,
   pagesToMarkdownPaths
@@ -180,11 +181,22 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
   { pattern: '/llms.txt', entrypoint: 'llms.txt.ts' },
   { pattern: '/llms-full.txt', entrypoint: 'llms-full.txt.ts' },
   { pattern: '/openapi.json', entrypoint: 'openapi.json.ts' },
+  { pattern: '/people', entrypoint: 'people.astro' },
+  { pattern: '/people.html.md', entrypoint: 'people.html.md.ts' },
+  { pattern: '/people/[person]', entrypoint: 'people/[person].astro' },
+  {
+    pattern: '/people/[person].html.md',
+    entrypoint: 'people/[person].html.md.ts'
+  },
   { pattern: '/robots.txt', entrypoint: 'robots.txt.ts' },
   { pattern: '/api/contact', entrypoint: 'api/contact.ts' },
   {
     pattern: '/api/episodes/[page].json',
     entrypoint: 'api/episodes/[page].json.ts'
+  },
+  {
+    pattern: '/api/chapters/[episode].json',
+    entrypoint: 'api/chapters/[episode].json.ts'
   },
   {
     pattern: '/api/cues/[episode].json',
@@ -194,7 +206,12 @@ const ROUTES: Array<{ pattern: string; entrypoint: string }> = [
     pattern: '/api/episodes/search.json',
     entrypoint: 'api/episodes/search.json.ts'
   },
-  { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' }
+  { pattern: '/api/palette.json', entrypoint: 'api/palette.json.ts' },
+  { pattern: '/api/shelf.json', entrypoint: 'api/shelf.json.ts' },
+  {
+    pattern: '/api/palette-people.json',
+    entrypoint: 'api/palette-people.json.ts'
+  }
 ];
 
 // Widths Starpod's own images ask for. Vercel's image CDN serves only the
@@ -247,17 +264,17 @@ async function writeSearchIndex(
   records: Array<SearchRecord>,
   logger: AstroIntegrationLogger
 ) {
-  const fail = (step: string, errors: string[]) => {
+  const check = (step: string, errors: string[]) => {
     if (errors.length) {
-      throw new Error(`[starpod] Pagefind ${step}: ${errors.join('; ')}`);
+      throw new Error(`${step} failed: ${errors.join('; ')}`);
     }
   };
-  const { errors, index } = await pagefind.createIndex();
-  fail('createIndex', errors);
-  if (!index) {
-    throw new Error('[starpod] Pagefind createIndex returned no index');
-  }
   try {
+    const { errors, index } = await pagefind.createIndex();
+    check('starting the index', errors);
+    if (!index) {
+      throw new Error('starting the index gave nothing back');
+    }
     for (const { url, slug, title, content } of records) {
       const added = await index.addCustomRecord({
         url,
@@ -267,12 +284,17 @@ async function writeSearchIndex(
         // So the palette can leave out the episodes it already shows.
         filters: { slug: [slug] }
       });
-      fail(`addCustomRecord ${url}`, added.errors);
+      check(`adding ${url}`, added.errors);
     }
     const written = await index.writeFiles({
       outputPath: fileURLToPath(new URL('pagefind', dir))
     });
-    fail('writeFiles', written.errors);
+    check('writing the files', written.errors);
+  } catch (error) {
+    throw new Error(
+      `[starpod] Could not build the search of your show notes with Pagefind: ${reason(error)}\nReinstall your dependencies and build again. If it still fails, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.`,
+      { cause: error }
+    );
   } finally {
     await pagefind.close();
   }
@@ -450,18 +472,25 @@ export default function starpod(
           // Astro 7's default, 'jsx', drops the whitespace between inline
           // elements on separate lines, which Starpod's markup relies on.
           compressHTML: true,
-          experimental: {
-            clientPrerender: true
-          },
           fonts: [
-            // UI and display.
+            // Everything you read or operate.
             {
               provider: fontProviders.google(),
               name: 'Familjen Grotesk',
               cssVariable: '--astro-font-familjen',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
+              weights: ['400 700']
+            },
+            // The titles.
+            {
+              provider: fontProviders.google(),
+              name: 'Afacad',
+              cssVariable: '--astro-font-afacad',
+              formats: ['woff2'],
+              styles: ['normal'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 700']
             },
             // One face per voice in the live transcript. Archivo's width axis
@@ -472,7 +501,7 @@ export default function starpod(
               cssVariable: '--astro-font-archivo',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400 900'],
               options: {
                 experimental: { variableAxis: { wdth: [[62, 125]] } }
@@ -484,7 +513,7 @@ export default function starpod(
               cssVariable: '--astro-font-young-serif',
               formats: ['woff2'],
               styles: ['normal'],
-              subsets: ['latin'],
+              subsets: ['latin', 'latin-ext'],
               weights: ['400']
             }
           ],

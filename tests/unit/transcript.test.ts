@@ -31,11 +31,14 @@ function mockFetch(response: {
   body?: string;
   contentType?: string;
 }) {
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok: response.ok ?? true,
-    text: async () => response.body ?? '',
-    headers: { get: () => response.contentType ?? null }
-  });
+  const fetchMock = vi.fn(
+    async () =>
+      // Bytes, as a string would bring a content type of its own.
+      new Response(new TextEncoder().encode(response.body), {
+        status: response.ok === false ? 500 : 200,
+        headers: response.contentType ? { 'content-type': response.contentType } : {}
+      })
+  );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -271,7 +274,7 @@ describe('getRssTranscriptText', () => {
     });
 
     expect(await getRssTranscriptText(makeEpisode({ transcriptType: 'text/vtt' }))).toBe(
-      'Use &lt;img src=x onerror=alert(1)&gt; &amp; see'
+      '[00:00:01] Use &lt;img src=x onerror=alert(1)&gt; &amp; see'
     );
   });
 
@@ -339,11 +342,7 @@ describe('prefetchTranscripts', () => {
       peak = Math.max(peak, inFlight);
       await new Promise<void>((resolve) => waiting.push(resolve));
       inFlight -= 1;
-      return {
-        ok: true,
-        text: async () => body(url),
-        headers: { get: () => 'application/json' }
-      };
+      return new Response(body(url), { headers: { 'content-type': 'application/json' } });
     });
     vi.stubGlobal('fetch', fetchMock);
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));

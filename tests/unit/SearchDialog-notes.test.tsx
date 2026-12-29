@@ -28,7 +28,7 @@ const notes = vi.hoisted(() => ({
   ready: true,
   asked: [] as Array<string>,
   excluded: new Map<string, Array<string>>(),
-  answers: new Map<string, (hits: Array<NotesHit>) => void>()
+  answers: new Map<string, (hits: Array<NotesHit> | Promise<never>) => void>()
 }));
 
 vi.mock('starpod/src/components/notes-search', async (importActual) => {
@@ -95,11 +95,13 @@ const snippet = (before: string, mark: string, after = '') => [
   ...(after ? [{ text: after, mark: false }] : [])
 ];
 
-/** Land the show notes' answer for a query. */
-async function answer(query: string, hits: Array<NotesHit>) {
+/** Land the show notes' answer, or their failure, for a query. */
+async function answer(query: string, hits: Array<NotesHit> | Error) {
   await waitFor(() => expect(notes.answers.has(query)).toBe(true));
   await act(async () => {
-    notes.answers.get(query)!(hits);
+    notes.answers.get(query)!(
+      hits instanceof Error ? Promise.reject(hits) : hits
+    );
   });
 }
 
@@ -137,10 +139,14 @@ describe('SearchDialog with show notes', () => {
     notes.answers.clear();
     notes.excluded.clear();
     isSearchOpen.value = false;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(episodes)
-    });
+    // A show that names no one, so the palette opens on its episodes.
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(url === '/api/palette-people.json' ? [] : episodes)
+      })
+    );
   });
 
   afterEach(() => {
@@ -285,6 +291,28 @@ describe('SearchDialog with show notes', () => {
     await openAndType('zzz');
     expect(screen.getByText('Searching...')).toBeInTheDocument();
     await answer('zzz', []);
+    expect(await screen.findByText('Nothing found')).toBeInTheDocument();
+  });
+
+  it('says the show notes could not be searched, only when nothing else matched', async () => {
+    const input = await openAndType('zzz');
+    await answer('zzz', new Error('offline'));
+    const failure =
+      'The show notes couldn’t be searched just now. Try your search again in a moment.';
+    await waitFor(() =>
+      expect(screen.getByRole('listbox')).toHaveTextContent(failure)
+    );
+    expect(screen.queryByText('Nothing found')).toBeNull();
+    expect(document.querySelector('[aria-live]')).toHaveTextContent(failure);
+    expect(screen.queryByText('0 results')).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'ember' } });
+    await answer('ember', new Error('offline'));
+    expect(titles()).toEqual(['Ember Octane', 'Ember Polaris']);
+    expect(screen.queryByText(/couldn’t be searched/)).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'zzzz' } });
+    await answer('zzzz', []);
     expect(await screen.findByText('Nothing found')).toBeInTheDocument();
   });
 

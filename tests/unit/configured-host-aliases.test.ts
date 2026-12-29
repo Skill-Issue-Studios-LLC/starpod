@@ -40,8 +40,9 @@ const { configuredHost, peopleBySlug } = await import('starpod/src/lib/people');
 
 describe('configuredHost for one host with two names', () => {
   it('links both names to the same host', async () => {
-    expect(await configuredHost('RobbieTheWagner')).toBe(robbie);
-    const episodeTwo = (await peopleBySlug()).get('two')!;
-    expect(await configuredHost(episodeTwo[0]!.name)).toBe(robbie);
+    for (const episode of ['one', 'two']) {
+      const [host] = (await peopleBySlug()).get(episode)!;
+      expect(await configuredHost(host!.id)).toBe(robbie);
+    }
   });
 });

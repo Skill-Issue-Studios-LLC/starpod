@@ -1,4 +1,5 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Episode } from '../lib/rss';
 
 /**
@@ -64,6 +65,19 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * A stored choice, for an island the server renders to draw. The server can't
+ * know it, and hydration keeps the server's attributes whatever the first
+ * render says: so that one says what the server did (`served`), and the
+ * choice follows as the island mounts.
+ */
+export function useStored<T>(choice: ReadonlySignal<T>, served: T): T {
+  const [mounted, setMounted] = useState(false);
+  useLayoutEffect(() => setMounted(true), []);
+  const chosen = choice.value;
+  return mounted ? chosen : served;
+}
+
 /** Only what can be played: storage may hold anything (an old shape, a hand edit). */
 function readQueue(): Array<PlayableEpisode> {
   const stored = readStored<unknown>('starpod:queue', []);
@@ -108,6 +122,10 @@ export function dequeue(id: string) {
   }
 }
 
+/** What an episode's Up next button does, for its tooltip. */
+export const queueTitle = (queued: boolean) =>
+  queued ? 'Remove from Up next' : 'Play after the current episode';
+
 /** Move a queued episode to `index` (clamped to the queue). */
 export function moveInQueue(id: string, index: number) {
   const rest = queue.value.filter((queued) => queued.id !== id);
@@ -139,6 +157,16 @@ export function playNext() {
  */
 export type Medium = 'watch' | 'listen';
 
+/**
+ * What could not load of the episode in the player: its video, with its audio
+ * playing in its place, or all of it.
+ */
+export const failure = signal<{ id: string; of: 'video' | 'episode' } | null>(null);
+export const FAILED = {
+  video: "The video couldn't load, so this is the audio.",
+  episode: "This episode couldn't load."
+};
+
 const MEDIUM_KEY = 'starpod:medium';
 
 function readMedium(): Medium {
@@ -160,6 +188,7 @@ export function setMedium(medium: Medium) {
   } catch {
     // Private mode or blocked storage: the choice still holds for this visit.
   }
+  failure.value = null;
 }
 
 export const activeMedium = computed<Medium>(() =>

@@ -106,6 +106,20 @@ export function fakeHosting(siteUrl: string): Hosting {
       update((state) => ({ ...state, projects: { ...state.projects, [slug]: projectId } }));
       return projectId;
     },
+    async deleteProject({ slug, projectId }, fence) {
+      await fence();
+      update((state) => {
+        const gone = projectId ?? (Object.hasOwn(state.projects, slug) ? state.projects[slug] : null);
+        const without = <T>(entries: Record<string, T>, isGone: (entry: T) => boolean) =>
+          Object.fromEntries(Object.entries(entries).filter(([, entry]) => !isGone(entry)));
+        return {
+          ...state,
+          projects: without(state.projects, (id) => id === gone),
+          deployments: without(state.deployments, (d) => d.projectId === gone),
+          domains: without(state.domains, (d) => d.projectId === gone)
+        };
+      });
+    },
     async deploy(projectId, files, target, ref) {
       const deploymentId = id('dpl');
       update((state) => ({
@@ -136,13 +150,13 @@ export function fakeHosting(siteUrl: string): Hosting {
         ? { id: latest[0], state: Date.now() - latest[1].createdAt >= BUILD_MS ? 'ready' : 'building' }
         : null;
     },
-    async takeOffline(projectId) {
+    async takeOffline(projectId, ref) {
       const deploymentId = id('dpl');
       update((state) => ({
         ...state,
         deployments: {
           ...state.deployments,
-          [deploymentId]: { projectId, target: 'production', createdAt: Date.now(), offline: true }
+          [deploymentId]: { projectId, target: 'production', createdAt: Date.now(), offline: true, ref }
         }
       }));
       return { id: deploymentId };

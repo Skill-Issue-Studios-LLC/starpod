@@ -1,4 +1,4 @@
-import { DESCRIPTION, faqs, features, GITHUB, PRICE } from './product';
+import { CONTACT, DESCRIPTION, faqs, features, GITHUB, PRICE } from './product';
 
 /** Items as the text of a JSON-LD script. Only `<` could end it early. */
 export function jsonLd(items: object[]): string {
@@ -10,7 +10,13 @@ const organization = (site: URL) => ({
   '@id': new URL('/#organization', site).href,
   name: 'Skill Issue Studios',
   url: site.href,
-  sameAs: ['https://github.com/Skill-Issue-Studios-LLC']
+  sameAs: ['https://github.com/Skill-Issue-Studios-LLC'],
+  contactPoint: {
+    '@type': 'ContactPoint',
+    contactType: 'customer support',
+    email: CONTACT,
+    availableLanguage: 'English'
+  }
 });
 
 /** The landing page: who makes Starpod, what it is and costs, and its questions. */

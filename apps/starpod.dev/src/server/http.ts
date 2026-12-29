@@ -4,7 +4,9 @@ import * as v from 'valibot';
 
 import { getShow } from './db/store';
 import type { Deployment, Show } from './model';
-import { Busy, CannotGoLive, NotOwned } from './publish';
+import { FeedError } from './feed';
+import { NO_SUCH_SHOW } from './owner';
+import { Busy, CannotGoLive, NotOwned, OverLimit } from './publish';
 
 export const problem = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers });
@@ -20,7 +22,7 @@ export const accountOf = (locals: App.Locals) => ({
 });
 
 /** What a request about a show the signed-in user does not own gets. */
-export const noSuchShow = () => problem('No such show.', 404);
+export const noSuchShow = () => problem(NO_SUCH_SHOW, 404);
 
 /** The show, if the signed-in user owns it; otherwise a 404 to return. */
 export async function ownedShow(locals: App.Locals, id: string | undefined): Promise<Show | Response> {
@@ -29,6 +31,10 @@ export async function ownedShow(locals: App.Locals, id: string | undefined): Pro
     ? show
     : noSuchShow();
 }
+
+/** A body the page got wrong: a sentence to show, and which fields for whoever called the API. */
+const unreadable = (detail: string) =>
+  Response.json({ error: 'Starpod could not read what this page sent. Reload the page and try again.', detail }, { status: 400 });
 
 /** The JSON body as `schema` reads it; otherwise a 400 to return. */
 export async function parseBody<S extends v.GenericSchema>(
@@ -39,10 +45,10 @@ export async function parseBody<S extends v.GenericSchema>(
   try {
     json = await request.json();
   } catch {
-    return problem('Send JSON.', 400);
+    return unreadable('Send JSON.');
   }
   const result = v.safeParse(schema, json);
-  return result.success ? result.output : problem(v.summarize(result.issues), 400);
+  return result.success ? result.output : unreadable(v.summarize(result.issues));
 }
 
 /**
@@ -57,6 +63,8 @@ export async function build(start: () => Promise<Deployment>) {
     // Starpod's config check. The settings page names these fields before
     // Publish is pressed, so this is the backstop for one it missed.
     if (error instanceof Busy) return problem(error.message, 409);
+    if (error instanceof OverLimit) return tooMany(error.refusal);
+    if (error instanceof FeedError) return problem(error.message, 422);
     if (error instanceof NotOwned) return noSuchShow();
     // The plan ended while the request was on its way.
     if (error instanceof CannotGoLive) return problem(error.message, 402);

@@ -1,7 +1,7 @@
 # Hosted Starpod: design
 
-Goal: a podcaster signs in with an email link, pastes their RSS feed, gets a
-Starpod site at `<slug>.starpod.dev` with their settings filled in from the
+Goal: a podcaster signs in with an email link, types their show's name (or
+pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
 domain they own. Standard is $19 a month and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
@@ -26,7 +26,7 @@ starpod.dev (this app, Astro on Vercel)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
-  Mailer    Resend (sign-in links)
+  Mailer    Resend (sign-in links, a site whose rebuilds keep failing)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
@@ -62,20 +62,23 @@ type ShowSettings = StarpodConfig & {            // blurb, description, hosts,
 }
 
 type Show = {
-  id; ownerId; slug                              // slug.starpod.dev
+  id; ownerId; slug                              // slug.starpod.studio
   feed: FeedSnapshot                             // title, artwork, fingerprint
   draft: ShowSettings                            // autosaved
   published: ShowSettings | null                 // set only by publishIfNewer
-  publication: { seq; siteUrl; offline? } | null // the build `published` came from; offline: the plan ended
+  publication: { seq; build; siteUrl; told? } | null // the build `published` came from; told: that builds fail since
   projectId: string | null                       // Vercel project
   plan: Plan
   claimToken: string | null                      // the claim link's secret, while one is out
 }
 
-type Plan =                                      // ended?: earlier subscriptions, never to return
+type Plan =                                      // checkout?: the last one opened, and for which owner
+                                                 // ended?: earlier subscriptions, never to return
+                                                 // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
   | { state: 'active'; subscriptionId; ended? }
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
+  | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
 
 type Deployment =
@@ -130,14 +133,58 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar. A former owner's checkout that completes after a claim grants
   nothing; `handleBillingEvent` logs it and revokes that subscription at
   Polar at once, so it never renews (the first payment has been taken by
-  then, and is refunded by hand in Polar: the log names it), and
-  their events may only end what the plan already has: on a trial, it
+  then, and is refunded by hand in Polar: the log names it). Polar can't undo
+  a revocation, so it looks at the owner once more under the show's domain
+  lock, which a claim needs too: a show handed back to its buyer meanwhile
+  keeps the subscription. A former
+  owner's events may only end what the plan already has: on a trial, it
   only records which ended, so a late event can't make one the plan. One
   that Polar read with the current owner's own subscription as the show's
   (`boughtBy`) still applies, under that owner, so their plan survives.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  A show has one subscription. Publish saves the checkout it opens with the
+  plan (`checkoutUrl`) and leads back to it until Polar says it expired or
+  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
+  every 15 minutes, so a page left open may take a payment for up to that much
+  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  a new one yet, so Studio remembers it. For a paid
+  one, Publish reads the subscription it sold from Polar (`boughtWith`) and
+  handles it as its event. That is the subscription whose `checkout_id` is the
+  checkout: the checkout's own `subscription_id` only names one it upgrades,
+  and is null here. So a lost event can't hold the owner up: the plan starts,
+  or, once the subscription has ended, a new checkout opens. Publish leads to
+  the page that waits for the event only while Polar's lookup lacks the
+  subscription. A payment still under way when its checkout's time runs out
+  is waited for an hour more. So is one that Polar can't find in that hour,
+  and Publish fails if Polar can't be asked. After the hour such a checkout
+  makes way too, if the show's subscriptions can be read and none came from
+  it. If a second payment still gets through, `keepFirst` keeps the
+  subscription bought first (Polar's `created_at`, which never changes) and
+  revokes the later one at once. The log names it, to refund by hand in Polar.
+  It reads both again under the domain lock right before, and throws if the
+  lock is busy or the lookup is older than the plan, so that Polar sends the
+  event again. An end that a reading finds is saved, so if the save after a
+  revocation fails, or Polar's answer to it is lost, the first one's next event
+  puts the plan right without the revoked one's. One gap is left: if Publish
+  finds two subscriptions and fails before it revokes one, and none of their
+  events arrive, both bill until the next event, and pressing Publish again
+  doesn't look. If only the save after the revocation fails, the plan names
+  the revoked one until then. A renewal sends none of the events that Studio
+  listens for, so that can take long.
+  The first is kept even while it is paused or past due. One that has ended, or is set to end with its period, doesn't count, so canceling and
+  subscribing again works. Only a subscription whose checkout has `onlyOne` in
+  its metadata is ever revoked for being second, so two that a show had before
+  that both stay, and both bill. To find those, and settle each with its owner:
+  ```sql
+  select slug, plan from show where (select count(*) from json_each(plan, '$.seen')) > 1;
+  ```
+  That list misses two kinds of show: one whose plan has had no event since
+  `seen` was added, and one whose older subscription is from before `seen` and
+  was followed by a newer one before shows had one checkout, since the plan
+  then kept only the newer. Only Polar has those: list its live and paused
+  subscriptions, and look for a `showId` that comes up twice.
   Manage billing opens Polar's portal only when the subscription's
   customer has the owner's sign-in email, since the portal shows all of
   that customer's billing. `ownerId` isn't enough: Polar puts a checkout on
@@ -146,15 +193,39 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar's emails. `subscription.active` (start, or a late payment recovered)
   makes the plan active, `subscription.past_due` makes it past due, and
   `subscription.revoked` ends it; `subscription.canceled` only schedules
-  the end, so the site stays live until the period runs out. Once the plan
+  the end, so the site stays live until the period runs out.
+  `subscription.paused` takes the site offline, since Polar bills nothing and
+  revokes access until `subscription.resumed` brings it back. The endpoint in
+  Polar's dashboard must send all five. Each event has a copy of its
+  subscription, and Studio looks the subscription up as well. The lookup can
+  lag behind the event, and Polar can send an old event again, so the copy
+  with the later `modified_at` decides. That time is saved with the plan
+  (`seen`), and a copy older than the saved one changes nothing: of two
+  deliveries handled at once, either may be saved last. Polar is told all is
+  well even then, so no event uses up its tries for being early or late. A
+  pause counts even if Studio never heard the subscription start, so the show
+  can't be bought again meanwhile. Nor can it when another subscription, which
+  still paid, ends: with none left that pays, the newest paused one is the
+  plan's. If the lookup hasn't heard of that pause yet, the event fails, so
+  that Polar sends it again. The webhook
+  answers once the plan is saved and brings the site in line afterward
+  (`waitUntil`, within the function's 300 seconds, set in
+  `astro.config.mjs`), since Polar gives up on an answer after 10 seconds and
+  turns the endpoint off after 10 events in a row fail. Only a bad
+  signature gets a 400; anything else that fails is logged and gets a 503.
+  Polar tries either again, 10 times in all. Once the plan
   has ended, `takeOffline` sends production a page saying the site is
   offline, after the billing event and again in the hourly pass until
   Vercel reports production serves it. The published settings, earlier
   builds and domains stay, and once the plan may go live again, a site
-  whose production serves anything but its published build is rebuilt.
+  whose production serves anything but its published build is rebuilt. A
+  build is made from the show's feed, so a site whose feed is down comes back
+  on the first hourly pass that can read it.
   Both ask Vercel what production serves (`productionDeployment`), since a
   stalled request can land after a later one and Studio's records can't
-  tell. Polar is
+  tell. The offline page is recorded as pending before it is sent, and tagged
+  like a build, so if Vercel's answer is lost, the hourly pass still finds
+  the page and knows the site is offline. Polar is
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
@@ -176,7 +247,56 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `publishIfNewer`, one conditional write that never replaces a higher
   number. The hourly cron settles builds no tab watched, then rebuilds a
   show whose published feed or address changed since its published build;
-  a build that fails is retried on the next pass.
+  a build that fails is retried on the next pass, then after 2, 4, 8 and 16
+  hours and once a day (`rebuilds.ts`), but a newer episode or address is
+  always tried on the next pass and starts the waits over, and a site that
+  is offline though its plan is active is tried on every pass. Each rebuild's
+  record carries on how many failed in a row before it, and after the second
+  the owner is emailed, once until a build works, they publish or the site
+  goes offline. That they were is noted on the show's publication (`told`),
+  which no build's record touches and the next publication replaces. The
+  notice carries the publication's number as Resend's idempotency key, so one
+  that went out but wasn't noted doesn't arrive twice. It is sent beside the
+  pass (`waitUntil`), which doesn't wait for Resend.
+- **Rolling back by hand.** If you roll a show's project back in Vercel,
+  promote a build afterward. A rollback
+  [turns off the automatic promotion](https://vercel.com/docs/instant-rollback#undo-a-rollback)
+  of new production builds, and promoting one turns it on again. Until then
+  visitors get none of the builds Studio sends. Each hourly pass rebuilds the
+  site again, and if the plan ends, the site stays online, because the offline
+  page is a build too.
+- **Rolling the app back.** Vercel's rollback restores old code, not old data.
+  A version from before paused plans can't read one, and one paused show with a
+  site stops its whole hourly pass. (Later versions skip a show they can't
+  read, and log it.) So fix forward if you can. To roll back past them:
+  1. In Polar, keep subscription pausing off in the customer portal, and
+     pause none by hand.
+  2. List the paused plans in a table of their own, which the old version
+     can't change, and give them a state it knows, which also keeps their
+     sites offline.
+     ```sql
+     create table if not exists paused_before_rollback (show_id text primary key, subscription_id text not null);
+     insert or replace into paused_before_rollback
+     select id, json_extract(plan, '$.subscriptionId') from show where plan_state = 'paused';
+     update show set plan_state = 'canceled'
+     where plan_state = 'paused' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
+     ```
+  3. Roll back at once. Then run step 2 again, and once more five minutes
+     later: the newer version may still be handling an event, for five minutes
+     at most, and save another pause.
+  4. While rolled back, a subscription that resumes doesn't bring its site
+     back, and its owner is offered a second one. Watch Polar for both.
+  5. After going forward again, restore the paused plans. Then have Polar send
+     again the last event of each listed subscription that has resumed or ended
+     since, and drop the table. A show that has bought another subscription
+     isn't restored, but its paused one can still resume and bill: settle with
+     its owner which one to end in Polar.
+     ```sql
+     update show set plan_state = 'paused'
+     where plan_state = 'canceled' and (id, json_extract(plan, '$.subscriptionId')) in
+       (select show_id, subscription_id from paused_before_rollback);
+     ```
 - **Claim links.** The owner of a trial show can hand it to someone else,
   such as Studio building a site for a show's hosts: from the Plan section
   they create a link, `/claim/<token>`, which shows the latest ready preview
@@ -205,6 +325,58 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   the same transaction, and a claim refused at that point puts the domain
   back on Vercel. The checkout return's Publish
   is kept with the owner who pressed it, and is ignored for anyone else.
+- **Sites an AI assistant makes.** An agent with no account can build a
+  whole site for a show and hand it over: `POST /api/v1/sites` and the MCP
+  server at `/mcp` both go through `agents.ts`, which calls the same
+  `findShow`, `createShow`, `saveDraft`, `startPreview` and `deployPreview`
+  the dashboard does. The site is an ordinary trial show owned by one house
+  account (`house-account.ts`: a row with a `.invalid` address nobody can
+  receive mail at, never staff), with a claim token from the moment it is
+  created. `agents.ts` is the agent-facing layer; what it stands on — the
+  house account, the caps, the creation write and the expiry pass — is named
+  for a site made without an account, whoever the caller is, so a signed-out
+  page on this site could be one too without renaming anything. That token is the agent's only credential, in
+  `Authorization: Bearer` or an MCP tool's `token`, never in a URL;
+  `/api/v1` and `/mcp` are outside the middleware's guard, so no cookie
+  reaches them and a signed-in visitor's session grants nothing.
+  `agentSiteFor` also requires that the show is the house account's, so a
+  link a signed-in owner put out is not an API credential. Claiming or
+  subscribing spends the token and the agent's access ends there, with no
+  second secret and no second table. The agent can never publish, pay,
+  connect a domain or see an email address: it gives the person the claim
+  link, and the claim page says an assistant made the site from the public
+  feed, that the show's own people may not have asked for it, and when it
+  goes. Creating takes an `Idempotency-Key` that must be a random UUID,
+  stored as `show.creation_key` = HMAC of the key with the request it came
+  with (the show, the Apple id, the address) and a unique index, so a retry
+  after a lost answer finds the site it already made instead of spending
+  another creation, while the same key sent for another show never answers
+  with this site's token. It replays only for ten minutes after the
+  creation, and only while the site is still the house account's with its
+  token out; after that the key is refused with `duplicate_request`, which
+  says nothing about the site. The client's address is deliberately not part
+  of the key: the key is unguessable on its own, and a hosted assistant's
+  address can change between its tries. What the client's address does bound
+  is the caps and the lookups, as `ipAddress()` from `@vercel/functions` —
+  Vercel overwrites the forwarding headers, so an external client cannot
+  claim another's address — kept only as `show.creation_client`, a keyed
+  hash of it (we hold the key, so this is not anonymous; it is stored
+  instead of the address, not in a way that cannot be undone). Nothing is
+  fetched on a caller's behalf until `roomForAnotherSite` says a site could
+  still be created and `canLookUpShow` counts the lookup, so a pasted
+  address cannot make Studio read URLs without limit. A request body is
+  counted as it arrives and dropped past 128 KB (`text()` in
+  `agent-http.ts`, for `/api/v1` and `/mcp` alike), and a merged draft past
+  64 KB is refused. Unclaimed sites go 14 days after
+  they were made: the hourly cron runs `expireUnclaimedSites`, which takes the
+  show's submit and domain locks, reads it again under them (a claim may
+  have landed since the list), deletes its Vercel project and then its row,
+  each write re-checking that the show is still the house account's, still
+  a trial and still unclaimed. The create answer states that date.
+  Previews are `target: 'preview'` deployments, which Vercel serves with
+  `x-robots-tag: noindex`; a trial show's `<slug>.starpod.studio` is a
+  production domain and is not, but it only ever serves the
+  `NOT_LIVE_YET` placeholder, which carries its own noindex.
 - **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
   every cap, and only it: an account creates at most 2 shows that are still
   on a trial (claiming one is exempt), and previews of shows that can't go
@@ -217,21 +389,45 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   settled or stale. One the host refused outright, with a 4xx other than
   408 or 429, is marked `error` at once. Shows that `canGoLive` skip the
   counts, staff (`STAFF_EMAILS`, comma separated) skip everything, and
-  production builds are never limited. A refusal is a 429 with
+  Publish is never limited. Update from feed
+  (`/api/shows/<id>/update`) rebuilds the published settings for an edit at
+  the podcast host, which the hourly pass doesn't look for. It needs a plan
+  that `canGoLive`, waits for a build under way, and is refused once the show
+  has had 10 production builds in a day, whatever started them. A refusal is a 429 with
   `Retry-After` and a message that says when to try again. A show and a
   preview are recorded by one write that checks the counts itself
   (`createShowWithin`, `reservePreview`), before anything is built, so
   requests at once can't all pass. They count for the account that asked
   (`show.created_by`, `deployment.counted_for`), whoever owns the show
   since, so a claim neither gives an account a fresh start nor hands a
-  host someone else's count.
+  host someone else's count. Agent traffic is counted apart so it cannot
+  use up what signed-in people may build: the site-wide 200 an hour leaves
+  the house account out (`countPreviews({ exceptFor })`), the Apple
+  questions have their own keys, and `createShowWithoutAccount` counts the
+  caps in its own INSERT instead of the 2-trial rule — 10 sites an hour and
+  50 a day for one client address, 20 an hour for every such caller
+  together, 200 unclaimed sites in all, 60 builds an hour and 20 a day for
+  one site, and 60 lookups an hour for one address with 600 for all. One
+  address stands for many people, since everyone talking to a hosted
+  assistant reaches us through its addresses: the per-address caps are set
+  so other people's sites do not turn a podcaster away, and the cap for all
+  callers is what bounds the spending.
+- **Finding a show.** `find-show.ts` decides what was typed: a feed or a page
+  that links to one is fetched through `fetchPublic`, an Apple Podcasts link is
+  looked up by its id, and anything that isn't an address searches Apple's
+  directory. `limits.ts` caps questions to Apple at 40 an hour for each account
+  and 20 a minute in all, counted in `rate_limit`; past that a pasted feed
+  still works, without its Apple id. Apple needs no key, so the fake directory
+  runs whenever the fake host does.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
   after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
-  console and land in `.data/mail.json`. The two dev routes answer only
+  console and land in `.data/mail.json` (one to an address starting with
+  `unsent` fails, as when Resend is down), other emails in
+  `.data/notices.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
 
 ## Settings page
@@ -245,7 +441,7 @@ site on the right (desktop and phone):
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
-| Sponsors | a page per sponsor: name, link, logo, the episodes it presents | logo must be a square SVG, or PNG, as Starpod requires |
+| Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
@@ -267,13 +463,15 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
 | Hosting | Vercel, a staging team: real projects and builds, fetched and checked | show |
-| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, no portal for another customer's subscription. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | show |
+| Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, one person paying for two shows, a second payment for one show revoked, no portal for another customer's subscription. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | show |
 | DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | show |
 | Storage, database | a staging Blob store and Turso database | show, all |
 
 Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
 the runner passes the token), a token for Skill Issue Studios' Polar
-sandbox organization, a Vercel team with a domain on Vercel
+sandbox organization with "Allow multiple subscriptions" on (Settings →
+Subscriptions; the real organization needs it too, for people with more
+than one show), a Vercel team with a domain on Vercel
 DNS, a Resend domain and full-access key, a Blob store and a Turso
 database. Everything a run creates is tagged `stg-<run id>-`; each spec
 deletes its own, the global teardown sweeps the run, and
@@ -286,13 +484,14 @@ because the sweep deletes anything there that's more than a day old.
 In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
-to run on a later commit). Each run makes four Vercel deployments. Its
+to run on a later commit). Each run makes up to eight Vercel deployments. Its
 values are secrets in the repository's `staging` environment:
 `pnpm staging:secrets` copies every filled-in value of `.env.staging` there,
 so the file stays the one place they are edited.
 
 Cost: Polar's sandbox is free. `show.spec.ts` takes one show
-through its whole life, so a run makes four Vercel deployments: two site
+through its whole life, which makes four Vercel deployments: two site
 builds (the preview and production) and two static pages (the new project's
-placeholder and the offline page). A new check goes on that show where it can. Resend's free tier covers the
+placeholder and the offline page). Its owner's second show makes up to four
+more: its offline page too, if cleanup ends its subscription once it is live. A new check goes on the first show where it can. Resend's free tier covers the
 handful of emails.

@@ -9,10 +9,10 @@ export interface Props {
 const { image, sizes = '72px', srcset } = Astro.props;
 ---
 
-<!-- Leans toward the pointer (styles/tilt.css): CSS reading prop-for-that's
+{/* Leans toward the pointer (styles/tilt.css): CSS reading prop-for-that's
      pointer-local ratios, bound only while hovered (data-props-hover, in
      Layout.astro), so it costs nothing at rest, off screen, or while the
-     pointer is elsewhere on the page. -->
+     pointer is elsewhere on the page. */}
 <a
   aria-label="Homepage"
   class="show-art tilt w-full"

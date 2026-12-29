@@ -81,16 +81,43 @@ export const FeedSnapshotSchema = v.object({
 export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
 
 /**
+ * The last checkout opened for the show, for the owner who pressed Publish.
+ * It stays with the plan through every change, so Publish goes back to it
+ * while it can still be paid.
+ */
+const CheckoutSchema = v.object({
+  id: v.string(),
+  url: v.string(),
+  ownerId: v.string(),
+  /** When it can't be paid any more, in ms. */
+  expiresAt: v.number()
+});
+export type Checkout = v.InferOutput<typeof CheckoutSchema>;
+const checkout = v.optional(CheckoutSchema);
+
+/**
  * `ended` lists subscriptions that ended before the current one (on a
  * trial, a former owner's that ended), so a late event for one of them
  * cannot bring it back. A canceled plan's own subscription has ended too,
  * without being listed.
+ *
+ * `seen` has, for each subscription that has not ended, when Polar had last
+ * changed the copy the plan goes by, in ms. Of two deliveries in flight, the
+ * one with the older copy may be saved last, and then changes nothing. A
+ * plan from before this was saved has none, and takes the next copy whatever
+ * its age.
  */
-const subscription = { subscriptionId: v.string(), ended: v.optional(v.array(v.string())) };
+const subscription = {
+  checkout,
+  subscriptionId: v.string(),
+  ended: v.optional(v.array(v.string())),
+  seen: v.optional(v.record(v.string(), v.number()))
+};
 export const PlanSchema = v.variant('state', [
-  v.object({ state: v.literal('trial'), ended: v.optional(v.array(v.string())) }),
+  v.object({ state: v.literal('trial'), checkout, ended: v.optional(v.array(v.string())) }),
   v.object({ state: v.literal('active'), ...subscription }),
   v.object({ state: v.literal('past_due'), ...subscription }),
+  v.object({ state: v.literal('paused'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })
 ]);
 export type Plan = v.InferOutput<typeof PlanSchema>;
@@ -118,10 +145,22 @@ const PublishesSchema = v.object({
   build: v.number(),
   settings: ShowSettingsSchema,
   siteUrl: v.string(),
-  fingerprint: v.string()
+  fingerprint: v.string(),
+  /** Builds of these settings that failed in a row before this one; see rebuilds.ts. */
+  failedBefore: v.optional(v.object({ count: v.number() }))
 });
 
-export const PublicationSchema = v.object({ seq: v.number(), build: v.number(), siteUrl: v.string() });
+export const PublicationSchema = v.object({
+  seq: v.number(),
+  build: v.number(),
+  siteUrl: v.string(),
+  /**
+   * What the owner was told of the builds that have failed since: that the
+   * site isn't updating, or that it can't come back from being offline. The
+   * next publication starts without it.
+   */
+  told: v.optional(v.picklist(['stale', 'offline']))
+});
 /** Which build the published settings came from, and the address it was built for. */
 export type Publication = v.InferOutput<typeof PublicationSchema>;
 
@@ -147,7 +186,21 @@ export const DeploymentSchema = v.variant('state', [
     id: v.string(),
     target: TargetSchema,
     message: v.string(),
-    offline: v.optional(v.literal(true))
+    offline: v.optional(v.literal(true)),
+    /**
+     * For a site's production build: what it was built from, and how many
+     * builds of those settings have now failed in a row. The next build of
+     * the same episodes and address carries the count on.
+     */
+    failed: v.optional(
+      v.object({
+        seq: v.number(),
+        siteUrl: v.string(),
+        fingerprint: v.string(),
+        startedAt: v.string(),
+        count: v.number()
+      })
+    )
   })
 ]);
 /**

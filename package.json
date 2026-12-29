@@ -11,6 +11,7 @@
   "scripts": {
     "astro": "astro",
     "build": "astro check && astro build",
+    "check": "pnpm lint && astro check && pnpm --filter starpod.dev exec astro check",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx db/seed.ts",
     "db:studio": "drizzle-kit studio",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.4",
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.9.1",

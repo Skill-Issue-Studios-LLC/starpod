@@ -361,6 +361,22 @@ test('a link to the episode that is paused shows its line, and the way out goes 
   await expect(stage(page).getByText('Stops at')).toBeHidden();
 });
 
+test('a link to the episode that is playing goes there from another page, and it plays on', async ({
+  page,
+  browserName
+}) => {
+  test.skip(noAudioOutput(browserName), "CI's Firefox has no audio output");
+  await page.goto(`${feedOnly.path}?t=95`);
+  await stage(page).getByRole('button', { name: 'Play from 1:35' }).click();
+  await expect.poll(() => playhead(page)).toBeGreaterThan(95);
+  await follow(page, '/about');
+  await follow(page, `${feedOnly.path}?t=60`);
+  await expect.poll(() => playhead(page)).toBeLessThan(90);
+  expect(await playhead(page)).toBeGreaterThanOrEqual(60);
+  await expect(stage(page).getByRole('button', { name: 'Pause episode' })).toBeVisible();
+  expect(await playing(page)).toBe(true);
+});
+
 test('Share copies the link, or the link at this time, and opens the share sheet', async ({
   page
 }) => {
@@ -695,6 +711,22 @@ test('selecting outside the transcript offers nothing, and letting go puts the o
   await selectWords(page, '#notes-heading', 'Show');
   await page.waitForTimeout(500);
   await expect(share).toBeHidden();
+});
+
+test('words selected before the page has started are offered too', async ({ page }) => {
+  const selected = Promise.withResolvers<void>();
+  // The transcript's script waits for the selection.
+  const script = /InteractiveTranscript[^/]*\.js/;
+  await page.route(script, async (route) => {
+    await selected.promise;
+    await route.fallback();
+  });
+  const asked = page.waitForRequest(script);
+  await page.goto(split.path, { waitUntil: 'domcontentloaded' });
+  await asked;
+  await selectWords(page, '.ep-turn-text', 'made up');
+  selected.resolve();
+  await expect(page.getByRole('button', { name: 'Share this quote' })).toBeVisible();
 });
 
 test('Escape puts the offer away, from the words and from the offer itself', async ({ page }) => {

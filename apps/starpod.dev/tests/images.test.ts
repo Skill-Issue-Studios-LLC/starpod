@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkImage, pngSize, svgSize } from '../src/server/images';
+import { checkImage, pngSize, svgSize, tooLarge } from '../src/server/images';
 
 /** The first 24 bytes of a PNG of this size: enough for its IHDR. */
 function png(width: number, height: number) {
@@ -72,8 +72,8 @@ describe('a sponsor logo', () => {
     });
   });
 
-  it('is refused over 5 MB', () => {
-    expect(logo('image/png', new Uint8Array(5 * 1024 * 1024 + 1))).toMatchObject({ ok: false, status: 413 });
+  it('is refused over 4 MB, before Vercel refuses the request at 4.5', () => {
+    expect(logo('image/png', new Uint8Array(4 * 1024 * 1024 + 1))).toMatchObject({ ok: false, status: 413 });
   });
 });
 
@@ -89,4 +89,9 @@ describe('measuring', () => {
     expect(svgSize('<svg viewBox="0 0 10 10"><svg viewBox="0 0 40 10"/></svg>')).toEqual({ width: 10, height: 10 });
     expect(svgSize('<html></html>')).toBeNull();
   });
+});
+
+it('a file that is too large is told the limit', () => {
+  expect(tooLarge('photo', 4 * 1024 * 1024)).toBeNull();
+  expect(tooLarge('photo', 4 * 1024 * 1024 + 1)).toBe('Use a photo of 4 MB or less.');
 });
