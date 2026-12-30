@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+
 import { expect, test } from 'vitest';
 
 import { hue, type ShowSettings } from '../src/server/model';
@@ -15,7 +18,7 @@ const settings: ShowSettings = {
   analytics: false,
 };
 
-test('a site is the template plus its config, cast and theme', () => {
+test('a site is the template and starpod, plus its config, cast and theme', () => {
   const files = siteFiles(
     { url: 'https://show.starpod.studio', dashboard: 'http://localhost:4335' },
     settings,
@@ -23,7 +26,7 @@ test('a site is the template plus its config, cast and theme', () => {
   );
   const byName = new Map(files.map(({ file, data }) => [file, data]));
 
-  expect([...byName.keys()].sort()).toEqual([
+  expect([...byName.keys()].filter((file) => !file.startsWith('starpod/')).sort()).toEqual([
     'astro.config.mjs',
     'cast.json',
     'package.json',
@@ -52,6 +55,23 @@ test('a site is the template plus its config, cast and theme', () => {
     sponsorships: []
   });
   expect(byName.get('theme.css')).toBe(themeCss(settings.theme));
+});
+
+test('a site builds with the starpod in this repo', () => {
+  const files = siteFiles({ url: 'https://show.starpod.studio' }, settings, []);
+  const dataOf = (name: string) => files.find(({ file }) => file === name)?.data as string;
+  const root = resolve('../../packages/starpod');
+
+  expect(JSON.parse(dataOf('package.json')).dependencies.starpod).toBe('file:./starpod');
+  const sent = files.filter(({ file }) => file.startsWith('starpod/')).map(({ file }) => file.slice('starpod/'.length));
+  const source = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name !== '.DS_Store')
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+  expect(sent.sort()).toEqual([...source, 'package.json', 'tsconfig.json'].sort());
+  // Inlined as text, so a binary file added to starpod would arrive broken.
+  for (const file of sent) {
+    expect(Buffer.from(dataOf(`starpod/${file}`)).equals(readFileSync(join(root, file))), file).toBe(true);
+  }
 });
 
 test("a host without an http(s) photo gets Starpod's default avatar", () => {

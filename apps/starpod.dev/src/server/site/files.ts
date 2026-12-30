@@ -7,8 +7,13 @@ import type { SiteFile } from '../platform/types';
 import { castFileOf } from './cast-file';
 import { themeCss } from './theme';
 
+const filesUnder = (root: string, folder: string, modules: Record<string, string>): SiteFile[] =>
+  Object.entries(modules).map(([path, data]) => ({ file: folder + path.replace(root, ''), data }));
+
 // apps/hosted-site, inlined at build time. Paths are relative to it.
-const template = Object.entries(
+const template = filesUnder(
+  '../../../../hosted-site/',
+  '',
   import.meta.glob(
     [
       '../../../../hosted-site/**/*',
@@ -18,12 +23,30 @@ const template = Object.entries(
       '!**/.astro/**'
     ],
     { query: '?raw', import: 'default', eager: true }
-  ) as Record<string, string>
-).map(([path, data]) => ({ file: path.replace('../../../../hosted-site/', ''), data }));
+  )
+);
+
+// This repo's starpod, inlined the same way. A site builds on Vercel, where
+// `workspace:*` means nothing, so each one carries the package in starpod/
+// and the template's package.json installs it from there.
+const starpod = filesUnder(
+  '../../../../../packages/starpod/',
+  'starpod/',
+  import.meta.glob(
+    [
+      '../../../../../packages/starpod/package.json',
+      '../../../../../packages/starpod/tsconfig.json',
+      '../../../../../packages/starpod/src/**/*',
+      '!**/.DS_Store'
+    ],
+    // exhaustive: a glob skips src/pages/.well-known/ without it.
+    { query: '?raw', import: 'default', eager: true, exhaustive: true }
+  )
+);
 
 /**
- * Every file of a show's site: the template, starpod.json, cast.json (each
- * episode's people and sponsors) and theme.css. Photos and logos stay the
+ * Every file of a show's site: the template, starpod itself, starpod.json,
+ * cast.json (each episode's people and sponsors) and theme.css. Photos and logos stay the
  * URLs storage gave them; the site loads them from there.
  * `url` is where the site is served: its live domain, else
  * `https://<slug>.<SITES_DOMAIN>`. `dashboard` is the origin whose preview
@@ -58,6 +81,7 @@ export function siteFiles(
   const cast = castFileOf(people, sponsors, episodes);
   return [
     ...template,
+    ...starpod,
     { file: 'starpod.json', data: `${JSON.stringify(site, null, 2)}\n` },
     { file: 'cast.json', data: `${JSON.stringify(cast)}\n` },
     { file: 'theme.css', data: themeCss(theme) }

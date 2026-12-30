@@ -52,6 +52,11 @@ photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
 with `database: false`, people come from `podcast:person`, and nothing per
 site is stored beyond the show row and its uploaded photos.
 
+Each site carries its own copy of `packages/starpod`, in `starpod/`, as it was
+when Studio was built, and installs it from there (`file:./starpod`). A merged
+change to starpod therefore reaches a site the next time it builds after
+Studio deploys. It does not wait for an npm release.
+
 ```ts
 type Hue = number & { __brand: 'Hue' }          // 0–360, OKLCH hue
 type Theme = { accent: Hue; mode: 'light' | 'dark' | 'system' }
