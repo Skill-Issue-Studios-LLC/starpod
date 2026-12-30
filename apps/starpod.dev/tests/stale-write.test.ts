@@ -133,3 +133,22 @@ test('a preview the host turned down isn’t brought back once it was deleted', 
   await expect(publish.deployPreview(show, settings, reserved)).rejects.toThrow('bad files');
   expect(await rows('refused')).toEqual(['pending:refused building']);
 });
+
+test('a rebuild published while the hourly pass looks at the show isn’t sent again', async () => {
+  const { id } = await lostAnswer('twice');
+  const rebuild = { ...publishes, siteUrl: await publish.siteUrl((await store.getShow('twice'))!) };
+  await store.recordSubmitted('twice', id, { state: 'building', id: 'dpl_twice', target: 'production', startedAt: new Date().toISOString(), publishes: rebuild });
+  vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://x.example' });
+  vi.spyOn(platform.hosting, 'productionDeployment').mockResolvedValue({ id: 'dpl_twice', state: 'ready' });
+  const send = vi.spyOn(platform.hosting, 'deploy').mockResolvedValue({ id: 'dpl_again', url: '' });
+  vi.spyOn(await import('../src/server/feed'), 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: publishes.fingerprint } as never);
+  const { getShow } = store;
+  // The pass has read the show; an open settings page then finds the rebuild ready.
+  vi.spyOn(store, 'getShow').mockImplementationOnce(async (showId) => {
+    const show = await getShow(showId);
+    await publish.refreshDeployment('dpl_twice');
+    return show;
+  });
+  expect(await publish.redeployIfStale('twice', publishes.fingerprint)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
