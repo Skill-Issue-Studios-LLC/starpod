@@ -240,9 +240,16 @@ test.describe('the app', () => {
   test('the domain section keeps focus through its question, and its records pass axe', async ({ page, feedUrl }) => {
     test.setTimeout(180_000);
     await createShow(page, feedUrl, `a11y-domain-${Date.now()}@example.com`);
-    await page.getByLabel('Your domain').fill(`a11y${Date.now().toString(36)}.fm`);
+    const name = `a11y${Date.now().toString(36)}.fm`;
+    const status = page.getByTestId('domain-status');
+    await page.getByLabel('Your domain').fill(name);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('domain-status')).toHaveText('Waiting for your DNS\u2026');
+    await expect(status).toHaveText('Waiting for your TXT record\u2026');
+    expect(await violations(page), 'the record that shows the domain is theirs').toEqual([]);
+
+    // Once that record is found, the ones that point the domain here.
+    expect((await page.request.post(`/api/dev/domains/${name}/prove`)).status()).toBe(204);
+    await expect(status).toHaveText('Waiting for your DNS\u2026', { timeout: 30_000 });
     expect(await violations(page), 'the records to add').toEqual([]);
 
     // Remove is replaced by the question it asks, so focus goes to it.

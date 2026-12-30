@@ -113,9 +113,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   a check of the row could fence. Writes to the row land only while the
   lock is held, and what a holder that stalled past its lease does at Vercel
   anyway, the hourly `reconcileDomains` takes back: it removes every domain
-  on a show's project that Studio has no record of. A connect that stops
-  before Vercel has the domain leaves it `attaching`, and connecting it
-  again finishes the job. A domain that has not verified a week after it
+  on a show's project that Studio has no record of. Connecting only reserves
+  the name (`attaching`) and shows a TXT record at `_starpod.<name>` whose
+  value is bound to the show and its owner (`domain-proof.ts`). Vercel hears
+  of the name once public DNS has that record, and only then does the owner
+  see the records that point it here. The record is checked once: a domain
+  Vercel had before this rule, pending or live, needs none. A reservation
+  can't keep out a show that has proved the name is its own, unless Vercel
+  already has the name for the holder. A connect that stops or fails partway
+  leaves the name `attaching`, and the next check finishes the job, with no
+  TXT record needed if the show's project has the name by then. A domain that has not verified a week after it
   was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
   nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
   until the plan may go live again, but a `kept` one (live before, and its
@@ -422,7 +429,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Fakes are first-class.** With no `VERCEL_TOKEN`/`POLAR_ACCESS_TOKEN`/
   `RESEND_API_KEY`/`BLOB_READ_WRITE_TOKEN`, the fake of that system runs
   (chosen only in `src/server/platform/index.ts`): deployments resolve
-  after 4s, DNS verifies on `POST /api/dev/domains/<name>/verify`,
+  after 4s, a domain's TXT proof appears on `POST /api/dev/domains/<name>/prove` and its
+  DNS verifies on `POST /api/dev/domains/<name>/verify`,
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
   console and land in `.data/mail.json` (one to an address starting with
@@ -443,7 +451,7 @@ site on the right (desktop and phone):
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
 | Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
-| Domain | connect your own | records worked out for apex or subdomain, checked every few seconds, plain-language status |
+| Domain | connect your own | a TXT record that shows it is theirs, then records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
 | Search & sharing | share card preview, analytics | the actual card a link unfurls to |
 
