@@ -170,7 +170,13 @@ export async function deploy(
           d.target === 'production' &&
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
-      if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+      // Or that rebuild was published since the caller read the show: the same
+      // settings, address and episodes are live already.
+      const done =
+        current.publication?.build !== rebuilds?.build &&
+        current.publication?.siteUrl === nowUrl &&
+        current.feed.fingerprint === fingerprint;
+      if (ahead || done || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
       await check?.();
     }
     if (nowUrl !== url) {
