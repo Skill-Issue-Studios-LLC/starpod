@@ -35,6 +35,7 @@ export default defineStarpodConfig({
   // Never fetched: the build answers the fixture's URLs itself (feed/msw.mjs).
   rssFeed: `${ORIGINS.feed}/show.xml`,
   links: [{ label: 'Store', href: 'https://example.com/store', icon: 'store' }],
+  credit: true,
   cast: castFile('./cast.json'),
   sponsor: {
     id: sponsor.id,

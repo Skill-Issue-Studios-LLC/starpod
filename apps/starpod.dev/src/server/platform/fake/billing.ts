@@ -66,6 +66,12 @@ export const fakeBilling: Billing = {
     const session = Object.values(readJson(FILE, empty).sessions).find((s) => s.event.subscriptionId === subscriptionId);
     return session?.email.toLowerCase() === email.toLowerCase() ? returnUrl : null;
   },
+  async openSubscriptions(showId) {
+    const { sessions, revoked = [] } = readJson(FILE, empty);
+    return Object.values(sessions).flatMap(({ event, paidAt }) =>
+      paidAt && event.showId === showId && !revoked.includes(event.subscriptionId) ? [event.subscriptionId] : []
+    );
+  },
   async readSubscriptions(ids) {
     const { sessions, revoked = [] } = readJson(FILE, empty);
     return Object.values(sessions).flatMap(({ event: { subscriptionId: id, ownerId, changes }, paidAt }) => {

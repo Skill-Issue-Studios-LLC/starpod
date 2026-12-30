@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { errorOf } from '../../lib/api-error';
 import { deadListing } from '../../lib/dead-listing';
+import { themeFromParams } from '../../lib/looks';
 import { slugProblem } from '../../lib/slug';
+import type { Theme } from '../../server/model';
 import type { Match } from '../../server/find-show';
 import { CheckIcon, inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
 
@@ -37,7 +39,18 @@ const list = (names: string[]) =>
 
 export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
   const [step, setStep] = useState<Step>({ kind: 'ask' });
+  // What /preview sent along, when somebody came from there: the show they
+  // looked at and the colors they picked. Read once the island is in a
+  // browser, since the server renders it too and has no address bar.
+  const [carried, setCarried] = useState<{ theme?: Theme }>({});
   const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const show = params.get('show')?.trim();
+    if (!show) return;
+    setCarried({ theme: themeFromParams(params) });
+    setTyped(show);
+  }, []);
   // Kept while one is read, so a feed that fails or the wrong show leads back to them.
   const [matches, setMatches] = useState<Match[]>([]);
   const looking = step.kind === 'looking';
@@ -95,7 +108,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
             const response = await fetch('/api/shows', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ url: step.feed.url, appleId: step.feed.appleId, slug })
+              body: JSON.stringify({ url: step.feed.url, appleId: step.feed.appleId, slug, theme: carried.theme })
             }).catch(() => null);
             if (response?.ok) {
               location.assign(`/app/${slug}`);
@@ -127,9 +140,10 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
         noValidate
       >
         <div class="space-y-3">
-          <label for="show" class="display block text-4xl md:text-5xl">
-            Your show’s name or link
-          </label>
+          {/* The page's heading is what it asks for, so it is both. */}
+          <h1 class="display text-4xl md:text-5xl">
+            <label for="show">Your show’s name or link</label>
+          </h1>
           <p class="text-lede text-soft">
             Starpod builds your site from the feed you already publish. Nothing changes at your podcast host.
           </p>

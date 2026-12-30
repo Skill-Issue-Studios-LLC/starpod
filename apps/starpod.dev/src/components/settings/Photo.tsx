@@ -38,7 +38,7 @@ export default function Photo(props: {
   noun: ImageKind;
   onChange: (url: string) => void;
 }) {
-  const [state, setState] = useState<{ uploading: boolean; error?: string }>({ uploading: false });
+  const [state, setState] = useState<{ uploading: boolean; error?: string; added?: string }>({ uploading: false });
   const inputId = useId();
   // Leaving the page cancels an upload, so it cannot land over a picture chosen after coming back.
   const aborts = useRef(new AbortController());
@@ -62,7 +62,8 @@ export default function Photo(props: {
     if (signal.aborted) return;
     if (body) {
       props.onChange(body.url);
-      setState({ uploading: false });
+      // The words are kept, so a later rename doesn't have them read out again.
+      setState({ uploading: false, added: `${props.name ? `${props.name}’s` : 'The'} ${props.noun} is set` });
     } else {
       setState({ uploading: false, error });
     }
@@ -94,6 +95,10 @@ export default function Photo(props: {
           }}
         />
       </label>
+      {/* The spinner over the picture says nothing out loud. */}
+      <p role="status" class="sr-only">
+        {state.uploading ? `Sending the ${props.noun}…` : state.added}
+      </p>
       {props.noun === 'logo' && !state.error && (
         <p class="text-center text-[13px] text-muted">Square SVG, or PNG</p>
       )}
