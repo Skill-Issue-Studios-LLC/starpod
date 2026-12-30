@@ -128,7 +128,7 @@ export type PolarEvent = { type: string; data: { id: string } };
 /** What createPolar answers with: the Polar of the show being run. */
 export const sdk: { polar?: object } = {};
 
-/** Polar answers lookups from a replica, which may not have the last change yet. */
+/** Polar answers lookups from a replica, which may not have the last change yet, if that was within the hour. */
 export function simulatedPolar({ dice, weather, pass }: World, metadata: { showId: string; ownerId: string }) {
   const at = () => new Date(Date.now()).toISOString();
   type Subscription = Awaited<ReturnType<Subscriptions['get']>> & { status: Status; cancel_at_period_end: boolean };
@@ -137,18 +137,21 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   let before = now;
   let sessions: Session[] = [];
   let sessionsBefore = sessions;
+  let changedAt = 0;
+  let sessionsChangedAt = 0;
   const events: PolarEvent[] = [];
   const mayFail = () => {
     if (weather() === 'rough' && dice.chance(0.05)) throw new Lost('Polar could not be reached');
   };
-  const lags = () => weather() === 'rough' && dice.chance(0.3);
+  const lags = (since: number) => weather() === 'rough' && dice.chance(0.3) && Date.now() - since < HOUR;
   const answer = () => {
     mayFail();
-    return lags() ? before : now;
+    return lags(changedAt) ? before : now;
   };
   const missing = (id: string) => new errors.ResourceNotFound(404, { error: 'ResourceNotFound', detail: id } as never);
   const change = (id: string, to: Partial<Subscription>) => {
     before = now;
+    changedAt = Date.now();
     now = now.map((s) => (s.id === id ? { ...s, ...to, modified_at: at() } : s));
     return now.find((s) => s.id === id)!;
   };
@@ -160,6 +163,7 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   const payable = () => (expire(), sessions.filter((c) => c.status === 'open' && Date.parse(c.expires_at) > Date.now()));
   const setSession = (session: Session, status: string) => {
     sessionsBefore = sessions;
+    sessionsChangedAt = Date.now();
     sessions = sessions.map((c) => (c.id === session.id ? { ...c, status } : c));
   };
   sdk.polar = {
@@ -189,13 +193,14 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
         const id = `cs_${sessions.length + 1}`;
         const made = { id, url: `https://polar.example/${id}`, status: 'open', expires_at: new Date(Date.now() + 24 * HOUR).toISOString(), subscription_id: null, metadata };
         sessionsBefore = sessions;
+        sessionsChangedAt = Date.now();
         sessions = [...sessions, made];
         return made;
       },
       get: async (id: string) => {
         mayFail();
         expire();
-        const found = (lags() ? sessionsBefore : sessions).find((c) => c.id === id);
+        const found = (lags(sessionsChangedAt) ? sessionsBefore : sessions).find((c) => c.id === id);
         if (!found) throw missing(id);
         return found;
       }
@@ -205,6 +210,7 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   // The checkout's own subscription_id stays null: it only names one that the checkout upgrades.
   const sell = (data: Record<string, unknown>, checkout_id: string): Subscription => {
     before = now;
+    changedAt = Date.now();
     const id = `sub_${now.length + 1}`;
     now = [...now, { id, status: 'active', started_at: at(), created_at: at(), modified_at: null, cancel_at_period_end: false, checkout_id, metadata: data }];
     return now.at(-1)!;
