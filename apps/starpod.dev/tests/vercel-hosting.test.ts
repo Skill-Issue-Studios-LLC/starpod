@@ -1,6 +1,7 @@
 import type { Vercel } from '@vercel/sdk';
 import { expect, test, vi } from 'vitest';
 
+import { LOCK_MS } from '../src/server/db/store';
 import { vercelHosting } from '../src/server/platform/vercel-hosting';
 
 test('a new project’s placeholder is sent only while setup may still deploy', async () => {
@@ -46,6 +47,16 @@ test('the placeholder and offline page skip the project’s Astro build', async 
     expect(requestBody).toMatchObject({ target: 'production', projectSettings: sent });
     expect(requestBody.files[0].file).toBe('public/index.html');
   }
+  expect(createDeployment).toHaveBeenCalledTimes(2);
+});
+
+test('a build that is still going out gives up before another request can take the lock', async () => {
+  const createDeployment = vi.fn().mockResolvedValue({ id: 'dpl_1', url: 'x.vercel.app' });
+  const hosting = vercelHosting({ deployments: { createDeployment } } as unknown as Vercel, 'team_1', 'sites.example');
+  await hosting.deploy('prj_1', [{ file: 'a', data: 'b' }], 'production');
+  await hosting.takeOffline('prj_1', 'pending:page');
+  // The plan is read between the lock's renewal and the call.
+  for (const [, { timeoutMs }] of createDeployment.mock.calls) expect(timeoutMs).toBeLessThanOrEqual(LOCK_MS - 15_000);
   expect(createDeployment).toHaveBeenCalledTimes(2);
 });
 

@@ -564,7 +564,8 @@ export async function reservePreview(
   return result.rowsAffected > 0;
 }
 
-const LOCK_MS = 2 * 60_000;
+/** How long a lock is held without being renewed. A call to the host made under one gives up sooner. */
+export const LOCK_MS = 2 * 60_000;
 
 /**
  * A show's leased locks: `submit` while a production build is being sent,
