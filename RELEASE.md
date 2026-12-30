@@ -25,3 +25,9 @@ When reviewing merged PR's the labels to be used are:
 ## Release
 
 Once the prep work is completed, the actual release is straight forward: you just need to merge the open [Plan Release](https://github.com/Skill-Issue-Studios-LLC/starpod/pulls?q=is%3Apr+is%3Aopen+%22Prepare+Release%22+in%3Atitle) PR
+
+## After a release
+
+The publish workflow then opens a PR titled "build customer sites with the latest release". It moves `apps/hosted-site`, the template of the sites Starpod Studio builds, to the new starpod and to the versions of Astro and the rest that this repo uses. The workflow builds a customer site with them first, and opens no PR if that fails.
+
+Merge it to give customers the release. Each site gets it the next time it builds after Studio deploys.
