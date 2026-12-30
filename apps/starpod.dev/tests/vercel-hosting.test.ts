@@ -28,6 +28,38 @@ test('a new project’s placeholder is sent only while setup may still deploy', 
   expect(createDeployment).toHaveBeenCalledOnce();
 });
 
+test('a project that can’t be the show’s is never set up as its own', async () => {
+  const getProject = vi.fn();
+  const createProject = vi.fn().mockResolvedValue({ id: 'prj_new' });
+  const addProjectDomain = vi.fn();
+  const createDeployment = vi.fn();
+  const vercel = {
+    projects: {
+      getProject,
+      createProject,
+      getProjectDomain: vi.fn().mockRejectedValue({ statusCode: 404 }),
+      addProjectDomain
+    },
+    deployments: { getDeployments: vi.fn().mockResolvedValue({ deployments: [] }), createDeployment }
+  } as unknown as Vercel;
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  const made = show.createdAt.getTime();
+
+  for (const other of [
+    { id: 'prj_old', name: 'starpod-fixture', createdAt: made - 60 * 60_000 },
+    { id: 'prj_repo', name: 'starpod-fixture', createdAt: made + 1_000, link: { type: 'github' } }
+  ]) {
+    getProject.mockResolvedValue(other);
+    await expect(hosting.ensureProject(show, async () => true)).rejects.toThrow('not the show');
+  }
+  expect(createDeployment).not.toHaveBeenCalled();
+  expect(addProjectDomain).not.toHaveBeenCalled();
+
+  // With none by that name, it gets its own.
+  getProject.mockRejectedValue({ statusCode: 404 });
+  expect(await hosting.ensureProject(show, async () => true)).toBe('prj_new');
+});
+
 test('the placeholder and offline page skip the project’s Astro build', async () => {
   const createDeployment = vi.fn().mockResolvedValue({ id: 'dpl_1' });
   const vercel = {
