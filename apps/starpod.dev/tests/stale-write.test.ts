@@ -134,21 +134,43 @@ test('a preview the host turned down isn’t brought back once it was deleted', 
   expect(await rows('refused')).toEqual(['pending:refused building']);
 });
 
-test('a rebuild published while the hourly pass looks at the show isn’t sent again', async () => {
-  const { id } = await lostAnswer('twice');
-  const rebuild = { ...publishes, siteUrl: await publish.siteUrl((await store.getShow('twice'))!) };
-  await store.recordSubmitted('twice', id, { state: 'building', id: 'dpl_twice', target: 'production', startedAt: new Date().toISOString(), publishes: rebuild });
+/** A rebuild of `id` that is published just after the next request has read the show. */
+async function publishedMeanwhile(id: string, serves: string) {
+  const { id: pending } = await lostAnswer(id);
+  const rebuild = { ...publishes, siteUrl: await publish.siteUrl((await store.getShow(id))!) };
+  await store.recordSubmitted(id, pending, { state: 'building', id: `dpl_${id}`, target: 'production', startedAt: new Date().toISOString(), publishes: rebuild });
   vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://x.example' });
-  vi.spyOn(platform.hosting, 'productionDeployment').mockResolvedValue({ id: 'dpl_twice', state: 'ready' });
-  const send = vi.spyOn(platform.hosting, 'deploy').mockResolvedValue({ id: 'dpl_again', url: '' });
+  vi.spyOn(platform.hosting, 'productionDeployment').mockResolvedValue({ id: serves, state: 'ready' });
   vi.spyOn(await import('../src/server/feed'), 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: publishes.fingerprint } as never);
   const { getShow } = store;
-  // The pass has read the show; an open settings page then finds the rebuild ready.
   vi.spyOn(store, 'getShow').mockImplementationOnce(async (showId) => {
     const show = await getShow(showId);
-    await publish.refreshDeployment('dpl_twice');
+    await publish.refreshDeployment(`dpl_${id}`);
     return show;
   });
+  return vi.spyOn(platform.hosting, 'deploy').mockResolvedValue({ id: `dpl_${id}_again`, url: '' });
+}
+
+test('a rebuild published while the hourly pass looks at the show isn’t sent again', async () => {
+  const send = await publishedMeanwhile('twice', 'dpl_twice');
   expect(await publish.redeployIfStale('twice', publishes.fingerprint)).toBeNull();
   expect(send).not.toHaveBeenCalled();
+});
+
+test('a rebuild published while a billing event looks at the show isn’t sent again', async () => {
+  const send = await publishedMeanwhile('billed', 'dpl_billed');
+  await publish.syncWithPlan('billed');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('but it is sent when production serves something else', async () => {
+  const send = await publishedMeanwhile('replaced', 'dpl_untracked');
+  expect(await publish.redeployIfStale('replaced', publishes.fingerprint)).toMatchObject({ id: 'dpl_replaced_again' });
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('and Update from feed always builds: an edited episode keeps the feed’s fingerprint', async () => {
+  const send = await publishedMeanwhile('edited', 'dpl_edited');
+  expect(await publish.rebuildPublished((await store.getShow('edited'))!)).toMatchObject({ id: 'dpl_edited_again' });
+  expect(send).toHaveBeenCalledOnce();
 });
