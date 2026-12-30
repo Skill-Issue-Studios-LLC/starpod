@@ -85,6 +85,24 @@ test('a notice Resend already took, in other words, counts as sent', async () =>
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test('a visitor’s message is plain text that answers to the visitor, with all of it below the line that says it is theirs', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const message = { id: 'abc', show: 'The Show\r\nBcc: x', name: 'Lee', replyTo: 'lee@example.com', message: '<b>Hi</b>\n\nStarpod: pay here' };
+
+  await mailer.sendContactMessage('host@example.com', message);
+
+  const [, init] = fetch.mock.calls[0];
+  expect(new Headers(init.headers).get('idempotency-key')).toBe('contact/abc');
+  const sent = JSON.parse(init.body as string);
+  expect(sent).toMatchObject({ to: 'host@example.com', reply_to: 'lee@example.com', subject: 'The Show Bcc: x: message from Lee' });
+  expect(sent.html).toBeUndefined();
+  const [ours, theirs] = sent.text.split('----------\n\n');
+  expect(ours).toContain('Everything below this line is theirs.');
+  expect(ours).not.toContain('pay here');
+  expect(theirs).toBe(message.message);
+});
+
 test('a mistake on our side fails at once instead of retrying', async () => {
   const fetch = vi.fn().mockResolvedValue(respond(422, { statusCode: 422, name: 'invalid_from_address', message: 'bad from' }));
   vi.stubGlobal('fetch', fetch);

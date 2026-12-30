@@ -117,6 +117,15 @@ export const APPLE_ASKS_BY_VISITORS_PER_HOUR = 200;
 /** Questions to Apple a minute for every signed-out visitor together. */
 export const APPLE_ASKS_BY_VISITORS_PER_MINUTE = 10;
 
+// Messages through the contact forms of shows' sites (contact.ts). Each one is
+// an email to the show's owner, sent from the account that sends sign-in links.
+/** Messages one visitor may send an hour, to every show together. */
+export const MESSAGES_PER_VISITOR_PER_HOUR = 5;
+/** Messages one show's owner may be sent an hour, whoever they are from. */
+export const MESSAGES_PER_SHOW_PER_HOUR = 30;
+/** Messages an hour through every show's site together: the circuit breaker. */
+export const MESSAGES_PER_HOUR = 300;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -377,6 +386,25 @@ export async function canAskApple(account: Account, now = Date.now()): Promise<V
         message: `Too many searches just now. Try again ${inAbout(wait)}, or paste your show’s RSS feed address.`,
         retryAfterSeconds: wait
       };
+    }
+  }
+  return OK;
+}
+
+/**
+ * Counts one message from `client` to the show's owner, and says whether it
+ * may be sent. Narrowest first, so one visitor's flood doesn't use up the show's.
+ */
+export async function canSendMessage(showId: string, client: string, now = Date.now()): Promise<Verdict> {
+  for (const { key, max, reached } of [
+    { key: `contact:from:${client}`, max: MESSAGES_PER_VISITOR_PER_HOUR, reached: 'You’ve sent a lot of messages in the last hour.' },
+    { key: `contact:to:${showId}`, max: MESSAGES_PER_SHOW_PER_HOUR, reached: 'This show is getting a lot of messages right now.' },
+    { key: 'contact', max: MESSAGES_PER_HOUR, reached: 'We’re getting a lot of messages right now.' }
+  ]) {
+    const { count, endsAt } = await countUse(key, HOUR_MS, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return { ok: false, message: `${reached} Try again ${inAbout(wait)}.`, retryAfterSeconds: wait };
     }
   }
   return OK;

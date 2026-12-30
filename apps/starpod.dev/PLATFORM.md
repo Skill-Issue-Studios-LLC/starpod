@@ -20,13 +20,14 @@ starpod.dev (this app, Astro on Vercel)
   /claim/<token>          on demand, public: a trial show's claim link
   /api/auth/**            Better Auth
   /api/billing/webhook    Polar subscription events
+  /api/site-contact       what a show's site was sent through its contact form
   /api/cron/feeds         hourly: finish deleting shows, expire unclaimed sites, rebuild shows whose feed changed, reconcile domains
         │
         │ Platform (one interface, real or fake by env)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
-  Mailer    Resend (sign-in links, a site whose rebuilds keep failing)
+  Mailer    Resend (sign-in links, a site whose rebuilds keep failing, contact form messages)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
@@ -46,7 +47,7 @@ a migration only adds; drop a column a release after the code stops using it.
 
 `ShowSettings` is the one editable document. Everything the hosted site
 needs is derived from it by a pure function,
-`siteFiles({ url, dashboard }, settings, episodes) → SiteFile[]`, where
+`siteFiles({ url, dashboard, contactToken }, settings, episodes) → SiteFile[]`, where
 `url` is the site's live domain or `https://<slug>.<SITES_DOMAIN>`; people's
 photos are Blob URLs the site links to. Hosted sites are feed-only: Starpod runs
 with `database: false`, people come from `podcast:person`, and nothing per
@@ -479,6 +480,35 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `x-robots-tag: noindex`; a trial show's `<slug>.starpod.studio` is a
   production domain and is not, but it only ever serves the
   `NOT_LIVE_YET` placeholder, which carries its own noindex.
+- **Contact forms.** What a site's contact form is sent goes to the show's
+  owner by email, at the address they sign in with, with Reply-To set to the
+  visitor. Nothing of it is stored. The template's own
+  `src/pages/api/contact.ts` takes the place of the starpod package's
+  `/api/contact`, which needs a Discord webhook: Astro puts a project's routes
+  before an integration's. It warns that a later version will refuse the
+  collision. `pnpm test:site` posts to the built form, so an update of the
+  template's versions fails there first. The route passes the fields on to
+  `/api/site-contact` (`contact.ts`), which checks them and words every answer
+  for the visitor, so those change without rebuilding a site.
+  `contact.json`, beside `starpod.json` in the uploaded files, tells the route
+  where Studio is and holds the show's token: its id with a keyed hash of it
+  (`contact-token.ts`). Only the server function reads it. All the token allows
+  is a message to that show's owner, whoever that is by then, so a claim needs
+  no rebuild. It is made with `BETTER_AUTH_SECRET`: change that, and each
+  site's form refuses messages until the site is built again.
+  A trial's previews take messages too, so an owner can try the form. An
+  unclaimed site doesn't, since the house account gets no mail, nor does a show
+  whose plan is paused or has ended, or one that is deleted. No answer says who
+  the owner is. The site sends the address it saw the visitor at (`x-real-ip`,
+  which Vercel sets), and `limits.ts` counts it as a keyed hash: 5 messages an
+  hour for one visitor over all shows, 30 for one show, 300 in all. Studio
+  gives the mailer 10 seconds, the site gives Studio 15 and the form gives the
+  site 25. If Resend takes longer, the visitor hears that the message may not
+  have arrived while it is still being sent. The same message sent again within
+  24 hours, as long as Resend keeps an idempotency key, arrives once.
+  Nothing rebuilds sites for a new template. A live one gets this form when its
+  owner presses Publish or Update from feed, on the hourly pass after a new
+  episode or a change of address, or when it comes back from being offline.
 - **Limits.** Bots must not run up the Vercel bill, so `limits.ts` holds
   every cap, and only it: an account creates at most 2 shows that are still
   on a trial (claiming one is exempt), and none while 10 it created are deleted
@@ -530,8 +560,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   checkout pays at once through `/api/dev/checkout/<id>` and emits the
   same `BillingEvent` the Polar webhook does, sign-in links print to the
   console and land in `.data/mail.json` (one to an address starting with
-  `unsent` fails, as when Resend is down), other emails in
-  `.data/notices.json`. The two dev routes answer only
+  `unsent` fails, as when Resend is down), notices in
+  `.data/notices.json` and contact form messages in `.data/messages.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
 
 ## Settings page

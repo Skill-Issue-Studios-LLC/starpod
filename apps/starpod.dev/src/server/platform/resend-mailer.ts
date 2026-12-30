@@ -11,11 +11,14 @@ const ATTEMPT_MS = 20_000;
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */
 const isTransient = (status: number | null) => status === null || status === 429 || status >= 500;
 
+/** A show's title comes from its feed, and a header holds one line. */
+const oneLine = (title: string) => title.replace(/\s+/g, ' ').trim();
+
 export function resendMailer(apiKey: string, from: string): Mailer {
   const resend = new Resend(apiKey);
 
   /** `idempotencyKey` names the message, so a retry after a lost response can't send it twice. */
-  async function send(email: { to: string; subject: string; text: string }, idempotencyKey: string) {
+  async function send(email: { to: string; replyTo?: string; subject: string; text: string }, idempotencyKey: string) {
     for (let attempt = 1; ; attempt++) {
       const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
       if (!error) return;
@@ -46,8 +49,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       await send(
         {
           to: email,
-          // The title comes from the feed, and a header holds one line.
-          subject: `${show.replace(/\s+/g, ' ').trim()}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
+          subject: `${oneLine(show)}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
           text: [
             offline
               ? `Starpod tried to bring the website for ${show} back online, and the build keeps failing. The site stays offline until a build works.`
@@ -57,6 +59,24 @@ export function resendMailer(apiKey: string, from: string): Mailer {
           ].join('\n\n')
         },
         `rebuild-failing/${id}`
+      );
+    },
+
+    async sendContactMessage(email, { id, show, name, replyTo, message }) {
+      await send(
+        {
+          to: email,
+          replyTo,
+          subject: `${oneLine(show)}: message from ${name}`,
+          // Plain text, and the visitor's words last: nothing below them can pass for ours.
+          text: [
+            `${name} (${replyTo}) sent you a message through the contact page of ${oneLine(show)}’s website. Reply to this email to write back.`,
+            'We didn’t check who they are, so be careful with links. Everything below this line is theirs.',
+            '----------',
+            message
+          ].join('\n\n')
+        },
+        `contact/${id}`
       );
     }
   };
