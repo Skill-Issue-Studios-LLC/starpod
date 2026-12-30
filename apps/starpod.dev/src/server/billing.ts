@@ -56,8 +56,7 @@ async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: s
   }
   try {
     if ((await getShow(showId))?.ownerId === buyer) return false;
-    console.warn(`[billing] revoking ${subscriptionId}: ${buyer} no longer owns ${showId}`);
-    await revoke(showId, token, subscriptionId);
+    await revoke(showId, token, subscriptionId, `${buyer} no longer owns ${showId}`);
     return true;
   } finally {
     await releaseLock('domain', showId, token);
@@ -83,8 +82,7 @@ async function keepFirst(showId: string, justRead: string): Promise<void> {
     try {
       for (let found = await firstAndSecond(showId, justRead); found; found = await firstAndSecond(showId, justRead)) {
         const { first, second, held, ownerId } = found;
-        console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
-        await revoke(showId, token, second.id);
+        await revoke(showId, token, second.id, `${showId} already has ${first.id}. Refund its payment by hand in Polar`);
         // The first may be paused while one set to end with its period still pays, so all of them count.
         const left = [...held, first].flatMap((s) => s.changes);
         await apply(showId, [{ type: 'ended', subscriptionId: second.id }, ...left], ownerId);
@@ -101,10 +99,11 @@ async function keepFirst(showId: string, justRead: string): Promise<void> {
  * lock. Renewed right before, so that a delivery that stalled past its lease
  * can't act on an owner or a subscription it read before the show changed.
  */
-async function revoke(showId: string, token: string, subscriptionId: string): Promise<void> {
+async function revoke(showId: string, token: string, subscriptionId: string, why: string): Promise<void> {
   if (!(await renewLock('domain', showId, token))) {
     throw new Error(`The lock of ${showId} was taken over: not revoking ${subscriptionId} yet`);
   }
+  console.warn(`[billing] revoking ${subscriptionId}: ${why}`);
   await platform.billing.revokeSubscription(subscriptionId);
 }
 
