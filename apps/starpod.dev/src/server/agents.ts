@@ -251,7 +251,7 @@ export async function createAgentSite(
   }
 
   const stamp: Creation = { key, client, claimToken: newClaimToken() };
-  const created = await createShow(houseAccount, slug, found.feed, stamp);
+  const created = await createShow(houseAccount, slug, found.feed, { creation: stamp });
   if ('ok' in created) {
     // The key may have landed from a retry that raced this one.
     const raced = await replay(key, origin);
