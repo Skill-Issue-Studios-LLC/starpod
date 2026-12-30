@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { list } from '@vercel/blob';
 
 import { cleanUp } from './cleanup';
 import { staging } from './env';
@@ -65,7 +66,7 @@ const serves = (address: string, content: string) =>
     )
     .toBe(true);
 
-test('a show is previewed, claimed, paid for, published on its domain, and ended', async ({
+test('a show is previewed, claimed, paid for, published on its domain, ended, and deleted', async ({
   page: builder,
   browser,
   baseURL
@@ -305,6 +306,37 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     await host.getByRole('button', { name: 'Remove', exact: true }).click();
     await host.getByRole('button', { name: 'Yes, remove it' }).click();
     await expect(host.getByRole('heading', { name: 'Connect a domain you own' })).toBeVisible();
+  });
+
+  await test.step('the host deletes it, and its project and photo are gone', async () => {
+    const photos = async () =>
+      (await list({ prefix: `photos/people/${showId}/`, token: staging.env('BLOB_READ_WRITE_TOKEN') })).blobs.length;
+    const project = (name: string) =>
+      vercel()
+        .projects.getProject({ idOrName: name, teamId: teamId() })
+        .then(
+          () => 200,
+          (error: { statusCode?: number }) => error.statusCode
+        );
+    expect(await photos()).toBe(1);
+    expect(await project(projectName)).toBe(200);
+
+    await host.goto(`/app/${slug}`);
+    await hydrated(host);
+    const section = host.locator('#delete');
+    await section.getByRole('button', { name: 'Delete this show…' }).click();
+    await section.getByLabel(`Type ${slug} to delete this show for good.`).fill(slug);
+    await section.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(host).toHaveURL(/\/app\?deleted$/, { timeout: 60_000 });
+    await expect(host.getByRole('status')).toContainText('Your show is deleted.');
+
+    // The request did it all: no hourly pass runs here.
+    expect(await project(projectName)).toBe(404);
+    expect(await photos()).toBe(0);
+    expect((await host.goto(`/app/${slug}`))?.status()).toBe(404);
+    // The host's other show is untouched, and still paid for.
+    expect(await project(`starpod-${second.slug}`)).toBe(200);
+    expect(await storedPlan(second.slug)).toMatchObject({ state: 'active', subscriptionId: second.subscriptionId });
   });
   await context.close();
 });

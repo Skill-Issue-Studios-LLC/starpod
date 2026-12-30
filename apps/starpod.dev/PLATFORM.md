@@ -375,7 +375,7 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   record goes only once the project has, so one that a stalled request
   attaches late is still known. Staff settle such a project in Vercel. If only
   the show uses it, delete it, and the next pass does the rest. If something
-  else does, take the show's domains off it there, `<slug>.starpod.dev` and any
+  else does, take the show's domains off it there, `<slug>.starpod.studio` and any
   that Studio has no record of too. Then rename the project, so that it isn't
   `starpod-<slug>`, and only after that set the show's `project_id` to null:
   Studio then looks for the project by that name, and could delete one it
@@ -552,10 +552,10 @@ then runs `polar webhook listen` forwarding to the app and the app's dev server 
 | System | In staging | Specs |
 | --- | --- | --- |
 | Mailer | Resend, to `delivered+stg-…@resend.dev`; the link is read back through Resend's API | every spec signs in |
-| Hosting | Vercel, a staging team: real projects and builds, fetched and checked | show |
+| Hosting | Vercel, a staging team: real projects and builds, fetched and checked, and a deleted show's project gone | show |
 | Billing | Polar's sandbox: its checkout with 4242 4242 4242 4242, webhooks through `polar webhook listen`, the customer portal, a revoke ending the plan, a former owner's late payment revoked, one person paying for two shows, a second payment for one show revoked, no portal for another customer's subscription. The sandbox cannot fast-forward a renewal, so past due is unit-tested with signed payloads | show |
 | DNS | Vercel DNS on `STAGING_DOMAIN`; the spec makes the record through the API | show |
-| Storage, database | a staging Blob store and Turso database | show, all |
+| Storage, database | a staging Blob store and Turso database; a deleted show's photo gone | show, all |
 
 Prerequisites: the Polar CLI (`npm install -g @polar-sh/cli`; no login,
 the runner passes the token), a token for Skill Issue Studios' Polar
