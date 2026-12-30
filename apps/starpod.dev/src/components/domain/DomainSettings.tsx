@@ -112,7 +112,7 @@ export default function DomainSettings(props: {
             <p class="text-muted text-[15px] leading-relaxed">
               Standard doesn’t include a domain. Bring the one you already
               own: you buy and renew it with any registrar, and we show you
-              the exact records to add, then check them for you until it
+              the exact records to add, first one that shows it is yours, then check them for you until it
               works and HTTPS is on.
               {!canGoLive && ` Your site moves to it ${goesLive(paused)}.`}
             </p>

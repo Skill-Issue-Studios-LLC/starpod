@@ -63,6 +63,22 @@ const hourly = async (showId: string, fingerprint: string) => {
   return sent;
 };
 
+/** Adds the TXT record that shows `name` is the show's. */
+const prove = async (show: Pick<Show, 'id' | 'ownerId'>, name: string) => {
+  const { proofRecord } = await import('../src/server/domain-proof');
+  const { hostOf } = await import('../src/lib/dns-check');
+  const record = proofRecord(show, name);
+  platform.fakeControls.addTxtRecord!(hostOf(record, name), record.value);
+};
+
+/** Connects a domain whose TXT record is there already, for what comes after. */
+const connect = async (show: Show, input: string) => {
+  const { parseDomain } = await import('../src/lib/domain-name');
+  const parsed = parseDomain(input, 'starpod.studio');
+  if (parsed.ok) await prove(show, parsed.domain.name);
+  return domains.connectDomain(show, input);
+};
+
 const showFor = (id: string, plan: Show['plan']): Show => ({
   id,
   ownerId: 'u1',
@@ -125,7 +141,7 @@ test('an own apex domain shows its records, goes live once verified, and moves t
   });
   await store.saveShow(show);
 
-  const connected = await domains.connectDomain(show, 'https://www.MyShow.fm/');
+  const connected = await connect(show, 'https://www.MyShow.fm/');
   if (!connected.ok) throw new Error(connected.message);
   expect(connected.value).toMatchObject({
     name: 'myshow.fm',
@@ -174,7 +190,7 @@ test('on a trial the domain connects but the site is not published to it', async
   const show = showFor('trial', { state: 'trial' });
   await store.saveShow(show);
   const before = fakeDeployments().length;
-  await domains.connectDomain(show, 'trialshow.fm');
+  await connect(show, 'trialshow.fm');
   platform.fakeControls.verifyDomain!('trialshow.fm');
   const view = await domains.refreshDomain(show, 'trialshow.fm');
   expect(view?.status.title).toBe(
@@ -186,18 +202,18 @@ test('on a trial the domain connects but the site is not published to it', async
 test('one domain per show, and never another show’s', async () => {
   const owner = showFor('owner', { state: 'trial' });
   await store.saveShow(owner);
-  expect(await domains.connectDomain(owner, 'ownershow.fm')).toMatchObject({ ok: true });
+  expect(await connect(owner, 'ownershow.fm')).toMatchObject({ ok: true });
   const other = showFor('other', { state: 'trial' });
   await store.saveShow(other);
-  expect(await domains.connectDomain(other, 'ownershow.fm')).toMatchObject({
+  expect(await connect(other, 'ownershow.fm')).toMatchObject({
     ok: false,
     status: 409
   });
-  expect(await domains.connectDomain(owner, 'second.fm')).toMatchObject({
+  expect(await connect(owner, 'second.fm')).toMatchObject({
     ok: false,
     message: expect.stringContaining('already uses ownershow.fm')
   });
-  expect(await domains.connectDomain(owner, 'not a domain')).toMatchObject({
+  expect(await connect(owner, 'not a domain')).toMatchObject({
     ok: false,
     status: 400
   });
@@ -207,8 +223,8 @@ test('two tabs connecting different domains at once get one', async () => {
   const show = showFor('racing', { state: 'trial' });
   await store.saveShow(show);
   const results = await Promise.all([
-    domains.connectDomain(show, 'racing-one.com'),
-    domains.connectDomain(show, 'racing-two.com')
+    connect(show, 'racing-one.com'),
+    connect(show, 'racing-two.com')
   ]);
   expect(results.filter((r) => r.ok)).toHaveLength(1);
   expect(results.find((r) => !r.ok)).toMatchObject({ status: 409 });
@@ -221,7 +237,7 @@ test('connecting again finishes an attach that stopped, unless the plan has laps
   // Connecting stopped after recording the name, before the host had it.
   await store.addDomain('resumed', 'resumedshow.com', { state: 'awaiting_dns', records: [], attaching: true });
   const add = vi.spyOn(platform.platform.hosting, 'addDomain');
-  const resumed = await domains.connectDomain(show, 'resumedshow.com');
+  const resumed = await connect(show, 'resumedshow.com');
   expect(resumed).toMatchObject({ ok: true, value: { name: 'resumedshow.com', state: 'awaiting_dns' } });
   expect(add).toHaveBeenCalledWith(expect.any(String), 'resumedshow.com');
   expect((await store.getDomain('resumedshow.com'))!.domain).not.toHaveProperty('attaching');
@@ -230,13 +246,13 @@ test('connecting again finishes an attach that stopped, unless the plan has laps
   const lapsed = { ...showFor('lapsedresume', { state: 'canceled', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(lapsed);
   await store.addDomain('lapsedresume', 'lapsedresume.com', { state: 'awaiting_dns', records: [], attaching: true });
-  expect(await domains.connectDomain(lapsed, 'lapsedresume.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(lapsed, 'lapsedresume.com')).toMatchObject({ ok: false, status: 402 });
 });
 
 test('connect, refresh and remove take turns on a show’s domain', async () => {
   const show = { ...showFor('turns', { state: 'trial' }), projectId: 'prj_turns' };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'turnsshow.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'turnsshow.com')).toMatchObject({ ok: true });
 
   // While another request changes the domain, a refresh shows it as it
   // stands, without asking the host.
@@ -270,7 +286,7 @@ test('a domain on another project stays there when connecting it here fails', as
 test('a claim waits for a domain change, and the former owner can change none after it', async () => {
   const before = showFor('claimed', { state: 'trial' });
   await store.saveShow(before);
-  expect(await domains.connectDomain(before, 'claimedshow.com')).toMatchObject({ ok: true });
+  expect(await connect(before, 'claimedshow.com')).toMatchObject({ ok: true });
   platform.fakeControls.verifyDomain!('claimedshow.com');
   expect(await domains.refreshDomain(before, 'claimedshow.com')).toMatchObject({ state: 'live' });
   await store.setClaimToken('claimed', 'u1', 'tok-claimed');
@@ -290,7 +306,7 @@ test('a claim waits for a domain change, and the former owner can change none af
   detach.mockRestore();
   const now = (await store.getShow('claimed'))!;
   expect(await domains.removeDomain(now, 'claimedshow.com')).toEqual({ ok: true, value: null });
-  expect(await domains.connectDomain(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
+  expect(await connect(before, 'lateclaim.com')).toMatchObject({ ok: false, status: 404 });
   expect(await store.getDomain('lateclaim.com')).toBeUndefined();
 });
 
@@ -327,7 +343,7 @@ test('a claim that never gets its turn says so, and its link still works', async
 test('a claim leaves the former owner’s unfinished domain behind, and needs it detached', async () => {
   const show = showFor('unfinished', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'unfinished.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'unfinished.com')).toMatchObject({ ok: true });
   await store.setClaimToken('unfinished', 'u1', 'tok-unfinished');
 
   const detach = vi.spyOn(platform.platform.hosting, 'removeDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
@@ -345,7 +361,7 @@ test('a claim leaves the former owner’s unfinished domain behind, and needs it
 test('a claim refused after the domain was detached puts it back', async () => {
   const show = showFor('unclaimed', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'unclaimed.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'unclaimed.com')).toMatchObject({ ok: true });
   await store.setClaimToken('unclaimed', 'u1', 'tok-unclaimed');
   const { projectId } = (await store.getShow('unclaimed'))!;
 
@@ -366,7 +382,7 @@ test('a claim refused after the domain was detached puts it back', async () => {
 test('a claim that fails after the domain was detached puts it back', async () => {
   const show = showFor('dbhiccup', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'dbhiccup.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'dbhiccup.com')).toMatchObject({ ok: true });
   await store.setClaimToken('dbhiccup', 'u1', 'tok-dbhiccup');
   const { projectId } = (await store.getShow('dbhiccup'))!;
   const { db } = await import('../src/server/db');
@@ -401,7 +417,7 @@ test('a claim that lost the domain lock changes nothing', async () => {
 test('remove detaches from a project set up after the caller read the show', async () => {
   const stale = showFor('latesetup', { state: 'trial' });
   await store.saveShow(stale);
-  expect(await domains.connectDomain(stale, 'latesetup.com')).toMatchObject({ ok: true });
+  expect(await connect(stale, 'latesetup.com')).toMatchObject({ ok: true });
   const projectId = (await store.getShow('latesetup'))!.projectId;
   expect(projectId).toBeTruthy();
   const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
@@ -411,17 +427,23 @@ test('remove detaches from a project set up after the caller read the show', asy
   detach.mockRestore();
 });
 
-test('an attach that fails is undone, and a retry connects cleanly', async () => {
+test('a connect the host fails keeps the name, takes the binding off, and says so', async () => {
   const show = showFor('undone', { state: 'trial' });
   await store.saveShow(show);
   const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
   const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
-  await expect(domains.connectDomain(show, 'undoneshow.com')).rejects.toThrow('Vercel hiccup');
+  expect(await connect(show, 'undoneshow.com')).toMatchObject({
+    ok: true,
+    value: { proving: true, status: { title: 'The domain is yours, but setting it up failed' } }
+  });
   expect(detach).toHaveBeenCalledWith(expect.any(String), 'undoneshow.com');
-  expect(await store.getDomain('undoneshow.com')).toBeUndefined();
   status.mockRestore();
   detach.mockRestore();
-  expect(await domains.connectDomain(show, 'undoneshow.com')).toMatchObject({ ok: true });
+  const { projectId } = (await store.getShow('undone'))!;
+  expect(await platform.platform.hosting.listDomains(projectId!)).toEqual([]);
+  // Still the show's, so the card's next check finishes it.
+  expect((await store.getDomain('undoneshow.com'))!.domain).toMatchObject({ attaching: true });
+  expect(await domains.refreshDomain(show, 'undoneshow.com')).toMatchObject({ proving: false });
 });
 
 test('a holder whose lease was taken over can no longer write the domain', async () => {
@@ -440,7 +462,7 @@ test('a holder whose lease was taken over can no longer write the domain', async
 test('the hourly pass takes back a binding Studio has no record of', async () => {
   const show = showFor('strays', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'kept.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'kept.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('strays'))!;
   const projectId = fresh.projectId!;
   // Attached by a connect that stalled past its lease, after Remove.
@@ -465,7 +487,7 @@ test('a lapsed site’s pending domain is not verified until the plan may go liv
 test('a remove that fails halfway puts the domain back whole', async () => {
   const show = showFor('halfway', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'halfway.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'halfway.com')).toMatchObject({ ok: true });
   const projectId = (await store.getShow('halfway'))!.projectId!;
   const real = platform.platform.hosting.removeDomain;
   const remove = vi.spyOn(platform.platform.hosting, 'removeDomain').mockImplementation(async (id, name) => {
@@ -481,7 +503,7 @@ test('a remove that fails halfway puts the domain back whole', async () => {
 test('a twin a failed remove could not put back is restored by the hourly pass', async () => {
   const show = showFor('unrestored', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'unrestored.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'unrestored.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('unrestored'))!;
   const projectId = fresh.projectId!;
   const real = platform.platform.hosting.removeDomain;
@@ -520,7 +542,7 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
     return real(id, name, redirectTo);
   });
   // Connect resumes, attaches late, and loses: it can't record or undo.
-  await expect(domains.connectDomain(show, 'lapsedlease.com')).rejects.toThrow('changed by another request');
+  await expect(connect(show, 'lapsedlease.com')).rejects.toThrow('changed by another request');
   add.mockRestore();
   expect(await store.getDomain('lapsedlease.com')).toBeUndefined();
   const fresh = (await store.getShow('lapsedlease'))!;
@@ -532,7 +554,7 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
 test('a live domain that comes back unverified waits for DNS again', async () => {
   const show = showFor('reverify', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'reverify.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'reverify.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('reverify'))!;
   const entry = (await store.getDomain('reverify.com'))!;
   // Live, then its binding is lost; the fake re-adds it unverified.
@@ -562,7 +584,7 @@ test('a revocation that lands while the project is set up stops the connect', as
     return real(slug, mayDeploy);
   });
   const add = vi.spyOn(platform.platform.hosting, 'addDomain');
-  expect(await domains.connectDomain(show, 'revoked.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(show, 'revoked.com')).toMatchObject({ ok: false, status: 402 });
   expect(add).not.toHaveBeenCalledWith(expect.any(String), 'revoked.com');
   expect(await store.getDomain('revoked.com')).toBeUndefined();
   setup.mockRestore();
@@ -572,7 +594,7 @@ test('a revocation that lands while the project is set up stops the connect', as
 test('a restored live domain whose status read fails is checked again by refresh, even on a lapsed plan', async () => {
   const show = { ...showFor('keptlive', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'keptlive.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'keptlive.com')).toMatchObject({ ok: true });
   platform.fakeControls.verifyDomain!('keptlive.com');
   expect(await domains.refreshDomain(show, 'keptlive.com')).toMatchObject({ state: 'live' });
   // Lapsed and published, then its binding is lost.
@@ -605,7 +627,7 @@ test('a failed remove does not attach a pending domain Connect would refuse', as
 test('an apex goes live only once its www twin is verified too', async () => {
   const show = showFor('twinwait', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'twinwait.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'twinwait.com')).toMatchObject({ ok: true });
   const real = platform.platform.hosting.domainStatus;
   const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockImplementation(async (id, name) =>
     name === 'www.twinwait.com'
@@ -619,7 +641,7 @@ test('an apex goes live only once its www twin is verified too', async () => {
 test('a kept address whose reattach failed is retried by the hourly pass on a lapsed plan', async () => {
   const show = { ...showFor('keptretry', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'keptretry.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'keptretry.com')).toMatchObject({ ok: true });
   platform.fakeControls.verifyDomain!('keptretry.com');
   expect(await domains.refreshDomain(show, 'keptretry.com')).toMatchObject({ state: 'live' });
   await store.changePlan('keptretry', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
@@ -652,7 +674,7 @@ test('a resumed connect refused late lets Vercel go of what it attached', async 
     return real(slug, mayDeploy);
   });
   const detach = vi.spyOn(platform.platform.hosting, 'removeDomain');
-  expect(await domains.connectDomain(show, 'lateresume.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(show, 'lateresume.com')).toMatchObject({ ok: false, status: 402 });
   expect(detach).toHaveBeenCalledWith(expect.any(String), 'lateresume.com');
   expect(await store.getDomain('lateresume.com')).toBeUndefined();
   setup.mockRestore();
@@ -662,7 +684,7 @@ test('a resumed connect refused late lets Vercel go of what it attached', async 
 test('a stray record is named while DNS is wrong', async () => {
   const show = showFor('stray', { state: 'trial' });
   await store.saveShow(show);
-  const connected = await domains.connectDomain(show, 'strayshow.com');
+  const connected = await connect(show, 'strayshow.com');
   expect(connected.ok && connected.value.status.title).toBe(
     'Found an old record pointing elsewhere — remove it'
   );
@@ -1200,7 +1222,7 @@ test('a Publish the host refuses holds off rebuilds, not the next Publish, and c
   // Vercel may have built it with the answer lost: a lapsed show gains no new domain.
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
   await store.changePlan('refused', () => lapsed.plan);
-  expect(await domains.connectDomain(lapsed, 'refused.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(lapsed, 'refused.com')).toMatchObject({ ok: false, status: 402 });
 });
 
 test('builds nobody watched are settled by the sweep', async () => {
@@ -1242,13 +1264,13 @@ test('a production build not yet recorded as published still counts as a site', 
   await deploy(show, settings);
   const lapsed = { ...show, plan: { state: 'canceled' as const, subscriptionId: 'sub_1' } };
   await store.changePlan('pending', () => lapsed.plan);
-  expect(await domains.connectDomain(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(lapsed, 'pendingshow.com')).toMatchObject({ ok: false, status: 402 });
 });
 
 test('a site whose plan ended connects no new domain', async () => {
   const show = showFor('lapsed', { state: 'canceled', subscriptionId: 'sub_1' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'lapsedshow.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(show, 'lapsedshow.com')).toMatchObject({ ok: false, status: 402 });
   expect(await store.getDomain('lapsedshow.com')).toBeUndefined();
 });
 
@@ -1322,7 +1344,7 @@ test('publishing on a paused plan says to resume it, and sells no second subscri
 test('a paused show connects no new domain, and is told to resume, not to buy again', async () => {
   const show = showFor('pauseddomain', { state: 'paused', subscriptionId: 'sub_1' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'paused-show.com')).toMatchObject({
+  expect(await connect(show, 'paused-show.com')).toMatchObject({
     ok: false,
     message: 'Resume Standard to connect a domain to your site.'
   });
@@ -1374,7 +1396,7 @@ test('a site that may go live is rebuilt when production serves a deployment Stu
 test('a domain that never verifies is released after a week', async () => {
   const show = showFor('squat', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'squatted.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'squatted.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('squat'))!;
   expect(await domains.reconcileDomains(fresh)).toMatchObject({ released: [] });
 
@@ -1388,17 +1410,17 @@ test('a domain that never verifies is released after a week', async () => {
   expect(await store.getDomain('squatted.com')).toBeUndefined();
   const other = showFor('claimant', { state: 'trial' });
   await store.saveShow(other);
-  expect(await domains.connectDomain(other, 'squatted.com')).toMatchObject({ ok: true });
+  expect(await connect(other, 'squatted.com')).toMatchObject({ ok: true });
 });
 
 test('the weekly release asks Vercel nothing for a lapsed site, or for a binding already gone', async () => {
   const lapsed = showFor('lapsedsquat', { state: 'active', subscriptionId: 'sub_1' });
   await store.saveShow(lapsed);
-  expect(await domains.connectDomain(lapsed, 'lapsedsquat.com')).toMatchObject({ ok: true });
+  expect(await connect(lapsed, 'lapsedsquat.com')).toMatchObject({ ok: true });
   await store.changePlan('lapsedsquat', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const half = showFor('halfreleased', { state: 'trial' });
   await store.saveShow(half);
-  expect(await domains.connectDomain(half, 'halfreleased.com')).toMatchObject({ ok: true });
+  expect(await connect(half, 'halfreleased.com')).toMatchObject({ ok: true });
   const halfShow = (await store.getShow('halfreleased'))!;
   // A release that detached the www twin and stopped before the apex.
   await platform.platform.hosting.removeDomain(halfShow.projectId!, 'www.halfreleased.com');
@@ -1424,18 +1446,18 @@ test('a lapsed site whose only build was never recorded still connects no new do
     target: 'production',
     message: 'This build was never recorded. Publish again.'
   });
-  expect(await domains.connectDomain(show, 'unrecorded.com')).toMatchObject({ ok: false, status: 402 });
+  expect(await connect(show, 'unrecorded.com')).toMatchObject({ ok: false, status: 402 });
 });
 
 test('Remove takes off only the connection the owner confirmed', async () => {
   const show = showFor('reconnected', { state: 'trial' });
   await store.saveShow(show);
-  const first = await domains.connectDomain(show, 'reconnected.com');
+  const first = await connect(show, 'reconnected.com');
   if (!first.ok) throw new Error(first.message);
   const fresh = (await store.getShow('reconnected'))!;
   expect(await domains.removeDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
   vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] });
-  expect(await domains.connectDomain(fresh, 'reconnected.com')).toMatchObject({ ok: true });
+  expect(await connect(fresh, 'reconnected.com')).toMatchObject({ ok: true });
   vi.useRealTimers();
   // A confirmation still open from before.
   expect(await domains.removeDomain(fresh, 'reconnected.com', first.value.since)).toMatchObject({
@@ -1522,7 +1544,7 @@ test('a Publish whose answer was lost is found on the host and published, not fa
 test('a week-old domain whose DNS is right by then goes live in the weekly pass, and stays', async () => {
   const show = showFor('lateright', { state: 'trial' });
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'lateright.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'lateright.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('lateright'))!;
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
   // DNS right by now, though nobody's tab took it live.
@@ -1555,7 +1577,7 @@ test('a second rebuild of the same publication waits for the one already buildin
 test('a domain the weekly pass takes live moves the site even if the rest of the pass fails', async () => {
   const show = { ...showFor('lateandfail', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'lateandfail.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'lateandfail.com')).toMatchObject({ ok: true });
   const fresh = (await store.getShow('lateandfail'))!;
   await platform.platform.hosting.addDomain(fresh.projectId!, 'stray-lateandfail.com');
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + domains.UNVERIFIED_MS + 60_000);
@@ -1606,7 +1628,7 @@ test('an offline page that failed on the host is sent again, not taken as offlin
 test('a renewal saved while the weekly pass lists domains keeps a week-old domain whose DNS is right', async () => {
   const show = { ...showFor('renewedmid', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'renewedmid.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'renewedmid.com')).toMatchObject({ ok: true });
   // Lapsed, and a published site, so barred when the pass starts.
   await store.changePlan('renewedmid', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const fresh = (await store.getShow('renewedmid'))!;
@@ -1629,7 +1651,7 @@ test('a renewal saved while the weekly pass lists domains keeps a week-old domai
 test('a kept domain a repair re-added but never verified goes live on the next pass, with no refresh', async () => {
   const show = { ...showFor('keptpass', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
-  expect(await domains.connectDomain(show, 'keptpass.com')).toMatchObject({ ok: true });
+  expect(await connect(show, 'keptpass.com')).toMatchObject({ ok: true });
   platform.fakeControls.verifyDomain!('keptpass.com');
   expect(await domains.refreshDomain(show, 'keptpass.com')).toMatchObject({ state: 'live' });
   const fresh = (await store.getShow('keptpass'))!;
@@ -1643,4 +1665,165 @@ test('a kept domain a repair re-added but never verified goes live on the next p
   platform.fakeControls.verifyDomain!('keptpass.com');
   expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: [] });
   expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
+});
+
+test('the host hears of a domain only once its TXT record is found', async () => {
+  const show = showFor('prover', { state: 'trial' });
+  await store.saveShow(show);
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain');
+  const connected = await domains.connectDomain(show, 'podcast.provenshow.com');
+  if (!connected.ok) throw new Error(connected.message);
+  expect(connected.value).toMatchObject({
+    proving: true,
+    status: { title: 'Waiting for your TXT record…' },
+    records: [
+      {
+        type: 'TXT',
+        name: '_starpod.podcast',
+        host: '_starpod.podcast.provenshow.com',
+        value: expect.stringMatching(/^starpod-verify=[0-9a-f]{40}$/),
+        found: false
+      }
+    ]
+  });
+  // DNS that already points here proves nothing, nor does asking again.
+  const realLookup = platform.platform.dns.lookup;
+  const lookup = vi.spyOn(platform.platform.dns, 'lookup').mockImplementation(async (host, types) => ({
+    ...(await realLookup(host, types)),
+    ...(host === 'podcast.provenshow.com' ? { cname: ['cname.vercel-dns.com'] } : {})
+  }));
+  expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ proving: true });
+  expect(await domains.connectDomain(show, 'podcast.provenshow.com')).toMatchObject({ value: { proving: true } });
+  await domains.reconcileDomains((await store.getShow('prover'))!);
+  expect(add).not.toHaveBeenCalled();
+  lookup.mockRestore();
+
+  // Another show's record, or this show's under another owner, isn't it.
+  await prove({ id: 'someone-else', ownerId: 'u1' }, 'podcast.provenshow.com');
+  await prove({ id: 'prover', ownerId: 'u2' }, 'podcast.provenshow.com');
+  expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ proving: true });
+  expect(add).not.toHaveBeenCalled();
+
+  await prove(show, 'podcast.provenshow.com');
+  expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({
+    proving: false,
+    records: [{ type: 'CNAME', name: 'podcast' }]
+  });
+  expect(add).toHaveBeenCalledWith(expect.any(String), 'podcast.provenshow.com');
+  add.mockRestore();
+  platform.fakeControls.verifyDomain!('podcast.provenshow.com');
+  expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ state: 'live' });
+});
+
+test('the TXT record sits right below the domain it proves', async () => {
+  const { proofRecord } = await import('../src/server/domain-proof');
+  const { hostOf } = await import('../src/lib/dns-check');
+  for (const name of ['myshow.fm', 'podcast.myshow.fm', 'myshow.co.uk', 'example.com.example.com']) {
+    expect(hostOf(proofRecord({ id: 's', ownerId: 'u1' }, name), name)).toBe(`_starpod.${name}`);
+  }
+});
+
+test('a domain the host had before proof was asked for needs none', async () => {
+  const show = showFor('grandfathered', { state: 'trial' });
+  await store.saveShow(show);
+  const { projectOf } = await import('../src/server/publish');
+  const projectId = await projectOf(show);
+  await store.addDomain('grandfathered', 'grandfathered.com', { state: 'awaiting_dns', records: [] });
+  await platform.platform.hosting.addDomain(projectId, 'grandfathered.com');
+  await platform.platform.hosting.addDomain(projectId, 'www.grandfathered.com', 'grandfathered.com');
+  expect(await domains.refreshDomain(show, 'grandfathered.com')).toMatchObject({ state: 'awaiting_dns', proving: false });
+  platform.fakeControls.verifyDomain!('grandfathered.com');
+  expect(await domains.refreshDomain(show, 'grandfathered.com')).toMatchObject({ state: 'live' });
+});
+
+test('a name only reserved by one show goes to the show that proves it', async () => {
+  const holder = showFor('holder', { state: 'trial' });
+  const owner = showFor('realowner', { state: 'trial' });
+  await store.saveShow(holder);
+  await store.saveShow(owner);
+  expect(await domains.connectDomain(holder, 'reservedonly.com')).toMatchObject({ value: { proving: true } });
+
+  // Told which record to add, and the holder keeps its place until then.
+  const refused = await domains.connectDomain(owner, 'reservedonly.com');
+  expect(refused).toMatchObject({ ok: false, status: 409 });
+  expect(!refused.ok && refused.message).toMatch(/_starpod\.reservedonly\.com with the value starpod-verify=/);
+  expect((await store.getDomain('reservedonly.com'))!.showId).toBe('holder');
+
+  expect(await connect(owner, 'reservedonly.com')).toMatchObject({ ok: true, value: { proving: false } });
+  expect((await store.getDomain('reservedonly.com'))!.showId).toBe('realowner');
+  expect(await domains.refreshDomain(holder, 'reservedonly.com')).toBeNull();
+  // And nobody takes it from a show that proved it.
+  expect(await connect(holder, 'reservedonly.com')).toMatchObject({ ok: false, status: 409 });
+});
+
+test('a proven domain the host would not take says so, and the next check tries again', async () => {
+  const show = showFor('hiccup', { state: 'trial' });
+  await store.saveShow(show);
+  await domains.connectDomain(show, 'hiccupshow.com');
+  await prove(show, 'hiccupshow.com');
+  const add = vi.spyOn(platform.platform.hosting, 'addDomain').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  expect(await domains.refreshDomain(show, 'hiccupshow.com')).toMatchObject({
+    proving: true,
+    status: { title: 'The domain is yours, but setting it up failed' }
+  });
+  add.mockRestore();
+  expect(await domains.refreshDomain(show, 'hiccupshow.com')).toMatchObject({ proving: false });
+});
+
+/** A connect cut short once the host had the domain: attached, and still marked `attaching`. */
+const cutShort = async (id: string, name: string) => {
+  const show = showFor(id, { state: 'trial' });
+  await store.saveShow(show);
+  const { projectOf } = await import('../src/server/publish');
+  const projectId = await projectOf(show);
+  await store.addDomain(id, name, { state: 'awaiting_dns', records: [], attaching: true });
+  await platform.platform.hosting.addDomain(projectId, name);
+  return { show, projectId };
+};
+
+test('a connect cut short once the host had the domain finishes without a TXT record', async () => {
+  const checked = await cutShort('cutrefresh', 'cutrefresh.com');
+  expect(await domains.refreshDomain(checked.show, 'cutrefresh.com')).toMatchObject({ proving: false });
+  expect([...(await platform.platform.hosting.listDomains(checked.projectId))].sort()).toEqual([
+    'cutrefresh.com',
+    'www.cutrefresh.com'
+  ]);
+  const again = await cutShort('cutconnect', 'cutconnect.com');
+  expect(await domains.connectDomain(again.show, 'cutconnect.com')).toMatchObject({ ok: true, value: { proving: false } });
+});
+
+test('finishing a connect that was cut short keeps the binding if the host fails', async () => {
+  const { show, projectId } = await cutShort('cutfail', 'cutfail.com');
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValueOnce(new Error('Vercel hiccup'));
+  expect(await domains.refreshDomain(show, 'cutfail.com')).toMatchObject({ proving: true });
+  status.mockRestore();
+  // Without the binding, it would need a TXT record nobody asked for.
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('cutfail.com');
+  expect(await domains.refreshDomain(show, 'cutfail.com')).toMatchObject({ proving: false });
+});
+
+test('a name the host already has for one show isn’t taken by another that proves it', async () => {
+  const { projectId } = await cutShort('cuttaken', 'cuttaken.com');
+  const other = showFor('cuttaker', { state: 'trial' });
+  await store.saveShow(other);
+  expect(await connect(other, 'cuttaken.com')).toMatchObject({ ok: false, status: 409 });
+  expect((await store.getDomain('cuttaken.com'))!.showId).toBe('cuttaken');
+  expect(await platform.platform.hosting.listDomains(projectId)).toContain('cuttaken.com');
+});
+
+test('a domain waiting on a lapsed plan says the plan is what it waits for', async () => {
+  const waiting = async (id: string, plan: Show['plan'], attaching?: true) => {
+    const show = { ...showFor(id, plan), published: settings };
+    await store.saveShow(show);
+    await store.addDomain(id, `${id}.com`, { state: 'awaiting_dns', records: [], ...(attaching && { attaching }) });
+    // The record being there changes nothing until the plan is back.
+    await prove(show, `${id}.com`);
+    return domains.refreshDomain(show, `${id}.com`);
+  };
+  const renew = { status: { tone: 'action', title: 'Renew Standard to connect this domain' } };
+  expect(await waiting('planended', { state: 'canceled', subscriptionId: 'sub_1' }, true)).toMatchObject({ proving: true, ...renew });
+  expect(await waiting('planendedlater', { state: 'canceled', subscriptionId: 'sub_1' })).toMatchObject({ proving: false, ...renew });
+  expect(await waiting('planpaused', { state: 'paused', subscriptionId: 'sub_1' } as Show['plan'], true)).toMatchObject({
+    status: { title: 'Resume Standard to connect this domain' }
+  });
 });
