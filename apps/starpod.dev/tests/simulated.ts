@@ -138,14 +138,15 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   let sessions: Session[] = [];
   let sessionsBefore = sessions;
   let changedAt = 0;
+  let sessionsChangedAt = 0;
   const events: PolarEvent[] = [];
   const mayFail = () => {
     if (weather() === 'rough' && dice.chance(0.05)) throw new Lost('Polar could not be reached');
   };
-  const lags = () => weather() === 'rough' && dice.chance(0.3) && Date.now() - changedAt < HOUR;
+  const lags = (since: number) => weather() === 'rough' && dice.chance(0.3) && Date.now() - since < HOUR;
   const answer = () => {
     mayFail();
-    return lags() ? before : now;
+    return lags(changedAt) ? before : now;
   };
   const missing = (id: string) => new errors.ResourceNotFound(404, { error: 'ResourceNotFound', detail: id } as never);
   const change = (id: string, to: Partial<Subscription>) => {
@@ -162,7 +163,7 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   const payable = () => (expire(), sessions.filter((c) => c.status === 'open' && Date.parse(c.expires_at) > Date.now()));
   const setSession = (session: Session, status: string) => {
     sessionsBefore = sessions;
-    changedAt = Date.now();
+    sessionsChangedAt = Date.now();
     sessions = sessions.map((c) => (c.id === session.id ? { ...c, status } : c));
   };
   sdk.polar = {
@@ -192,14 +193,14 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
         const id = `cs_${sessions.length + 1}`;
         const made = { id, url: `https://polar.example/${id}`, status: 'open', expires_at: new Date(Date.now() + 24 * HOUR).toISOString(), subscription_id: null, metadata };
         sessionsBefore = sessions;
-        changedAt = Date.now();
+        sessionsChangedAt = Date.now();
         sessions = [...sessions, made];
         return made;
       },
       get: async (id: string) => {
         mayFail();
         expire();
-        const found = (lags() ? sessionsBefore : sessions).find((c) => c.id === id);
+        const found = (lags(sessionsChangedAt) ? sessionsBefore : sessions).find((c) => c.id === id);
         if (!found) throw missing(id);
         return found;
       }
