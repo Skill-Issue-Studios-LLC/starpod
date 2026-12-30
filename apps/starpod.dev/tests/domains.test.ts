@@ -256,6 +256,17 @@ test('connect, refresh and remove take turns on a show’s domain', async () => 
   expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
 });
 
+test('a domain on another project stays there when connecting it here fails', async () => {
+  const show = showFor('refused', { state: 'trial' });
+  await store.saveShow(show);
+  const { hosting } = platform.platform;
+  // Attached there by a request that stalled: Studio has no record of it.
+  await hosting.addDomain('prj_other', 'heldshow.com');
+  await expect(domains.connectDomain(show, 'heldshow.com')).rejects.toThrow('on another project');
+  expect(await hosting.listDomains('prj_other')).toEqual(['heldshow.com']);
+  expect(await store.getDomain('heldshow.com')).toBeUndefined();
+});
+
 test('a claim waits for a domain change, and the former owner can change none after it', async () => {
   const before = showFor('claimed', { state: 'trial' });
   await store.saveShow(before);

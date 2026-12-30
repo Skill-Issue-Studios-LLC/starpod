@@ -177,7 +177,8 @@ export function fakeHosting(siteUrl: string): Hosting {
         domains: { ...state.domains, [name]: { projectId, verified: false, redirectTo } }
       }));
     },
-    async removeDomain(_projectId, name) {
+    async removeDomain(projectId, name) {
+      if (read().domains[name]?.projectId !== projectId) return;
       update((state) => {
         const { [name]: _removed, ...domains } = state.domains;
         return { ...state, domains };
