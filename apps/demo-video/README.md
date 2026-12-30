@@ -36,11 +36,6 @@ to `apps/starpod.dev/src/assets/landing/`. Name some to record only those:
 `SITE=http://localhost:4410 pnpm tour people quote themes`. Run it again
 whenever the site's look changes.
 
-Phones play a closer view of each clip, since a whole desktop page is too small
-to read there. `capture/narrow.mjs` holds the part of each recording they show,
-and `pnpm tour` cuts it. `node capture/narrow.mjs [clip ...]` cuts it again from
-the clips already there.
-
 `capture/tour.mjs` holds what each clip does. The words beside it are
 `features` in `apps/starpod.dev/src/lib/product.ts`.
 
