@@ -4,21 +4,26 @@ import { CONTACT, GITHUB, PRICE } from './product';
 
 export const ABOUT_TITLE = 'About Starpod';
 export const ABOUT_DESCRIPTION =
-  'Starpod is made by Skill Issue Studios, the folks behind the podcast Whiskey Web and Whatnot: Adam Argyle and ' +
-  'Robbie Wagner. It started as that show’s own website.';
+  'Starpod is made by Robbie Wagner and Adam Argyle of Skill Issue Studios, two veteran web developers who host the ' +
+  'podcast Whiskey Web and Whatnot and wanted a better website for it.';
 
 /** Adam Argyle's page on the show's site. */
 export const ADAM = 'https://whiskey.fm/people/argyleink';
 /** Robbie Wagner's page on the show's site. */
 export const ROBBIE = 'https://whiskey.fm/people/robbiethewagner';
 
+const PROP_FLIP = 'https://nerdy.dev/prop-flip';
+const GL_FLIP = 'https://github.com/argyleink/gl-flip';
+
 /** The page, as markdown inline: `code`, [links](url) and **bold**. */
 export const ABOUT_PARAGRAPHS = [
-  `Starpod is made by Skill Issue Studios, the folks behind the podcast [Whiskey Web and Whatnot](https://whiskey.fm): [Adam Argyle](${ADAM}) and [Robbie Wagner](${ROBBIE}).`,
-  `It started as [whiskey.fm](https://whiskey.fm), that show’s own website. Robbie Wagner originally built all of the functionality just for that show, but general enough for other podcasts to use. Much of the look and feel comes from Adam Argyle, a CSS wizard.`,
-  `Whiskey Web and Whatnot still runs on it: the video, the transcript that follows along, and the player that keeps playing between pages.`,
-  `There are two ways to use it. The code is [open source under the MIT license](${GITHUB}): take it, host it, change it, keep it. Or let us host it for you, at $${PRICE} a month, and skip the part where you keep a build running.`,
-  `Write to [${CONTACT}](mailto:${CONTACT}).`
+  `We’re [Robbie Wagner](${ROBBIE}) and [Adam Argyle](${ADAM}), the two veteran web developers behind Skill Issue Studios. We also host [Whiskey Web and Whatnot](https://whiskey.fm), the world’s most important web development and AI podcast, according to its own website.`,
+  `The show is more than 260 episodes in, so we have some opinions about podcast websites. The video should play right there on the page, the transcript should follow along, and wandering off to another page should never stop the episode. We wanted all of that for our own show, so Robbie (who used to work at Netflix, btw) built it, and kept it general enough that any podcast could use it. That’s Starpod, and whiskey.fm still runs on it.`,
+  `Much of the look and feel comes from Adam, a CSS wizard who is a member of the CSS Working Group and created Open Props and VisBug. So yes, somebody who helps decide how CSS works also worked on your podcast website.`,
+  `Adam is also why everything moves so nicely. [PropFLIP](${PROP_FLIP}) is Adam’s way of animating layout with four custom properties and plain CSS transitions, and it’s what flies the video into the mini player and shuffles the episodes around when you filter them. [gl-flip](${GL_FLIP}) is the wilder experiment, with WebGL, spring physics and page curls. We skipped the page curls, but we shamelessly borrowed the momentum, so if you grab the mini player and throw it, it keeps the speed you gave it.`,
+  `We also talk about AI on the show pretty much constantly, so of course AI assistants can read every page of a Starpod site, and one can even build yours for you.`,
+  `The code is [open source under the MIT license](${GITHUB}), so take it, host it and change whatever you like. If you’d rather spend that time recording, we’ll host it for you at $${PRICE} a month, and new episodes show up on their own.`,
+  `Questions, feature requests and whiskey recommendations all go to [${CONTACT}](mailto:${CONTACT}).`
 ];
 
 /** The page as markdown. */
