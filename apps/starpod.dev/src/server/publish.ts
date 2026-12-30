@@ -119,19 +119,22 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   return deployment;
 }
 
+type Check = (show: Show, deployments: Deployment[]) => Promise<void>;
+
 /**
  * Publishes the show: the given settings, the draft by default, or, given
  * `rebuilds` (the publication they came from, null for none recorded),
  * the published ones again for a new episode or address. It needs a plan
  * that may go live, and publishes once the build is ready: see
  * refreshDeployment. `check` runs as the last thing before a rebuild is
- * recorded, under the submit lock, and stops it by throwing.
+ * recorded, under the submit lock, with the show and its builds as they are
+ * then, and stops it by throwing.
  */
 export async function deploy(
   show: Show,
   settings: ShowSettings = show.draft,
   rebuilds?: Publication | null,
-  check?: () => Promise<void>
+  check?: Check
 ): Promise<Deployment> {
   const target = 'production';
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
@@ -170,14 +173,8 @@ export async function deploy(
           d.target === 'production' &&
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
-      // Or that rebuild was published since the caller read the show: the same
-      // settings, address and episodes are live already.
-      const done =
-        current.publication?.build !== rebuilds?.build &&
-        current.publication?.siteUrl === nowUrl &&
-        current.feed.fingerprint === fingerprint;
-      if (ahead || done || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-      await check?.();
+      if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
+      await check?.(current, deployments);
     }
     if (nowUrl !== url) {
       url = nowUrl;
@@ -245,7 +242,7 @@ export class OverLimit extends Error {
  * Rebuilds what is published, never the unpublished draft. Null when
  * nothing is published, or a newer publish is on its way or live.
  */
-export async function rebuildPublished(show: Show, check?: () => Promise<void>): Promise<Deployment | null> {
+export async function rebuildPublished(show: Show, check?: Check): Promise<Deployment | null> {
   if (!show.published) return null;
   try {
     return await deploy(show, show.published, show.publication, check);
@@ -391,6 +388,16 @@ async function outOfPlace(show: Show, deployments: Deployment[]): Promise<{ repl
 }
 
 /**
+ * A `check` for a rebuild that Studio starts by itself: the same rebuild may
+ * have been published since the show was looked at, so it looks again.
+ */
+const ifStill =
+  (stale: (show: Show, deployments: Deployment[]) => Promise<boolean>): Check =>
+  async (show, deployments) => {
+    if (!(await stale(show, deployments))) throw new Superseded();
+  };
+
+/**
  * Brings the site in line with the plan after a billing event: offline once
  * the plan has ended, rebuilt once a show may go live again and production
  * serves anything but its published build. The hourly pass does the same
@@ -400,7 +407,10 @@ export async function syncWithPlan(showId: string): Promise<void> {
   const show = await getShow(showId);
   if (!show) return;
   if (!canGoLive(show.plan)) await takeOffline(showId);
-  else if ((await outOfPlace(show, await deploymentsOf(showId))).replaced) await rebuildPublished(show);
+  else {
+    const replaced = async (show: Show, deployments: Deployment[]) => (await outOfPlace(show, deployments)).replaced;
+    if (await replaced(show, await deploymentsOf(showId))) await rebuildPublished(show, ifStill(replaced));
+  }
 }
 
 /**
@@ -420,13 +430,17 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const url = await siteUrl(show);
   const { replaced, offline } = await outOfPlace(show, deployments);
-  const moved = replaced || show.publication?.siteUrl !== url;
-  if (show.feed.fingerprint === fingerprint && !moved) return null;
+  const behind = async (show: Show) =>
+    show.feed.fingerprint !== fingerprint || show.publication?.siteUrl !== (await siteUrl(show));
+  if (!replaced && !(await behind(show))) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
     // Resend may take a minute to answer, and the other shows and the domains need the pass's time.
     waitUntil(tellOwner(show, last, offline));
     if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
   }
-  return rebuildPublished(show);
+  return rebuildPublished(
+    show,
+    ifStill(async (show, deployments) => (await behind(show)) || (await outOfPlace(show, deployments)).replaced)
+  );
 }
