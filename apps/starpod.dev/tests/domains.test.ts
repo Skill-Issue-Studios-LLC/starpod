@@ -278,9 +278,11 @@ test('a domain on another project stays there when connecting it here fails', as
   const { hosting } = platform.platform;
   // Attached there by a request that stalled: Studio has no record of it.
   await hosting.addDomain('prj_other', 'heldshow.com');
-  await expect(domains.connectDomain(show, 'heldshow.com')).rejects.toThrow('on another project');
+  const adding = vi.spyOn(hosting, 'addDomain');
+  expect(await connect(show, 'heldshow.com')).toMatchObject({ ok: true, value: { proving: true } });
+  await expect(adding.mock.results[0].value).rejects.toThrow('on another project');
+  adding.mockRestore();
   expect(await hosting.listDomains('prj_other')).toEqual(['heldshow.com']);
-  expect(await store.getDomain('heldshow.com')).toBeUndefined();
 });
 
 test('a claim waits for a domain change, and the former owner can change none after it', async () => {

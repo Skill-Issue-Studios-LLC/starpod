@@ -144,13 +144,22 @@ async function publishes(id: string, what: Show['draft']) {
   return deployment;
 }
 
+/** Connects a domain whose TXT record is there already. */
+async function connect(show: Show, name: string) {
+  const { proofRecord } = await import('../src/server/domain-proof');
+  const { hostOf } = await import('../src/lib/dns-check');
+  const record = proofRecord(show, name);
+  fakeControls.addTxtRecord!(hostOf(record, name), record.value);
+  return domains.connectDomain(show, name);
+}
+
 /** A show with one of everything: a project with builds, a domain and its twin, a photo and a logo. */
 async function fullShow(id: string) {
   await makeShow(id);
   await previews(id);
   await upload(id);
   await upload(id, 'logo');
-  const connected = await domains.connectDomain(await now(id), `${id}.com`);
+  const connected = await connect(await now(id), `${id}.com`);
   if (!connected.ok) throw new Error(connected.message);
   return now(id);
 }
@@ -196,7 +205,7 @@ describe('deleting a show', () => {
     expect((await store.showsOf('u1')).map((s) => s.id)).toEqual(['other']);
     // Its domain is free again at once, and its address a day later. The new project is not the old one.
     await makeShow('second');
-    expect(await domains.connectDomain(await now('second'), 'mine.com')).toMatchObject({ ok: true });
+    expect(await connect(await now('second'), 'mine.com')).toMatchObject({ ok: true });
     expect(await onboarding.slugAvailable('mine')).toBe(false);
     await dayLater();
     expect(await onboarding.slugAvailable('mine')).toBe(true);
@@ -232,15 +241,15 @@ describe('deleting a show', () => {
     await dayLater();
     expect(await onboarding.slugAvailable('refused')).toBe(false);
     await makeShow('fresh');
-    const connect = async () => domains.connectDomain(await now('fresh'), 'refused.com');
-    expect(await connect()).toMatchObject({ ok: false, status: 409 });
+    const again = async () => connect(await now('fresh'), 'refused.com');
+    expect(await again()).toMatchObject({ ok: false, status: 409 });
 
     // Staff made sure that only the show used it, and deleted it by hand.
     refused.mockRestore();
     await platform.hosting.deleteProject({ ...show, createdAt: new Date() }, async () => {});
     await deletion.finishDeletions();
     expect(await onboarding.slugAvailable('refused')).toBe(true);
-    expect(await connect()).toMatchObject({ ok: true });
+    expect(await again()).toMatchObject({ ok: true });
   });
 
   test('a domain that a stalled request puts on such a project after a pass is still known, and goes with the project', async () => {
@@ -254,7 +263,7 @@ describe('deleting a show', () => {
       await landing;
       return addDomain(...args);
     });
-    const connecting = domains.connectDomain(show, 'lagging.com');
+    const connecting = connect(show, 'lagging.com');
     await vi.waitFor(() => expect(adding).toHaveBeenCalled());
     const refused = vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(NOT_THEIRS);
     await store.markDeleted('lagging', 'u1');
@@ -273,12 +282,20 @@ describe('deleting a show', () => {
     const show = await makeShow('namesake');
     vi.spyOn(platform.hosting, 'ensureProject').mockRejectedValue(NOT_THEIRS);
     vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(NOT_THEIRS);
-    await expect(domains.connectDomain(show, 'namesake.com')).rejects.toThrow(NOT_THEIRS);
+    expect(await connect(show, 'namesake.com')).toMatchObject({ ok: true, value: { proving: true } });
+    expect(platform.hosting.ensureProject).toHaveBeenCalled();
     expect(await store.domainsOf('namesake')).toHaveLength(1);
     await deletion.deleteForOwner(show);
     expect(await store.domainsOf('namesake')).toEqual([]);
     await dayLater();
     expect(await onboarding.slugAvailable('namesake')).toBe(false);
+  });
+
+  test('a domain still waiting for its TXT record is free again at once', async () => {
+    await makeShow('waiting');
+    expect(await domains.connectDomain(await now('waiting'), 'waiting.com')).toMatchObject({ ok: true, value: { proving: true } });
+    await deletion.deleteForOwner(await now('waiting'));
+    expect(await store.getDomain('waiting.com')).toBeUndefined();
   });
 
   test('one that stalled looking its project up can’t delete the next show’s at the address', async () => {
