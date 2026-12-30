@@ -62,7 +62,7 @@ function simulatedHost(pointsHere: () => boolean) {
   const nextId = (project: string) => `dpl_${project}_${builds.length + 1}`;
   const notFound = () => Object.assign(new Error('Not found'), { statusCode: 404 });
   const hosting = {
-    ensureProject: async (slug) => `prj_${slug}`,
+    ensureProject: async ({ slug }) => `prj_${slug}`,
     deploy: async (project, files, _target, ref) => {
       const { url } = JSON.parse(String(files.find(({ file }) => file === 'starpod.json')!.data)) as { url: string };
       builds.push({ id: nextId(project), project, url, ref });
@@ -224,7 +224,9 @@ test('a domain ends up on the show that has it, and nowhere else', async () => {
         const all = [domain, ...twin].sort();
         const attaching = entry?.domain.state === 'awaiting_dns' && Boolean(entry.domain.attaching);
         const lapsed = s.plan.state !== 'active';
-        const held = entry && !attaching && !(lapsed && entry.domain.state !== 'live' && !entry.domain.kept);
+        // As connectDomain has it: a trial that was never published may still gain a domain.
+        const barred = lapsed && (Boolean(s.published) || publish.mayServe(s, await store.deploymentsOf(s.id)));
+        const held = entry && !attaching && !(barred && entry.domain.state !== 'live' && !entry.domain.kept);
         if (held && String(bound.sort()) !== String(all)) wrong ||= `${w} has the domain (${JSON.stringify(entry.domain)}), but the host has ${bound} for it`;
         // What the owner was told holds, unless something they did later, or at the same time, changed it.
         const asked = rounds.flatMap((round) => round.requests.filter((q) => q.show === w).map((q) => q.does));
