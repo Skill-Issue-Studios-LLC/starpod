@@ -266,6 +266,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   notice carries the publication's number as Resend's idempotency key, so one
   that went out but wasn't noted doesn't arrive twice. It is sent beside the
   pass (`waitUntil`), which doesn't wait for Resend.
+- **Visit counts.** A site whose `analytics` is on loads Vercel's counting
+  script, which collects only if Web Analytics is on for the show's project
+  too. `deploy` turns it on before each such build is sent. If that fails the
+  site still goes live, and the next build tries again. Studio doesn't show
+  the counts yet.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

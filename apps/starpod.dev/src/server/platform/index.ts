@@ -55,7 +55,7 @@ export const platform: Platform = {
   hosting: vercel
     ? onFirstCall(async () => {
         const [{ Vercel }, { vercelHosting }] = await Promise.all([import('@vercel/sdk'), import('./vercel-hosting')]);
-        return vercelHosting(new Vercel({ bearerToken: vercel }), env.VERCEL_TEAM_ID, SITES_DOMAIN);
+        return vercelHosting(new Vercel({ bearerToken: vercel }), env.VERCEL_TEAM_ID, SITES_DOMAIN, vercel);
       })
     : fakeHosting(env.FAKE_SITE_URL ?? 'https://whiskey.fm'),
   // Real DNS only makes sense for domains the real host knows about.

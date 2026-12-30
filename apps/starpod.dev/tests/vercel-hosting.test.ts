@@ -18,7 +18,7 @@ test('a new project’s placeholder is sent only while setup may still deploy', 
       createDeployment
     }
   } as unknown as Vercel;
-  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example', 'token');
 
   await expect(hosting.ensureProject(show, async () => false)).rejects.toThrow('taken over');
   expect(createDeployment).not.toHaveBeenCalled();
@@ -37,7 +37,7 @@ test('the placeholder and offline page skip the project’s Astro build', async 
     },
     deployments: { getDeployments: vi.fn().mockResolvedValue({ deployments: [] }), createDeployment }
   } as unknown as Vercel;
-  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example', 'token');
   await hosting.ensureProject(show, async () => true);
   expect(await hosting.takeOffline('prj_1', 'pending:page')).toEqual({ id: 'dpl_1' });
   // So findDeployment finds it if its answer is lost.
@@ -54,7 +54,7 @@ test('the placeholder and offline page skip the project’s Astro build', async 
 test('a site build resets what the static pages set, so the Astro build runs', async () => {
   const createDeployment = vi.fn().mockResolvedValue({ id: 'dpl_1', url: 'x.vercel.app' });
   const vercel = { deployments: { createDeployment } } as unknown as Vercel;
-  await vercelHosting(vercel, 'team_1', 'sites.example').deploy('prj_1', [{ file: 'a', data: 'b' }], 'production');
+  await vercelHosting(vercel, 'team_1', 'sites.example', 'token').deploy('prj_1', [{ file: 'a', data: 'b' }], 'production');
   expect(createDeployment.mock.calls[0][0].requestBody.projectSettings).toEqual({
     framework: 'astro',
     installCommand: null,
@@ -63,10 +63,22 @@ test('a site build resets what the static pages set, so the Astro build runs', a
   });
 });
 
+test('visit counting is turned on for the show’s project, and a refusal is an error', async () => {
+  const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ value: true }));
+  const hosting = vercelHosting({} as Vercel, 'team_1', 'sites.example', 'token');
+  await hosting.countVisits('prj_1');
+  const [url, init] = fetched.mock.calls[0];
+  expect(url).toBe('https://api.vercel.com/web/insights/toggle?projectId=prj_1&teamId=team_1');
+  expect(init).toMatchObject({ method: 'POST', body: '{"value":true}', headers: { authorization: 'Bearer token' } });
+  fetched.mockResolvedValueOnce(new Response('', { status: 403 }));
+  await expect(hosting.countVisits('prj_1')).rejects.toThrow('403');
+  fetched.mockRestore();
+});
+
 test('a domain call gives up well inside the domain lock’s lease', async () => {
   const removeProjectDomain = vi.fn().mockResolvedValue({});
   const vercel = { projects: { removeProjectDomain } } as unknown as Vercel;
-  await vercelHosting(vercel, 'team_1', 'sites.example').removeDomain('prj_1', 'show.com');
+  await vercelHosting(vercel, 'team_1', 'sites.example', 'token').removeDomain('prj_1', 'show.com');
   expect(removeProjectDomain.mock.calls[0][1]).toEqual({ timeoutMs: 20_000 });
 });
 
@@ -76,7 +88,7 @@ test('a lost build is looked for past the first page of deployments, back to whe
     .mockResolvedValueOnce({ deployments: [{ uid: 'dpl_new', meta: {} }], pagination: { next: 5_000 } })
     .mockResolvedValueOnce({ deployments: [{ uid: 'dpl_lost', meta: { studioRef: 'pending:abc' } }], pagination: { next: 2_000 } });
   const vercel = { deployments: { getDeployments } } as unknown as Vercel;
-  const hosting = vercelHosting(vercel, 'team_1', 'sites.example');
+  const hosting = vercelHosting(vercel, 'team_1', 'sites.example', 'token');
   expect(await hosting.findDeployment('prj_1', 'pending:abc', 1_000)).toEqual({ id: 'dpl_lost' });
   expect(getDeployments.mock.calls[1][0]).toMatchObject({ until: 5_000, since: 1_000 });
   // Nothing older than `since` is asked for.
@@ -95,7 +107,7 @@ test.each([
 ])('a production target %s reads as %s', async (readyState, state) => {
   const getProject = vi.fn().mockResolvedValue({ targets: { production: { id: 'dpl_1', readyState } } });
   const vercel = { projects: { getProject } } as unknown as Vercel;
-  expect(await vercelHosting(vercel, 'team_1', 'sites.example').productionDeployment('prj_1')).toEqual({
+  expect(await vercelHosting(vercel, 'team_1', 'sites.example', 'token').productionDeployment('prj_1')).toEqual({
     id: 'dpl_1',
     state
   });
@@ -112,7 +124,7 @@ describe('deleting a show’s project', () => {
     const deleteProject = vi.fn().mockResolvedValue(undefined);
     const getProjectDomain = vi.fn().mockResolvedValue({});
     const vercel = { projects: { getProject, deleteProject, getProjectDomain }, deployments } as unknown as Vercel;
-    return { getProject, deleteProject, hosting: vercelHosting(vercel, 'team_1', 'sites.example') };
+    return { getProject, deleteProject, hosting: vercelHosting(vercel, 'team_1', 'sites.example', 'token') };
   };
 
   test('goes by its ID, or by its name when the ID was never recorded', async () => {
@@ -156,7 +168,7 @@ describe('deleting a show’s project', () => {
       createDeployment: async ({ requestBody: { meta } }: { requestBody: { meta?: object } }) => deployments.unshift({ uid: 'dpl_1', meta }),
       [step]: () => Promise.reject(new Error('down'))
     };
-    const hosting = vercelHosting({ projects: calls, deployments: calls } as unknown as Vercel, 'team_1', 'sites.example');
+    const hosting = vercelHosting({ projects: calls, deployments: calls } as unknown as Vercel, 'team_1', 'sites.example', 'token');
     await expect(hosting.ensureProject(show, async () => true)).rejects.toThrow('down');
     expect(project).toBeDefined();
     await hosting.deleteProject(unrecorded, fence);
@@ -189,7 +201,7 @@ describe('deleting a show’s project', () => {
 test('a failed build is told in words for its owner, and in Vercel’s in the log', async () => {
   const getDeployment = vi.fn().mockResolvedValue({ readyState: 'ERROR', errorMessage: 'Command "pnpm build" exited with 1' });
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const hosting = vercelHosting({ deployments: { getDeployment } } as unknown as Vercel, 'team_1', 'sites.example');
+  const hosting = vercelHosting({ deployments: { getDeployment } } as unknown as Vercel, 'team_1', 'sites.example', 'token');
   expect(await hosting.deploymentStatus('dpl_1')).toEqual({
     state: 'error',
     message: 'Your site could not be built. Try again, and write to hello@starpod.studio if it keeps failing.'

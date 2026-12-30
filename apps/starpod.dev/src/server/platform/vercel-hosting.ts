@@ -78,7 +78,8 @@ const STUDIO_REF = 'studioRef';
 export function vercelHosting(
   vercel: Vercel,
   teamId: string | undefined,
-  sitesDomain: string
+  sitesDomain: string,
+  token: string
 ): Hosting {
   async function addDomain(projectId: string, name: string, redirectTo?: string) {
     try {
@@ -181,6 +182,19 @@ export function vercelHosting(
           throw error;
         }
       }
+    },
+
+    // The SDK has no method for this. The call is the one Vercel's CLI makes
+    // for `vercel project web-analytics enable`.
+    async countVisits(projectId) {
+      const query = new URLSearchParams({ projectId, ...(teamId && { teamId }) });
+      const response = await fetch(`https://api.vercel.com/web/insights/toggle?${query}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ value: true }),
+        signal: AbortSignal.timeout(10_000)
+      });
+      if (!response.ok) throw new Error(`Vercel answered ${response.status} to turning on Web Analytics for ${projectId}`);
     },
 
     async deploy(projectId, files, target, ref) {

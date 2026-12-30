@@ -145,6 +145,14 @@ export async function deploy(
   const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
   let url = await siteUrl(show);
   let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  // Before the build is sent: Vercel serves the counting script only from
+  // builds made with it on. The site goes live even if this fails, and the
+  // next build tries again.
+  if (settings.analytics) {
+    await platform.hosting
+      .countVisits(projectId)
+      .catch((error) => console.error(`[hosting] could not count visits for ${projectId}:`, error));
+  }
 
   // Production is checked and recorded under the show's submit lock, and
   // recorded as pending before the host hears of it, so a rebuild's check
