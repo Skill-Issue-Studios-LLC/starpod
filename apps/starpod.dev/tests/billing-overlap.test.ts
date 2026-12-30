@@ -96,10 +96,14 @@ test('an owner is left with one subscription, the show’s plan, whatever overla
         const { ownerId } = (await store.getShow(id))!;
         const mine = () => polar.goingOn().filter((s) => buyerOf(s) === ownerId);
         const before = mine().map((s) => s.id);
-        await polar.billing.revokeSubscription(subscriptionId);
-        // Polar's lookup can lag behind a change its customer has just made, and nothing else tells Studio.
-        const changedUnheard = onTheirWay.some((e) => e.data.id !== subscriptionId && e.type !== 'subscription.active');
-        if (before.includes(subscriptionId) && mine().length === 0 && !changedUnheard) wrong ||= `Studio canceled ${subscriptionId}, all that ${ownerId} had`;
+        try {
+          await polar.billing.revokeSubscription(subscriptionId);
+        } finally {
+          // Also when Polar canceled it and its answer was lost.
+          // Polar's lookup can lag behind a change its customer has just made, and nothing else tells Studio.
+          const changedUnheard = onTheirWay.some((e) => e.data.id !== subscriptionId && e.type !== 'subscription.active');
+          if (before.includes(subscriptionId) && mine().length === 0 && !changedUnheard) wrong ||= `Studio canceled ${subscriptionId}, all that ${ownerId} had`;
+        }
       };
       for (const name of ['readSubscriptions', 'checkoutSubscription', 'checkoutState', 'boughtWith'] as const) {
         vi.spyOn(platform.billing, name).mockImplementation(inTurn(name, true, polar.billing[name] as never) as never);
@@ -176,6 +180,7 @@ test('an owner is left with one subscription, the show’s plan, whatever overla
       if (left.some((s) => buyerOf(s) !== ownerId)) wrong ||= 'somebody else pays for the show';
       if (left.length > 1) wrong ||= `the owner pays for ${left.length}`;
       if (canGoLive(plan) !== left.some((s) => s.status !== 'paused')) wrong ||= `the plan is ${plan.state}, and Polar has ${JSON.stringify(left.map((s) => [s.id, s.status]))}`;
+      if (left.length === 1 && !(plan.state === left[0].status && 'subscriptionId' in plan && plan.subscriptionId === left[0].id)) wrong ||= `the plan is ${JSON.stringify(plan)}, and Polar has ${left[0].id}, ${left[0].status}`;
       expect(wrong, `${history.join('\n')}\n`).toBe('');
     }),
     { ...OVERLAP_RUNS, examples }
