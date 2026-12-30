@@ -721,5 +721,7 @@ export async function handOver(showId: string, claimToken: string, ownerId: stri
       throw error;
     }
   });
-  return claimed === BUSY ? 'busy' : claimed;
+  if (claimed !== BUSY) return claimed;
+  // Nobody gets a deleted show's lock, and its link is spent.
+  return (await getShowByClaimToken(claimToken)) ? 'busy' : undefined;
 }

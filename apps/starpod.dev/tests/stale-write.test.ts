@@ -174,3 +174,12 @@ test('and Update from feed always builds: an edited episode keeps the feed’s f
   expect(await publish.rebuildPublished((await store.getShow('edited'))!)).toMatchObject({ id: 'dpl_edited_again' });
   expect(send).toHaveBeenCalledOnce();
 });
+
+test('or when the feed has a newer episode than the one published meanwhile', async () => {
+  const send = await publishedMeanwhile('newer', 'dpl_newer');
+  const read = vi.mocked((await import('../src/server/feed')).readEpisodes);
+  read.mockResolvedValue({ episodes: [], fingerprint: 'g:3' } as never);
+  expect(await publish.redeployIfStale('newer', publishes.fingerprint)).toMatchObject({ id: 'dpl_newer_again', publishes: { fingerprint: 'g:3' } });
+  expect(send).toHaveBeenCalledOnce();
+  expect(read, 'the feed is read again').toHaveBeenCalledWith(settings.rssFeed, 0);
+});

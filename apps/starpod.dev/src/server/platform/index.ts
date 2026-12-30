@@ -36,6 +36,7 @@ const noBilling: Billing = {
   portalUrl: async () => {
     throw new Error('Billing is not set up.');
   },
+  openSubscriptions: async () => [],
   checkoutState: async () => {
     throw new Error('Billing is not set up.');
   },

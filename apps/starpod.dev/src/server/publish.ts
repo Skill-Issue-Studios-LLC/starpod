@@ -4,6 +4,7 @@ import { waitUntil } from '@vercel/functions';
 
 import {
   buildingDeploymentIds,
+  createdAtOf,
   deleteDeployment,
   deploymentsOf,
   domainsOf,
@@ -55,7 +56,9 @@ export async function projectOf(show: Show): Promise<string> {
     if (current?.projectId) return current.projectId;
     // Still ours, renewed, right before the placeholder goes out: a holder
     // that stalled past the lease must not send it after a real build.
-    const projectId = await platform.hosting.ensureProject(show.slug, () =>
+    const createdAt = await createdAtOf(show.id);
+    if (!createdAt) throw new Error(`No show ${show.id}`);
+    const projectId = await platform.hosting.ensureProject({ slug: show.slug, createdAt }, () =>
       renewLock('submit', show.id, token)
     );
     await updateShow(show.id, { projectId });
@@ -67,7 +70,7 @@ export async function projectOf(show: Show): Promise<string> {
 
 export class CannotGoLive extends Error {}
 
-/** The show was claimed while a preview of it was being sent. */
+/** The show was claimed or deleted while a preview of it was being sent. */
 export class NotOwned extends Error {}
 
 /** A rebuild of the published settings that a newer publish overtook. */
@@ -92,6 +95,8 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     const { episodes } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
     files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    // Deleted while the feed was read: its project must get no more builds.
+    if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
     // Nothing was sent, so nothing counts.
     await deleteDeployment(reserved);
@@ -119,7 +124,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   return deployment;
 }
 
-type Check = (show: Show, deployments: Deployment[]) => Promise<void>;
+type Check = (show: Show, deployments: Deployment[], fingerprint: string) => Promise<void>;
 
 /**
  * Publishes the show: the given settings, the draft by default, or, given
@@ -128,7 +133,8 @@ type Check = (show: Show, deployments: Deployment[]) => Promise<void>;
  * that may go live, and publishes once the build is ready: see
  * refreshDeployment. `check` runs as the last thing before a rebuild is
  * recorded, under the submit lock, with the show and its builds as they are
- * then, and stops it by throwing.
+ * then and the fingerprint of the feed it is built from, and stops it by
+ * throwing.
  */
 export async function deploy(
   show: Show,
@@ -174,7 +180,7 @@ export async function deploy(
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
       if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-      await check?.(current, deployments);
+      await check?.(current, deployments, fingerprint);
     }
     if (nowUrl !== url) {
       url = nowUrl;
@@ -335,8 +341,8 @@ async function serving(show: Hosted, deployments: Deployment[]) {
 
 /**
  * Takes a published show whose plan ended offline: production gets the
- * offline page, recorded like any build, and the published settings and
- * earlier builds stay, so subscribing again rebuilds the site as it was.
+ * offline page, recorded like any build, and the published settings stay, so
+ * subscribing again rebuilds the site as it was.
  * Null when there is nothing to do, or production is still settling: the
  * hourly pass looks again, and sends it again until production serves it.
  */
@@ -392,9 +398,9 @@ async function outOfPlace(show: Show, deployments: Deployment[]): Promise<{ repl
  * have been published since the show was looked at, so it looks again.
  */
 const ifStill =
-  (stale: (show: Show, deployments: Deployment[]) => Promise<boolean>): Check =>
-  async (show, deployments) => {
-    if (!(await stale(show, deployments))) throw new Superseded();
+  (stale: (...now: Parameters<Check>) => Promise<boolean>): Check =>
+  async (...now) => {
+    if (!(await stale(...now))) throw new Superseded();
   };
 
 /**
@@ -430,17 +436,19 @@ export async function redeployIfStale(showId: string, fingerprint: string) {
   if (deployments.some((d) => d.target === 'production' && d.state === 'building')) return null;
   const url = await siteUrl(show);
   const { replaced, offline } = await outOfPlace(show, deployments);
-  const behind = async (show: Show) =>
+  const behind = async (show: Show, fingerprint: string) =>
     show.feed.fingerprint !== fingerprint || show.publication?.siteUrl !== (await siteUrl(show));
-  if (!replaced && !(await behind(show))) return null;
+  if (!replaced && !(await behind(show, fingerprint))) return null;
   const last = failedRebuild(deployments, show.publication?.seq ?? 0);
   if (last) {
     // Resend may take a minute to answer, and the other shows and the domains need the pass's time.
     waitUntil(tellOwner(show, last, offline));
     if (!offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, Date.now())) return null;
   }
+  // The feed as it is now: one read minutes ago may lack the episode this is for.
+  await readEpisodes(show.published.rssFeed, 0);
   return rebuildPublished(
     show,
-    ifStill(async (show, deployments) => (await behind(show)) || (await outOfPlace(show, deployments)).replaced)
+    ifStill(async (show, deployments, builtFrom) => (await behind(show, builtFrom)) || (await outOfPlace(show, deployments)).replaced)
   );
 }

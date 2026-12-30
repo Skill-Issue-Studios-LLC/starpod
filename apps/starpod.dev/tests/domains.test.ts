@@ -109,7 +109,7 @@ beforeAll(async () => {
     delete process.env[key];
   }
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-domains-')));
-  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.TURSO_DATABASE_URL = ':memory:';
   const { db } = await import('../src/server/db');
   await (
     await import('drizzle-orm/libsql/migrator')
@@ -270,6 +270,19 @@ test('connect, refresh and remove take turns on a show’s domain', async () => 
   expect(await store.getDomain('turnsshow.com')).toBeUndefined();
   // A second removal finds nothing to remove, and touches no one else's row.
   expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('a domain on another project stays there when connecting it here fails', async () => {
+  const show = showFor('refused', { state: 'trial' });
+  await store.saveShow(show);
+  const { hosting } = platform.platform;
+  // Attached there by a request that stalled: Studio has no record of it.
+  await hosting.addDomain('prj_other', 'heldshow.com');
+  const adding = vi.spyOn(hosting, 'addDomain');
+  expect(await connect(show, 'heldshow.com')).toMatchObject({ ok: true, value: { proving: true } });
+  await expect(adding.mock.results[0].value).rejects.toThrow('on another project');
+  adding.mockRestore();
+  expect(await hosting.listDomains('prj_other')).toEqual(['heldshow.com']);
 });
 
 test('a claim waits for a domain change, and the former owner can change none after it', async () => {
@@ -514,7 +527,7 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
   const show = showFor('lapsedlease', { state: 'trial' });
   await store.saveShow(show);
   // Set up first, so the stall below happens in the attach itself.
-  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject('lapsedlease', async () => true) });
+  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject({ slug: 'lapsedlease', createdAt: new Date() }, async () => true) });
   const real = platform.platform.hosting.addDomain;
   const realNow = Date.now;
   let stalled = false;
@@ -785,15 +798,17 @@ test('an owner told that builds fail is told again once the site has gone offlin
   const production = serves(latestProduction('toldtwice'));
   const start = Date.parse('2027-03-01T00:00:00Z');
   vi.useFakeTimers({ toFake: ['Date'], now: start });
-  /** An hourly pass that sees `fingerprint`, whose build, if it sends one, fails. */
-  const pass = async (hour: number, fingerprint: string) => {
+  /** An hourly pass, whose build, if it sends one, fails. */
+  const pass = async (hour: number) => {
     vi.setSystemTime(start + hour * 60 * 60_000);
-    if (await hourly('toldtwice', fingerprint)) await settle({ state: 'error', message: 'exit code 1' });
+    if (await hourly('toldtwice', READ)) await settle({ state: 'error', message: 'exit code 1' });
   };
   try {
     await deploy(show, settings);
     await settle(ready);
-    for (const hour of [1, 2, 3]) await pass(hour, 'a newer episode');
+    // The feed has had a new episode since.
+    await store.updateShow('toldtwice', { feed: { ...show.feed, fingerprint: 'before the new episode' } });
+    for (const hour of [1, 2, 3]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
 
@@ -802,7 +817,7 @@ test('an owner told that builds fail is told again once the site has gone offlin
     await takeOffline('toldtwice');
     await settle(ready);
     await store.changePlan('toldtwice', () => ({ state: 'active', subscriptionId: 'sub_2' }));
-    for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
+    for (const hour of [4, 5, 6, 7]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
   } finally {
