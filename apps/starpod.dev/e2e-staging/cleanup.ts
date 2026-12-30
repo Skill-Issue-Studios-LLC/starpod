@@ -205,6 +205,9 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
     // Look: DNS. A record that routes a show's domain and is too new to
     // delete keeps the show; unlisted, every show with a domain stays.
     const domain = required('STAGING_DOMAIN');
+    // The TXT record that proves a domain sits one label below it.
+    const labelOf = (record: { name: string }) =>
+      record.name.replace(/^_starpod\./, '');
     const domainOf = new Map(
       (
         await rows<{ name: string; show_id: string }>(
@@ -228,7 +231,7 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
           });
           if (typeof page !== 'object') break;
           records.push(
-            ...page.records.filter((record) => record.name.startsWith(prefix))
+            ...page.records.filter((record) => labelOf(record).startsWith(prefix))
           );
           // Vercel pages back in time: the next page is everything until `next`.
           const next = 'pagination' in page ? page.pagination.next : null;
@@ -237,7 +240,7 @@ export async function cleanUp({ prefix, before }: Sweep): Promise<string[]> {
       })
     );
     const showOfRecord = (record: { name: string }) =>
-      domainOf.get(`${record.name}.${domain}`);
+      domainOf.get(`${labelOf(record)}.${domain}`);
     if (dnsUnlisted) for (const id of domainOf.values()) keepShow(id);
     for (const record of records) {
       const show = showOfRecord(record);

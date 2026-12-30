@@ -10,9 +10,10 @@ import { hue } from '../src/server/model';
 import { siteFiles } from '../src/server/site/files';
 
 // The proof that a generated site builds: siteFiles for the fixture show,
-// written under .data/ so it resolves astro, the Vercel adapter and the
-// workspace starpod from this app's node_modules (not npm), then a real
-// `astro build` with the fixture feed served by MSW. Run: pnpm test:site
+// written under .data/ and installed from npm by the template's lockfile, as
+// Vercel does, then a real `astro build` with the fixture feed served by MSW.
+// It tests the released starpod customers get, not packages/starpod.
+// Run: pnpm test:site
 const fixture = resolve('../../tests/fixture-site');
 const out = resolve('.data/site-build');
 const accent = hue(160);
@@ -69,7 +70,8 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
     writeFileSync(join(out, file), data);
   }
 
-  const log = execFileSync(process.execPath, [resolve('node_modules/astro/bin/astro.mjs'), 'build'], {
+  execFileSync('pnpm', ['install', '--frozen-lockfile', '--ignore-workspace'], { cwd: out, stdio: 'inherit' });
+  const log = execFileSync(process.execPath, [join(out, 'node_modules/astro/bin/astro.mjs'), 'build'], {
     cwd: out,
     encoding: 'utf8',
     env: {

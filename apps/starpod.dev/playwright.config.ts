@@ -17,7 +17,13 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   // CI uploads playwright-report/ when the job fails.
   reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL, channel: 'chrome', trace: 'retain-on-failure' },
+  use: {
+    baseURL,
+    channel: 'chrome',
+    trace: 'retain-on-failure',
+    // Smooth scrolling moves the page from under a click, and each retry starts it again.
+    contextOptions: { reducedMotion: 'reduce' }
+  },
   webServer: {
     ...webServer,
     // The specs serve their feed from 127.0.0.1 (e2e/fixture.ts).

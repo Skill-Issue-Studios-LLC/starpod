@@ -28,6 +28,7 @@ test('a site is the template plus its config, cast and theme', () => {
     'astro.config.mjs',
     'cast.json',
     'package.json',
+    'pnpm-lock.yaml',
     'preview-bridge.mjs',
     'public-fetch.ts',
     'src/content.config.ts',

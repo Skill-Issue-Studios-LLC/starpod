@@ -6,7 +6,7 @@
 // held throughout, and the delete checks again in its own write that the
 // show is still the house account's, still a trial and still unclaimed, so a
 // claim that lands meanwhile keeps the site (claimShow needs the same domain
-// lock). Shaped after the deletion in #222 (delete-shows), so the two merge.
+// lock). A show its owner deletes goes another way: delete-show.ts.
 import { deleteUnclaimedShow, expiredUnclaimedSites, renewLock, type AgentSite, type LockKind } from './db/store';
 import { expiryCutoff, HOUSE_ACCOUNT } from './house-account';
 import { releaseLock, waitForLock } from './lock';
