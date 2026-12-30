@@ -784,6 +784,28 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
   }
 }, 30_000);
 
+test('visit counting is turned on before a live build that counts, and the build goes out even if it can’t be', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const { hosting } = platform.platform;
+  const show = showFor('counted', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const count = vi.spyOn(hosting, 'countVisits');
+  const send = vi.spyOn(hosting, 'deploy');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await deploy(show, { ...settings, analytics: false });
+    expect(count).not.toHaveBeenCalled();
+    count.mockRejectedValueOnce(new Error('Vercel hiccup'));
+    await deploy(show, { ...settings, analytics: true });
+    expect(count).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(count.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[1]);
+    expect(log).toHaveBeenCalledOnce();
+  } finally {
+    for (const spy of [count, send, log]) spy.mockRestore();
+  }
+});
+
 test('an owner told that builds fail is told again once the site has gone offline and can’t come back', async () => {
   const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('toldtwice', { state: 'active', subscriptionId: 'sub_1' });
