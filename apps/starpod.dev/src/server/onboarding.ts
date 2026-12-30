@@ -1,9 +1,9 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { getShowBySlug, type Creation } from './db/store';
+import { slugTaken, type Creation } from './db/store';
 import { draftFromFeed, findAppleId, findFeed, forgetStale } from './feed';
 import { addShowWithoutAccount, addShow, canAskApple, startPreview, type Account, type CreationRefusal, type Refusal } from './limits';
-import type { FeedSnapshot, Show } from './model';
+import type { FeedSnapshot, Show, Theme } from './model';
 import { deployPreview } from './publish';
 import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
 
@@ -29,7 +29,7 @@ export async function readNewFeed(account: Account, url: string, knownId?: strin
 }
 
 export async function slugAvailable(slug: string): Promise<boolean> {
-  return !slugProblem(slug) && !(await getShowBySlug(slug));
+  return !slugProblem(slug) && !(await slugTaken(slug));
 }
 
 /** The title's address, else the first free one with a number on the end. */
@@ -49,21 +49,22 @@ export async function suggestSlug(title: string): Promise<string> {
 /**
  * Creates the show on a trial with its settings drafted from the feed, unless
  * the account has its limit. With `creation`, it is a site made for a show by
- * podcaster: it belongs to the house account, its claim link is out from the
- * a caller with no account, and those caps apply in place of the trial one (limits.ts).
+ * a caller with no account: it belongs to the house account, its claim link is
+ * out from the start, and those caps apply in place of the trial one (limits.ts).
+ * `theme` is the colors it starts in, such as the ones picked on /preview.
  */
 export async function createShow(
   account: Account,
   slug: string,
   feed: FeedSnapshot,
-  creation?: Creation
+  { creation, theme }: { creation?: Creation; theme?: Theme } = {}
 ): Promise<Show | Refusal | CreationRefusal> {
   const show: Show = {
     id: crypto.randomUUID(),
     ownerId: account.id,
     slug,
     feed,
-    draft: draftFromFeed(feed),
+    draft: draftFromFeed(feed, theme),
     published: null,
     publication: null,
     projectId: null,

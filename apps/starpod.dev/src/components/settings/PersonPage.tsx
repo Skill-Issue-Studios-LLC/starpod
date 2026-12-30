@@ -103,10 +103,11 @@ export default function PersonPage(props: {
         </div>
       </section>
 
+      {/* Under the person's own heading, so a level below it. */}
       <section aria-labelledby="hosting-title" class="space-y-5 border-t border-hair pt-8">
-        <h2 id="hosting-title" class="display text-xl">
+        <h3 id="hosting-title" class="display text-xl">
           Hosting
-        </h2>
+        </h3>
         <Toggle
           label="Hosts a run of episodes"
           description="A host is on every episode in their run unless you take them off one below. Leave the end open while they still host."

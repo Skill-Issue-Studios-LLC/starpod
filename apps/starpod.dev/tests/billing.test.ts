@@ -41,7 +41,7 @@ beforeAll(async () => {
     delete process.env[key];
   }
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-fakes-')));
-  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.TURSO_DATABASE_URL = ':memory:';
   const { db } = await import('../src/server/db');
   await (await import('drizzle-orm/libsql/migrator')).migrate(db, { migrationsFolder: migrations });
   const { user } = await import('../src/server/db/schema');

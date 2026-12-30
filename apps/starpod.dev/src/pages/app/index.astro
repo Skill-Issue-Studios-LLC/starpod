@@ -1,4 +1,5 @@
 ---
+import Deleted from '../../components/Deleted.astro';
 import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { showsOf } from '../../server/db/store';
@@ -6,15 +7,18 @@ import { SITES_DOMAIN } from '../../server/platform';
 
 export const prerender = false;
 
-// Most people have one show: go straight to it. None: make one.
+// Most people have one show: go straight to it. None: make one. Back from
+// deleting a show, say so first.
+const deleted = Astro.url.searchParams.has('deleted');
 const shows = await showsOf(Astro.locals.signedIn.user.id);
-if (shows.length === 0) return Astro.redirect('/app/new');
-if (shows.length === 1) return Astro.redirect(`/app/${shows[0].slug}`);
+if (shows.length === 0) return Astro.redirect(deleted ? '/app/new?deleted' : '/app/new');
+if (shows.length === 1 && !deleted) return Astro.redirect(`/app/${shows[0].slug}`);
 ---
 
 <Plain title="Your shows">
   <SignOut slot="header" />
   <section class="mx-auto w-full max-w-3xl py-16">
+    {deleted && <Deleted class="mb-10" />}
     <div class="flex items-end justify-between gap-6">
       <h1 class="display text-4xl">Your shows</h1>
       <a href="/app/new" class="text-[15px] text-aqua underline-offset-4 hover:underline">Add another show</a>
