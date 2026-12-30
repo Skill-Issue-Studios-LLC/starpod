@@ -11,6 +11,9 @@ const ATTEMPT_MS = 20_000;
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */
 const isTransient = (status: number | null) => status === null || status === 429 || status >= 500;
 
+/** For a subject: a show's title comes from its feed, and a header holds one line. */
+const oneLine = (title: string) => title.replace(/\s+/g, ' ').trim();
+
 export function resendMailer(apiKey: string, from: string): Mailer {
   const resend = new Resend(apiKey);
 
@@ -46,8 +49,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       await send(
         {
           to: email,
-          // The title comes from the feed, and a header holds one line.
-          subject: `${show.replace(/\s+/g, ' ').trim()}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
+          subject: `${oneLine(show)}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
           text: [
             offline
               ? `Starpod tried to bring the website for ${show} back online, and the build keeps failing. The site stays offline until a build works.`
@@ -57,6 +59,22 @@ export function resendMailer(apiKey: string, from: string): Mailer {
           ].join('\n\n')
         },
         `rebuild-failing/${id}`
+      );
+    },
+
+    async sendFeedDown(email, { id, show, feedUrl, found, settingsUrl }) {
+      await send(
+        {
+          to: email,
+          subject: `${oneLine(show)}: we can’t read your podcast feed`,
+          text: [
+            `Starpod hasn’t been able to read the feed of ${show} for a day or more, so new episodes don’t reach its website. The site stays online as it is.`,
+            `This is the feed address we read:\n${feedUrl}${found ? `\n${found}` : ''}`,
+            `If the address is right, ask your podcast host about it. We try every hour, and the site updates by itself once we can read the feed. To try now, press “Update from feed” on your settings page:\n${settingsUrl}`,
+            `If your feed has moved, write to ${CONTACT} with its new address and we will help.`
+          ].join('\n\n')
+        },
+        `feed-down/${id}`
       );
     }
   };

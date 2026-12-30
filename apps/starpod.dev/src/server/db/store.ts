@@ -702,6 +702,29 @@ export async function saveTold(showId: string, build: number, told: NonNullable<
     .where(and(presentShow(showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
 }
 
+/** Notes that the feed at `down.url` is down, unless it is noted already: `since` is the first pass that failed. */
+export async function saveFeedDown(showId: string, down: NonNullable<FeedSnapshot['down']>): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ feed: sql`json_set(${t.show.feed}, '$.down', json(${JSON.stringify(down)}))` })
+    .where(and(presentShow(showId), sql`json_extract(${t.show.feed}, '$.down.url') is not ${down.url}`));
+}
+
+export async function clearFeedDown(showId: string): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ feed: sql`json_remove(${t.show.feed}, '$.down')` })
+    .where(presentShow(showId));
+}
+
+/** Notes when the show's owner was told that its feed is down. */
+export async function saveFeedDownTold(showId: string, at: number): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ feed: sql`json_set(${t.show.feed}, '$.downTold', ${at})` })
+    .where(presentShow(showId));
+}
+
 export async function deleteDeployment(id: string): Promise<void> {
   await db.delete(t.deployment).where(eq(t.deployment.id, id));
 }

@@ -160,10 +160,22 @@ export type RebuildFailing = {
   settingsUrl: string;
 };
 
+export type FeedDown = {
+  /** Names the notice, as a RebuildFailing's does. */
+  id: string;
+  show: string;
+  feedUrl: string;
+  /** What is wrong, as a sentence of ours about the address, where it is known. */
+  found?: string;
+  settingsUrl: string;
+};
+
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
   /** The show's site isn't updating. */
   sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
+  /** The show's feed can't be read, so its site, which is online, isn't updating. */
+  sendFeedDown(email: string, notice: FeedDown): Promise<void>;
 }
 
 export interface Storage {

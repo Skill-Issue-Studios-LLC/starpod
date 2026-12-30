@@ -76,6 +76,27 @@ test('the notice for an offline site says it is offline, not that it stays as it
   expect(live.text).toContain('stays as it was');
 });
 
+test('the notice that a feed is down is one message under its name, and gives the address and what is wrong with it', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+
+  await mailer.sendFeedDown('host@example.com', {
+    id: 'show/1',
+    show: 'The Show\nBcc: x',
+    feedUrl: 'https://feeds.example/show.xml',
+    found: 'It answers with an error (503).',
+    settingsUrl: 'https://starpod.studio/app/show'
+  });
+
+  const [, init] = fetch.mock.calls[0];
+  expect(new Headers(init.headers).get('idempotency-key')).toBe('feed-down/show/1');
+  const { subject, text } = JSON.parse(init.body);
+  expect(subject).toBe('The Show Bcc: x: we can’t read your podcast feed');
+  expect(text).toContain('https://feeds.example/show.xml\nIt answers with an error (503).');
+  expect(text).toContain('The site stays online as it is.');
+  expect(text).toContain('https://starpod.studio/app/show');
+});
+
 test('a notice Resend already took, in other words, counts as sent', async () => {
   const fetch = vi.fn().mockResolvedValue(respond(409, { statusCode: 409, name: 'invalid_idempotent_request', message: 'key used with another payload' }));
   vi.stubGlobal('fetch', fetch);
