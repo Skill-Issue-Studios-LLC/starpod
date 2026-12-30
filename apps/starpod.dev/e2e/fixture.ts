@@ -69,8 +69,13 @@ export const shot = async (page: Page, name: string, target?: Locator) => {
 
 /** Takes a new account's show from its feed to the settings page, its first preview built. */
 export async function createShow(page: Page, feedUrl: string, email: string) {
-  const slug = `errors-${Date.now()}`;
   await signIn(page, email);
+  return onboard(page, feedUrl);
+}
+
+/** The same for an account that is signed in, from the page signing in leads to. */
+export async function onboard(page: Page, feedUrl: string) {
+  const slug = `errors-${Date.now()}`;
   await hydrated(page);
   await page.getByLabel('Your show’s name or link').fill(feedUrl);
   await page.getByRole('button', { name: 'Find my show' }).click();

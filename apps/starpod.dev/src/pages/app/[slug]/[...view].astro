@@ -29,11 +29,22 @@ const live = owned && canGoLive(owned.plan);
 // The people and sponsor pages pick from these; settings still work without them.
 const episodes = owned ? await fetchEpisodes(owned.draft.rssFeed).catch(() => []) : [];
 const view = Astro.params.view ?? '';
+// A person's or sponsor's page is its own address, so it says so in the title.
+const [kind, who] = view.split('/');
+const onThisPage =
+  kind === 'people'
+    ? owned?.draft.people.find((person) => person.id === who)?.name
+    : kind === 'sponsors'
+      ? owned?.draft.sponsors.find((sponsor) => sponsor.id === who)?.name
+      : undefined;
 // Back from checkout, `subscribed` counts the looks for the payment.
 const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribed'))) || 1);
 ---
 
-<Plain title={owned ? owned.feed.title : 'Not found'} wide>
+<Plain
+  title={owned ? [onThisPage, owned.feed.title].filter(Boolean).join(' · ') : 'Not found'}
+  wide
+>
   <SignOut slot="header" addShow={Boolean(owned)} />
   {
     owned ? (

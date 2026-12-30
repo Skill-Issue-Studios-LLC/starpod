@@ -52,7 +52,8 @@ export function siteFiles(
     url: show.url,
     dashboard: show.dashboard ?? 'https://starpod.studio',
     analytics,
-    config: validateStarpodConfig({ ...rest, hosts })
+    // Every hosted site links back to Starpod.
+    config: validateStarpodConfig({ ...rest, hosts, credit: true })
   };
   const cast = castFileOf(people, sponsors, episodes);
   return [

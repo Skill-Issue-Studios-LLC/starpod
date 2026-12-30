@@ -506,6 +506,23 @@ describe('creating a site through the API', () => {
     expect(JSON.stringify(late)).not.toContain('claimed-first');
   });
 
+  test('one that was claimed and then deleted holds its address and its key while its row stays', async () => {
+    const key = uuid();
+    await create({ show: feed.url, slug: 'let-go', idempotencyKey: key });
+    const { id, claimToken } = (await store.getShowBySlug('let-go'))!;
+    await store.takeLock('domain', id, 'claiming');
+    await store.claimShow(claimToken!, 'ada', 'claiming');
+    expect(await store.markDeleted(id, 'ada')).toBe(true);
+    await store.emptyDeletedShow(id);
+    expect(await store.getShowBySlug('let-go')).toBeUndefined();
+    const other = { show: feed.url, slug: 'let-go', idempotencyKey: uuid() };
+    expect(await create(other)).toMatchObject({ code: 'address_taken', status: 409 });
+    expect(await create({ ...other, idempotencyKey: key })).toMatchObject({ code: 'duplicate_request', status: 409 });
+    // Nor does the expiry pass take a deleted one for a site nobody claimed.
+    await madeAt(id, NOW);
+    expect(await expire.expireUnclaimedSites(NOW + 15 * DAY)).toEqual([]);
+  });
+
   test('a retry from another address still finds it: a hosted assistant may move', async () => {
     const key = uuid();
     const made = (await create({ show: feed.url, slug: 'moved', idempotencyKey: key }, '203.0.113.7')) as Record<string, any>;

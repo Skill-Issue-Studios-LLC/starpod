@@ -6,8 +6,9 @@
 // a claim moves the show, so two accounts can't pass shows back and forth to
 // start over, and whoever claims one starts with nothing counted. Nobody
 // signs in for a site made without an account (today an agent's, agents.ts),
-// so those have caps of their own, counted per client address and across
-// every such caller, and kept apart from what signed-in people may build.
+// nor to preview a show on the public page (peek.ts), so those have caps of
+// their own, counted per client address and across every such caller, and
+// kept apart from what signed-in people may build and from each other.
 import {
   siteCountsForClient,
   countPreviews,
@@ -15,6 +16,7 @@ import {
   countUse,
   createShowWithoutAccount,
   createShowWithin,
+  deletionsOf,
   deploymentsOf,
   getShow,
   previewBuildingSince,
@@ -28,9 +30,15 @@ import { HOUSE_ACCOUNT, isHouseAccount } from './house-account';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { pendingId, refreshDeployment } from './publish';
+import { isVisitor } from './visitor';
 
 /** Shows one account may create that are still on a trial. */
 export const TRIAL_SHOWS_PER_ACCOUNT = 2;
+/**
+ * Shows one account created that are deleted but still have a row. Deleting a trial makes room for another at once,
+ * while the row costs every hourly pass work until it goes.
+ */
+export const DELETED_SHOWS_PER_ACCOUNT = 10;
 /** Preview builds of one unpaid show a day, by one account. */
 export const PREVIEWS_PER_SHOW_PER_DAY = 20;
 /** Preview builds of unpaid shows one account may start an hour: what stops a bad actor first. */
@@ -41,6 +49,9 @@ export const TRIAL_PREVIEWS_PER_HOUR = 200;
 export const BUILDS_BEFORE_NO_UPDATE = 10;
 /** A preview still building after this long is stuck, and no longer holds the show's next one. */
 export const PREVIEW_STALE_MS = 10 * 60_000;
+
+/** Photos and logos one show may upload: each stays until the show is deleted. */
+export const IMAGES_PER_SHOW = 500;
 
 /** Questions one account may have us ask Apple an hour. Finding a show takes two: its name, then its feed's id. */
 export const APPLE_ASKS_PER_ACCOUNT_PER_HOUR = 40;
@@ -79,9 +90,36 @@ export {
   UNCLAIMED_SITES
 };
 
+// What a signed-out visitor may do on the preview page (/preview, peek.ts).
+// They create nothing: a preview is a feed read and some CSS, so these bound
+// reading, nothing else. Their own keys again, so a flood of visitors leaves
+// both signed-in people and agents with their allowances whole.
+/** Shows one client address may look up without signing in, an hour. */
+export const LOOKUPS_PER_VISITOR_PER_HOUR = 20;
+/** Shows every signed-out visitor together may look up an hour: the circuit breaker. */
+export const LOOKUPS_BY_VISITORS_PER_HOUR = 300;
+/** Questions to Apple an hour for every signed-out visitor together. */
+export const APPLE_ASKS_BY_VISITORS_PER_HOUR = 200;
+/** Questions to Apple a minute for every signed-out visitor together. */
+export const APPLE_ASKS_BY_VISITORS_PER_MINUTE = 10;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
+/** The longest window previews are counted over. */
+const COUNTED_MS = DAY_MS;
+/**
+ * How long a Polar checkout can be paid for. Nothing closes one early. A
+ * payment made in time can go through later still: that one is the webhook's.
+ */
+const CHECKOUT_MS = 24 * HOUR_MS;
+/**
+ * How long a deleted show's row stays, so that the hourly pass can remove
+ * what arrives late: an upload that was under way, or the subscription of a
+ * checkout that was open. No limit counts its previews by then either. The
+ * hour is for requests that began just before the show was deleted.
+ */
+export const DELETED_KEPT_MS = Math.max(COUNTED_MS, CHECKOUT_MS) + HOUR_MS;
 
 export type Refusal = { ok: false; message: string; retryAfterSeconds: number };
 export type Verdict = { ok: true } | Refusal;
@@ -116,13 +154,28 @@ function inAbout(seconds: number): string {
 const TOO_MANY_SHOWS: Refusal = {
   ok: false,
   message: `You can have ${TRIAL_SHOWS_PER_ACCOUNT} trial shows. Subscribe one to add another.`,
-  // Nothing frees up with time: a show subscribes or stays.
+  // Nothing frees up with time: a show subscribes, is deleted or stays.
   retryAfterSeconds: 0
 };
 
-/** Whether `account` may create another show: asked before its feed is read. */
-export async function canCreateShow(account: Account): Promise<Verdict> {
+/**
+ * Whether `account` may create another show: asked before its feed is read.
+ * Its deleted shows first, since subscribing would not help with those.
+ */
+export async function canCreateShow(account: Account, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
+  const deletions = await deletionsOf(account.id);
+  const over = deletions.length - DELETED_SHOWS_PER_ACCOUNT;
+  if (over >= 0) {
+    // The hourly pass removes a row once its time is up. One still there an hour later is stuck, and may stay.
+    const waits = deletions.map((at) => at.getTime() + DELETED_KEPT_MS + HOUR_MS - now).filter((ms) => ms > 0);
+    const wait = Math.ceil((waits[over] ?? HOUR_MS) / 1000);
+    return {
+      ok: false,
+      message: `${deletions.length} shows you made are still being deleted. Try again ${inAbout(wait)}.`,
+      retryAfterSeconds: wait
+    };
+  }
   return (await countTrialShows(account.id)) < TRIAL_SHOWS_PER_ACCOUNT ? OK : TOO_MANY_SHOWS;
 }
 
@@ -132,7 +185,9 @@ export async function addShow(account: Account, show: Show): Promise<Verdict> {
     await saveShow(show);
     return OK;
   }
-  return (await createShowWithin(show, TRIAL_SHOWS_PER_ACCOUNT)) ? OK : TOO_MANY_SHOWS;
+  if (await createShowWithin(show, { trials: TRIAL_SHOWS_PER_ACCOUNT, deleted: DELETED_SHOWS_PER_ACCOUNT })) return OK;
+  const verdict = await canCreateShow(account);
+  return verdict.ok ? { ok: false, message: 'Your shows just changed. Try again.', retryAfterSeconds: 0 } : verdict;
 }
 
 /** What such a creation is counted against, and which cap it reached. */
@@ -216,14 +271,29 @@ export async function addShowWithoutAccount(
 }
 
 /**
+ * Whose allowance a lookup comes out of. A caller with no account is either
+ * an agent making a site or a visitor previewing one, and neither may spend
+ * the other's: `key` names the budget, and a visitor's is smaller because a
+ * preview is worth less than a site.
+ */
+const LOOKUP_BUDGETS = {
+  agent: { key: 'look', perClient: LOOKUPS_PER_CLIENT_PER_HOUR, all: LOOKUPS_PER_HOUR },
+  visitor: { key: 'peek', perClient: LOOKUPS_PER_VISITOR_PER_HOUR, all: LOOKUPS_BY_VISITORS_PER_HOUR }
+} as const;
+
+/** Which caller with no account is asking, for the lookup and Apple budgets. */
+export type Caller = keyof typeof LOOKUP_BUDGETS;
+
+/**
  * Whether this client may have a show looked up: a feed read, or a search at
  * Apple. Counted before anything leaves the machine, so nobody can make
  * Studio fetch addresses of their choosing without limit.
  */
-export async function canLookUpShow(client: string, now = Date.now()): Promise<Verdict> {
+export async function canLookUpShow(client: string, who: Caller = 'agent', now = Date.now()): Promise<Verdict> {
+  const budget = LOOKUP_BUDGETS[who];
   for (const { key, max } of [
-    { key: `look:${client}`, max: LOOKUPS_PER_CLIENT_PER_HOUR },
-    { key: 'look', max: LOOKUPS_PER_HOUR }
+    { key: `${budget.key}:${client}`, max: budget.perClient },
+    { key: budget.key, max: budget.all }
   ]) {
     const { count, endsAt } = await countUse(key, HOUR_MS, now);
     if (count > max) {
@@ -239,23 +309,36 @@ export async function canLookUpShow(client: string, now = Date.now()): Promise<V
 }
 
 /**
+ * Which keys and caps Apple's directory is asked under. Agents and visitors
+ * have their own, so their searches never use up what a signed-in account, or
+ * everyone, may ask.
+ */
+function appleBudget(accountId: string) {
+  if (isVisitor(accountId)) {
+    return [
+      { key: 'apple:visitor', windowMs: HOUR_MS, max: APPLE_ASKS_BY_VISITORS_PER_HOUR },
+      { key: 'apple:visitor:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_BY_VISITORS_PER_MINUTE }
+    ];
+  }
+  if (isHouseAccount(accountId)) {
+    return [
+      { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
+      { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
+    ];
+  }
+  return [
+    { key: `apple:${accountId}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
+    { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
+  ];
+}
+
+/**
  * Counts one question to Apple's directory for `account`, and says whether
  * it may be asked. An account past its own limit doesn't use up everyone's.
  */
 export async function canAskApple(account: Account, now = Date.now()): Promise<Verdict> {
   if (isStaff(account)) return OK;
-  // Agents have their own keys, so their searches never use up what a
-  // signed-in account, or everyone, may ask.
-  const budget = isHouseAccount(account.id)
-    ? [
-        { key: 'apple:no-account', windowMs: HOUR_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR },
-        { key: 'apple:no-account:minute', windowMs: MINUTE_MS, max: APPLE_ASKS_WITHOUT_ACCOUNT_PER_MINUTE }
-      ]
-    : [
-        { key: `apple:${account.id}`, windowMs: HOUR_MS, max: APPLE_ASKS_PER_ACCOUNT_PER_HOUR },
-        { key: 'apple', windowMs: MINUTE_MS, max: APPLE_ASKS_PER_MINUTE }
-      ];
-  for (const { key, windowMs, max } of budget) {
+  for (const { key, windowMs, max } of appleBudget(account.id)) {
     const { count, endsAt } = await countUse(key, windowMs, now);
     if (count > max) {
       const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));

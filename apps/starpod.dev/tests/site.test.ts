@@ -27,6 +27,7 @@ test('a site is the template plus its config, cast and theme', () => {
     'astro.config.mjs',
     'cast.json',
     'package.json',
+    'pnpm-lock.yaml',
     'preview-bridge.mjs',
     'src/content.config.ts',
     'starpod.json',
@@ -41,7 +42,8 @@ test('a site is the template plus its config, cast and theme', () => {
       description: 'About the show.',
       hosts: [{ name: 'Ada', bio: '', img: 'https://blob.example/ada.jpg' }],
       platforms: {},
-      rssFeed: 'https://example.com/feed.xml'
+      rssFeed: 'https://example.com/feed.xml',
+      credit: true
     }
   });
   expect(JSON.parse(byName.get('cast.json') as string)).toEqual({

@@ -53,6 +53,7 @@ vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
 
 let store: typeof import('../src/server/db/store');
 let platform: typeof import('../src/server/platform').platform;
+let deletion: typeof import('../src/server/delete-show');
 let unrecorded: typeof import('../src/server/publish').unrecorded;
 let routes: Record<'publish' | 'build' | 'webhook' | 'cron', APIRoute>;
 let clear: () => Promise<void>;
@@ -73,6 +74,7 @@ beforeAll(async () => {
   };
   store = await import('../src/server/db/store');
   ({ platform } = await import('../src/server/platform'));
+  deletion = await import('../src/server/delete-show');
   ({ unrecorded } = await import('../src/server/publish'));
   routes = {
     publish: (await import('../src/pages/api/shows/[id]/publish')).POST,
@@ -188,7 +190,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const [name, method] of Object.entries(host.hosting)) {
     vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'revokeSubscription'] as const) {
+  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
     vi.spyOn(platform.billing, name).mockImplementation(polar.billing[name] as never);
   }
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
@@ -357,6 +359,20 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   const served = host.served();
   if (!canGoLive(plan)) {
     expect(served?.offline ?? true, 'a show whose plan is not live is offline').toBe(true);
+    did.push('delete');
+    const mayGo = plan.state !== 'paused';
+    expect(await deletion.deleteForOwner(await show()), 'a show goes unless its subscription can bill again').toBe(mayGo);
+    if (mayGo) {
+      expect(await store.getShow(id)).toBeUndefined();
+      expect(host.builds, 'its builds go with it').toEqual([]);
+      expect(polar.goingOn(), 'nothing bills for it').toEqual([]);
+      // Polar sends old events again, and the hourly pass goes on.
+      for (const event of sent.slice(-3)) await deliver(event);
+      await hour();
+      expect(await store.deploymentsOf(id), 'nothing puts any of it back').toEqual([]);
+      expect(host.builds).toEqual([]);
+    }
+    expect(wrong.join('\n')).toBe('');
     return;
   }
   if (!publication) return;

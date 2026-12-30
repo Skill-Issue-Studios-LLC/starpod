@@ -31,7 +31,13 @@ function Elapsed({ since }: { since: string }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <span class="font-mono text-[13px] text-muted tabular-nums">{Math.max(0, Math.round((now - Date.parse(since)) / 1000))}s</span>;
+  // Hidden from the live region around it: a second-by-second count would be
+  // read out a second at a time.
+  return (
+    <span class="font-mono text-[13px] text-muted tabular-nums" aria-hidden="true">
+      {Math.max(0, Math.round((now - Date.parse(since)) / 1000))}s
+    </span>
+  );
 }
 
 const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
