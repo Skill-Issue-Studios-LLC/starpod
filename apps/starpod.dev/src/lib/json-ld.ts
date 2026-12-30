@@ -5,7 +5,8 @@ export function jsonLd(items: object[]): string {
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': items }).replaceAll('<', '\\u003c');
 }
 
-const organization = (site: URL) => ({
+/** Skill Issue Studios, the same node wherever a page names it. */
+export const organization = (site: URL) => ({
   '@type': 'Organization',
   '@id': new URL('/#organization', site).href,
   name: 'Skill Issue Studios',

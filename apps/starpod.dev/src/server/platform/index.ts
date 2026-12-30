@@ -2,7 +2,7 @@ import { appleDirectory } from './apple-directory';
 import { dohDns } from './doh-dns';
 import { fakeBilling, fakeRevoked, payFakeCheckout } from './fake/billing';
 import { fakeDirectory } from './fake/directory';
-import { fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
+import { addFakeTxtRecord, fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
 import { fakeMailer } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
 import { onFirstCall } from './on-first-call';
@@ -36,6 +36,7 @@ const noBilling: Billing = {
   portalUrl: async () => {
     throw new Error('Billing is not set up.');
   },
+  openSubscriptions: async () => [],
   checkoutState: async () => {
     throw new Error('Billing is not set up.');
   },
@@ -90,6 +91,7 @@ export const platform: Platform = {
 const allFake = !vercel && !polar;
 export const fakeControls = {
   verifyDomain: allFake ? verifyFakeDomain : undefined,
+  addTxtRecord: allFake ? addFakeTxtRecord : undefined,
   payCheckout: allFake ? payFakeCheckout : undefined,
   revokedSubscriptions: allFake ? fakeRevoked : undefined,
   /** Runs the hourly expiry pass as if every unclaimed site were already due. */

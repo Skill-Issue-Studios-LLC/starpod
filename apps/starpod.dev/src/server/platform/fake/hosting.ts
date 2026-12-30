@@ -14,6 +14,8 @@ type State = {
     { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true; ref?: string }
   >;
   domains: Record<string, { projectId: string; verified: boolean; redirectTo?: string }>;
+  /** TXT records in public DNS, by full host name. */
+  txt?: Record<string, string[]>;
 };
 const empty: State = { projects: {}, deployments: {}, domains: {} };
 const read = () => readJson(FILE, empty);
@@ -54,6 +56,14 @@ export function verifyFakeDomain(name: string): boolean {
   return true;
 }
 
+/** Adds a TXT record to the fake DNS: what the customer does at their registrar. */
+export function addFakeTxtRecord(host: string, value: string): void {
+  update((state) => ({
+    ...state,
+    txt: { ...state.txt, [host]: [...(state.txt?.[host] ?? []), value] }
+  }));
+}
+
 /**
  * Public DNS for the fake host. A verified domain answers with its records.
  * Until then, a few name prefixes act out what goes wrong for real, for
@@ -63,8 +73,9 @@ export function verifyFakeDomain(name: string): boolean {
  */
 export const fakeDns: Dns = {
   async lookup(host) {
-    const entry = read().domains[host];
-    const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: [] as string[] };
+    const { domains, txt } = read();
+    const entry = domains[host];
+    const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: txt?.[host] ?? [] };
     if (entry?.verified) {
       for (const record of recordsFor(host)) {
         if (record.type === 'A') answer.a.push(record.value);
@@ -99,7 +110,7 @@ export const fakeDns: Dns = {
  */
 export function fakeHosting(siteUrl: string): Hosting {
   return {
-    async ensureProject(slug) {
+    async ensureProject({ slug }) {
       const { projects } = read();
       if (Object.hasOwn(projects, slug)) return projects[slug];
       const projectId = id('prj');
@@ -169,13 +180,16 @@ export function fakeHosting(siteUrl: string): Hosting {
         : { state: 'ready', url: siteUrl };
     },
     async addDomain(projectId, name, redirectTo) {
-      if (read().domains[name]) return;
+      const held = read().domains[name];
+      if (held?.projectId === projectId) return;
+      if (held) throw Object.assign(new Error(`${name} is on another project`), { statusCode: 409 });
       update((state) => ({
         ...state,
         domains: { ...state.domains, [name]: { projectId, verified: false, redirectTo } }
       }));
     },
-    async removeDomain(_projectId, name) {
+    async removeDomain(projectId, name) {
+      if (read().domains[name]?.projectId !== projectId) return;
       update((state) => {
         const { [name]: _removed, ...domains } = state.domains;
         return { ...state, domains };

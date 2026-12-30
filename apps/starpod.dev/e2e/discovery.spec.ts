@@ -9,6 +9,7 @@ test('every page in the sitemap loads, names itself and shares an image', async 
   expect(paths).toEqual(
     expect.arrayContaining([
       '/',
+      '/about',
       '/agents',
       '/guides',
       '/guides/podcast-website-builders',
@@ -135,4 +136,36 @@ test('the footer links the privacy and terms pages, and the page for assistants'
   expect(html).toContain('href="/privacy"');
   expect(html).toContain('href="/terms"');
   expect(html).toContain('href="/agents"');
+});
+
+test('the about page says who makes Starpod, and ties them to the organization', async ({ request }) => {
+  const html = await (await request.get('/about')).text();
+  expect(html).toContain('<title>About Starpod · Starpod</title>');
+  expect(html).toContain('Skill Issue Studios');
+  expect(html).toContain('Whiskey Web and Whatnot');
+  // The people are linked where the show itself says who they are.
+  expect(html).toContain('href="https://whiskey.fm/people/argyleink"');
+  expect(html).toContain('href="https://whiskey.fm/people/robbiethewagner"');
+  expect(html).toContain('<link rel="alternate" type="text/markdown" href="/about.html.md">');
+
+  const [, json] = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)!;
+  const graph = JSON.parse(json)['@graph'] as Record<string, any>[];
+  const organization = graph.find((item) => item['@type'] === 'Organization')!;
+  expect(organization.name).toBe('Skill Issue Studios');
+  expect(organization.contactPoint.email).toBe('hello@starpod.studio');
+  expect(organization.member.map((member: { '@id': string }) => member['@id'])).toEqual([
+    'https://whiskey.fm/people/argyleink#person',
+    'https://whiskey.fm/people/robbiethewagner#person'
+  ]);
+  expect(graph.filter((item) => item['@type'] === 'Person').map((person) => person.name)).toEqual([
+    'Adam Argyle',
+    'Robbie Wagner'
+  ]);
+
+  // The markdown copy says the same, and llms.txt and the footer link it.
+  const markdown = await (await request.get('/about.html.md')).text();
+  expect(markdown).toContain('# About Starpod');
+  expect(markdown).toContain('[Adam Argyle](https://whiskey.fm/people/argyleink)');
+  expect(await (await request.get('/llms.txt')).text()).toContain('/about.html.md');
+  expect(html).toContain('href="/about"');
 });

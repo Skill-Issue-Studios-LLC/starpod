@@ -1,4 +1,4 @@
-import { changePlan, creatorOf, getShow } from './db/store';
+import { changePlan, creatorOf, getShow, keepDeletedShow, renewLock, userExists } from './db/store';
 import { releaseLock, waitForLock } from './lock';
 import type { Plan, Show } from './model';
 import { nextPlan, seenBy, type PlanEvent } from './plan';
@@ -17,7 +17,8 @@ import { syncWithPlan } from './publish';
  * renews, and its events may only end what the plan already has, unless
  * Polar read the current owner's own subscription as the show's. The first
  * payment was taken by then: the log names it, to refund by hand in Polar.
- * A checkout with no owner recorded counts as the show's creator's.
+ * A checkout with no owner recorded counts as the show's creator's. One for a
+ * show its owner has deleted since is revoked the same way.
  */
 export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const { showId, subscriptionId } = event;
@@ -27,17 +28,32 @@ export async function handleBillingEvent(event: BillingEvent): Promise<void> {
   const owned = await changePlan(showId, (plan) => event.changes.reduce(nextPlan, plan), ownerId);
   if (owned) return keepFirst(showId, subscriptionId);
   if (ownerId === undefined) return;
-  // A show that isn't here at all (another environment's, on the same Polar
-  // organization) is not ours to revoke.
+  const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
   const held = await getShow(showId);
-  if (!held) return;
+  if (!held) {
+    // A buyer who is ours and a show that isn't here: it was deleted with the
+    // checkout open. With neither here, it is another environment's, on the
+    // same Polar organization, and not ours to revoke.
+    if (live && (await userExists(ownerId))) {
+      console.warn(`[billing] revoking ${subscriptionId}: ${ownerId} deleted ${showId}`);
+      try {
+        await platform.billing.revokeSubscription(subscriptionId);
+      } catch (error) {
+        // While the show's row is there, the hourly pass revokes it (endSubscriptions), so the row stays for that.
+        // Polar isn't told of the failure then: ten events in a row that fail turn the webhook off for every show.
+        // With the row gone, only Polar can bring the subscription up again.
+        if (!(await keepDeletedShow(showId))) throw error;
+        console.error(`[billing] could not revoke ${subscriptionId}; the hourly pass will`, error);
+      }
+    }
+    return;
+  }
   // The delivery may have found the current owner's own subscription: it stays the plan.
   // The former owner's never becomes it, live or paused: it is revoked below.
   const changes = event.changes.filter((c) => c.type === 'ended' || c.subscriptionId !== subscriptionId);
   const theirs =
     event.boughtBy === held.ownerId && (await changePlan(showId, (plan) => changes.reduce(nextPlan, plan), held.ownerId));
   if (!theirs) await changePlan(showId, (plan) => endsOnly(plan, event));
-  const live = !event.changes.some((c) => c.type === 'ended' && c.subscriptionId === subscriptionId);
   // Handed back to its buyer meanwhile: the event is about the show's own subscription after all.
   if (live && !(await revokeUnlessHeld(showId, ownerId, subscriptionId))) await handleBillingEvent(event);
 }
@@ -56,8 +72,7 @@ async function revokeUnlessHeld(showId: string, buyer: string, subscriptionId: s
   }
   try {
     if ((await getShow(showId))?.ownerId === buyer) return false;
-    console.warn(`[billing] revoking ${subscriptionId}: ${buyer} no longer owns ${showId}`);
-    await platform.billing.revokeSubscription(subscriptionId);
+    await revoke(showId, token, subscriptionId, `${buyer} no longer owns ${showId}`);
     return true;
   } finally {
     await releaseLock('domain', showId, token);
@@ -83,8 +98,7 @@ async function keepFirst(showId: string, justRead: string): Promise<void> {
     try {
       for (let found = await firstAndSecond(showId, justRead); found; found = await firstAndSecond(showId, justRead)) {
         const { first, second, held, ownerId } = found;
-        console.warn(`[billing] revoking ${second.id}: ${showId} already has ${first.id}. Refund its payment by hand in Polar`);
-        await platform.billing.revokeSubscription(second.id);
+        await revoke(showId, token, second.id, `${showId} already has ${first.id}. Refund its payment by hand in Polar`);
         // The first may be paused while one set to end with its period still pays, so all of them count.
         const left = [...held, first].flatMap((s) => s.changes);
         await apply(showId, [{ type: 'ended', subscriptionId: second.id }, ...left], ownerId);
@@ -94,6 +108,19 @@ async function keepFirst(showId: string, justRead: string): Promise<void> {
     }
   }
   await takeOneThatIsLeft(showId);
+}
+
+/**
+ * Ends the subscription for good, if `token` still holds the show's domain
+ * lock. Renewed right before, so that a delivery that stalled past its lease
+ * can't act on an owner or a subscription it read before the show changed.
+ */
+async function revoke(showId: string, token: string, subscriptionId: string, why: string): Promise<void> {
+  if (!(await renewLock('domain', showId, token))) {
+    throw new Error(`The lock of ${showId} was taken over: not revoking ${subscriptionId} yet`);
+  }
+  console.warn(`[billing] revoking ${subscriptionId}: ${why}`);
+  await platform.billing.revokeSubscription(subscriptionId);
 }
 
 const apply = (showId: string, changes: PlanEvent[], ownerId: string) =>

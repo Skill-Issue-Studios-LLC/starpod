@@ -1,21 +1,23 @@
 // A show's address on starpod.studio: `<slug>.<SITES_DOMAIN>`. Shared by the
 // onboarding form, which checks as you type, and the server, which decides.
 
+// Names a visitor would take for Starpod's own pages, or that mail and network
+// software gives a meaning. Checked when a show is created, so one that already
+// has such an address keeps it.
 const RESERVED = new Set([
-  'admin',
-  'api',
-  'app',
-  'blog',
-  'dashboard',
-  'docs',
-  'help',
-  'mail',
-  'preview',
-  'sites',
-  'starpod',
-  'status',
-  'support',
-  'www'
+  // Starpod itself
+  'starpod', 'studio', 'starpod-studio', 'admin', 'administrator', 'root', 'system', 'staff', 'official',
+  'app', 'api', 'mcp', 'dashboard', 'preview', 'sites', 'www', 'web', 'blog', 'docs', 'help', 'support',
+  'contact', 'status', 'pricing', 'legal', 'terms', 'privacy', 'abuse', 'security',
+  // Accounts and payment
+  'login', 'log-in', 'logout', 'log-out', 'signin', 'sign-in', 'signup', 'sign-up', 'sign-out', 'signout',
+  'register', 'auth', 'oauth', 'sso', 'account', 'accounts', 'my-account', 'profile', 'password', 'settings',
+  'verify', 'verification', 'claim', 'secure', 'billing', 'payment', 'payments', 'pay', 'checkout',
+  'invoice', 'invoices', 'subscribe', 'subscription', 'subscriptions', 'refund', 'refunds', 'polar',
+  // Mail and network
+  'mail', 'email', 'webmail', 'smtp', 'imap', 'pop3', 'postmaster', 'hostmaster', 'webmaster', 'noreply',
+  'no-reply', 'mailer-daemon', 'autoconfig', 'autodiscover', 'wpad', 'localhost', 'ftp', 'ns1', 'ns2',
+  'vpn', 'cdn', 'assets', 'static', 'webhook', 'webhooks', 'staging'
 ]);
 
 export const SLUG_MAX = 40;

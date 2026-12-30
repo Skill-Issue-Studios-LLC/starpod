@@ -37,6 +37,15 @@ test('an address must be usable as a subdomain', () => {
   expect(slugProblem('www')).toMatch(/reserved/);
 });
 
+test('an address a visitor would take for Starpod’s own is reserved', () => {
+  for (const slug of ['studio', 'login', 'sign-in', 'auth', 'account', 'billing', 'checkout', 'security', 'postmaster']) {
+    expect(slugProblem(slug), slug).toMatch(/reserved/);
+  }
+  // Only the whole address: a show may have the word in its name.
+  expect(slugProblem('studio-sessions')).toBeNull();
+  expect(slugProblem('the-billing-podcast')).toBeNull();
+});
+
 const pixels = (...colors: Array<[number, number, number, number]>) =>
   colors.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat());
 

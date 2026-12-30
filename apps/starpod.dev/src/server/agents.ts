@@ -32,7 +32,7 @@ import {
   deploymentsOf,
   ensureAccount,
   getShowByClaimToken,
-  getShowBySlug,
+  slugTaken,
   showByCreationKey,
   createdAtOf,
   type Creation
@@ -261,13 +261,13 @@ export async function createAgentSite(
   if ('matches' in found) return { matches: found.matches };
 
   const slug = wanted ?? (await suggestSlug(found.feed.title));
-  if (await getShowBySlug(slug)) {
+  if (await slugTaken(slug)) {
     // It may be this same request that took it, tried twice at once.
     return (await replay(key, origin)) ?? problem('address_taken', 409, `${slug} is taken. Pick another address.`);
   }
 
   const stamp: Creation = { key, client, claimToken: newClaimToken() };
-  const created = await createShow(houseAccount, slug, found.feed, stamp);
+  const created = await createShow(houseAccount, slug, found.feed, { creation: stamp });
   if ('ok' in created) {
     // The key may have landed from a retry that raced this one.
     const raced = await replay(key, origin);
