@@ -1,0 +1,36 @@
+---
+// Who makes Starpod. The words are about.ts, so this page and its markdown
+// copy say the same thing.
+import Site from '../layouts/Site.astro';
+import { ABOUT_DESCRIPTION, ABOUT_PARAGRAPHS, ABOUT_TITLE, ADAM, ROBBIE } from '../lib/about';
+import { inlineHtml } from '../lib/agents-doc';
+import { organization } from '../lib/json-ld';
+
+const site = Astro.site!;
+const url = new URL('/about', site).href;
+const people = [
+  { '@type': 'Person', '@id': `${ADAM}#person`, name: 'Adam Argyle', url: ADAM },
+  { '@type': 'Person', '@id': `${ROBBIE}#person`, name: 'Robbie Wagner', url: ROBBIE }
+];
+const schema = [
+  {
+    '@type': 'AboutPage',
+    '@id': `${url}#page`,
+    name: ABOUT_TITLE,
+    description: ABOUT_DESCRIPTION,
+    url,
+    mainEntity: { '@id': new URL('/#organization', site).href }
+  },
+  { ...organization(site), member: people.map(({ '@id': id }) => ({ '@id': id })) },
+  ...people
+];
+---
+
+<Site title={`${ABOUT_TITLE} · Starpod`} description={ABOUT_DESCRIPTION} markdown="/about.html.md" schema={schema}>
+  <main class="mx-auto max-w-3xl px-6 pt-20 pb-28">
+    <h1 class="display text-section">{ABOUT_TITLE}</h1>
+    <div class="guide mt-10">
+      {ABOUT_PARAGRAPHS.map((paragraph) => <p set:html={inlineHtml(paragraph)} />)}
+    </div>
+  </main>
+</Site>

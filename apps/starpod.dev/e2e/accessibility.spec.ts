@@ -1,43 +1,11 @@
 // Every page an owner or a visitor reaches, checked with axe, and the
 // keyboard paths axe cannot see: the skip links, the frames that hold a
 // whole site, and the settings pages.
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
-
+import { violations } from './axe';
 import { createShow, expect, hydrated, signIn, test } from './fixture';
 
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
-
-/**
- * Rules left out, each with why. Everything else must pass.
- */
-const EXCLUDED: Record<string, string> = {
-  // The demo and preview frames hold a whole podcast site from another
-  // origin, which the starpod package's own suite checks.
-  'frame-tested': 'Another origin’s page; its own suite checks it.'
-};
-
-/** axe's violations on the page, as `<rule>: <target> — <why>` lines. */
-async function violations(page: Page) {
-  // The page's entrance resolves out of a blur, and axe reads the color it
-  // sees: half-faded text is not what anybody ends up reading. Endless ones,
-  // the spinners, are left running.
-  await page.evaluate(() => {
-    for (const animation of document.getAnimations()) {
-      if (animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
-    }
-  });
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(TAGS)
-    .disableRules(Object.keys(EXCLUDED))
-    .analyze();
-  return violations.flatMap((violation) =>
-    violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')} — ${node.failureSummary?.split('\n')[1] ?? ''}`)
-  );
-}
-
 test.describe('the public pages', () => {
-  for (const path of ['/', '/guides', '/guides/podcast-website-builders', '/privacy', '/terms', '/sign-in', '/no-such-page']) {
+  for (const path of ['/', '/preview', '/guides', '/guides/podcast-website-builders', '/privacy', '/terms', '/sign-in', '/no-such-page']) {
     test(`${path} has no accessibility violations`, async ({ page }) => {
       await page.goto(path);
       expect(await violations(page)).toEqual([]);
@@ -50,7 +18,7 @@ test.describe('the public pages', () => {
     });
   }
 
-  // Not sign-in or the app: those pages put the cursor in their one field.
+  // Not sign-in, the preview or the app: those pages put the cursor in their one field.
   for (const path of ['/', '/guides', '/guides/podcast-website-builders', '/privacy', '/terms']) {
     test(`${path} starts with a link to its main content`, async ({ page }) => {
       await page.goto(path);

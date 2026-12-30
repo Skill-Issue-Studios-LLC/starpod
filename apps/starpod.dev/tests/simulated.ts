@@ -88,7 +88,12 @@ export function simulatedVercel({ dice, weather, pass }: World, episodesIn: (fee
   };
 
   const hosting = {
-    ensureProject: async (slug) => `prj_${slug}`,
+    ensureProject: async ({ slug }) => `prj_${slug}`,
+    async deleteProject(_show, fence) {
+      await fence();
+      builds.length = 0;
+      served = undefined;
+    },
     deploy: async (_project, files, _target, ref) => send(false, episodesIn(feedOf(files)), ref),
     takeOffline: (_project, ref) => send(true, 0, ref),
     findDeployment: async (_project, ref) => builds.find((b) => b.ref === ref) ?? null,
@@ -165,6 +170,9 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
         return found;
       },
       list: async ({ status }: { status?: string[] }) => ({ items: answer().filter((s) => status?.includes(s.status) ?? true) }),
+      async *iterList({ status }: { status?: string[] }) {
+        yield* answer().filter((s) => status?.includes(s.status) ?? true);
+      },
       revoke: async (id: string) => {
         pass(300);
         mayFail();
