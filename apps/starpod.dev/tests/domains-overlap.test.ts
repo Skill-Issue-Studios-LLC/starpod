@@ -58,16 +58,18 @@ afterEach(() => {
 function simulatedHost(pointsHere: () => boolean) {
   const bindings = new Map<string, { project: string; verified: boolean }>();
   const builds: { id: string; project: string; url: string; ref?: string }[] = [];
+  // The runs share a database, so no two may use the same id.
+  const nextId = (project: string) => `dpl_${project}_${builds.length + 1}`;
   const notFound = () => Object.assign(new Error('Not found'), { statusCode: 404 });
   const hosting = {
     ensureProject: async (slug) => `prj_${slug}`,
     deploy: async (project, files, _target, ref) => {
       const { url } = JSON.parse(String(files.find(({ file }) => file === 'starpod.json')!.data)) as { url: string };
-      builds.push({ id: `dpl_${builds.length + 1}`, project, url, ref });
+      builds.push({ id: nextId(project), project, url, ref });
       return { id: builds.at(-1)!.id, url };
     },
     takeOffline: async (project, ref) => {
-      builds.push({ id: `dpl_${builds.length + 1}`, project, url: 'offline', ref });
+      builds.push({ id: nextId(project), project, url: 'offline', ref });
       return { id: builds.at(-1)!.id };
     },
     findDeployment: async (_project, ref) => builds.find((b) => b.ref === ref) ?? null,
@@ -164,7 +166,10 @@ test('a domain ends up on the show that has it, and nowhere else', async () => {
           plan: subscribed[w] ? { state: 'active', subscriptionId: 's' } : { state: 'trial' }
         });
         await host.hosting.addDomain(`prj_${ids[w]}`, `${ids[w]}.starpod.studio`);
-        if (subscribed[w]) await publish.refreshDeployment((await publish.deploy(await show(w))).id);
+        if (subscribed[w]) {
+          await publish.refreshDeployment((await publish.deploy(await show(w))).id);
+          expect((await show(w)).publication, 'it starts out published').toBeTruthy();
+        }
       }
       const hourly = async (w: Which) => {
         await publish.refreshBuildingDeployments();
@@ -234,7 +239,7 @@ test('a domain ends up on the show that has it, and nowhere else', async () => {
           if (serves !== wants) wrong ||= `${w} is at ${wants}, but its site was built for ${serves}`;
         }
       }
-      const odd = said.filter((line) => /TypeError|SQLITE|ReferenceError/.test(line));
+      const odd = [...said, ...history].filter((line) => /TypeError|SQLITE|ReferenceError/.test(line));
       if (odd.length > 0) wrong ||= odd[0];
       expect(wrong, `${history.join('\n')}\n`).toBe('');
     }),
