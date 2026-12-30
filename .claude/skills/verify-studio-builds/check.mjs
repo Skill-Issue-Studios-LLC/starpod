@@ -167,12 +167,24 @@ function textOf(source, name) {
   return undefined;
 }
 
-/** Without comments and indentation, so that only code counts. */
-const hashOf = (text) =>
-  createHash('sha256')
-    .update(text.split('\n').map((line) => line.trim()).filter((line) => line && !/^(\/\/|\/?\*)/.test(line)).join('\n'))
-    .digest('hex')
-    .slice(0, 16);
+/** Without indentation and the comments that begin a line, so that only code counts. Code after one stays. */
+function codeOf(text) {
+  let inComment = false;
+  return text
+    .split('\n')
+    .map((raw) => {
+      const line = raw.trim();
+      inComment ||= line.startsWith('/*');
+      if (!inComment) return line.startsWith('//') ? '' : line;
+      const end = line.indexOf('*/');
+      if (end === -1) return '';
+      inComment = false;
+      return line.slice(end + 2).trim();
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+const hashOf = (text) => createHash('sha256').update(codeOf(text)).digest('hex').slice(0, 16);
 
 /** Code that sends production builds, or writes the deployment table: in a new file it is outside the model. */
 const CALLS = String.raw`hosting\.(deploy|takeOffline)\(|(saveDeployment|recordSubmitted|moveDeployment|deleteDeployment|publishIfNewer|rebuildPublished|takeOffline|syncWithPlan|redeployIfStale|[^.[:alnum:]_]deploy)\(|\(t\.deployment\)`;

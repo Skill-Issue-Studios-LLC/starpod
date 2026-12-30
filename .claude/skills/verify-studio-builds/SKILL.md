@@ -99,12 +99,12 @@ submit lock's lease, so an old rebuild could land after a newer Publish).
 
 1. Run the check. It lists the functions that changed since the model was last
    confirmed. Read the change with `git diff origin/main -- <file>`, or
-   `git log -L :<function>:<file>` if it is already merged.
+   `git log -p -- <file>` if it is already merged.
 2. Find each changed step in the model. Every action's comment names its code:
 
    | Code | Actions |
    | --- | --- |
-   | `redeployIfStale`, `syncWithPlan`, `outOfPlace` | `LookAtShow`, `LookAtRows`, `LookAtHost` |
+   | `redeployIfStale`, `syncWithPlan`, `outOfPlace`, `ifStill` | `LookAtShow`, `LookAtRows`, `LookAtHost`, `LookAgain` |
    | `serving`, `mayServe` | `Serving`, `MayServe` |
    | `deploy`, `takeOffline`, in the order they run | `TakeLock`, `CheckRows`, `CheckShow`, `CheckHost`, `TakeNumber`, `SavePending`, `Renew`, `CheckPlan`, `DeletePending`, `Send`, `HearAnswer`, `AnswerLost`, `Record`, `Release` |
    | `refreshDeployment` | `FindLost`, `GiveUpOn`, `PublishIfNewer`, `Settle` |

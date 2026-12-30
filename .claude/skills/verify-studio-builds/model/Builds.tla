@@ -39,7 +39,7 @@ Publishers == {"publish1", "publish2"}
 \* hourly: the cron. other: a billing sync, an Update from feed or a domain's rebuild.
 Requests == Publishers \cup {"hourly", "other"}
 
-Nothing == [kind |-> "none", rebuild |-> FALSE, from |-> 0, feed |-> 0, row |-> 0, seen |-> 0, build |-> 0]
+Nothing == [kind |-> "none", rebuild |-> FALSE, looked |-> FALSE, from |-> 0, feed |-> 0, row |-> 0, seen |-> 0, build |-> 0]
 
 Init ==
   /\ live = TRUE /\ feed = 1 /\ published = 0 /\ counter = 0
@@ -127,7 +127,7 @@ LookAtShow(p) ==
      \/ p = "other" /\ syncDue /\ syncDue' = FALSE
   /\ IF live
      THEN /\ published # 0
-          /\ at' = [at EXCEPT ![p] = [Nothing EXCEPT !.kind = "site", !.rebuild = TRUE, !.from = published, !.feed = feed]]
+          /\ at' = [at EXCEPT ![p] = [Nothing EXCEPT !.kind = "site", !.rebuild = TRUE, !.looked = TRUE, !.from = published, !.feed = feed]]
           /\ Go(p, "look-rows")
      ELSE /\ at' = [at EXCEPT ![p] = [Nothing EXCEPT !.kind = "offline"]]
           /\ Go(p, "lock")
@@ -142,12 +142,14 @@ LookAtRows(p) ==
 
 \* outOfPlace(), then rebuildPublished(show). Only the hourly pass also compares the feed.
 \* The waits of rebuilds.ts (retryDue) only put this off to a later pass.
+Settling == 99 \* for `seen`: one of the rows was building
+Stale(p) ==
+  LET replaced == at[p].seen # Settling /\ Asked(at[p].seen, at[p].from) \notin {"unsettled", "published"}
+      newEpisode == p = "hourly" /\ rows[at[p].from].feed # at[p].feed
+  IN replaced \/ newEpisode
 LookAtHost(p) ==
   /\ pc[p] = "look-host"
-  /\ LET now == Asked(at[p].seen, at[p].from)
-         replaced == now \notin {"unsettled", "published"}
-         newEpisode == p = "hourly" /\ rows[at[p].from].feed # at[p].feed
-     IN IF replaced \/ newEpisode THEN Go(p, "lock") /\ UNCHANGED at ELSE Stop(p)
+  /\ IF Stale(p) THEN Go(p, "lock") /\ UNCHANGED at ELSE Stop(p)
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
 -----------------------------------------------------------------------------
@@ -173,20 +175,24 @@ CheckRows(p) ==
                THEN Go(p, "check-show") /\ at' = [at EXCEPT ![p].seen = Len(rows)]
                ELSE Go(p, "release") /\ UNCHANGED at
           [] at[p].rebuild /\ ahead /\ Broken # "no-ahead-check" -> Go(p, "release") /\ UNCHANGED at
-          [] OTHER -> Go(p, next) /\ UNCHANGED at
+          [] OTHER -> Go(p, next) /\ at' = [at EXCEPT ![p].seen = IF ~at[p].looked THEN 0 ELSE IF AnyBuilding THEN Settling ELSE Len(rows)]
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
-\* getShow(): the plan again and, for a rebuild, that its settings are still the published ones, and
-\* that the same rebuild was not published (`done`) since its caller read the show
+\* getShow(): the plan again and, for a rebuild, that its settings are still the published ones
 CheckShow(p) ==
   /\ pc[p] = "check-show"
-  /\ LET done == /\ published # at[p].from
-                 /\ rows[published].feed = at[p].feed
-                 /\ Broken # "resend-published"
-         next == IF Broken = "publication-before-builds" THEN "check-rows" ELSE "number"
-     IN Go(p, IF at[p].kind = "offline" THEN (IF live THEN "release" ELSE "check-host")
-              ELSE IF ~live \/ (at[p].rebuild /\ (done \/ SeqOf(published) # SeqOf(at[p].from))) THEN "release"
-              ELSE next)
+  /\ LET next == IF Broken = "publication-before-builds" THEN "check-rows"
+                 ELSE IF at[p].looked /\ Broken # "resend-published" THEN "look-again" ELSE "number"
+         stop == ~live \/ (at[p].rebuild /\ SeqOf(published) # SeqOf(at[p].from))
+     IN IF at[p].kind = "offline" THEN Go(p, IF live THEN "release" ELSE "check-host") /\ UNCHANGED at
+        ELSE IF stop THEN Go(p, "release") /\ UNCHANGED at
+        ELSE Go(p, next) /\ at' = [at EXCEPT ![p].from = IF at[p].rebuild THEN published ELSE 0]
+  /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
+
+\* ifStill(): a rebuild that Studio starts by itself looks again, as the same one may have been published
+LookAgain(p) ==
+  /\ pc[p] = "look-again"
+  /\ Go(p, IF Stale(p) THEN "number" ELSE "release")
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, at, syncDue, left>>
 
 \* takeOffline() asks the host what is served
@@ -271,7 +277,7 @@ Record(p) ==
   /\ UNCHANGED <<live, feed, published, counter, lock, landed, served, at, syncDue, left>>
 
 RequestStep(p) ==
-  \/ LookAtRows(p) \/ LookAtHost(p) \/ TakeLock(p) \/ CheckRows(p) \/ CheckShow(p) \/ CheckHost(p)
+  \/ LookAtRows(p) \/ LookAtHost(p) \/ TakeLock(p) \/ CheckRows(p) \/ CheckShow(p) \/ LookAgain(p) \/ CheckHost(p)
   \/ TakeNumber(p) \/ SavePending(p) \/ Renew(p) \/ CheckPlan(p) \/ DeletePending(p)
   \/ Send(p) \/ HearAnswer(p) \/ Record(p) \/ Release(p)
 
