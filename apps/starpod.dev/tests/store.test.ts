@@ -1,7 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
@@ -9,7 +5,7 @@ import { hue, type Show } from '../src/server/model';
 let store: typeof import('../src/server/db/store');
 
 beforeAll(async () => {
-  process.env.TURSO_DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'starpod-db-')), 'test.db')}`;
+  process.env.TURSO_DATABASE_URL = ':memory:';
   const { db } = await import('../src/server/db');
   const { migrate } = await import('drizzle-orm/libsql/migrator');
   await migrate(db, { migrationsFolder: 'drizzle' });

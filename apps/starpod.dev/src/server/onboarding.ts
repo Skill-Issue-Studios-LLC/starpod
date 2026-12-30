@@ -1,6 +1,6 @@
 // A new show: read its feed, find it an address, create it and start its
 // first preview.
-import { getShowBySlug, type Creation } from './db/store';
+import { slugTaken, type Creation } from './db/store';
 import { draftFromFeed, findAppleId, findFeed, forgetStale } from './feed';
 import { addShowWithoutAccount, addShow, canAskApple, startPreview, type Account, type CreationRefusal, type Refusal } from './limits';
 import type { FeedSnapshot, Show } from './model';
@@ -29,7 +29,7 @@ export async function readNewFeed(account: Account, url: string, knownId?: strin
 }
 
 export async function slugAvailable(slug: string): Promise<boolean> {
-  return !slugProblem(slug) && !(await getShowBySlug(slug));
+  return !slugProblem(slug) && !(await slugTaken(slug));
 }
 
 /** The title's address, else the first free one with a number on the end. */

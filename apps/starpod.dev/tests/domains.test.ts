@@ -109,7 +109,7 @@ beforeAll(async () => {
     delete process.env[key];
   }
   process.chdir(mkdtempSync(join(tmpdir(), 'starpod-domains-')));
-  process.env.TURSO_DATABASE_URL = 'file:test.db';
+  process.env.TURSO_DATABASE_URL = ':memory:';
   const { db } = await import('../src/server/db');
   await (
     await import('drizzle-orm/libsql/migrator')
@@ -270,6 +270,19 @@ test('connect, refresh and remove take turns on a show’s domain', async () => 
   expect(await store.getDomain('turnsshow.com')).toBeUndefined();
   // A second removal finds nothing to remove, and touches no one else's row.
   expect(await domains.removeDomain(show, 'turnsshow.com')).toMatchObject({ ok: false, status: 404 });
+});
+
+test('a domain on another project stays there when connecting it here fails', async () => {
+  const show = showFor('refused', { state: 'trial' });
+  await store.saveShow(show);
+  const { hosting } = platform.platform;
+  // Attached there by a request that stalled: Studio has no record of it.
+  await hosting.addDomain('prj_other', 'heldshow.com');
+  const adding = vi.spyOn(hosting, 'addDomain');
+  expect(await connect(show, 'heldshow.com')).toMatchObject({ ok: true, value: { proving: true } });
+  await expect(adding.mock.results[0].value).rejects.toThrow('on another project');
+  adding.mockRestore();
+  expect(await hosting.listDomains('prj_other')).toEqual(['heldshow.com']);
 });
 
 test('a claim waits for a domain change, and the former owner can change none after it', async () => {
@@ -514,7 +527,7 @@ test('a connect whose lease lapses mid-attach loses to Remove, and the hourly pa
   const show = showFor('lapsedlease', { state: 'trial' });
   await store.saveShow(show);
   // Set up first, so the stall below happens in the attach itself.
-  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject('lapsedlease', async () => true) });
+  await store.updateShow('lapsedlease', { projectId: await platform.platform.hosting.ensureProject({ slug: 'lapsedlease', createdAt: new Date() }, async () => true) });
   const real = platform.platform.hosting.addDomain;
   const realNow = Date.now;
   let stalled = false;

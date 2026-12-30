@@ -31,7 +31,7 @@ import {
   deploymentsOf,
   ensureAccount,
   getShowByClaimToken,
-  getShowBySlug,
+  slugTaken,
   showByCreationKey,
   createdAtOf,
   type Creation
@@ -245,7 +245,7 @@ export async function createAgentSite(
   if ('matches' in found) return { matches: found.matches };
 
   const slug = wanted ?? (await suggestSlug(found.feed.title));
-  if (await getShowBySlug(slug)) {
+  if (await slugTaken(slug)) {
     // It may be this same request that took it, tried twice at once.
     return (await replay(key, origin)) ?? problem('address_taken', 409, `${slug} is taken. Pick another address.`);
   }
