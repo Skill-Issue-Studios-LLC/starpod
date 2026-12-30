@@ -71,33 +71,32 @@ export type Match = Pick<ListedShow, 'appleId' | 'title' | 'author' | 'artwork'>
 /** Enough to hold the right one, few enough to look through. */
 const MOST_MATCHES = 6;
 
+/** A feed to read, with the Apple id to keep and, when Apple named it, whose listing it was. */
+export type Feed = { ok: true; url: string; appleId?: string; listedAs?: string };
+
 /**
- * The show's feed, or the shows of that name; a FeedError says why there is
- * neither. `appleId` is the picked show's, when `input` is its feed.
+ * The feed address whatever was typed means, or the shows of that name to
+ * pick from; a FeedError says why there is neither. Nothing is fetched from
+ * the feed itself here, so a caller reads it however it must.
  */
-export async function findShow(
+export async function findFeedUrl(
   account: Account,
   input: string,
   appleId?: string
-): Promise<{ ok: true; feed: FeedSnapshot } | { ok: true; matches: Match[] } | Refusal> {
+): Promise<Feed | { ok: true; matches: Match[] } | Refusal> {
   const typed = readTyped(input);
   switch (typed.kind) {
     case 'spotify':
       throw new FeedError('Spotify doesn’t share a show’s feed, so type your show’s name instead.');
     case 'address':
-      return { ok: true, feed: await readNewFeed(account, typed.url, appleId) };
+      return { ok: true, url: typed.url, ...(appleId && { appleId }) };
     case 'apple': {
       const asked = await askApple(account, () => platform.directory.lookup(typed.id, typed.country));
       if (!asked.ok) return asked;
       if (!asked.answer?.feedUrl) {
         throw new FeedError('Apple Podcasts has no feed for that link. Type your show’s name, or paste its RSS feed address.');
       }
-      const { title, feedUrl } = asked.answer;
-      try {
-        return { ok: true, feed: await readNewFeed(account, feedUrl, typed.id) };
-      } catch (error) {
-        throw error instanceof FeedError ? new FeedError(deadListing(title, error.message)) : error;
-      }
+      return { ok: true, url: asked.answer.feedUrl, appleId: typed.id, listedAs: asked.answer.title };
     }
     case 'name': {
       const asked = await askApple(account, () => platform.directory.search(typed.name));
@@ -113,4 +112,31 @@ export async function findShow(
       return { ok: true, matches };
     }
   }
+}
+
+/**
+ * Reads the feed `found` names. Apple can hold an old address after a show
+ * moves hosts, so a failure there says whose listing sent us.
+ */
+export async function readFound<T>(found: Feed, read: (url: string, appleId?: string) => Promise<T>): Promise<T> {
+  try {
+    return await read(found.url, found.appleId);
+  } catch (error) {
+    if (found.listedAs && error instanceof FeedError) throw new FeedError(deadListing(found.listedAs, error.message));
+    throw error;
+  }
+}
+
+/**
+ * The show's feed, or the shows of that name; a FeedError says why there is
+ * neither. `appleId` is the picked show's, when `input` is its feed.
+ */
+export async function findShow(
+  account: Account,
+  input: string,
+  appleId?: string
+): Promise<{ ok: true; feed: FeedSnapshot } | { ok: true; matches: Match[] } | Refusal> {
+  const found = await findFeedUrl(account, input, appleId);
+  if (!found.ok || 'matches' in found) return found;
+  return { ok: true, feed: await readFound(found, (url, id) => readNewFeed(account, url, id)) };
 }

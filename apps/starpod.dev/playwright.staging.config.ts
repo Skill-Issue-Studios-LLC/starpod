@@ -24,6 +24,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     channel: 'chrome',
     trace: 'retain-on-failure',
+    // Smooth scrolling moves the page from under a click, and each retry starts it again.
+    contextOptions: { reducedMotion: 'reduce' },
     navigationTimeout: 60_000,
     actionTimeout: 60_000
   },
