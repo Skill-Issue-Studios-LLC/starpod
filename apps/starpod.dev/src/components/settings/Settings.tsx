@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
 import { draftProblems } from '../../lib/fields';
+import type { NamedGuest } from '../../lib/guest-suggestions';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
 import type { Deployment, Plan, ShowSettings } from '../../server/model';
@@ -52,6 +53,8 @@ export type SettingsProps = {
   look: number;
   /** The feed's episodes, oldest first, for the people and sponsor pages. */
   episodes: EpisodeOption[];
+  /** Guests the episodes name who weren't on the show when the page loaded. */
+  guests: NamedGuest[];
   /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
   view: string;
   /** The show's claim link, while one is out. */
@@ -430,7 +433,15 @@ export default function Settings(props: SettingsProps) {
         <ShowSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
         <LookSection showId={show.id} artwork={show.artwork} draft={draft} update={setDraft} />
         <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
-        <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
+        <PeopleSection
+          base={base}
+          people={draft.people}
+          episodes={props.episodes}
+          guests={props.guests}
+          notGuests={draft.notGuests}
+          update={setDraft}
+          open={open}
+        />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />

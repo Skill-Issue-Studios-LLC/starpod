@@ -544,7 +544,7 @@ site on the right (desktop and phone):
 | Show | blurb, description | filled from the feed; "from your feed" with reset |
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
-| People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
+| People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; guests named in titles and show notes suggested (`guest-suggestions.ts`), and added only by a click; current hosts reorder; only exceptions to a hosting run are stored |
 | Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | a TXT record that shows it is theirs, then records worked out for apex or subdomain, checked every few seconds, plain-language status |
