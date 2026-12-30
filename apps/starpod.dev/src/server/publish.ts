@@ -131,7 +131,7 @@ type Check = (show: Show, deployments: Deployment[], fingerprint: string) => Pro
  * `rebuilds` (the publication they came from, null for none recorded),
  * the published ones again for a new episode or address. It needs a plan
  * that may go live, and publishes once the build is ready: see
- * refreshDeployment. `check` runs as the last thing before a rebuild is
+ * refreshDeployment. `check` runs as the last thing before the build is
  * recorded, under the submit lock, with the show and its builds as they are
  * then and the fingerprint of the feed it is built from, and stops it by
  * throwing.
@@ -180,8 +180,8 @@ export async function deploy(
           (seqOf(d) > (rebuilds?.seq ?? 0) || (seqOf(d) === (rebuilds?.seq ?? 0) && 'publishes' in d && d.publishes?.siteUrl === nowUrl))
       );
       if (ahead || current.publication?.seq !== rebuilds?.seq) throw new Superseded();
-      await check?.(current, deployments, fingerprint);
     }
+    await check?.(current, deployments, fingerprint);
     if (nowUrl !== url) {
       url = nowUrl;
       files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);

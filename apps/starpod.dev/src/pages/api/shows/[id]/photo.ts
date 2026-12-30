@@ -2,9 +2,9 @@ import type { APIRoute } from 'astro';
 
 import { CONTACT } from '../../../../lib/product';
 import { getShow } from '../../../../server/db/store';
-import { noSuchShow, ownedShow, problem } from '../../../../server/http';
+import { accountOf, noSuchShow, ownedShow, problem, tooMany } from '../../../../server/http';
 import { checkImage } from '../../../../server/images';
-import { IMAGES_PER_SHOW } from '../../../../server/limits';
+import { canStoreImage, IMAGES_PER_SHOW } from '../../../../server/limits';
 import { imagesOf, storeImage } from '../../../../server/photos';
 import { platform } from '../../../../server/platform';
 
@@ -21,6 +21,9 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const checked = checkImage(kind, file.type, bytes);
   if (!checked.ok) return problem(checked.problem, checked.status);
+  // Counted last, so a file that was turned away uses nothing up.
+  const verdict = await canStoreImage(accountOf(locals));
+  if (!verdict.ok) return tooMany(verdict);
   const url = await storeImage(show.id, kind, checked, bytes);
   // Counted once it is stored, so uploads at once can't all pass. If storage
   // or the database can't answer, the picture stays, and its owner gets it:

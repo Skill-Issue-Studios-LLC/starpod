@@ -109,7 +109,7 @@ submit lock's lease, so an old rebuild could land after a newer Publish).
    | --- | --- |
    | `redeployIfStale`, `syncWithPlan`, `outOfPlace`, `ifStill` | `LookAtShow`, `LookAtRows`, `LookAtHost`, `LookAgain` |
    | `serving`, `mayServe` | `Serving`, `MayServe` |
-   | `deploy`, `takeOffline`, in the order they run | `TakeLock`, `CheckRows`, `CheckShow`, `CheckHost`, `TakeNumber`, `SavePending`, `Renew`, `CheckPlan`, `DeletePending`, `Send`, `HearAnswer`, `AnswerLost`, `Record`, `Release` |
+   | `deploy`, `takeOffline`, in the order they run | `TakeLock`, `CheckRows`, `CheckShow`, `OverLimit`, `CheckHost`, `TakeNumber`, `SavePending`, `Renew`, `CheckPlan`, `DeletePending`, `Send`, `HearAnswer`, `AnswerLost`, `Record`, `Release` |
    | `refreshDeployment` | `FindLost`, `GiveUpOn`, `PublishIfNewer`, `Settle` |
    | `publishIfNewer`'s `where` | `Newer` |
    | `takeLock`, `renewLock`, `releaseLock`, `LOCK_MS` | `TakeLock`, `Renew`, `Release`, `MayLapse` |

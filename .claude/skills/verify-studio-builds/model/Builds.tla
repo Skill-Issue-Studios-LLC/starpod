@@ -196,6 +196,13 @@ LookAgain(p) ==
   /\ Go(p, IF Stale(p) THEN "number" ELSE "release")
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, at, syncDue, left>>
 
+\* The `check` that a Publish or an Update from feed brings: past the day's limit it throws, and
+\* nothing is recorded. The count is not modeled, so it may happen to any of them.
+OverLimit(p) ==
+  /\ pc[p] = "number" /\ ~at[p].looked
+  /\ Go(p, "release")
+  /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, at, syncDue, left>>
+
 \* takeOffline() asks the host what is served
 CheckHost(p) ==
   /\ pc[p] = "check-host"
@@ -382,6 +389,7 @@ Next ==
   \/ \E p \in Requests : PressPublish(p)
   \/ \E p \in Requests : LookAtShow(p)
   \/ \E p \in Requests : RequestStep(p)
+  \/ \E p \in Requests : OverLimit(p)
   \/ \E p \in Requests : AnswerLost(p)
   \/ \E p \in Requests : Crash(p)
   \/ AskForRebuild
