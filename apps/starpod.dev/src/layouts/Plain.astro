@@ -3,6 +3,8 @@
 // and type, without its navigation.
 import '../styles/global.css';
 
+import Insights from '../components/Insights.astro';
+
 type Props = {
   title: string;
   description?: string;
@@ -23,6 +25,8 @@ const { title, description, wide } = Astro.props;
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* These addresses carry claim tokens and show names. */}
+    <Insights routeOnly />
   </head>
   <body class="flex min-h-dvh flex-col">
     <a
