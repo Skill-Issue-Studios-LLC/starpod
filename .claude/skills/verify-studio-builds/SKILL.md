@@ -87,7 +87,8 @@ submit lock's lease, so an old rebuild could land after a newer Publish).
 - Previews, claims, the project's placeholder (`projectOf`), legacy rows with no
   publication number, and a refused build that the owner retries.
 - The address: a domain going live rebuilds as an episode does, but the model
-  has only episodes. So `ahead`'s comparison of `siteUrl` is not modeled.
+  has only episodes. So the comparisons of `siteUrl`
+  in `ahead` and in `ifStill`'s second look are not modeled.
 - How long the hourly pass waits after failures (`retryDue`) and its emails.
   The model tries again on any pass.
 - Guards that back up another one. `publishIfNewer` compares the settings
