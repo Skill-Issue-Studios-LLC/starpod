@@ -201,8 +201,10 @@ export function vercelHosting(
           projectSettings: ASTRO_SITE
         }
         // Time to upload the whole site, and no longer: a stalled upload
-        // must not hold the hourly pass.
-      }, { timeoutMs: 120_000 });
+        // must not hold the hourly pass. Well inside the submit lock's
+        // two-minute lease, renewed right before, so that a rebuild still
+        // going out can't land after a Publish that took the lock over.
+      }, { timeoutMs: 100_000 });
       return { id: deployment.id, url: urlOf(deployment) };
     },
 
