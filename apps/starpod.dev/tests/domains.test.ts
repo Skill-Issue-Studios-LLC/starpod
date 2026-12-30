@@ -798,15 +798,17 @@ test('an owner told that builds fail is told again once the site has gone offlin
   const production = serves(latestProduction('toldtwice'));
   const start = Date.parse('2027-03-01T00:00:00Z');
   vi.useFakeTimers({ toFake: ['Date'], now: start });
-  /** An hourly pass that sees `fingerprint`, whose build, if it sends one, fails. */
-  const pass = async (hour: number, fingerprint: string) => {
+  /** An hourly pass, whose build, if it sends one, fails. */
+  const pass = async (hour: number) => {
     vi.setSystemTime(start + hour * 60 * 60_000);
-    if (await hourly('toldtwice', fingerprint)) await settle({ state: 'error', message: 'exit code 1' });
+    if (await hourly('toldtwice', READ)) await settle({ state: 'error', message: 'exit code 1' });
   };
   try {
     await deploy(show, settings);
     await settle(ready);
-    for (const hour of [1, 2, 3]) await pass(hour, 'a newer episode');
+    // The feed has had a new episode since.
+    await store.updateShow('toldtwice', { feed: { ...show.feed, fingerprint: 'before the new episode' } });
+    for (const hour of [1, 2, 3]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
 
@@ -815,7 +817,7 @@ test('an owner told that builds fail is told again once the site has gone offlin
     await takeOffline('toldtwice');
     await settle(ready);
     await store.changePlan('toldtwice', () => ({ state: 'active', subscriptionId: 'sub_2' }));
-    for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
+    for (const hour of [4, 5, 6, 7]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
   } finally {
