@@ -341,10 +341,25 @@ describe('builds an agent starts', () => {
     expect(await limits.canPreview(agents.houseAccount, site, NOW)).toMatchObject({ ok: false });
   });
 
+  test('which counts rebuilds apart from first previews', async () => {
+    const shows = Array.from({ length: 10 }, (_, i) => `new-${i}`);
+    // Each from its own client, so no client's cap on sites is reached.
+    for (const id of [...shows, 'many', 'again']) expect(await create(id, id)).toEqual({ ok: true });
+    for (const id of shows) await previews(id, HOUSE_ACCOUNT.id, 1);
+    await previews('again', HOUSE_ACCOUNT.id, 1, 2 * 60);
+    const rebuildSlots = limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR - limits.BUILDS_KEPT_FOR_FIRST_PREVIEWS;
+    // One first preview and these rebuilds: one rebuild slot is left.
+    await previews('many', HOUSE_ACCOUNT.id, rebuildSlots);
+    const site = (await store.getShow('again'))!;
+    expect(await limits.startPreview(agents.houseAccount, site, NOW)).toMatchObject({ ok: true });
+    await db.update(t.deployment).set({ state: 'ready' });
+    expect(await limits.startPreview(agents.houseAccount, site, NOW + 1)).toMatchObject({ ok: false });
+  });
+
   test('which keeps room for the first preview of every site made in the hour', async () => {
     for (const id of ['many', 'again', 'first']) expect(await create(id)).toEqual({ ok: true });
     await previews('again', HOUSE_ACCOUNT.id, 1);
-    await previews('many', HOUSE_ACCOUNT.id, limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR - limits.BUILDS_KEPT_FOR_FIRST_PREVIEWS - 1);
+    await previews('many', HOUSE_ACCOUNT.id, limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR - limits.BUILDS_KEPT_FOR_FIRST_PREVIEWS + 1);
     const site = async (id: string) => (await store.getShow(id))!;
     expect(await limits.startPreview(agents.houseAccount, await site('again'), NOW)).toMatchObject({ ok: false });
     expect(await limits.startPreview(agents.houseAccount, await site('first'), NOW)).toMatchObject({ ok: true });

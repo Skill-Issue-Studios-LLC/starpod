@@ -439,16 +439,23 @@ export async function canPreview(account: Account, show: Show, now = Date.now())
  */
 async function creationCaps(houseId: string, showId: string, now: number) {
   const before = await countPreviews({ countedFor: houseId, showId, since: new Date(0) });
-  const kept = before.count > 0 ? BUILDS_KEPT_FOR_FIRST_PREVIEWS : 0;
+  const { day, hour } = since(now);
+  const rebuilds = {
+    countedFor: houseId,
+    rebuilds: true,
+    since: hour,
+    max: BUILDS_WITHOUT_ACCOUNT_PER_HOUR - BUILDS_KEPT_FOR_FIRST_PREVIEWS
+  };
   return [
-    { countedFor: houseId, showId, since: since(now).day, max: PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY },
-    { countedFor: houseId, since: since(now).hour, max: BUILDS_WITHOUT_ACCOUNT_PER_HOUR - kept }
+    { countedFor: houseId, showId, since: day, max: PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY },
+    { countedFor: houseId, since: hour, max: BUILDS_WITHOUT_ACCOUNT_PER_HOUR },
+    ...(before.count > 0 ? [rebuilds] : [])
   ];
 }
 
 /** Whether a site with no account behind it may build a preview, and why not. */
 async function buildsWithoutAccount(houseId: string, showId: string, now: number): Promise<Verdict> {
-  const [site, all] = await creationCaps(houseId, showId, now);
+  const [site, ...hourly] = await creationCaps(houseId, showId, now);
   const today = await countPreviews(site);
   if (today.count >= site.max) {
     const wait = secondsUntil(today.oldest, DAY_MS, now);
@@ -458,8 +465,10 @@ async function buildsWithoutAccount(houseId: string, showId: string, now: number
       retryAfterSeconds: wait
     };
   }
-  const hour = await countPreviews(all);
-  return hour.count >= all.max ? BUSY : OK;
+  for (const cap of hourly) {
+    if ((await countPreviews(cap)).count >= cap.max) return BUSY;
+  }
+  return OK;
 }
 
 /**

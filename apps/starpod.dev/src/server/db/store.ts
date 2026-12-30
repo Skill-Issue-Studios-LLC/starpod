@@ -2,6 +2,7 @@
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
 import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import * as v from 'valibot';
 
 import { expiryCutoff, HOUSE_ACCOUNT } from '../house-account';
@@ -544,13 +545,17 @@ const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'previ
  * Which counted previews: an account's, one show's of those, or everyone's.
  * `exceptFor` leaves one account out of everyone's, so the house account's builds
  * don't use up what signed-in people may build (see ../limits.ts).
+ * `rebuilds` leaves out each show's first preview.
  */
-type Counted = { countedFor?: string; exceptFor?: string; showId?: string; since: Date };
-const counted = ({ countedFor, exceptFor, showId, since }: Counted) =>
+type Counted = { countedFor?: string; exceptFor?: string; showId?: string; rebuilds?: boolean; since: Date };
+const earlier = alias(t.deployment, 'earlier');
+const isRebuild = sql`exists (select 1 from ${t.deployment} as "earlier" where ${earlier.showId} = ${t.deployment.showId} and ${earlier.countedFor} is not null and (${earlier.createdAt}, "earlier".rowid) < (${t.deployment.createdAt}, ${t.deployment}.rowid))`;
+const counted = ({ countedFor, exceptFor, showId, rebuilds, since }: Counted) =>
   and(
     countedFor === undefined ? isNotNull(t.deployment.countedFor) : eq(t.deployment.countedFor, countedFor),
     exceptFor === undefined ? undefined : ne(t.deployment.countedFor, exceptFor),
     showId === undefined ? undefined : eq(t.deployment.showId, showId),
+    rebuilds ? isRebuild : undefined,
     gte(t.deployment.createdAt, since)
   );
 
