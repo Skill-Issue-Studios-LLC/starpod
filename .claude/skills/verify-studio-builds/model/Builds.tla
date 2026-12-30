@@ -141,6 +141,7 @@ LookAtRows(p) ==
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
 \* outOfPlace(), then rebuildPublished(show). Only the hourly pass also compares the feed.
+\* The hourly pass then reads the feed again: one step with the look, as only NewEpisode could tell them apart.
 \* The waits of rebuilds.ts (retryDue) only put this off to a later pass.
 Settling == 99 \* for `seen`: one of the rows was building
 Stale(p) ==
@@ -149,7 +150,7 @@ Stale(p) ==
   IN replaced \/ newEpisode
 LookAtHost(p) ==
   /\ pc[p] = "look-host"
-  /\ IF Stale(p) THEN Go(p, "lock") /\ UNCHANGED at ELSE Stop(p)
+  /\ IF Stale(p) THEN Go(p, "lock") /\ at' = [at EXCEPT ![p].feed = IF p = "hourly" THEN feed ELSE @] ELSE Stop(p)
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
 -----------------------------------------------------------------------------

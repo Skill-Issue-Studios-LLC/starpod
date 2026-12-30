@@ -153,18 +153,20 @@ async function checkAll(names, java, out) {
 const RECORD = join(HERE, 'covered.json');
 const record = JSON.parse(readFileSync(RECORD, 'utf8'));
 
-/** A function's or constant's text: from its first line until its brackets close. */
+/**
+ * A function's or constant's text: its first line and all that is indented
+ * under it, with the lines that close it. It goes by indentation, as brackets
+ * may be in strings; so the next declaration ends it, not a count.
+ */
 function textOf(source, name) {
   const lines = source.split('\n');
   const start = lines.findIndex((line) => new RegExp(`^\\s*(export )?((async )?function ${name}\\b|const ${name}\\b|async ${name}\\()`).test(line));
   if (start < 0) return undefined;
-  let open = 0;
-  for (let i = start; i < lines.length; i++) {
-    const code = lines[i].replace(/\/\/.*$/, '');
-    open += (code.match(/[([{]/g) ?? []).length - (code.match(/[)\]}]/g) ?? []).length;
-    if (open === 0 && /[;},]\s*$/.test(code)) return lines.slice(start, i + 1).join('\n');
-  }
-  return undefined;
+  const indentOf = (line) => line.search(/\S/);
+  const own = indentOf(lines[start]);
+  const after = lines.slice(start + 1);
+  const end = after.findIndex((line) => line.trim() && (indentOf(line) < own || (indentOf(line) === own && !/^\s*[)\]}]/.test(line))));
+  return [lines[start], ...(end < 0 ? after : after.slice(0, end))].join('\n');
 }
 
 /** Without indentation and the comments that begin a line, so that only code counts. Code after one stays. */

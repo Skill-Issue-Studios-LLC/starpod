@@ -2,7 +2,7 @@
   "covered": {
     "apps/starpod.dev/src/server/publish.ts": {
       "refused": "74c77445e9df7f46",
-      "deploy": "ec170d4f6eef0f74",
+      "deploy": "f955bb248e5aa910",
       "unrecorded": "c0c0acb2bcd2e538",
       "pendingId": "675715e429d7d0f1",
       "PENDING_MS": "18daae584ad4dbee",
@@ -15,28 +15,28 @@
       "takeOffline": "05c3e99aba26e62a",
       "outOfPlace": "317f137aecf92ab2",
       "syncWithPlan": "25a962f9caa0059f",
-      "redeployIfStale": "59cccd1169ecdccf",
-      "ifStill": "517a358f5cc7cba9"
+      "redeployIfStale": "f8f7a16ce9908274",
+      "ifStill": "2793e2d3f6556daf"
     },
     "apps/starpod.dev/src/server/db/store.ts": {
-      "changePlan": "6665bbc1a6988b2b",
-      "saveDeployment": "8c7a9ba4c7c0102b",
+      "changePlan": "ea973822250961ff",
+      "saveDeployment": "2335bfd61998dd85",
       "moveDeployment": "e5d43a66c60458d4",
       "keepingOrigin": "2493a0dc60a93091",
       "deploymentsOf": "b2a975236bd1e02c",
       "LOCK_MS": "c4798c460b436b94",
-      "takeLock": "2ed9df58c0d3557a",
+      "takeLock": "72bb691747117427",
       "renewLock": "4f77172360aac537",
       "releaseLock": "7e1ed5c9c2be95bd",
       "nextBuildSeq": "57c1d90e3606ab2e",
-      "publishIfNewer": "76a87369e0dcb4eb",
+      "publishIfNewer": "13d3754d7f37191d",
       "deleteDeployment": "9a73e067067d347b",
-      "recordSubmitted": "ae837be9b9070338",
+      "recordSubmitted": "5aca02d8a044dfc8",
       "recordedAs": "90d9779601dc4aa9",
-      "buildingDeploymentIds": "ef3c4235d2ea8f25"
+      "buildingDeploymentIds": "4835d70d1614ff4b"
     },
     "apps/starpod.dev/src/server/lock.ts": {
-      "waitForLock": "9b5d1941cc3b0a4a",
+      "waitForLock": "cb6298fd7e75fa3b",
       "releaseLock": "77e1c1abe3b74cb7"
     },
     "apps/starpod.dev/src/server/deployment.ts": {
@@ -57,7 +57,7 @@
       "deploymentStatus": "bd717b80acb7e1f6"
     },
     "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
-      "GET": "6c1b8871be28ff23"
+      "GET": "4a039c5babadea65"
     }
   },
   "callers": [

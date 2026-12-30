@@ -82,6 +82,8 @@ submit lock's lease, so an old rebuild could land after a newer Publish).
      once that is ready, what it serves. A build that finishes after a newer
      one may or may not replace it: both are checked. Nobody rolls the project
      back by hand.
+- Deleting a show (`delete-show.ts`). The covered code does nothing for a deleted
+  show; whether every part of it goes is not checked here.
 - Previews, claims, the project's placeholder (`projectOf`), legacy rows with no
   publication number, and a refused build that the owner retries.
 - The address: a domain going live rebuilds as an episode does, but the model
