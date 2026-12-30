@@ -183,3 +183,34 @@ test('or when the feed has a newer episode than the one published meanwhile', as
   expect(send).toHaveBeenCalledOnce();
   expect(read, 'the feed is read again').toHaveBeenCalledWith(settings.rssFeed, 0);
 });
+
+test('or, for a billing event, when the address has changed since', async () => {
+  const send = await publishedMeanwhile('moved', 'dpl_moved');
+  // The rebuild published meanwhile was for the address before this one.
+  vi.spyOn(store, 'domainsOf').mockResolvedValue([
+    { name: 'moved.example.com', domain: { state: 'live' }, since: new Date() }
+  ] as never);
+  await publish.syncWithPlan('moved');
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('the hourly pass builds the feed as it is now, not one read minutes ago', async () => {
+  const send = await publishedMeanwhile('cached', 'dpl_cached');
+  const feed = await import('../src/server/feed');
+  vi.mocked(feed.readEpisodes).mockRestore();
+  let items = 0;
+  const publishEpisode = () => (items += 1);
+  vi.stubGlobal('fetch', async () => {
+    const episodes = Array.from({ length: items }, (_, i) => `<item><guid>ep-${items - i}</guid><title>Episode ${items - i}</title><enclosure url="https://example.com/${items - i}.mp3" type="audio/mpeg" length="1"/></item>`);
+    return new Response(`<rss version="2.0"><channel><title>F</title>${episodes.join('')}</channel></rss>`);
+  });
+  publishEpisode();
+  const { fingerprint: older } = await feed.readEpisodes(settings.rssFeed, 0);
+  publishEpisode();
+  expect((await feed.readEpisodes(settings.rssFeed)).fingerprint, 'the older read is still cached').toBe(older);
+  const { fingerprint: newer } = await feed.fetchFeed(settings.rssFeed);
+  expect(newer).not.toBe(older);
+  expect(await publish.redeployIfStale('cached', newer)).toMatchObject({ publishes: { fingerprint: newer } });
+  expect(send).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+});

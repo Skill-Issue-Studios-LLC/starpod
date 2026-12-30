@@ -415,7 +415,12 @@ export async function syncWithPlan(showId: string): Promise<void> {
   if (!canGoLive(show.plan)) await takeOffline(showId);
   else {
     const replaced = async (show: Show, deployments: Deployment[]) => (await outOfPlace(show, deployments)).replaced;
-    if (await replaced(show, await deploymentsOf(showId))) await rebuildPublished(show, ifStill(replaced));
+    if (await replaced(show, await deploymentsOf(showId))) {
+      // A new address too: its own rebuild gave way to this one if it came while this one held the lock.
+      const stale = async (show: Show, deployments: Deployment[]) =>
+        show.publication?.siteUrl !== (await siteUrl(show)) || (await replaced(show, deployments));
+      await rebuildPublished(show, ifStill(stale));
+    }
   }
 }
 
