@@ -1796,6 +1796,34 @@ test('a proven domain the host would not take says so, and the next check tries 
   expect(await domains.refreshDomain(show, 'hiccupshow.com')).toMatchObject({ proving: false });
 });
 
+test('while the host can’t answer, a waiting domain keeps its records on the page, and says that it wasn’t checked', async () => {
+  const show = showFor('hostdown', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await connect(show, 'hostdown.com')).toMatchObject({ ok: true });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValue(new Error('Vercel is down'));
+  const unchecked = { name: 'hostdown.com', status: { tone: 'waiting', title: 'We couldn’t check your domain just now' } };
+  const [view] = await domains.listDomains(show);
+  expect(view).toMatchObject(unchecked);
+  expect(view.records.map(({ type }) => type)).toEqual(['A', 'CNAME']);
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('hostdown.com'), expect.any(Error));
+  status.mockRestore();
+  expect(await domains.refreshDomain(show, 'hostdown.com')).toMatchObject({ status: { title: 'Waiting for your DNS…' } });
+
+  // The same before it is proved, when the host is asked whether it has the name already.
+  const { projectOf } = await import('../src/server/publish');
+  const proving = showFor('hostdownproving', { state: 'trial' });
+  await store.saveShow(proving);
+  await projectOf(proving);
+  const list = vi.spyOn(platform.platform.hosting, 'listDomains').mockRejectedValue(new Error('Vercel is down'));
+  expect(await domains.connectDomain(proving, 'hostdownproving.com')).toMatchObject({ ok: true, value: { proving: true } });
+  const [waiting] = await domains.listDomains(proving);
+  expect(waiting).toMatchObject({ proving: true, status: { title: 'We couldn’t check your domain just now' } });
+  expect(waiting.records.map(({ type }) => type)).toEqual(['TXT']);
+  list.mockRestore();
+  log.mockRestore();
+});
+
 /** A connect cut short once the host had the domain: attached, and still marked `attaching`. */
 const cutShort = async (id: string, name: string) => {
   const show = showFor(id, { state: 'trial' });
