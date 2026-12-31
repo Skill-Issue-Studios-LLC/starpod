@@ -1693,6 +1693,21 @@ test('a kept domain a repair re-added but never verified goes live on the next p
   expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
 });
 
+test('a domain whose DNS turns right with the page closed goes live on the next hourly pass, and the site moves to it', async () => {
+  const show = { ...showFor('closedpage', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await connect(show, 'closedpage.com')).toMatchObject({ ok: true, value: { state: 'awaiting_dns', proving: false } });
+  const fresh = (await store.getShow('closedpage'))!;
+  // Its DNS isn't right yet: a pass changes nothing.
+  await domains.reconcileDomains(fresh);
+  expect((await store.getDomain('closedpage.com'))!.domain.state).toBe('awaiting_dns');
+  platform.fakeControls.verifyDomain!('closedpage.com');
+  const builds = fakeDeployments().length;
+  await domains.reconcileDomains(fresh);
+  expect((await store.getDomain('closedpage.com'))!.domain).toEqual({ state: 'live' });
+  expect(fakeDeployments().slice(builds)).toEqual([expect.objectContaining({ siteUrl: 'https://closedpage.com' })]);
+});
+
 test('the host hears of a domain only once its TXT record is found', async () => {
   const show = showFor('prover', { state: 'trial' });
   await store.saveShow(show);
