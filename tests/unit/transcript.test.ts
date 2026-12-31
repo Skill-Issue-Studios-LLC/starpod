@@ -220,6 +220,19 @@ describe('getRssTranscriptParagraphs', () => {
     ]);
   });
 
+  it('reads a long HTML transcript that leaves its paragraphs open', async () => {
+    const lines = Array.from({ length: 20_000 }, (_, i) => `<p>Line ${i}, and a little more.`);
+    mockFetch({ body: `<cite>Ada:</cite>${lines.join('\n')}` });
+    const start = performance.now();
+    const paragraphs = await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/html' }));
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(paragraphs).toHaveLength(20_000);
+    expect(paragraphs?.slice(0, 2)).toEqual([
+      { text: 'Ada: Line 0, and a little more.' },
+      { text: 'Line 1, and a little more.' }
+    ]);
+  });
+
   it('reads an HTML transcript without paragraphs or times', async () => {
     mockFetch({ body: '<div>Ada: Hello.<br><br>Grace: Hi.</div>' });
     const episode = makeEpisode({ transcriptType: 'text/html' });
