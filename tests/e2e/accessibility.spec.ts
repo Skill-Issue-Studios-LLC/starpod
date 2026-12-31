@@ -308,6 +308,42 @@ test.describe('the keyboard', () => {
     await expect(year).toBeFocused();
   });
 
+  test('a focused card is never under the toolbar at 400% zoom', async ({
+    page,
+    browserName
+  }) => {
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto('/');
+    await expect(page.locator('.xp-park').first()).toBeAttached();
+    await page.getByRole('button', { name: /^Sort/ }).focus();
+    const covered: Array<string> = [];
+    for (let stops = 0; stops < 24; stops++) {
+      await page.keyboard.press(tab);
+      await rendered(page);
+      const found = await page.evaluate(() => {
+        const el = document.activeElement!;
+        const box = el.getBoundingClientRect();
+        const seen = [0.1, 0.5, 0.9].some((y) =>
+          [0.1, 0.5, 0.9].some((x) =>
+            el.contains(
+              document.elementFromPoint(
+                box.x + box.width * x,
+                box.y + box.height * y
+              )
+            )
+          )
+        );
+        return seen ? null : (el.getAttribute('aria-label') ?? el.textContent);
+      });
+      if (found !== null) {
+        covered.push(found);
+      }
+    }
+    await expect(page.locator('.xp-card :focus')).toHaveCount(1);
+    expect(covered).toEqual([]);
+  });
+
   test('player keys stay out of what is being typed', async ({ page }) => {
     // With an episode loaded: without one the keys do nothing anywhere.
     await page.goto(hero.path);
