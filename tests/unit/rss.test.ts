@@ -135,6 +135,18 @@ describe('the feed', () => {
     );
   });
 
+  it.each([
+    '<rss><channel><title>Show</title><item><title>One</title></item><item><ti',
+    '<feed xmlns="http://www.w3.org/2005/Atom"><title>Show</title><entry>'
+  ])('refuses a feed that stops partway, which would drop episodes: %s', async (body) => {
+    fetchMock.mockImplementation(async () => new Response(body));
+    const { getAllEpisodes } = await loadRss();
+
+    await expect(getAllEpisodes(config)).rejects.toThrow(
+      /The feed https:\/\/feed\.example\/podcast\.xml stops partway/
+    );
+  });
+
   it('names the address of a web page given in place of a feed', async () => {
     fetchMock.mockImplementation(async () => new Response('<html><body>Hi</body></html>'));
     const { getAllEpisodes } = await loadRss();
