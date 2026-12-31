@@ -5,6 +5,10 @@
 
 /* Starpod's own ink and accents, tuned for one dark page. Aqua is kept for
    things you can act on; iris only ever glows. */
+/* Room for the settings' two bars to stay in view. A page at 400% zoom is
+   some 256px tall, and they would hold most of it. */
+@custom-variant tall (@media (min-height: 20rem));
+
 @theme {
   --color-night: oklch(13.5% 0.018 282);
   --color-deep: oklch(10.5% 0.015 282);
@@ -325,5 +329,13 @@
   .found > div:last-child,
   .subscribed {
     animation: none;
+  }
+}
+
+/* Whatever the browser scrolls to in the settings, such as a field that
+   takes focus, clears both bars. */
+:root:has([data-settings]) {
+  @variant tall {
+    scroll-padding-block: 5rem 8rem;
   }
 }

@@ -276,7 +276,7 @@ export default function Settings(props: SettingsProps) {
   const address = siteUrl.replace(/^https?:\/\//, '');
 
   return (
-    <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
+    <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2" data-settings>
       <div class="min-w-0">
         <div class="pt-4">
           <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
@@ -306,7 +306,7 @@ export default function Settings(props: SettingsProps) {
             </div>
           )}
         </div>
-        <div class="sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+        <div class="tall:sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
             <a
               href={`${base}#${kind}`}
@@ -451,7 +451,7 @@ export default function Settings(props: SettingsProps) {
         <DeleteSection showId={show.id} slug={show.slug} plan={props.plan} />
         </div>
 
-        <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
+        <div class="tall:sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar
             build={builds.build}
             updating={builds.updating}
