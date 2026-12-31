@@ -94,6 +94,7 @@ export function simulatedVercel({ dice, weather, pass }: World, episodesIn: (fee
       builds.length = 0;
       served = undefined;
     },
+    countVisits: async () => {},
     deploy: async (_project, files, _target, ref) => send(false, episodesIn(feedOf(files)), ref),
     takeOffline: (_project, ref) => send(true, 0, ref),
     findDeployment: async (_project, ref) => builds.find((b) => b.ref === ref) ?? null,

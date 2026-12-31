@@ -38,6 +38,11 @@ export interface Hosting {
     show: { slug: string; projectId: string | null; createdAt: Date },
     fence: () => Promise<void>
   ): Promise<void>;
+  /**
+   * Turns visit counting on for the project; on already is fine. The builds
+   * sent after it can count, if their pages load the counting script.
+   */
+  countVisits(projectId: string): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,

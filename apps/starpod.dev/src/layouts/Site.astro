@@ -2,6 +2,7 @@
 // The frame for the public pages: the landing page and the guides.
 import '../styles/global.css';
 
+import Insights from '../components/Insights.astro';
 import { jsonLd } from '../lib/json-ld';
 import { CONTACT, GITHUB } from '../lib/product';
 
@@ -43,6 +44,7 @@ const image = new URL('/media/og.png', Astro.site).href;
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script is:inline type="application/ld+json" set:html={jsonLd(schema)} />
     <slot name="head" />
+    <Insights />
   </head>
   <body class="overflow-x-clip">
     <a
