@@ -61,10 +61,19 @@ const productionUrls = () =>
     .filter((d) => d.target === 'production')
     .map((d) => d.siteUrl);
 
+/** Adds the TXT record that shows the domain is the show's. */
+const prove = async (page: Page, name: string) => {
+  expect((await page.request.post(`/api/dev/domains/${name}/prove`)).status()).toBe(204);
+  // Back on the tab, which checks at once instead of at the next poll.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+};
+
 const unique = () =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 test('connects a domain the show owns and moves the site to it', async ({ page, feedUrl }) => {
+  // Two rounds of DNS, each found by a check up to 10 seconds later.
+  test.setTimeout(60_000);
   await signIn(page, 'active', feedUrl);
   await expect(
     page.getByText(/Standard doesn’t include a domain/)
@@ -78,8 +87,16 @@ test('connects a domain the show owns and moves the site to it', async ({ page, 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
+  // First the record that shows the domain is theirs, and nothing else.
   const status = page.getByTestId('domain-status');
-  await expect(status).toHaveText('Waiting for your DNS…');
+  await expect(status).toHaveText('Waiting for your TXT record…');
+  await expect(page.getByText(/Step 1 of 2/)).toBeVisible();
+  await expect(page.getByText(/^starpod-verify=[0-9a-f]{40}$/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('76.76.21.21').filter({ visible: true })).toHaveCount(0);
+  await shot(page, '2-prove');
+  await prove(page, name);
+
+  await expect(status).toHaveText('Waiting for your DNS…', { timeout: 15_000 });
   const table = page.locator('table');
   if (width >= 640) {
     await expect(table.getByRole('row')).toHaveCount(3);
@@ -113,20 +130,30 @@ test('connects a domain the show owns and moves the site to it', async ({ page, 
 });
 
 test('names a stray record and the provider to fix it at', async ({ page, feedUrl }) => {
+  // Two rounds of DNS, each found by a check up to 10 seconds later.
+  test.setTimeout(60_000);
   await signIn(page, 'trial', feedUrl);
-  await page.getByLabel('Your domain').fill(`stray${unique()}.com`);
+  const stray = `stray${unique()}.com`;
+  await page.getByLabel('Your domain').fill(stray);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByTestId('domain-status')).toHaveText('Waiting for your TXT record…');
+  await prove(page, stray);
   await expect(page.getByTestId('domain-status')).toHaveText(
-    'Found an old record pointing elsewhere — remove it'
+    'Found an old record pointing elsewhere — remove it',
+    { timeout: 15_000 }
   );
   await shot(page, '4-stray-record');
   await page.getByRole('button', { name: 'Remove' }).click();
   await page.getByRole('button', { name: 'Yes, remove it' }).click();
 
-  await page.getByLabel('Your domain').fill(`cloudflare${unique()}.com`);
+  const proxied = `cloudflare${unique()}.com`;
+  await page.getByLabel('Your domain').fill(proxied);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByTestId('domain-status')).toHaveText('Waiting for your TXT record…');
+  await prove(page, proxied);
   await expect(page.getByTestId('domain-status')).toHaveText(
-    'Turn off Cloudflare’s proxy'
+    'Turn off Cloudflare’s proxy',
+    { timeout: 15_000 }
   );
   await expect(
     page.getByRole('link', { name: /How to add records at Cloudflare/ })

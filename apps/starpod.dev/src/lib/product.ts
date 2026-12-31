@@ -78,7 +78,7 @@ export const faqs = [
   },
   {
     q: 'My show is audio only. Is Starpod still for me?',
-    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
+    a: 'Yes. Video is optional. Audio episodes get the same player and search, and a transcript that follows along when your feed includes one.'
   },
   {
     q: 'Where do transcripts come from?',
@@ -86,7 +86,7 @@ export const faqs = [
   },
   {
     q: 'Can I use my own domain?',
-    a: 'Yes. Your site starts at yourshow.starpod.studio, and you can connect a domain you already own whenever you like. We set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
+    a: 'Yes. Your site starts at yourshow.starpod.studio, and you can connect a domain you already own whenever you like. You add a DNS record that shows it is yours, then the ones that point it at your site, and we set up HTTPS for you. You buy and renew the domain with your registrar, not through Starpod.'
   },
   {
     q: 'Can I try it before I pay?',

@@ -1,6 +1,6 @@
 // Everyone on the show, hosts first, each a link to their own page. The
 // order of current hosts is their order on the site.
-import { useId, useMemo, useState } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { type Person, personId } from '../../server/cast';
 import { castFileOf } from '../../server/site/cast-file';
@@ -71,7 +71,24 @@ export default function PeopleSection(props: {
   const isCurrent = (p: Person) => Boolean(p.hosting && p.hosting.until === undefined);
   const ordered = [...props.people.filter(isCurrent), ...props.people.filter((p) => !isCurrent(p))];
   const hosts = ordered.filter(isCurrent);
-  const move = (person: Person, by: number) =>
+
+  // Who was moved last, so that after the list redraws the same button keeps
+  // focus (or its neighbor, when the move disabled it) and the new place is
+  // said out loud.
+  const [moved, setMoved] = useState<{ id: string; by: number } | null>(null);
+  const [said, setSaid] = useState('');
+  const arrows = useRef(new Map<string, HTMLButtonElement | null>());
+  useEffect(() => {
+    if (!moved) return;
+    const at = hosts.findIndex((p) => p.id === moved.id);
+    if (at >= 0) setSaid(`${hosts[at].name || 'Unnamed'} moved to ${at + 1} of ${hosts.length}`);
+    const same = arrows.current.get(`${moved.id}:${moved.by}`);
+    (same && !same.disabled ? same : arrows.current.get(`${moved.id}:${-moved.by}`))?.focus();
+    setMoved(null);
+  }, [moved]);
+
+  const move = (person: Person, by: number) => {
+    setMoved({ id: person.id, by });
     props.update((d) => {
       const current = d.people.filter(isCurrent);
       const at = current.findIndex((p) => p.id === person.id);
@@ -82,6 +99,7 @@ export default function PeopleSection(props: {
         people: d.people.map((p) => (p.id === person.id ? swap : p.id === swap.id ? person : p))
       };
     });
+  };
 
   return (
     <Section
@@ -112,18 +130,20 @@ export default function PeopleSection(props: {
                 <span class="flex shrink-0 gap-1">
                   <button
                     type="button"
+                    ref={(el) => void arrows.current.set(`${person.id}:-1`, el)}
                     class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
                     disabled={hostIndex === 0}
-                    aria-label={`Move ${person.name} up`}
+                    aria-label={`Move ${person.name || 'Unnamed'} up`}
                     onClick={() => move(person, -1)}
                   >
                     Up
                   </button>
                   <button
                     type="button"
+                    ref={(el) => void arrows.current.set(`${person.id}:1`, el)}
                     class="rounded-full px-2 py-1 text-[13px] text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
                     disabled={hostIndex === hosts.length - 1}
-                    aria-label={`Move ${person.name} down`}
+                    aria-label={`Move ${person.name || 'Unnamed'} down`}
                     onClick={() => move(person, 1)}
                   >
                     Down
@@ -142,6 +162,9 @@ export default function PeopleSection(props: {
           props.open(`people/${id}`);
         }}
       />
+      <p role="status" class="sr-only">
+        {said}
+      </p>
     </Section>
   );
 }

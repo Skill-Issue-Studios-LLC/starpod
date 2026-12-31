@@ -78,6 +78,13 @@
       "when": 1798545565864,
       "tag": "0010_sites_without_an_account",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798578371814,
+      "tag": "0011_delete_show",
+      "breakpoints": true
     }
   ]
 }

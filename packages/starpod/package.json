@@ -57,6 +57,7 @@
     "html-to-text": "^9.0.5",
     "pagefind": "^1.6.0",
     "prop-for-that": "^0.7.12",
+    "sanitize-html": "^2.19.0",
     "schema-dts": "^1.1.5",
     "tailwindcss": "^4.3.0",
     "valibot": "^1.4.1"
@@ -69,6 +70,7 @@
   "devDependencies": {
     "@astrojs/preact": "^6.1.6",
     "@types/html-to-text": "^9.0.4",
+    "@types/sanitize-html": "^2.16.0",
     "astro": "7.4.14",
     "preact": "^10.29.2",
     "typescript": "^5.9.3"
