@@ -1,6 +1,7 @@
 import { Vercel } from '@vercel/sdk';
 
 import { CONTACT } from '../../lib/product';
+import { everyStep, type Count, type Share, type Span } from '../../lib/visits';
 import type { DnsRecord } from '../model';
 import type { Hosting } from './types';
 
@@ -133,6 +134,34 @@ export function vercelHosting(
     return { id, deployed: deployments.length > 0 };
   }
 
+  /**
+   * The project's production visits by one dimension, or null if counting
+   * was never turned on. The SDK has no method for this either.
+   */
+  async function visitsBy<K extends string>(
+    projectId: string,
+    { since, until }: Span,
+    by: K,
+    limit?: number
+  ): Promise<(Count & { [key in K | 'timestamp']?: string })[] | null> {
+    const query = new URLSearchParams({
+      projectId,
+      ...(teamId && { teamId }),
+      since: since.toISOString(),
+      until: until.toISOString(),
+      by,
+      ...(limit && { limit: String(limit) })
+    });
+    const response = await fetch(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (response.ok) return (await response.json()).data;
+    const { error } = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
+    if (error?.code === 'web_analytics_not_enabled') return null;
+    throw new Error(`Vercel answered ${response.status} (${error?.code}) to reading visits by ${by} for ${projectId}`);
+  }
+
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
@@ -195,6 +224,24 @@ export function vercelHosting(
         signal: AbortSignal.timeout(10_000)
       });
       if (!response.ok) throw new Error(`Vercel answered ${response.status} to turning on Web Analytics for ${projectId}`);
+    },
+
+    async visits(projectId, span) {
+      const shares = async (by: 'requestPath' | 'referrerHostname' | 'country', limit: number): Promise<Share[] | null> => {
+        const rows = await visitsBy(projectId, span, by, limit);
+        // Vercel adds up what is past the limit in a row called Others.
+        return rows && rows.map((row) => ({ name: row[by] ?? '', visitors: row.visitors })).filter(({ name }) => name !== 'Others');
+      };
+      const [steps, paths, referrers, countries] = await Promise.all([
+        visitsBy(projectId, span, span.by),
+        // As many as it gives, to find the episodes among them.
+        shares('requestPath', 100),
+        shares('referrerHostname', 5),
+        shares('country', 5)
+      ]);
+      if (!steps || !paths || !referrers || !countries) return null;
+      const counted = steps.map(({ timestamp = '', visitors, pageviews }) => ({ start: timestamp, visitors, pageviews }));
+      return { by: span.by, steps: everyStep(span, counted), paths, referrers, countries };
     },
 
     async deploy(projectId, files, target, ref) {

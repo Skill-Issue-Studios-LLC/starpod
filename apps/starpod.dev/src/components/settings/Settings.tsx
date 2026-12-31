@@ -27,6 +27,7 @@ import SharingSection from './SharingSection';
 import ShowSection from './ShowSection';
 import SponsorPage from './SponsorPage';
 import SponsorsSection from './SponsorsSection';
+import VisitorsSection from './VisitorsSection';
 import { CheckIcon, quietButton, Section, Spinner } from './ui';
 
 export type SettingsProps = {
@@ -70,6 +71,7 @@ const SECTIONS = [
   ['sponsors', 'Sponsors'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
+  ['visitors', 'Visitors'],
   ['contact', 'Contact form'],
   ['domain', 'Domain'],
   ['plan', 'Plan']
@@ -436,7 +438,8 @@ export default function Settings(props: SettingsProps) {
         <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
-        <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
+        <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} />
+        <VisitorsSection showId={show.id} episodes={props.episodes} draft={draft} published={published} update={setDraft} />
         <ContactSection showId={show.id} contact={props.contact} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}

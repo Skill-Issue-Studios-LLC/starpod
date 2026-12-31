@@ -4,7 +4,7 @@
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
-import { playable } from 'starpod/src/lib/episode-slugs.ts';
+import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { DEFAULT_ACCENT } from '../lib/looks';
@@ -47,6 +47,8 @@ export type FeedEpisode = {
   id: EpisodeId;
   title: string;
   number?: string;
+  /** Its page's address on the site: `/<slug>`. */
+  slug?: string;
   /** Milliseconds since the epoch; 0 when the feed gives no date. */
   published: number;
   /** The episode's own `<podcast:person>` tags. */
@@ -88,9 +90,12 @@ const Episodes = v.array(
  * left out, as Starpod leaves them off the site.
  */
 export function parseEpisodes(xml: string): FeedEpisode[] {
+  const { items } = parseStarpodFeed(xml);
+  const slugs = episodeSlugs(items);
   return v
-    .parse(Episodes, parseStarpodFeed(xml).items)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+    .parse(Episodes, items)
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }, index) => {
+      const slug = slugs[index];
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const files = playable(enclosures);
       const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
@@ -101,6 +106,7 @@ export function parseEpisodes(xml: string): FeedEpisode[] {
           id,
           title,
           ...(itunes_episode && { number: itunes_episode }),
+          ...(slug && { slug }),
           published: published || 0,
           people
         }

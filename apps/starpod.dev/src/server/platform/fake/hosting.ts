@@ -1,4 +1,5 @@
 import type { DnsRecord, Target } from '../../model';
+import { everyStep } from '../../../lib/visits';
 import { apexOf } from '../../../lib/domain-name';
 import type { Dns, Hosting, SiteFile } from '../types';
 import { readJson, updateJson } from './files';
@@ -14,6 +15,8 @@ type State = {
     { projectId: string; target: Target; createdAt: number; siteUrl?: string; offline?: true; ref?: string }
   >;
   domains: Record<string, { projectId: string; verified: boolean; redirectTo?: string }>;
+  /** Projects whose visits are counted. */
+  counting?: Record<string, true>;
   /** TXT records in public DNS, by full host name. */
   txt?: Record<string, string[]>;
 };
@@ -132,7 +135,38 @@ export function fakeHosting(siteUrl: string): Hosting {
       });
     },
 
-    async countVisits() {},
+    async countVisits(projectId) {
+      update((state) => ({ ...state, counting: { ...state.counting, [projectId]: true } }));
+    },
+    // Made-up visits, the same each time, to pages of the fixture show (tests/fixture-site).
+    async visits(projectId, span) {
+      if (!read().counting?.[projectId]) return null;
+      const scale = span.by === 'month' ? 30 : 1;
+      const steps = everyStep(span, []).map((step, i) => {
+        const visitors = (18 + ((i * 7) % 11) + ((i * i) % 13)) * scale;
+        return { ...step, visitors, pageviews: Math.round(visitors * 1.7) };
+      });
+      return {
+        by: span.by,
+        steps,
+        paths: [
+          { name: '/', visitors: 210 },
+          { name: '/color-bars-and-other-quiet-pictures', visitors: 64 },
+          { name: '/six-hundred-turns-of-talk', visitors: 41 },
+          { name: '/contact', visitors: 12 }
+        ],
+        referrers: [
+          { name: '', visitors: 240 },
+          { name: 'google.com', visitors: 58 },
+          { name: 'bsky.app', visitors: 23 }
+        ],
+        countries: [
+          { name: 'US', visitors: 190 },
+          { name: 'GB', visitors: 71 },
+          { name: '', visitors: 9 }
+        ]
+      };
+    },
 
     async deploy(projectId, files, target, ref) {
       const deploymentId = id('dpl');
