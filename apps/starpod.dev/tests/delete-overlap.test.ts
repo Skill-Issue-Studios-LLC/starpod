@@ -276,7 +276,7 @@ test('a deleted show leaves nothing behind and is paid for by nobody, and any ot
           const answer = await uploadPhoto({
             params: { id },
             request: { formData: async () => new Map([['photo', photo]]) },
-            locals: { signedIn: { user: { id: show.ownerId } } }
+            locals: { signedIn: { user: { id: show.ownerId, email: `${show.ownerId}@example.com` } } }
           } as unknown as APIContext);
           return answer.status;
         },
