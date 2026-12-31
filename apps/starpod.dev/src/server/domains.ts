@@ -565,7 +565,8 @@ export async function removeDomain(
  * Studio has no record of for it, such as one a request that stalled past
  * its lock attached after Remove, and puts back any recorded binding that
  * is missing, such as an apex's www twin a failed Remove could not restore.
- * A pending domain of a lapsed site isn't put back, as it would be a new
+ * A domain still waiting whose DNS is right by now goes live, and the site
+ * moves to it, so its owner needn't keep the page open. A pending domain of a lapsed site isn't put back, as it would be a new
  * address, and one that has not verified within UNVERIFIED_MS of being
  * connected is released, so nobody holds a name they can't point here.
  * Hourly, by the cron; it skips a show whose domain is being changed.
@@ -658,10 +659,11 @@ export async function reconcileDomains(
         restored.push(name);
         continue;
       }
-      // A kept address back on the project but still waiting: a repair that
-      // stopped after re-adding it never asked Vercel to verify it. Asked on
-      // every pass until it's live, whether or not anything was missing.
-      if (domain.state === 'awaiting_dns' && domain.kept && !domain.attaching) {
+      // Still waiting for its DNS, which may be right by now with nobody's
+      // page open to see it, or back on the project after a repair that
+      // stopped before asking. Asked on every pass until it's live. Asking
+      // can verify it, so a new address only for a show that may take one now.
+      if (domain.state === 'awaiting_dns' && (domain.kept || !(await barredFromNewDomains((await getShow(show.id)) ?? fresh)))) {
         await fence();
         const next = nextDomain(domain, await hostStatus(projectId, name));
         if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;
