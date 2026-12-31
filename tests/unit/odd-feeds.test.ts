@@ -93,8 +93,6 @@ const expectUsable = ({ show, episodes }: Site) => {
 const label = ({ where, name }: Tag) => `${where} ${name}`;
 const cases = (tags: Array<Tag>) => tags.map((tag) => [label(tag), tag] as const);
 
-const untitled = (tag: Tag) => label(tag) === 'item title';
-
 describe('a feed with one odd tag', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.UTC(2024, 5, 1), toFake: ['Date'] });
@@ -129,7 +127,7 @@ describe('a feed with one odd tag', () => {
     expect(await load(feedWith(tag, changed))).toEqual(await load(feedWith()));
   });
 
-  it.each(cases(TAGS.filter((tag) => !untitled(tag))))(
+  it.each(cases(TAGS))(
     'builds without it, and the same with it empty: %s',
     async (_, tag) => {
       const site = await load(feedWith(tag));
@@ -150,11 +148,11 @@ describe('a feed with one odd tag', () => {
     });
   });
 
-  it.fails.each([
-    ['without a title', ''],
-    ['with an empty title', '<title></title>']
-  ])('has a name for an episode %s, which Starpod does not support', async (_, changed) => {
-    const { episodes } = await load(feedWith(TAGS.find(untitled), changed));
-    expect(episodes[0]!.title).not.toBe('');
+  it('names an episode without a title by its <itunes:title>, else "Episode"', async () => {
+    const title = TAGS.find((tag) => label(tag) === 'item title');
+    const named = await load(feedWith(title, '<itunes:title>First &amp;amp; Last</itunes:title>'));
+    expect(named.episodes[0]).toMatchObject({ title: 'First & Last', episodeSlug: 'first-last' });
+    const unnamed = await load(feedWith(title));
+    expect(unnamed.episodes[0]).toMatchObject({ title: 'Episode', episodeSlug: 'episode' });
   });
 });

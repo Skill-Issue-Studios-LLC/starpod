@@ -157,7 +157,7 @@ describe("an item's text", () => {
   it('is empty or absent in an element with only attributes', () => {
     const item = itemOf('<title xml:lang="en"/><itunes:episode xml:lang="en"/><pubDate xml:lang="en"/>');
 
-    expect([item.title, item.itunes_episode, item.published]).toEqual(['', undefined, undefined]);
+    expect([item.title, item.itunes_episode, item.published]).toEqual(['Episode', undefined, undefined]);
   });
 
   it('keeps episode 0', () => {

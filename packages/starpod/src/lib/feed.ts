@@ -198,7 +198,12 @@ export function parseFeed(xml: string) {
         // A Media RSS group's title and description come first, as they
         // did in rss-to-json; then a summary with attributes, the
         // description, and last a plain summary.
-        title: textIn(group?.['media:title']) ?? text(item.title),
+        // RSS lets an item go without a title; its page still needs a name.
+        title:
+          textIn(group?.['media:title']) ??
+          textIn(item.title) ??
+          textIn(item['itunes:title']) ??
+          'Episode',
         description:
           textIn(group?.['media:description']) ??
           textIn(item.summary?.$text) ??
