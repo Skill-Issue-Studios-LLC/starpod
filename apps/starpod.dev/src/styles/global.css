@@ -51,6 +51,10 @@
       scroll-behavior: auto;
     }
   }
+  /* Big enough to click; the links themselves grow for a finger. */
+  footer a {
+    min-height: 1.5rem;
+  }
   ::selection {
     background: oklch(78.86% 0.125 223.67 / 0.35);
   }
@@ -110,14 +114,13 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  filter: blur(8px);
-  transition:
-    opacity 0.5s var(--ease-out-expo),
-    filter 0.6s var(--ease-out-expo);
+  transition: opacity 0s 0.25s;
 }
+/* The next clip fades in over the last, which stays whole beneath it. */
 .stage-clip[data-active] {
+  z-index: 1;
   opacity: 1;
-  filter: none;
+  transition: opacity 0.25s ease-out;
 }
 .feature {
   transition: color 0.4s var(--ease-out-expo);
@@ -252,6 +255,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stage-clip,
+  .stage-clip[data-active],
   .theme-shot,
   .feature {
     transition: none;

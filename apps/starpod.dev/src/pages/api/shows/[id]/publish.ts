@@ -4,9 +4,10 @@ import { CONTACT } from '../../../../lib/product';
 import { sameSettings } from '../../../../lib/same-settings';
 import { checkoutUrl } from '../../../../server/checkout';
 import { getShow } from '../../../../server/db/store';
-import { build, ownedShow, parseBody, problem } from '../../../../server/http';
+import { accountOf, build, ownedShow, parseBody, problem } from '../../../../server/http';
+import { underPublishCap } from '../../../../server/limits';
 import { ShowSettingsSchema } from '../../../../server/model';
-import { deploy } from '../../../../server/publish';
+import { deploy, OverLimit } from '../../../../server/publish';
 import { canGoLive } from '../../../../server/plan';
 
 export const prerender = false;
@@ -39,5 +40,12 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
       { status: 409 }
     );
   }
-  return build(() => deploy(show, settings));
+  return build(() =>
+    deploy(show, settings, undefined, {
+      check: async () => {
+        const verdict = await underPublishCap(accountOf(locals), show);
+        if (!verdict.ok) throw new OverLimit(verdict);
+      }
+    })
+  );
 };

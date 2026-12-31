@@ -5,7 +5,7 @@ import { expect, hydrated, signIn, test } from './fixture';
 const BILLING = '.data/fake-billing.json';
 type Billing = { sessions: Record<string, { event: { subscriptionId: string; changes: object[] }; successUrl: string }> };
 
-test('a paused show is told to resume, not to buy again, and comes back as it was', async ({ page, feedUrl }) => {
+test('a paused show is told to resume, not to buy again or delete, and comes back as it was', async ({ page, feedUrl }) => {
   test.setTimeout(120_000);
   const slug = `fixture-paused-${Date.now()}`;
   await signIn(page, `paused-${Date.now()}@example.com`);
@@ -36,7 +36,15 @@ test('a paused show is told to resume, not to buy again, and comes back as it wa
   await expect(page.locator('#plan')).toContainText('Your subscription is paused, so your site is offline.');
   await expect(page.getByText('Your site moves to it when you resume Standard.')).toBeVisible();
   await expect(page.getByText('when you start Standard')).toHaveCount(0);
+  const section = page.locator('#delete');
+  await expect(section).toContainText('Your subscription is paused, so it could start again. Cancel the subscription in the billing portal');
+  await expect(section.getByRole('button')).toHaveCount(0);
+  if (process.env.SHOTS) {
+    await section.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/paused-delete.png` });
+  }
 
   await deliver('subscribed');
   await expect(page.locator('#plan')).toContainText('Standard, $19 a month.');
+  await expect(section).not.toContainText('paused');
 });

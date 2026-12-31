@@ -232,8 +232,9 @@ export const DomainSchema = v.variant('state', [
     state: v.literal('awaiting_dns'),
     records: v.array(DnsRecordSchema),
     /**
-     * Set until the host has the domain: connecting stopped before it was
-     * attached. Connecting it again finishes the job.
+     * Set until the host has the domain. It gets it once the owner's TXT
+     * record is found (domain-proof.ts), so until then this only reserves
+     * the name. A row without it was attached already, and needs no proof.
      */
     attaching: v.optional(v.literal(true)),
     /**
