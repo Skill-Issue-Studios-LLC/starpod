@@ -183,6 +183,13 @@ test('one visitor may send five messages an hour, whichever shows they are to', 
   expect(sent).toHaveLength(limits.MESSAGES_PER_VISITOR_PER_HOUR + 1);
 });
 
+test('the many IPv6 addresses of one connection are one visitor', async () => {
+  await makeShow('show');
+  for (let n = 1; n <= limits.MESSAGES_PER_VISITOR_PER_HOUR; n++) expect((await send('show', { visitor: `2001:db8:1:2::${n}` })).status).toBe(200);
+  expect((await send('show', { visitor: '2001:db8:1:2:ffff::9' })).status).toBe(429);
+  expect((await send('show', { visitor: '2001:db8:1:3::1' })).status).toBe(200);
+});
+
 test('a flood from many addresses stops at the show’s cap for the day, and other shows still get theirs', async () => {
   // Not over midnight, when the count starts over.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-30T12:00:00.000Z') });
