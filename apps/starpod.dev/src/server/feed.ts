@@ -1,6 +1,7 @@
 // Reads a podcast's RSS feed at the boundary: Starpod's own reader parses the
 // XML, so the Studio and the site agree about a show, and a FeedSnapshot and
 // FeedEpisodes are the only shapes the rest of the app sees.
+import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
@@ -343,8 +344,26 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
   return read;
 }
 
-export const fetchEpisodes = (url: string): Promise<FeedEpisode[]> =>
-  readEpisodes(url).then((read) => read.episodes);
+/** How long a page waits for episodes it can do without. */
+const EPISODES_WAIT_MS = 3000;
+
+/**
+ * The feed's episodes for a page that works without them: none when the feed
+ * can't be read, or isn't yet after a few seconds. The read goes on, so
+ * loading the page again finds them.
+ */
+export async function episodesForPage(url: string): Promise<FeedEpisode[]> {
+  const read = readEpisodes(url).then(
+    ({ episodes }) => episodes,
+    () => []
+  );
+  waitUntil(read);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<FeedEpisode[]>((resolve) => {
+    timer = setTimeout(resolve, EPISODES_WAIT_MS, []);
+  });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
 
 /** How many episodes the feed held when it was read. */
 export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
