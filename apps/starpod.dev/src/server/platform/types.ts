@@ -170,6 +170,8 @@ export type ContactMessage = {
   /** The visitor's address, which a reply goes to. */
   replyTo: string;
   message: string;
+  /** The owner has a webhook, and it didn't take this message. */
+  webhookFailed?: boolean;
 };
 
 /** The same message is still being sent by an earlier request, so whether it arrives isn't known yet. */

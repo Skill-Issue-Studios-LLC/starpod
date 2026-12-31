@@ -1,5 +1,5 @@
 // A message from the contact form of a show's site, on its way to the show's
-// owner by email. Nothing of it is stored. The site only passes on what the
+// owner: by email, or to the webhook they chose. Nothing of it is stored. The site only passes on what the
 // form held, so every check is here, and every answer is worded here for the
 // visitor who reads it on the site. None of them may say who the owner is.
 import { createHash } from 'node:crypto';
@@ -9,16 +9,17 @@ import { CONTACT_LIMITS } from 'starpod/src/lib/contact.ts';
 import * as v from 'valibot';
 
 import { clientAt } from './agents';
-import { emailOf, getShow } from './db/store';
+import { postToWebhook, WebhookFailed } from './contact-webhook';
+import { contactWebhookOf, emailOf, getShow } from './db/store';
 import { isHouseAccount } from './house-account';
-import { canSendMessage } from './limits';
+import { canEmailMessage, canSendMessage, type Refusal } from './limits';
 import type { Plan, Show } from './model';
 import { canGoLive } from './plan';
 import { platform } from './platform';
-import { StillSending } from './platform/types';
+import { StillSending, type ContactMessage } from './platform/types';
 
-/** Less than the site waits for Studio (STUDIO_ANSWERS_MS in apps/hosted-site), with room for a cold start. */
-const MAILER_ANSWERS_MS = 10_000;
+/** For the webhook and the mailer together: less than the site waits for Studio (STUDIO_ANSWERS_MS in apps/hosted-site), with room for a cold start. */
+const DELIVERY_ANSWERS_MS = 10_000;
 
 /** What a site sends: the form's fields as typed, and the address its server saw the visitor at. */
 export const PassedOnSchema = v.object({
@@ -93,14 +94,44 @@ const UNCONFIRMED: ContactProblem = {
   status: 504,
   code: 'delivery_unconfirmed',
   message: 'Your message may not have been delivered',
-  hint: 'Delivery took too long to confirm. Send the same message again: it arrives once.'
+  hint: 'Delivery took too long to confirm. It may still arrive, so wait a few minutes before you send it again.'
 };
 
-/** Names the message by what it says and to whom, so one that is sent again after a lost answer arrives once. */
+/** Names the message by what it says and to whom, so one that is emailed again after a lost answer arrives once. */
 const idOf = (show: Show, { name, email, message }: Fields) =>
   createHash('sha256').update(JSON.stringify([show.id, show.ownerId, name, email, message])).digest('hex');
 
-/** Emails the message to the owner of the show with this id. Returns why not, if it wasn't sent. */
+const limited = (refusal: Refusal): ContactProblem => ({ status: 429, code: 'rate_limited', ...refusal });
+
+/**
+ * Sends the message to the owner's webhook if they have one. Without one, or
+ * if it doesn't take the message, emails it, within the caps on emails. A
+ * webhook that took it but answered too late means it arrives both ways.
+ */
+async function deliver(show: Show, owner: string, message: ContactMessage): Promise<ContactProblem | undefined> {
+  try {
+    const webhook = await contactWebhookOf(show.id, show.ownerId);
+    if (webhook) {
+      try {
+        await postToWebhook(webhook, message);
+        return undefined;
+      } catch (error) {
+        if (!(error instanceof WebhookFailed)) throw error;
+        console.error(`[contact] ${show.slug}'s webhook did not take a message, so it goes by email: ${error.message}`);
+      }
+    }
+    const verdict = await canEmailMessage(show.id);
+    if (!verdict.ok) return limited(verdict);
+    await platform.mailer.sendContactMessage(owner, webhook ? { ...message, webhookFailed: true } : message);
+    return undefined;
+  } catch (error) {
+    if (error instanceof StillSending) return UNCONFIRMED;
+    console.error(`[contact] could not pass a message on to the owner of ${show.slug}`, error);
+    return FAILED;
+  }
+}
+
+/** Passes the message on to the owner of the show with this id. Returns why not, if it wasn't sent. */
 export async function passOn(showId: string, { visitor, ...typed }: PassedOn): Promise<ContactProblem | undefined> {
   const fields = read(typed);
   if (isProblem(fields)) return fields;
@@ -112,24 +143,15 @@ export async function passOn(showId: string, { visitor, ...typed }: PassedOn): P
   if (!owner) return NOT_AVAILABLE;
 
   const verdict = await canSendMessage(show.id, clientAt(visitor));
-  if (!verdict.ok) return { status: 429, code: 'rate_limited', ...verdict };
+  if (!verdict.ok) return limited(verdict);
 
   const { email: replyTo, ...said } = fields;
-  const sending = platform.mailer
-    .sendContactMessage(owner, { id: idOf(show, fields), show: show.feed.title, replyTo, ...said })
-    .then(
-      () => undefined,
-      (error: unknown) => {
-        if (error instanceof StillSending) return UNCONFIRMED;
-        console.error(`[contact] could not email the owner of ${show.slug}`, error);
-        return FAILED;
-      }
-    );
+  const sending = deliver(show, owner, { id: idOf(show, fields), show: show.feed.title, replyTo, ...said });
   // The mailer's own retries go on after the visitor has an answer.
   waitUntil(sending);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<ContactProblem>((resolve) => {
-    timer = setTimeout(resolve, MAILER_ANSWERS_MS, UNCONFIRMED);
+    timer = setTimeout(resolve, DELIVERY_ANSWERS_MS, UNCONFIRMED);
   });
   return Promise.race([sending, late]).finally(() => clearTimeout(timer));
 }

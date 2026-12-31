@@ -12,6 +12,7 @@ import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import ContactSection, { type Contact } from './ContactSection';
 import DeleteSection from './DeleteSection';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
@@ -56,6 +57,7 @@ export type SettingsProps = {
   view: string;
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
+  contact: Contact;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -68,6 +70,7 @@ const SECTIONS = [
   ['sponsors', 'Sponsors'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
+  ['contact', 'Contact form'],
   ['domain', 'Domain'],
   ['plan', 'Plan']
 ] as const;
@@ -434,6 +437,7 @@ export default function Settings(props: SettingsProps) {
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
+        <ContactSection showId={show.id} contact={props.contact} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}
         </Section>

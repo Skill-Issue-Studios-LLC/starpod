@@ -235,7 +235,7 @@ export async function claimShow(token: string, ownerId: string, lock: string): P
           inArray(t.domain.showId, db.select({ id: t.show.id }).from(t.show).where(claimable))
         )
       ),
-    db.update(t.show).set({ ownerId, claimToken: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
+    db.update(t.show).set({ ownerId, claimToken: null, contactWebhook: null, createdBy: sql`coalesce(${t.show.createdBy}, ${t.show.ownerId})` }).where(claimable).returning()
   ]);
   return row && toShow(row);
 }
@@ -249,6 +249,28 @@ export async function ensureAccount({ id, name, email }: { id: string; name: str
 export async function emailOf(userId: string): Promise<string | undefined> {
   const row = await db.query.user.findFirst({ columns: { email: true }, where: eq(t.user.id, userId) });
   return row?.email;
+}
+
+/** The webhook that the show's contact form messages go to, if `ownerId`, who owns the show, chose one. */
+export async function contactWebhookOf(id: string, ownerId: string): Promise<string | undefined> {
+  const row = await db.query.show.findFirst({
+    columns: { contactWebhook: true },
+    where: and(presentShow(id), eq(t.show.ownerId, ownerId))
+  });
+  return row?.contactWebhook ?? undefined;
+}
+
+/** Saves it, or null for none, if `ownerId` still owns the show, and says whether it did. */
+export async function saveContactWebhook(id: string, ownerId: string, contactWebhook: string | null): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({ contactWebhook })
+    .where(and(presentShow(id), eq(t.show.ownerId, ownerId)))
+    .catch(() => {
+      // The database's own error repeats the address, which is a secret.
+      throw new Error('Could not save the contact form’s webhook.');
+    });
+  return result.rowsAffected > 0;
 }
 
 /** Who made the show; recorded by the time it first changes hands. */
@@ -924,7 +946,7 @@ export async function emptyDeletedShow(id: string): Promise<void> {
       .where(and(inArray(t.deployment.showId, db.select({ id: t.show.id }).from(t.show).where(deleted)), isNull(t.deployment.countedFor))),
     db
       .update(t.show)
-      .set({ feed: NO_FEED, draft: NO_SETTINGS, published: null, publication: null })
+      .set({ feed: NO_FEED, draft: NO_SETTINGS, published: null, publication: null, contactWebhook: null })
       .where(deleted)
   ]);
 }

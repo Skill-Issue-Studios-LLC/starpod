@@ -29,7 +29,8 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
         </li>
         <li>
           <strong>Your shows</strong>: the feed address you paste, what we read from that feed, your settings, the photos
-          and logos you upload, and the domains you connect.
+          and logos you upload, and the domains you connect, and the webhook you
+          choose for your contact form, if any.
         </li>
         <li>
           <strong>Sites an AI assistant makes.</strong> When an assistant or tool builds a site for a show through our
@@ -38,7 +39,8 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
         </li>
         <li>
           <strong>Messages to a show.</strong> When you write to a show through the contact form on a site we host, we email
-          your name, email address and message to the show's owner, who can reply to you. We don't keep the message in our
+          your name, email address and message to the show's owner, who can reply to you. An owner can have us send messages
+          to a service of theirs instead, such as Discord or Slack. We don't keep the message in our
           database. To limit how many messages one person sends, we store a keyed hash of your IP address, not the address.
         </li>
       </ul>

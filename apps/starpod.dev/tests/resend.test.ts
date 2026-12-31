@@ -124,6 +124,17 @@ test('a visitor’s message is plain text that answers to the visitor, with all 
   expect(theirs).toBe(message.message);
 });
 
+test('a message the owner’s webhook didn’t take says so, above the visitor’s words', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const message = { id: 'abc', show: 'The Show', name: 'Lee', replyTo: 'lee@example.com', message: 'Hi' };
+  await mailer.sendContactMessage('host@example.com', message);
+  await mailer.sendContactMessage('host@example.com', { ...message, webhookFailed: true });
+  const texts = fetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).text as string);
+  expect(texts[0]).not.toMatch(/webhook|\n{3}/);
+  expect(texts[1].split('----------')[0]).toContain('Your webhook didn’t take this message');
+});
+
 test('a mistake on our side fails at once instead of retrying', async () => {
   const fetch = vi.fn().mockResolvedValue(respond(422, { statusCode: 422, name: 'invalid_from_address', message: 'bad from' }));
   vi.stubGlobal('fetch', fetch);

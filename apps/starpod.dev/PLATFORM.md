@@ -482,7 +482,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `NOT_LIVE_YET` placeholder, which carries its own noindex.
 - **Contact forms.** What a site's contact form is sent goes to the show's
   owner by email, at the address they sign in with, with Reply-To set to the
-  visitor. Nothing of it is stored. The template's own
+  visitor, or to a webhook they chose in settings (`contact-webhook.ts`):
+  Discord and Slack in their own words, anything else as
+  `{ show, name, email, message }`. A webhook is saved only once it has taken a
+  test message. It is a secret, so it has its own column
+  (`show.contact_webhook`) instead of a place in the settings, which builds
+  hold; a claim clears it, and no log or error names it. It is posted to under
+  the same rules as a feed is read (`public-fetch.ts`), with no redirects. One
+  that doesn't take a message in 4 seconds is passed over, and the message is
+  emailed with a line that says so. If it took the message all the same, the
+  owner has it twice. Nothing of a message is stored. The template's own
   `src/pages/api/contact.ts` takes the place of the starpod package's
   `/api/contact`, which needs a Discord webhook: Astro puts a project's routes
   before an integration's. It warns that a later version will refuse the
@@ -501,14 +510,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   whose plan is paused or has ended, or one that is deleted. No answer says who
   the owner is. The site sends the address it saw the visitor at (`x-real-ip`,
   which Vercel sets), and `limits.ts` counts it as a keyed hash: 5 messages an
-  hour for one visitor over all shows, 10 a day for one show, 50 a day in all.
-  The daily counts start over at midnight UTC, as Resend's do. Its free plan
+  hour for one visitor over all shows and 30 for one show. Webhooks cost
+  nothing, so that is all for them; emails also stop at 10 a day for one show
+  and 50 a day in all. The daily counts start over at midnight UTC, as Resend's do. Its free plan
   sends 100 emails a day, sign-in links included, so half are kept for those:
   raise the caps with the plan. Studio
-  gives the mailer 10 seconds, the site gives Studio 15 and the form gives the
+  gives the webhook and the mailer 10 seconds together, the site gives Studio 15 and the form gives the
   site 25. If Resend takes longer, the visitor hears that the message may not
   have arrived while it is still being sent. The same message sent again within
-  24 hours, as long as Resend keeps an idempotency key, arrives once.
+  24 hours, as long as Resend keeps an idempotency key, is emailed once. A
+  webhook has no such key, so it may get that message twice.
   Nothing rebuilds sites for a new template. A live one gets this form when its
   owner presses Publish or Update from feed, on the hourly pass after a new
   episode or a change of address, or when it comes back from being offline.
@@ -583,6 +594,7 @@ site on the right (desktop and phone):
 | Domain | connect your own | a TXT record that shows it is theirs, then records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
 | Search & sharing | share card preview, analytics | the actual card a link unfurls to |
+| Contact form | a webhook instead of email | tested before it is saved; applies without publishing |
 
 Edits autosave to the draft. One bar says what changed and publishes it;
 deploy progress shows in the bar.

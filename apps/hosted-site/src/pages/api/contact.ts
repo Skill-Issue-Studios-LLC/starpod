@@ -62,7 +62,7 @@ export const POST: APIRoute = async ({ request }) => {
         504,
         'delivery_unconfirmed',
         'Your message may not have been delivered',
-        'Delivery took too long to confirm. Send the same message again: it arrives once.'
+        'Delivery took too long to confirm. It may still arrive, so wait a few minutes before you send it again.'
       );
     }
     console.error('[contact] Studio could not be reached', error);
