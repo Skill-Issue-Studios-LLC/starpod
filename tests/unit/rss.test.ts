@@ -333,6 +333,19 @@ describe('the feed', () => {
       expect(episodes[1].content).toBe('Summary notes');
     });
 
+    it("describes an episode in its notes' words, without the addresses of links and images", async () => {
+      const episodes = await episodesOf(
+        item('links', (xml) =>
+          xml.replace(
+            'Notes',
+            '<![CDATA[<img src="https://show.example/a.png">Una from <a href="https://css.example/">The CSS Podcast</a> &amp; Chuck.]]>'
+          )
+        )
+      );
+
+      expect(episodes[1].description).toBe('Una from The CSS Podcast & Chuck.');
+    });
+
     it('keeps an item whose pubDate does not parse', async () => {
       const episodes = await episodesOf(
         item('undated', (xml) =>

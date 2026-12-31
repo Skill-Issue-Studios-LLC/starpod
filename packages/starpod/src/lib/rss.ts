@@ -144,6 +144,14 @@ function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
   );
 }
 
+// A card or a search result has no room for a link's address after its text.
+const WORDS_ONLY = {
+  selectors: [
+    { selector: 'a', options: { ignoreHref: true } },
+    { selector: 'img', format: 'skip' }
+  ]
+};
+
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
 function toSeconds(duration: string): number {
   const seconds = duration
@@ -286,7 +294,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             id: guid ?? audioEnclosure.url,
             title,
             content: episodeContent,
-            description: truncate(htmlToText(description), 260),
+            description: truncate(htmlToText(description, WORDS_ONLY), 260),
             duration: itunes_duration,
             episodeImage: itunes_image?.href,
             episodeNumber: episodeNumber({ itunes_episode, itunes_episodeType }),
