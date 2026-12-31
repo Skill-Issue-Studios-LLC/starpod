@@ -89,7 +89,8 @@ function javaRunner(jar) {
   const local = process.env.JAVA ?? 'java';
   const version = spawnSync(local, ['-version'], { encoding: 'utf8' });
   if (version.status === 0 && Number(/version "(\d+)/.exec(version.stderr)?.[1]) >= 11) {
-    return (dir, args) => ({ command: local, args: ['-Xmx1500m', '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', ...args], cwd: dir });
+    // TLC unpacks its own modules into the temp folder and deletes them, so checks that run at once can't share one.
+    return (dir, args) => ({ command: local, args: [`-Djava.io.tmpdir=${dir}`, '-Xmx1500m', '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', ...args], cwd: dir });
   }
   if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0) {
     return (dir, args) => ({
