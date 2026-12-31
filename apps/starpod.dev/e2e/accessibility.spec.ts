@@ -205,40 +205,6 @@ test.describe('the app', () => {
     expect(await sky.evaluate((el) => getComputedStyle(el).outlineWidth)).not.toBe('0px');
   });
 
-  test('the domain section keeps focus through its question, and its records pass axe', async ({ page, feedUrl }) => {
-    test.setTimeout(180_000);
-    await createShow(page, feedUrl, `a11y-domain-${Date.now()}@example.com`);
-    const name = `a11y${Date.now().toString(36)}.fm`;
-    const status = page.getByTestId('domain-status');
-    await page.getByLabel('Your domain').fill(name);
-    await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(status).toHaveText('Waiting for your TXT record\u2026');
-    expect(await violations(page), 'the record that shows the domain is theirs').toEqual([]);
-
-    // Once that record is found, the ones that point the domain here.
-    expect((await page.request.post(`/api/dev/domains/${name}/prove`)).status()).toBe(204);
-    await expect(status).toHaveText('Waiting for your DNS\u2026', { timeout: 30_000 });
-    expect(await violations(page), 'the records to add').toEqual([]);
-
-    // Remove is replaced by the question it asks, so focus goes to it.
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(page.getByRole('group', { name: 'Confirm removal' })).toBeFocused();
-    await page.getByRole('button', { name: 'Keep it' }).click();
-    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
-
-    // Removing it for real lands on what takes its place, each time.
-    const connect = page.getByRole('heading', { name: 'Connect a domain you own' });
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await page.getByRole('button', { name: 'Yes, remove it' }).click();
-    await expect(connect).toBeFocused();
-
-    await page.getByLabel('Your domain').fill(`again${Date.now().toString(36)}.fm`);
-    await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await page.getByRole('button', { name: 'Yes, remove it' }).click();
-    await expect(connect).toBeFocused();
-  });
-
   // 1280 by 900, and WCAG's size for reflow: 1280 by 1024 at 400% zoom.
   for (const [width, height] of [[1280, 900], [320, 256]] as const) {
     test(`nothing that takes focus in the settings is under a bar, at ${width} by ${height}`, async ({ page, feedUrl }) => {
@@ -274,4 +240,38 @@ test.describe('the app', () => {
       expect(await covered('Shift+Tab', 'nav[aria-label="Settings sections"] a')).toEqual([]);
     });
   }
+
+  test('the domain section keeps focus through its question, and its records pass axe', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-domain-${Date.now()}@example.com`);
+    const name = `a11y${Date.now().toString(36)}.fm`;
+    const status = page.getByTestId('domain-status');
+    await page.getByLabel('Your domain').fill(name);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(status).toHaveText('Waiting for your TXT record\u2026');
+    expect(await violations(page), 'the record that shows the domain is theirs').toEqual([]);
+
+    // Once that record is found, the ones that point the domain here.
+    expect((await page.request.post(`/api/dev/domains/${name}/prove`)).status()).toBe(204);
+    await expect(status).toHaveText('Waiting for your DNS\u2026', { timeout: 30_000 });
+    expect(await violations(page), 'the records to add').toEqual([]);
+
+    // Remove is replaced by the question it asks, so focus goes to it.
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Confirm removal' })).toBeFocused();
+    await page.getByRole('button', { name: 'Keep it' }).click();
+    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+
+    // Removing it for real lands on what takes its place, each time.
+    const connect = page.getByRole('heading', { name: 'Connect a domain you own' });
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, remove it' }).click();
+    await expect(connect).toBeFocused();
+
+    await page.getByLabel('Your domain').fill(`again${Date.now().toString(36)}.fm`);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, remove it' }).click();
+    await expect(connect).toBeFocused();
+  });
 });
