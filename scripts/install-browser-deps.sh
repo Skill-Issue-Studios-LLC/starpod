@@ -7,6 +7,7 @@
 # too long is stopped, and the next one uses Ubuntu's own servers. apt keeps
 # what it has downloaded.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
 browser=$1
 seconds=${TRY_SECONDS:-150}
