@@ -23,20 +23,26 @@ export interface Hosting {
   /**
    * Gets or creates the show's project, public, with `<slug>.<SITES_DOMAIN>`.
    * A new project's placeholder goes to production only if `mayDeploy`
-   * still says yes just before it is sent.
+   * still says yes just before it is sent. Throws if the project by that
+   * name can't be the show's, such as one from before the show.
    */
-  ensureProject(slug: string, mayDeploy: () => Promise<boolean>): Promise<string>;
+  ensureProject(show: { slug: string; createdAt: Date }, mayDeploy: () => Promise<boolean>): Promise<string>;
   /**
    * Deletes the show's project with its builds and domains: `projectId`, or
-   * the one ensureProject made for `slug` and never answered for. One already
-   * gone is fine. Throws if the project by that name can't be the show's,
-   * such as one linked to a repository or made before the show, or if
-   * `fence`, called right before the deletion, does.
+   * the one ensureProject made for `slug` and never answered for. One
+   * already gone is fine. Throws if it can't be the show's, if it was found
+   * by its name and its newest deployment isn't Studio's, or if `fence`,
+   * called right before the deletion, does.
    */
   deleteProject(
     show: { slug: string; projectId: string | null; createdAt: Date },
     fence: () => Promise<void>
   ): Promise<void>;
+  /**
+   * Turns visit counting on for the project; on already is fine. The builds
+   * sent after it can count, if their pages load the counting script.
+   */
+  countVisits(projectId: string): Promise<void>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,
@@ -57,7 +63,7 @@ export interface Hosting {
   productionDeployment(
     projectId: string
   ): Promise<{ id: string; state: 'building' | 'ready' | 'failed' } | null>;
-  /** Sends production a page saying the site is offline, tagged with `ref` as `deploy` does; earlier builds stay. */
+  /** Sends production a page saying the site is offline, tagged with `ref` as `deploy` does. */
   takeOffline(projectId: string, ref: string): Promise<{ id: string }>;
   /** Adds the domain; with `redirectTo`, it 308-redirects there instead of serving. */
   addDomain(projectId: string, name: string, redirectTo?: string): Promise<void>;
@@ -130,6 +136,8 @@ export interface Billing {
    * bought the subscription doesn't show whose customer record it is on.
    */
   portalUrl(subscriptionId: string, email: string, returnUrl: string): Promise<string | null>;
+  /** All the show's subscriptions that bill, or can start to again, whoever bought them. */
+  openSubscriptions(showId: string): Promise<string[]>;
   /** These subscriptions as they stand now. Throws if one can't be read. */
   readSubscriptions(ids: string[]): Promise<HeldSubscription[]>;
   /** Ends the subscription now, without charging again. */
@@ -160,6 +168,10 @@ export interface Mailer {
 
 export interface Storage {
   putImage(name: string, data: Uint8Array, contentType: string): Promise<string>;
+  /** The URLs of the pictures whose name starts with `prefix`. */
+  listImages(prefix: string): Promise<string[]>;
+  /** Deletes the pictures at these URLs; ones already gone are fine. */
+  deleteImages(urls: string[]): Promise<void>;
 }
 
 /** A show as Apple Podcasts lists it. */

@@ -133,3 +133,84 @@ test('a preview the host turned down isn’t brought back once it was deleted', 
   await expect(publish.deployPreview(show, settings, reserved)).rejects.toThrow('bad files');
   expect(await rows('refused')).toEqual(['pending:refused building']);
 });
+
+/** A rebuild of `id` that is published just after the next request has read the show. */
+async function publishedMeanwhile(id: string, serves: string) {
+  const { id: pending } = await lostAnswer(id);
+  const rebuild = { ...publishes, siteUrl: await publish.siteUrl((await store.getShow(id))!) };
+  await store.recordSubmitted(id, pending, { state: 'building', id: `dpl_${id}`, target: 'production', startedAt: new Date().toISOString(), publishes: rebuild });
+  vi.spyOn(platform.hosting, 'deploymentStatus').mockResolvedValue({ state: 'ready', url: 'https://x.example' });
+  vi.spyOn(platform.hosting, 'productionDeployment').mockResolvedValue({ id: serves, state: 'ready' });
+  vi.spyOn(await import('../src/server/feed'), 'readEpisodes').mockResolvedValue({ episodes: [], fingerprint: publishes.fingerprint } as never);
+  const { getShow } = store;
+  vi.spyOn(store, 'getShow').mockImplementationOnce(async (showId) => {
+    const show = await getShow(showId);
+    await publish.refreshDeployment(`dpl_${id}`);
+    return show;
+  });
+  return vi.spyOn(platform.hosting, 'deploy').mockResolvedValue({ id: `dpl_${id}_again`, url: '' });
+}
+
+test('a rebuild published while the hourly pass looks at the show isn’t sent again', async () => {
+  const send = await publishedMeanwhile('twice', 'dpl_twice');
+  expect(await publish.redeployIfStale('twice', publishes.fingerprint)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('a rebuild published while a billing event looks at the show isn’t sent again', async () => {
+  const send = await publishedMeanwhile('billed', 'dpl_billed');
+  await publish.syncWithPlan('billed');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('but it is sent when production serves something else', async () => {
+  const send = await publishedMeanwhile('replaced', 'dpl_untracked');
+  expect(await publish.redeployIfStale('replaced', publishes.fingerprint)).toMatchObject({ id: 'dpl_replaced_again' });
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('and Update from feed always builds: an edited episode keeps the feed’s fingerprint', async () => {
+  const send = await publishedMeanwhile('edited', 'dpl_edited');
+  expect(await publish.rebuildPublished((await store.getShow('edited'))!)).toMatchObject({ id: 'dpl_edited_again' });
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('or when the feed has a newer episode than the one published meanwhile', async () => {
+  const send = await publishedMeanwhile('newer', 'dpl_newer');
+  const read = vi.mocked((await import('../src/server/feed')).readEpisodes);
+  read.mockResolvedValue({ episodes: [], fingerprint: 'g:3' } as never);
+  expect(await publish.redeployIfStale('newer', publishes.fingerprint)).toMatchObject({ id: 'dpl_newer_again', publishes: { fingerprint: 'g:3' } });
+  expect(send).toHaveBeenCalledOnce();
+  expect(read, 'the feed is read again').toHaveBeenCalledWith(settings.rssFeed, 0);
+});
+
+test('or, for a billing event, when the address has changed since', async () => {
+  const send = await publishedMeanwhile('moved', 'dpl_moved');
+  // The rebuild published meanwhile was for the address before this one.
+  vi.spyOn(store, 'domainsOf').mockResolvedValue([
+    { name: 'moved.example.com', domain: { state: 'live' }, since: new Date() }
+  ] as never);
+  await publish.syncWithPlan('moved');
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('the hourly pass builds the feed as it is now, not one read minutes ago', async () => {
+  const send = await publishedMeanwhile('cached', 'dpl_cached');
+  const feed = await import('../src/server/feed');
+  vi.mocked(feed.readEpisodes).mockRestore();
+  let items = 0;
+  const publishEpisode = () => (items += 1);
+  vi.stubGlobal('fetch', async () => {
+    const episodes = Array.from({ length: items }, (_, i) => `<item><guid>ep-${items - i}</guid><title>Episode ${items - i}</title><enclosure url="https://example.com/${items - i}.mp3" type="audio/mpeg" length="1"/></item>`);
+    return new Response(`<rss version="2.0"><channel><title>F</title>${episodes.join('')}</channel></rss>`);
+  });
+  publishEpisode();
+  const { fingerprint: older } = await feed.readEpisodes(settings.rssFeed, 0);
+  publishEpisode();
+  expect((await feed.readEpisodes(settings.rssFeed)).fingerprint, 'the older read is still cached').toBe(older);
+  const { fingerprint: newer } = await feed.fetchFeed(settings.rssFeed);
+  expect(newer).not.toBe(older);
+  expect(await publish.redeployIfStale('cached', newer)).toMatchObject({ publishes: { fingerprint: newer } });
+  expect(send).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+});

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { list } from '@vercel/blob';
 
 import { cleanUp } from './cleanup';
 import { staging } from './env';
@@ -65,7 +66,7 @@ const serves = (address: string, content: string) =>
     )
     .toBe(true);
 
-test('a show is previewed, claimed, paid for, published on its domain, and ended', async ({
+test('a show is previewed, claimed, paid for, published on its domain, ended, and deleted', async ({
   page: builder,
   browser,
   baseURL
@@ -153,14 +154,41 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   const apex = staging.env('STAGING_DOMAIN');
   const label = tag('show');
   const domain = `${label}.${apex}`;
-  const recordId = await test.step('a domain connects once its DNS record is made', async () => {
+  const recordIds = await test.step('a domain connects once its DNS records are made', async () => {
     await host.getByLabel('Your domain').fill(domain);
     await host.getByRole('button', { name: 'Connect', exact: true }).click();
     const status = host.getByTestId('domain-status');
     await expect(status).toBeVisible({ timeout: 60_000 });
 
-    // The record Vercel recommends for this subdomain, made where its DNS lives.
     const client = vercel();
+    // Vercel may answer an accepted create with no uid: found by its name
+    // then, paging back through the zone (`until` = the page's `next`).
+    const idOf = async (uid: string | undefined, name: string, type: string) => {
+      let id = uid;
+      let until: string | undefined;
+      while (!id) {
+        const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100', until });
+        if (typeof page !== 'object') break;
+        id = page.records.find((r) => r.name === name && r.type === type)?.id;
+        const next = 'pagination' in page ? page.pagination.next : null;
+        if (next === null) break;
+        until = String(next);
+      }
+      expect(id, `the ${type} record made for the domain is found`).toBeTruthy();
+      return id!;
+    };
+
+    // First the TXT record that shows the domain is theirs.
+    const shown = host.getByText(/^starpod-verify=/).filter({ visible: true });
+    const proof = await client.dns.createRecord({
+      domain: apex,
+      teamId: teamId(),
+      requestBody: { name: `_starpod.${label}`, type: 'TXT', value: (await shown.innerText()).trim(), ttl: 60 }
+    });
+    await expect(status).toHaveText('Waiting for your DNS…', { timeout: 10 * 60_000 });
+    const proofId = await idOf(proof.uid, `_starpod.${label}`, 'TXT');
+
+    // The record Vercel recommends for this subdomain, made where its DNS lives.
     const config = await client.domains.getDomainConfig({ domain, projectIdOrName: projectName, teamId: teamId() });
     const [cname] = [...config.recommendedCNAME].sort((a, b) => a.rank - b.rank);
     expect(cname?.value, 'Vercel recommends a CNAME').toBeTruthy();
@@ -171,20 +199,7 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
     });
     await expect(status).toHaveText('Connected — goes live when you start Standard', { timeout: 10 * 60_000 });
 
-    // Vercel may answer an accepted create with no uid: found by its name
-    // then, paging back through the zone (`until` = the page's `next`).
-    let id = record.uid;
-    let until: string | undefined;
-    while (!id) {
-      const page = await client.dns.getRecords({ domain: apex, teamId: teamId(), limit: '100', until });
-      if (typeof page !== 'object') break;
-      id = page.records.find((r) => r.name === label && r.type === 'CNAME')?.id;
-      const next = 'pagination' in page ? page.pagination.next : null;
-      if (next === null) break;
-      until = String(next);
-    }
-    expect(id, 'the record made for the domain is found').toBeTruthy();
-    return id!;
+    return [await idOf(record.uid, label, 'CNAME'), proofId];
   });
 
   const free = `https://${slug}.${staging.env('SITES_DOMAIN')}`;
@@ -298,13 +313,44 @@ test('a show is previewed, claimed, paid for, published on its domain, and ended
   });
 
   await test.step('the domain is removed', async () => {
-    // The record goes before Studio lets the name go: removed while the show
+    // The records go before Studio lets the name go: removed while the show
     // still claims it, nothing can claim the name and inherit its routing.
-    await vercel().dns.removeRecord({ domain: apex, recordId, teamId: teamId() });
+    for (const recordId of recordIds) await vercel().dns.removeRecord({ domain: apex, recordId, teamId: teamId() });
     await hydrated(host);
     await host.getByRole('button', { name: 'Remove', exact: true }).click();
     await host.getByRole('button', { name: 'Yes, remove it' }).click();
     await expect(host.getByRole('heading', { name: 'Connect a domain you own' })).toBeVisible();
+  });
+
+  await test.step('the host deletes it, and its project and photo are gone', async () => {
+    const photos = async () =>
+      (await list({ prefix: `photos/people/${showId}/`, token: staging.env('BLOB_READ_WRITE_TOKEN') })).blobs.length;
+    const project = (name: string) =>
+      vercel()
+        .projects.getProject({ idOrName: name, teamId: teamId() })
+        .then(
+          () => 200,
+          (error: { statusCode?: number }) => error.statusCode
+        );
+    expect(await photos()).toBe(1);
+    expect(await project(projectName)).toBe(200);
+
+    await host.goto(`/app/${slug}`);
+    await hydrated(host);
+    const section = host.locator('#delete');
+    await section.getByRole('button', { name: 'Delete this show…' }).click();
+    await section.getByLabel(`Type ${slug} to delete this show for good.`).fill(slug);
+    await section.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(host).toHaveURL(/\/app\?deleted$/, { timeout: 60_000 });
+    await expect(host.getByRole('status')).toContainText('Your show is deleted.');
+
+    // The request did it all: no hourly pass runs here.
+    expect(await project(projectName)).toBe(404);
+    expect(await photos()).toBe(0);
+    expect((await host.goto(`/app/${slug}`))?.status()).toBe(404);
+    // The host's other show is untouched, and still paid for.
+    expect(await project(`starpod-${second.slug}`)).toBe(200);
+    expect(await storedPlan(second.slug)).toMatchObject({ state: 'active', subscriptionId: second.subscriptionId });
   });
   await context.close();
 });
