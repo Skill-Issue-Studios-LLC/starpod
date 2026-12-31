@@ -26,5 +26,7 @@ export const ALL: APIRoute = async ({ request, url }) => {
     return Response.json({ jsonrpc: '2.0', error: { code: -32600, message: sent.message } }, { status: sent.status });
   }
   const { mcpHandler } = await import('../server/mcp');
-  return mcpHandler(url.origin).fetch(new Request(request, { body: sent || null }));
+  // Not a copy of `request`: its body is read, and a copy that puts nothing in its place throws.
+  const { method, headers, signal } = request;
+  return mcpHandler(url.origin).fetch(new Request(request.url, { method, headers, signal, body: sent || null }));
 };
