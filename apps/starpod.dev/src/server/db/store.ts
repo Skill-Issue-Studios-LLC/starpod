@@ -2,6 +2,7 @@
 // column plus a JSON payload and come out parsed, so callers only ever hold
 // the types in ../model.
 import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, min, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import * as v from 'valibot';
 
 import { expiryCutoff, HOUSE_ACCOUNT } from '../house-account';
@@ -385,6 +386,8 @@ export type CreationCaps = {
   perHour: number;
   /** Agent sites nobody has claimed, whenever they were made. */
   unclaimed: number;
+  /** One client's share once half of `perHour`, or of `unclaimed`, is used. */
+  busy: { perClientHour: number; perClientUnclaimed: number };
   hourAgo: Date;
   dayAgo: Date;
 };
@@ -393,6 +396,16 @@ export type CreationCaps = {
 const unclaimedSites = (houseId: string) =>
   sql`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId}
     and ${t.show.planState} = 'trial' and ${t.show.claimToken} is not null)`;
+
+/** The ones this client made. */
+const unclaimedSitesOf = (houseId: string, client: string) =>
+  sql`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId} and ${t.show.creationClient} = ${client}
+    and ${t.show.planState} = 'trial' and ${t.show.claimToken} is not null)`;
+
+/** Sites every caller with no account created since `since`. */
+const sitesSince = (houseId: string, since: Date) =>
+  sql`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId}
+    and ${t.show.createdAt} >= ${since.getTime()})`;
 
 /**
  * Creates a site with no account behind it, its claim link already out, if every cap in
@@ -418,8 +431,11 @@ export async function createShowWithoutAccount(
     where ${unclaimedSites(show.ownerId)} < ${caps.unclaimed}
       and ${mine(caps.hourAgo)} < ${caps.perClientHour}
       and ${mine(caps.dayAgo)} < ${caps.perClientDay}
-      and (select count(*) from ${t.show} where ${t.show.createdBy} = ${show.ownerId}
-        and ${t.show.createdAt} >= ${caps.hourAgo.getTime()}) < ${caps.perHour}
+      and ${sitesSince(show.ownerId, caps.hourAgo)} < ${caps.perHour}
+      and (${sitesSince(show.ownerId, caps.hourAgo)} * 2 < ${caps.perHour}
+        or ${mine(caps.hourAgo)} < ${caps.busy.perClientHour})
+      and (${unclaimedSites(show.ownerId)} * 2 < ${caps.unclaimed}
+        or ${unclaimedSitesOf(show.ownerId, client)} < ${caps.busy.perClientUnclaimed})
     on conflict do nothing`);
   return result.rowsAffected > 0;
 }
@@ -430,23 +446,25 @@ export async function showByCreationKey(key: string): Promise<Show | undefined> 
   return row && toShow(row);
 }
 
+export type CreationCounts = { unclaimed: number; clientUnclaimed: number; clientHour: number; clientDay: number; hour: number };
+
 /** What those caps count now, for a refusal that says which one was reached. */
 export async function siteCountsForClient(
   houseId: string,
   client: string,
   { hourAgo, dayAgo }: Pick<CreationCaps, 'hourAgo' | 'dayAgo'>
-): Promise<{ unclaimed: number; clientHour: number; clientDay: number; hour: number }> {
+): Promise<CreationCounts> {
   const mine = (since: Date) => and(eq(t.show.creationClient, client), gte(t.show.createdAt, since));
   const [row] = await db
     .select({
       unclaimed: unclaimedSites(houseId).mapWith(Number),
+      clientUnclaimed: unclaimedSitesOf(houseId, client).mapWith(Number),
       clientHour: sql<number>`(select count(*) from ${t.show} where ${mine(hourAgo)})`.mapWith(Number),
       clientDay: sql<number>`(select count(*) from ${t.show} where ${mine(dayAgo)})`.mapWith(Number),
-      hour: sql<number>`(select count(*) from ${t.show} where ${t.show.createdBy} = ${houseId}
-        and ${t.show.createdAt} >= ${hourAgo.getTime()})`.mapWith(Number)
+      hour: sitesSince(houseId, hourAgo).mapWith(Number)
     })
     .from(sql`(select 1)`);
-  return row ?? { unclaimed: 0, clientHour: 0, clientDay: 0, hour: 0 };
+  return row ?? { unclaimed: 0, clientUnclaimed: 0, clientHour: 0, clientDay: 0, hour: 0 };
 }
 
 /** A site the house account still holds, as the expiry pass reads it. */
@@ -527,13 +545,17 @@ const isPreview = sql`json_extract(${t.deployment.payload}, '$.target') = 'previ
  * Which counted previews: an account's, one show's of those, or everyone's.
  * `exceptFor` leaves one account out of everyone's, so the house account's builds
  * don't use up what signed-in people may build (see ../limits.ts).
+ * `rebuilds` leaves out each show's first preview.
  */
-type Counted = { countedFor?: string; exceptFor?: string; showId?: string; since: Date };
-const counted = ({ countedFor, exceptFor, showId, since }: Counted) =>
+type Counted = { countedFor?: string; exceptFor?: string; showId?: string; rebuilds?: boolean; since: Date };
+const earlier = alias(t.deployment, 'earlier');
+const isRebuild = sql`exists (select 1 from ${t.deployment} as "earlier" where ${earlier.showId} = ${t.deployment.showId} and ${earlier.countedFor} is not null and (${earlier.createdAt}, "earlier".rowid) < (${t.deployment.createdAt}, ${t.deployment}.rowid))`;
+const counted = ({ countedFor, exceptFor, showId, rebuilds, since }: Counted) =>
   and(
     countedFor === undefined ? isNotNull(t.deployment.countedFor) : eq(t.deployment.countedFor, countedFor),
     exceptFor === undefined ? undefined : ne(t.deployment.countedFor, exceptFor),
     showId === undefined ? undefined : eq(t.deployment.showId, showId),
+    rebuilds ? isRebuild : undefined,
     gte(t.deployment.createdAt, since)
   );
 

@@ -97,12 +97,18 @@ export const LOOKUPS_PER_CLIENT_PER_HOUR = 60;
 export const LOOKUPS_PER_HOUR = 600;
 /** Sites every such caller together may create an hour: the circuit breaker. */
 export const SITES_WITHOUT_ACCOUNT_PER_HOUR = 20;
+/** Sites one client address may create an hour once half of that hour's are gone, so a few addresses can't use up everyone's. */
+export const SITES_PER_CLIENT_PER_HOUR_WHEN_BUSY = 2;
 /** Sites nobody has claimed, at once. Each holds an address and a hosting project until it expires. */
 export const UNCLAIMED_SITES = 200;
+/** Unclaimed sites one client address may hold and still create another, once half of those are taken. */
+export const UNCLAIMED_SITES_PER_CLIENT_WHEN_BUSY = 10;
 /** Preview builds of one unclaimed site a day. */
 export const PREVIEWS_PER_UNCLAIMED_SITE_PER_DAY = 20;
 /** Preview builds every such caller together may start an hour. */
 export const BUILDS_WITHOUT_ACCOUNT_PER_HOUR = 60;
+/** How many of those are kept for a site's first preview: one for every site that may be created in the hour. */
+export const BUILDS_KEPT_FOR_FIRST_PREVIEWS = SITES_WITHOUT_ACCOUNT_PER_HOUR;
 /** Questions to Apple an hour for every such caller together: their own budget, not an account's. */
 export const APPLE_ASKS_WITHOUT_ACCOUNT_PER_HOUR = 60;
 /** Questions to Apple a minute for every such caller together. */
