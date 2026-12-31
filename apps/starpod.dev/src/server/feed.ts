@@ -25,9 +25,15 @@ const stripHtml = (html: string) =>
  */
 const inFingerprint = (id: string) => (id && Math.abs(Number(id)) < 1e15 ? String(Number(id)) : id);
 
+type Parsed = ReturnType<typeof parseStarpodFeed>;
+
 /** Parses feed XML. Throws when it is not an RSS feed with a channel title. */
-export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId'> {
-  const { format, title, description, image, author, people, items } = parseStarpodFeed(xml);
+export const parseFeed = (xml: string, url: string): Omit<FeedSnapshot, 'appleId'> => showIn(parseStarpodFeed(xml), url);
+
+function showIn(
+  { format, title, description, image, author, people, items }: Parsed,
+  url: string
+): Omit<FeedSnapshot, 'appleId'> {
   if (format !== 'rss' || !title) throw new Error('Not an RSS feed with a channel title.');
   const [latest] = items;
   return {
@@ -87,9 +93,11 @@ const Episodes = v.array(
  * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
  * left out, as Starpod leaves them off the site.
  */
-export function parseEpisodes(xml: string): FeedEpisode[] {
+export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
+
+function episodesIn({ items }: Parsed): FeedEpisode[] {
   return v
-    .parse(Episodes, parseStarpodFeed(xml).items)
+    .parse(Episodes, items)
     .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const files = playable(enclosures);
@@ -175,18 +183,20 @@ async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: 
 
 /** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
 export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
-  snapshotOf((await getText(url)).body, url);
+  snapshotOf((await getText(url)).body, url).feed;
+
+/** A feed as Starpod's reader gave it, for a caller that reads the episodes too, and the show in it. */
+type Snapshot = { parsed: Parsed; feed: Omit<FeedSnapshot, 'appleId'> };
 
 /**
- * The feed at `url`, or the podcast feed the web page there links to, with
- * its XML for a caller that reads the episodes too. A FeedError says what is
- * there when neither is a feed.
+ * The feed at `url`, or the podcast feed the web page there links to. A
+ * FeedError says what is there when neither is a feed.
  */
-async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; feed: Omit<FeedSnapshot, 'appleId'> }> {
+async function readFeed(url: string, maxBytes: number): Promise<Snapshot> {
   const { body, at } = await getText(url, maxBytes);
   const links = feedLinks(body, at);
   try {
-    return { xml: body, feed: snapshotOf(body, url) };
+    return snapshotOf(body, url);
   } catch (error) {
     if (!links.length && !isPage(body)) throw error;
   }
@@ -194,7 +204,7 @@ async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; f
     try {
       const { body: xml } = await getText(link, maxBytes);
       // A blog's posts or comments are a feed too, with at most pictures.
-      if (hasMedia(xml)) return { xml, feed: snapshotOf(xml, link) };
+      if (hasMedia(xml)) return snapshotOf(xml, link);
     } catch {
       // Try the next one.
     }
@@ -238,8 +248,8 @@ const webUrl = (value: string | undefined) =>
  * is sent back and cached is bounded whatever the feed holds.
  */
 export async function peekFeed(url: string, most: number): Promise<Peek> {
-  const { xml, feed } = await readFeed(url, PEEK_MAX_BYTES);
-  const episodes = parseEpisodes(xml);
+  const { parsed, feed } = await readFeed(url, PEEK_MAX_BYTES);
+  const episodes = episodesIn(parsed);
   const artwork = webUrl(feed.artwork);
   return {
     url: feed.url,
@@ -287,9 +297,10 @@ export function feedLinks(html: string, pageUrl: string): string[] {
 }
 
 /** The feed in `body`, or a FeedError saying what is there instead. */
-function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
+function snapshotOf(body: string, url: string): Snapshot {
   try {
-    return parseFeed(body, url);
+    const parsed = parseStarpodFeed(body);
+    return { parsed, feed: showIn(parsed, url) };
   } catch {
     throw new FeedError(
       isPage(body)
@@ -317,8 +328,8 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
   const read = getText(url)
     .then(({ body: xml }) => {
       // First: it says in words what is wrong with a page that is no feed.
-      const { fingerprint } = snapshotOf(xml, url);
-      return { episodes: parseEpisodes(xml), fingerprint };
+      const { parsed, feed } = snapshotOf(xml, url);
+      return { episodes: episodesIn(parsed), fingerprint: feed.fingerprint };
     });
   read.catch(() => {
     if (episodeLists.get(url)?.read === read) episodeLists.delete(url);
