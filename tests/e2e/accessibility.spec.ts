@@ -215,6 +215,53 @@ test.describe('a playing episode', () => {
   });
 });
 
+test.describe('the now-playing card', () => {
+  /** Plays the video episode, and opens the card from the dock's title. */
+  async function openCard(page: Page) {
+    await page.goto(hero.path);
+    await page
+      .locator('.stage')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .first()
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+    await page.locator('.island-name').click();
+    const card = page.getByRole('dialog', { name: /^Now playing/ });
+    await expect(card).toBeVisible();
+    await expect(card).not.toHaveAttribute('data-moving');
+    return card;
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`passes axe, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const card = await openCard(page);
+      // Covers included: they carry an episode's number, so it is in their name.
+      await expect(card.getByRole('button', { name: /^Ep 69\b/ })).toBeVisible();
+      const { violations } = await scan(page);
+      expect(await report(page, violations)).toEqual([]);
+    });
+  }
+
+  // 1280 by 1024 at 400% zoom: wider than it is tall, as a phone on its side
+  // is, with none of its width.
+  test('fits its width at 400% zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    const card = await openCard(page);
+    const cutOff = await card.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('.island-name, .scrubber, button')]
+        .filter((part) => part.checkVisibility({ visibilityProperty: true }))
+        .filter((part) => !part.closest('.island-queue'))
+        .filter((part) => {
+          const box = part.getBoundingClientRect();
+          return box.left < 0 || box.right > innerWidth;
+        })
+        .map((part) => part.getAttribute('aria-label') ?? part.textContent)
+    );
+    expect(cutOff).toEqual([]);
+  });
+});
+
 test.describe('names say what is on screen', () => {
   test('a live transcript line is named by the words it holds', async ({
     page
