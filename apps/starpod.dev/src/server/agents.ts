@@ -61,9 +61,10 @@ export const expiresAt = (createdAt: Date) => new Date(createdAt.getTime() + UNC
  * reads, so a client cannot claim another's address. Off Vercel there is
  * none, and every caller shares one bucket.
  */
-export function clientOf(request: Request): string {
-  return keyed(`ip\n${networkOf(ipAddress(request) ?? 'unknown')}`);
-}
+export const clientOf = (request: Request): string => clientAt(ipAddress(request));
+
+/** The same for an address already read, such as the one a show's site saw a visitor at. */
+export const clientAt = (ip: string | null | undefined): string => keyed(`ip\n${networkOf(ip ?? 'unknown')}`);
 
 /** The address, or for IPv6 the /64 it is in: one connection is given all of those. */
 export function networkOf(address: string): string {

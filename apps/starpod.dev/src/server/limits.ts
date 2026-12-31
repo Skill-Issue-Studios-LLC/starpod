@@ -117,6 +117,18 @@ export const APPLE_ASKS_BY_VISITORS_PER_HOUR = 200;
 /** Questions to Apple a minute for every signed-out visitor together. */
 export const APPLE_ASKS_BY_VISITORS_PER_MINUTE = 10;
 
+// Messages through the contact forms of shows' sites (contact.ts). Each one is
+// an email to the show's owner, sent from the account that sends sign-in links.
+// Resend's free plan sends 100 emails a day in all, so these may use half of
+// them: a flood of messages must not stop anyone signing in. Raise both daily
+// caps with the plan.
+/** Messages one visitor may send an hour, to every show together. */
+export const MESSAGES_PER_VISITOR_PER_HOUR = 5;
+/** Messages one show's owner may be emailed a day, whoever they are from. */
+export const EMAILED_MESSAGES_PER_SHOW_PER_DAY = 10;
+/** Messages emailed a day for every show together: the circuit breaker. */
+export const EMAILED_MESSAGES_PER_DAY = 50;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -377,6 +389,29 @@ export async function canAskApple(account: Account, now = Date.now()): Promise<V
         message: `Too many searches just now. Try again ${inAbout(wait)}, or paste your show’s RSS feed address.`,
         retryAfterSeconds: wait
       };
+    }
+  }
+  return OK;
+}
+
+/** Until the UTC day ends, which is when Resend's own daily count starts over. */
+const restOfDay = (now: number) => DAY_MS - (now % DAY_MS);
+
+/**
+ * Counts one message from `client` to the show's owner, and says whether it
+ * may be emailed. Narrowest first, so one visitor's flood doesn't use up the
+ * show's, nor one show's everybody's.
+ */
+export async function canSendMessage(showId: string, client: string, now = Date.now()): Promise<Verdict> {
+  for (const { key, windowMs, max, reached } of [
+    { key: `contact:from:${client}`, windowMs: HOUR_MS, max: MESSAGES_PER_VISITOR_PER_HOUR, reached: 'You’ve sent a lot of messages in the last hour.' },
+    { key: `contact:to:${showId}`, windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_SHOW_PER_DAY, reached: 'This show has had a lot of messages today.' },
+    { key: 'contact', windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_DAY, reached: 'We’ve passed on a lot of messages today.' }
+  ]) {
+    const { count, endsAt } = await countUse(key, windowMs, now);
+    if (count > max) {
+      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
+      return { ok: false, message: `${reached} Try again ${inAbout(wait)}.`, retryAfterSeconds: wait };
     }
   }
   return OK;
