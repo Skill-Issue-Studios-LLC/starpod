@@ -279,6 +279,20 @@ test.describe('the app', () => {
     await expect(contact.getByRole('status')).toContainText('We email messages to');
     await expect(webhook).toBeFocused();
 
+    // An owner who has gone on to something else is left there.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/contact-webhook', async (route) => {
+      await held;
+      await route.fulfill(refusal);
+    }, { times: 1 });
+    await webhook.fill(url);
+    await contact.getByRole('button', { name: 'Test and use it' }).press('Enter');
+    await page.getByLabel('Your domain').focus();
+    answer();
+    await expect(webhook).toHaveAccessibleDescription('It broke.');
+    await expect(page.getByLabel('Your domain')).toBeFocused();
+
     // The claim link: made, it is a field to copy from; withdrawn, the offer is back.
     const plan = page.locator('#plan');
     await plan.getByRole('button', { name: 'Create link' }).press('Enter');

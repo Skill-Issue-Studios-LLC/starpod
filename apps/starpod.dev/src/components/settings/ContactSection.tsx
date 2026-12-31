@@ -5,7 +5,7 @@ import { useRef, useState } from 'preact/hooks';
 
 import { errorOf } from '../../lib/api-error';
 import { WEBHOOK_NAMES, webhookKind } from '../../lib/webhook';
-import { Button, Field, inputClass, quietButton, Section } from './ui';
+import { Button, Field, focusIsFree, inputClass, quietButton, Section } from './ui';
 
 /** The server gives the webhook 4 seconds, and does little else. */
 const ANSWERS_MS = 20_000;
@@ -26,6 +26,7 @@ export default function ContactSection({ showId, contact }: { showId: string; co
   const field = useRef<HTMLInputElement>(null);
 
   const save = async (url: string | null) => {
+    const pressed = document.activeElement;
     setBusy(url === null ? 'removing' : 'testing');
     setProblem(null);
     const response = await fetch(`/api/shows/${encodeURIComponent(showId)}/contact-webhook`, {
@@ -43,7 +44,7 @@ export default function ContactSection({ showId, contact }: { showId: string; co
     }
     setBusy(null);
     // Refused, its note says why; saved, the button pressed may be gone.
-    field.current?.focus();
+    if (focusIsFree(pressed)) field.current?.focus();
   };
 
   return (

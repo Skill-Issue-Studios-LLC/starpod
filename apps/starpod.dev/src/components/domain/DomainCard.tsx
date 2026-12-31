@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { goesLive } from '../../lib/product';
-import { Button } from '../settings/ui';
+import { Button, focusIsFree } from '../settings/ui';
 import { ApiError, isGone, type DomainsApi, type DomainView } from './api';
 import RecordsTable from './RecordsTable';
 import StatusLine from './StatusLine';
@@ -101,7 +101,7 @@ export default function DomainCard({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (connected) heading.current?.focus();
+    if (connected && focusIsFree()) heading.current?.focus();
   }, []);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);

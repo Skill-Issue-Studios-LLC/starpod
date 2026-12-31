@@ -4,7 +4,7 @@ import CopyButton from '../domain/CopyButton';
 import { errorOf } from '../../lib/api-error';
 import { CONTACT } from '../../lib/product';
 import type { Plan } from '../../server/model';
-import { Button, inputClass, quietButton, Section, textButton } from './ui';
+import { Button, focusIsFree, inputClass, quietButton, Section, textButton } from './ui';
 
 const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
@@ -59,7 +59,7 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
   useEffect(() => {
     if (had.current === (url !== null)) return;
     had.current = url !== null;
-    (link.current ?? create.current)?.focus();
+    if (focusIsFree()) (link.current ?? create.current)?.focus();
   }, [url]);
   const endpoint = `/api/shows/${encodeURIComponent(props.showId)}/claim`;
 
