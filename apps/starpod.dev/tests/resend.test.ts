@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { resendMailer } from '../src/server/platform/resend-mailer';
+import { StillSending } from '../src/server/platform/types';
 
 const mailer = resendMailer('re_test', 'Starpod <signin@mail.starpod.studio>');
 const respond = (status: number, body: object) =>
@@ -83,6 +84,21 @@ test('a notice Resend already took, in other words, counts as sent', async () =>
   await mailer.sendRebuildFailing('host@example.com', { id: 'show/3/stale', show: 'The Show', offline: false, settingsUrl: 'https://starpod.studio/app/show' });
 
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+const inFlight = { statusCode: 409, name: 'concurrent_idempotent_requests', message: 'still in progress' };
+const fromLee = { id: 'abc', show: 'The Show', name: 'Lee', replyTo: 'lee@example.com', message: 'Hi' };
+
+test('a message Resend is still sending for an earlier request is asked about again', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(respond(409, inFlight)).mockResolvedValueOnce(respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  await mailer.sendContactMessage('host@example.com', fromLee);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('one it goes on sending has not failed', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => respond(409, inFlight)));
+  await expect(mailer.sendContactMessage('host@example.com', fromLee)).rejects.toBeInstanceOf(StillSending);
 });
 
 test('a visitor’s message is plain text that answers to the visitor, with all of it below the line that says it is theirs', async () => {

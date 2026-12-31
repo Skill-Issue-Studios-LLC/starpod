@@ -172,11 +172,14 @@ export type ContactMessage = {
   message: string;
 };
 
+/** The same message is still being sent by an earlier request, so whether it arrives isn't known yet. */
+export class StillSending extends Error {}
+
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
   /** The show's site isn't updating. */
   sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
-  /** Passes a visitor's message on to the show's owner, at `email`. */
+  /** Passes a visitor's message on to the show's owner, at `email`. Throws StillSending if an earlier try is under way. */
   sendContactMessage(email: string, message: ContactMessage): Promise<void>;
 }
 

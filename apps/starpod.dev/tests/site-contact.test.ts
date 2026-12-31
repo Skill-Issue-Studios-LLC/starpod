@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { hue, type Plan } from '../src/server/model';
-import type { ContactMessage } from '../src/server/platform/types';
+import { StillSending, type ContactMessage } from '../src/server/platform/types';
 
 const background: Promise<unknown>[] = [];
 vi.mock('@vercel/functions', async (original) => ({
@@ -184,6 +184,8 @@ test('one visitor may send five messages an hour, whichever shows they are to', 
 });
 
 test('a flood from many addresses stops at the show’s cap for the day, and other shows still get theirs', async () => {
+  // Not over midnight, when the count starts over.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-30T12:00:00.000Z') });
   await makeShow('show');
   await makeShow('other');
   for (let n = 0; n < limits.EMAILED_MESSAGES_PER_SHOW_PER_DAY + 3; n++) await send('show', { visitor: `198.51.100.${n}` });
@@ -216,6 +218,14 @@ test('when the mailer fails, the visitor hears that it wasn’t delivered', asyn
   });
   expect(await send('show')).toMatchObject({ status: 502, error: { code: 'delivery_failed' } });
   expect(log).toHaveBeenCalledOnce();
+});
+
+test('sent again while the first is still on its way, the visitor doesn’t hear that it failed', async () => {
+  await makeShow('show');
+  mailerDoes(async () => {
+    throw new StillSending('Resend: still in progress');
+  });
+  expect(await send('show')).toMatchObject({ status: 504, error: { code: 'delivery_unconfirmed' } });
 });
 
 test('when the mailer is slow, the visitor has an answer in ten seconds, the email still goes, and sending again is the same message', async () => {

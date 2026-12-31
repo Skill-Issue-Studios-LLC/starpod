@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 
 import { CONTACT } from '../../lib/product';
-import type { Mailer } from './types';
+import { StillSending, type Mailer } from './types';
 
 const ATTEMPTS = 3;
 const ATTEMPT_MS = 20_000;
@@ -24,7 +24,9 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       if (!error) return;
       // Resend took a message under this key, with other words: that one is on its way.
       if (error.name === 'invalid_idempotent_request') return;
-      if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
+      const stillSending = error.name === 'concurrent_idempotent_requests';
+      if (stillSending && attempt === ATTEMPTS) throw new StillSending(`Resend: ${error.message}`);
+      if (attempt === ATTEMPTS || !(stillSending || isTransient(error.statusCode))) {
         throw new Error(`Resend: ${error.message}`);
       }
       const retryAfter = Number(headers?.['retry-after']);

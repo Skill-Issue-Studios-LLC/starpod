@@ -15,6 +15,7 @@ import { canSendMessage } from './limits';
 import type { Plan, Show } from './model';
 import { canGoLive } from './plan';
 import { platform } from './platform';
+import { StillSending } from './platform/types';
 
 /** Less than the site waits for Studio (STUDIO_ANSWERS_MS in apps/hosted-site), with room for a cold start. */
 const MAILER_ANSWERS_MS = 10_000;
@@ -119,6 +120,7 @@ export async function passOn(showId: string, { visitor, ...typed }: PassedOn): P
     .then(
       () => undefined,
       (error: unknown) => {
+        if (error instanceof StillSending) return UNCONFIRMED;
         console.error(`[contact] could not email the owner of ${show.slug}`, error);
         return FAILED;
       }
