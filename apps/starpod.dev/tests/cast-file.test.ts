@@ -50,7 +50,7 @@ test('attributes, numbers and odd media tags in one episode do not cost the show
     <item><guid>t</guid><title>Soon</title><itunes:episodeType xml:lang="en">Trailer</itunes:episodeType></item>
   </channel></rss>`;
   expect(parseEpisodes(xml)).toEqual([
-    { id: 'b', title: '', published: 0, people: [] },
+    { id: 'b', title: 'Episode', published: 0, people: [] },
     { id: 'a', title: 'Old', number: '0', published: 1704067200000, people: [] }
   ]);
 });
