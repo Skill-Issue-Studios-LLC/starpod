@@ -962,6 +962,21 @@ async function hourly() {
   return (await GET({ request } as unknown as APIContext)) as Response;
 }
 
+test('a subscription that can’t be revoked doesn’t leave the show’s others charging', async () => {
+  const show = await makeShow('twopaid');
+  await store.markDeleted(show.id, show.ownerId);
+  const open = vi.spyOn(platform.billing, 'openSubscriptions').mockResolvedValue(['sub_stuck', 'sub_other']);
+  const revoke = vi.spyOn(platform.billing, 'revokeSubscription').mockImplementation(async (id) => {
+    if (id === 'sub_stuck') throw new Error('Polar is down');
+  });
+  await expect(deletion.deleteShow(show.id)).rejects.toThrow('not all gone');
+  expect(revoke).toHaveBeenCalledWith('sub_other');
+  // Kept, so that the next pass tries the stuck one again.
+  expect(await store.deletedShows(show.id)).toHaveLength(1);
+  open.mockRestore();
+  revoke.mockRestore();
+});
+
 test('the hourly pass finishes a deletion', async () => {
   const show = await fullShow('hourly');
   vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValueOnce(new Error('down'));
