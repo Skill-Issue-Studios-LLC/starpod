@@ -238,4 +238,40 @@ test.describe('the app', () => {
     await page.getByRole('button', { name: 'Yes, remove it' }).click();
     await expect(connect).toBeFocused();
   });
+
+  // 1280 by 900, and WCAG's size for reflow: 1280 by 1024 at 400% zoom.
+  for (const [width, height] of [[1280, 900], [320, 256]] as const) {
+    test(`nothing that takes focus in the settings is under a bar, at ${width} by ${height}`, async ({ page, feedUrl }) => {
+      test.setTimeout(180_000);
+      await createShow(page, feedUrl, `a11y-covered-${Date.now()}@example.com`);
+      await page.setViewportSize({ width, height });
+      /** Tabs from the top bar to the publish bar, or back, and lists what cannot be seen at all. */
+      const covered = async (key: 'Tab' | 'Shift+Tab', until: string) => {
+        const found: string[] = [];
+        for (let stops = 0; stops < 100; stops++) {
+          await page.keyboard.press(key);
+          const at = await page.evaluate((end) => {
+            const el = document.activeElement!;
+            // A radio drawn by its label is seen by its label.
+            const shown = el.closest('label') ?? el;
+            const box = shown.getBoundingClientRect();
+            // A grid of points over the control: one that reaches it is enough.
+            const seen = [0.1, 0.3, 0.5, 0.7, 0.9].some((y) =>
+              [0.1, 0.5, 0.9].some((x) => {
+                const hit = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y);
+                return hit !== null && (shown.contains(hit) || hit.contains(shown));
+              })
+            );
+            return { name: el.getAttribute('aria-label') || el.textContent || el.id, seen, done: el.matches(end) };
+          }, until);
+          if (at.done) return found;
+          if (!at.seen) found.push(at.name || 'unnamed');
+        }
+        throw new Error(`Never reached ${until}`);
+      };
+      await page.getByRole('link', { name: 'Show', exact: true }).focus();
+      expect(await covered('Tab', '.publish-bar button')).toEqual([]);
+      expect(await covered('Shift+Tab', 'nav[aria-label="Settings sections"] a')).toEqual([]);
+    });
+  }
 });
