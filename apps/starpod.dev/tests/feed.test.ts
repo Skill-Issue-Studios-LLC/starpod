@@ -187,3 +187,11 @@ test('the images are the show’s, then each episode’s and its people’s, new
     'https://a.example/1.jpg'
   ]);
 });
+
+test('a feed that names thousands of hosts makes a draft in no time', { timeout: 60_000 }, () => {
+  const people = Array.from({ length: 20_000 }, () => ({ name: 'Ada', role: 'host' }));
+  const start = performance.now();
+  const draft = draftFromFeed({ url: fixtureUrl, title: 'Crowd', description: '', people, fingerprint: '1:1' });
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(draft.people).toHaveLength(50);
+});

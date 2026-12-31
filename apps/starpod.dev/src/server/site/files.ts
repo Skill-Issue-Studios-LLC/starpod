@@ -24,15 +24,16 @@ const template = Object.entries(
 
 /**
  * Every file of a show's site: the template, starpod.json, cast.json (each
- * episode's people and sponsors) and theme.css. `images` are the feed's, which
+ * episode's people and sponsors), contact.json and theme.css. `images` are the feed's, which
  * the site's build stores with it, along with people's photos
  * (stored-images.mjs). Sponsors' logos stay the URLs storage gave them.
  * `url` is where the site is served: its live domain, else
  * `https://<slug>.<SITES_DOMAIN>`. `dashboard` is the origin whose preview
- * iframe may restyle the site.
+ * iframe may restyle the site, and where the site sends what its contact
+ * form is given. `contactToken` (contact-token.ts) says there which show it is.
  */
 export function siteFiles(
-  show: { url: string; dashboard?: string },
+  show: { url: string; dashboard?: string; contactToken: string },
   settings: ShowSettings,
   episodes: readonly FeedEpisode[],
   images: readonly string[] = []
@@ -51,9 +52,10 @@ export function siteFiles(
     twitter: web(twitter),
     website: web(website)
   }));
+  const dashboard = show.dashboard ?? 'https://starpod.studio';
   const site = {
     url: show.url,
-    dashboard: show.dashboard ?? 'https://starpod.studio',
+    dashboard,
     analytics,
     // In the order the build stores them: the hosts are on every page.
     images: [...new Set([...images.slice(0, 1), ...people.flatMap(({ photo }) => web(photo) ?? []), ...images])],
@@ -67,6 +69,8 @@ export function siteFiles(
     { file: 'public-fetch.ts', data: publicFetch },
     { file: 'starpod.json', data: `${JSON.stringify(site, null, 2)}\n` },
     { file: 'cast.json', data: `${JSON.stringify(cast)}\n` },
+    // Not in starpod.json, whose config reaches the browser: this token must not.
+    { file: 'contact.json', data: `${JSON.stringify({ url: `${dashboard}/api/site-contact`, token: show.contactToken })}\n` },
     { file: 'theme.css', data: themeCss(theme) }
   ];
 }

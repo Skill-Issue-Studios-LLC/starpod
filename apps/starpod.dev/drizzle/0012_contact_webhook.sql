@@ -1,0 +1,1 @@
+ALTER TABLE `show` ADD `contact_webhook` text;
