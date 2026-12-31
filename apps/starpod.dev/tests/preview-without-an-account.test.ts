@@ -149,6 +149,13 @@ describe('what a visitor cannot do', () => {
     expect(await limits.canLookUpShow(client, 'agent')).toEqual({ ok: true });
   });
 
+  test('is be told their address did it when everyone together reached the cap', async () => {
+    for (let n = 0; n <= limits.LOOKUPS_BY_VISITORS_PER_HOUR; n++) await limits.canLookUpShow(`visitor-${n}`, 'visitor');
+    const refused = await ask({ show: FEED });
+    expect(refused.status).toBe(429);
+    expect((await bodyOf(refused)).error).toMatch(/^A lot of shows are being looked up right now\. Try again in /);
+  });
+
   test('is use up what signed-in people and agents may ask Apple', async () => {
     const { VISITOR } = await import('../src/server/visitor');
     const { HOUSE_ACCOUNT } = await import('../src/server/house-account');
