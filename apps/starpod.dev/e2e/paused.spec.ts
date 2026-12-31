@@ -44,7 +44,15 @@ test('a paused show is told to resume, not to buy again or delete, and comes bac
     await page.screenshot({ path: `${process.env.SHOTS}/paused-delete.png` });
   }
 
+  // `deleted` keeps the list from sending an owner of one show on to it.
+  await page.goto('/app?deleted');
+  const listed = page.getByRole('link', { name: new RegExp(slug) });
+  await expect(listed).toContainText('Offline');
+  await expect(listed).not.toContainText('Live');
+
   await deliver('subscribed');
   await expect(page.locator('#plan')).toContainText('Standard, $19 a month.');
   await expect(section).not.toContainText('paused');
+  await page.goto('/app?deleted');
+  await expect(listed).toContainText('Live');
 });
