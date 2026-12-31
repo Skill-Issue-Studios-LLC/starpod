@@ -79,7 +79,8 @@ async function resolveConfig(config?: StarpodConfig): Promise<StarpodShow> {
 export interface Show {
   title: string;
   description: string;
-  image: string;
+  /** Its artwork; absent when the feed names none. */
+  image?: string;
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
@@ -160,7 +161,7 @@ export async function readShow(config?: StarpodConfig): Promise<Show> {
   return {
     title,
     description,
-    image,
+    image: image || undefined,
     link,
     language,
     categories,
@@ -178,7 +179,7 @@ export const getShowInfo = once(async (config?: StarpodConfig) => {
     width: 640,
     widths: [160, 320, 640]
   });
-  showInfo.image = art?.src as string;
+  showInfo.image = art?.src;
   showInfo.imageSrcset = art?.srcset;
   return showInfo;
 });
