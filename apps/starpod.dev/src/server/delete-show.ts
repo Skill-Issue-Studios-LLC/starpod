@@ -92,13 +92,20 @@ const removeImages = async (id: string) => platform.storage.deleteImages(await i
 /**
  * Revokes any subscription the show still has at Polar. The webhook does so
  * for a checkout paid after the show was deleted, and leaves it to this if it
- * can't.
+ * can't. One that can't be revoked now doesn't hold up the others.
  */
 async function endSubscriptions(id: string): Promise<void> {
-  for (const subscriptionId of await platform.billing.openSubscriptions(id)) {
-    console.warn(`[billing] revoking ${subscriptionId}: show ${id} was deleted`);
-    await platform.billing.revokeSubscription(subscriptionId);
-  }
+  const open = await platform.billing.openSubscriptions(id);
+  const revoked = await Promise.allSettled(
+    open.map((subscriptionId) => {
+      console.warn(`[billing] revoking ${subscriptionId}: show ${id} was deleted`);
+      return platform.billing.revokeSubscription(subscriptionId);
+    })
+  );
+  const failures = revoked.flatMap((r, i) =>
+    r.status === 'rejected' ? [new Error(`Could not revoke ${open[i]}`, { cause: r.reason })] : []
+  );
+  if (failures.length > 0) throw new AggregateError(failures, `Subscriptions of show ${id} are still open`);
 }
 
 /**
