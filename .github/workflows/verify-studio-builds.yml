@@ -1,0 +1,33 @@
+name: Verify Studio builds
+
+# Model-checks how Studio's production builds go out and settle, and fails if
+# the code that the model describes changed without anyone confirming the
+# model against it. What to do then is in the skill's SKILL.md.
+on:
+  pull_request:
+    paths:
+      - apps/starpod.dev/src/**
+      - .claude/skills/verify-studio-builds/**
+      - .github/workflows/verify-studio-builds.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/starpod.dev/src/**
+      - .claude/skills/verify-studio-builds/**
+      - .github/workflows/verify-studio-builds.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .tool-versions
+      # The runner has Java. The script fetches TLC by checksum.
+      - name: Check the model, and that it describes the code
+        run: node .claude/skills/verify-studio-builds/check.mjs

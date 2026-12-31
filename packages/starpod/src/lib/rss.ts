@@ -18,6 +18,7 @@ import { parseFeed, type FeedChapters, type FeedPerson, type FeedVideo } from '.
 import { supportLink } from './funding';
 import { once } from './once';
 import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
+import { sanitizeNotes } from './sanitize-notes';
 import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
 import { reason } from '../utils/reason';
 import { reservedPaths } from '../utils/reserved-paths';
@@ -280,7 +281,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
         }) => {
           const description =
             feedDescription || itunes_summary || content_encoded || '';
-          const episodeContent = content_encoded || description;
+          // Safe here, once, for every page and file made from it.
+          const episodeContent = sanitizeNotes(content_encoded || description);
           const transcript = pickTranscript(podcast_transcript);
           const audioEnclosure =
             enclosures.find((enclosure) =>

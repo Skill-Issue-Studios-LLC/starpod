@@ -133,7 +133,7 @@ for (const { width, height, name } of [
       await page.reload();
       await hydrated(page);
       await expect(page.getByLabel('Tagline')).toHaveValue('Five minutes of silence, every week.');
-      await expect(page.getByRole('radio', { name: 'Coral' })).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('radio', { name: 'Coral' })).toBeChecked();
       await expect(page.getByLabel('Label')).toHaveValue('Store');
       await expect(page.getByText('not published')).toHaveCount(0);
       await expect(page.getByText('Your site is not live yet')).toHaveCount(0);

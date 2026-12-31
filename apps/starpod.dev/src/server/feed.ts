@@ -7,7 +7,8 @@ import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 import { oldestFirst, playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
-import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings } from './model';
+import { DEFAULT_ACCENT } from '../lib/looks';
+import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings, type Theme } from './model';
 import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 
@@ -146,14 +147,23 @@ export class FeedError extends Error {}
 /** Big enough for a feed with thousands of episodes. */
 const FEED_MAX_BYTES = 25 * 1024 * 1024;
 
+/**
+ * The most of a feed a signed-out preview reads. Smaller than an owner's,
+ * because anybody may ask for one: a show long enough to pass it is read in
+ * full once its podcaster signs in.
+ */
+export const PEEK_MAX_BYTES = 4 * 1024 * 1024;
+
+const inMegabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
+
 /** The feed's response, or a FeedError the owner can act on. */
-const getFeed = (url: string) =>
-  fetchPublic(url, { timeout: 15_000, maxBytes: FEED_MAX_BYTES }).catch((error: unknown) => {
+const getFeed = (url: string, maxBytes: number) =>
+  fetchPublic(url, { timeout: 15_000, maxBytes }).catch((error: unknown) => {
     throw new FeedError(
       error instanceof NotPublic
         ? 'That is not a public web address. Paste the feed link from your podcast host.'
         : error instanceof TooLarge
-          ? 'That feed is larger than 25 MB, too big to read.'
+          ? `That feed is larger than ${inMegabytes(maxBytes)} MB, too big to read.`
           : error instanceof Error && error.name === 'TimeoutError'
             ? 'That address took too long to answer. Try again in a minute.'
             : 'We could not reach that address. Check it for typos.'
@@ -161,8 +171,8 @@ const getFeed = (url: string) =>
   });
 
 /** What is at the address, and where its redirects ended, or a FeedError the owner can act on. */
-async function getText(url: string): Promise<{ body: string; at: string }> {
-  const response = await getFeed(url);
+async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: string; at: string }> {
+  const response = await getFeed(url, maxBytes);
   if (!response.ok) {
     throw new FeedError(
       response.status === 404 || response.status === 410
@@ -177,25 +187,86 @@ async function getText(url: string): Promise<{ body: string; at: string }> {
 export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
   snapshotOf((await getText(url)).body, url);
 
-/** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
-export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
-  const { body, at } = await getText(url);
+/**
+ * The feed at `url`, or the podcast feed the web page there links to, with
+ * its XML for a caller that reads the episodes too. A FeedError says what is
+ * there when neither is a feed.
+ */
+async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; feed: Omit<FeedSnapshot, 'appleId'> }> {
+  const { body, at } = await getText(url, maxBytes);
   const links = feedLinks(body, at);
   try {
-    return snapshotOf(body, url);
+    return { xml: body, feed: snapshotOf(body, url) };
   } catch (error) {
     if (!links.length && !isPage(body)) throw error;
   }
   for (const link of links.slice(0, 3)) {
     try {
-      const { body: xml } = await getText(link);
+      const { body: xml } = await getText(link, maxBytes);
       // A blog's posts or comments are a feed too, with at most pictures.
-      if (hasMedia(xml)) return snapshotOf(xml, link);
+      if (hasMedia(xml)) return { xml, feed: snapshotOf(xml, link) };
     } catch {
       // Try the next one.
     }
   }
   throw new FeedError('That page doesn’t link to a podcast feed. Type your show’s name, or paste its RSS feed address.');
+}
+
+/** Fetches a feed as fetchFeed does, or the podcast feed that the web page at that address links to. */
+export async function findFeed(url: string): Promise<Omit<FeedSnapshot, 'appleId'>> {
+  return (await readFeed(url, FEED_MAX_BYTES)).feed;
+}
+
+/** An episode as a signed-out preview lists it: no audio, no people, just the line in the list. */
+export type PeekEpisode = { title: string; published: number; number?: string };
+
+/** A show as the signed-out preview shows it: the feed, and only the episodes on the page. */
+export type Peek = {
+  url: string;
+  title: string;
+  description: string;
+  artwork?: string;
+  author?: string;
+  /** Newest first, at most `most` of them. */
+  episodes: PeekEpisode[];
+  /** How many the feed lists in all, trailers left out. */
+  episodeCount: number;
+};
+
+/** The most each piece of a preview may come to, so a hostile feed can't fill a page or the cache. */
+const PEEK_LENGTHS = { title: 200, description: 600, episodeTitle: 200, url: 2000 };
+
+const clamp = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
+
+/** An address to put in `src`, if it is one a browser should load. */
+const webUrl = (value: string | undefined) =>
+  value && value.length <= PEEK_LENGTHS.url && /^https?:\/\//i.test(value) ? value : undefined;
+
+/**
+ * A show for the signed-out preview: its feed read under the smaller cap, and
+ * only the newest `most` episodes kept. Every text is cut to a length, so what
+ * is sent back and cached is bounded whatever the feed holds.
+ */
+export async function peekFeed(url: string, most: number): Promise<Peek> {
+  const { xml, feed } = await readFeed(url, PEEK_MAX_BYTES);
+  const episodes = parseEpisodes(xml);
+  const artwork = webUrl(feed.artwork);
+  return {
+    url: feed.url,
+    title: clamp(feed.title, PEEK_LENGTHS.title),
+    description: clamp(feed.description, PEEK_LENGTHS.description),
+    ...(artwork && { artwork }),
+    ...(feed.author && { author: clamp(feed.author, PEEK_LENGTHS.title) }),
+    episodes: episodes
+      .slice(-most)
+      .reverse()
+      .map(({ title, published, number }) => ({
+        title: clamp(title, PEEK_LENGTHS.episodeTitle),
+        published,
+        ...(number && { number: clamp(number, 12) })
+      })),
+    episodeCount: episodes.length
+  };
 }
 
 /** Whether a feed encloses anything to play. A type left out, or one for any file, may be audio. */
@@ -275,8 +346,8 @@ export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.spli
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
-/** A new show's settings, filled in from its feed. */
-export function draftFromFeed(feed: FeedSnapshot): ShowSettings {
+/** A new show's settings, filled in from its feed, in `theme`'s colors. */
+export function draftFromFeed(feed: FeedSnapshot, theme: Theme = { accent: hue(DEFAULT_ACCENT), mode: 'system' }): ShowSettings {
   const people = feed.people.filter((person) => person.role === 'host');
   const hosts = people.length ? people : [{ name: feed.author || feed.title, href: undefined, img: undefined }];
   const description = feed.description || feed.title;
@@ -308,7 +379,7 @@ export function draftFromFeed(feed: FeedSnapshot): ShowSettings {
         }
       : {},
     rssFeed: feed.url,
-    theme: { accent: hue(292), mode: 'system' },
+    theme,
     analytics: true,
   };
 }

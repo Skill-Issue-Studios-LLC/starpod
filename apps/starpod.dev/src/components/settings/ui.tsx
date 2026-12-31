@@ -23,7 +23,9 @@ export function Section(props: {
 }) {
   return (
     <section id={props.id} aria-labelledby={`${props.id}-title`} class="scroll-mt-32 border-t border-hair py-10 first:border-t-0">
-      <h2 id={`${props.id}-title`} class="display text-2xl">
+      {/* A tab stop of its own: coming back from a person's or sponsor's page
+          lands focus here, where what was pressed used to be. */}
+      <h2 id={`${props.id}-title`} tabIndex={-1} class="display text-2xl outline-none">
         {props.title}
       </h2>
       <p class="mt-1.5 max-w-prose text-[15px] text-muted">{props.lede}</p>

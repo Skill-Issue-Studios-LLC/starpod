@@ -1,5 +1,6 @@
 ---
 import Onboarding from '../../components/onboarding/Onboarding';
+import Deleted from '../../components/Deleted.astro';
 import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { SITES_DOMAIN } from '../../server/platform';
@@ -9,5 +10,6 @@ export const prerender = false;
 
 <Plain title="New site">
   <SignOut slot="header" />
+  {Astro.url.searchParams.has('deleted') && <Deleted class="mx-auto mt-10 w-full max-w-xl" />}
   <Onboarding client:load sitesDomain={SITES_DOMAIN} />
 </Plain>
