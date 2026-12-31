@@ -1,4 +1,5 @@
 import type { DnsRecord, Target } from '../../model';
+import { emptyLookup } from '../../../lib/dns-check';
 import { apexOf } from '../../../lib/domain-name';
 import type { Dns, Hosting, SiteFile } from '../types';
 import { readState, updateState } from './state';
@@ -73,7 +74,9 @@ export async function addFakeTxtRecord(host: string, value: string): Promise<voi
  */
 export const fakeDns: Dns = {
   async lookup(host) {
-    const { domains, txt } = await read();
+    const state = await read().catch(() => null);
+    if (!state) return emptyLookup;
+    const { domains, txt } = state;
     const entry = domains[host];
     const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: txt?.[host] ?? [] };
     if (entry?.verified) {

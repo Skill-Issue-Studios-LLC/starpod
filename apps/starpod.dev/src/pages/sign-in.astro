@@ -30,9 +30,9 @@ if (Astro.request.method === 'POST') {
     try {
       const { auth } = await import('../server/auth');
       if (await sendSignInLink(auth, Astro.request, email.output, next)) {
-        sentTo = email.output;
         const { fakeControls } = await import('../server/platform');
         link = await fakeControls.signInLink?.(email.output);
+        sentTo = email.output;
       } else {
         Astro.response.status = 429;
         problem = 'Too many sign-in requests. Wait a minute and try again.';

@@ -55,3 +55,23 @@ test('the stand-ins remember a checkout with no file written', async () => {
   // db/index.ts makes the folder for this test's local database; nothing is put in it.
   expect(readdirSync('.data')).toEqual([]);
 });
+
+test('each preview shows its own link, though they share a database', async () => {
+  await sendSignInLink(auth, from(HOST), 'grace@example.com');
+  vi.resetModules();
+  vi.stubEnv('VERCEL_URL', 'starpod-def456.vercel.app');
+  const other = (await import('../src/server/auth')).auth;
+  await sendSignInLink(other, from('starpod-def456.vercel.app'), 'grace@example.com');
+  const { fakeControls } = await import('../src/server/platform');
+  expect(await fakeControls.signInLink!('grace@example.com')).toContain('https://starpod-def456.vercel.app/');
+  expect(await server.fakeControls.signInLink!('grace@example.com')).toContain(`https://${HOST}/`);
+});
+
+test('a DNS lookup answers nothing when the database can’t be read', async () => {
+  const { db } = await import('../src/server/db');
+  const read = vi.spyOn(db, 'all').mockRejectedValue(new Error('down'));
+  const { platform } = await import('../src/server/platform');
+  expect(await platform.dns.lookup('myshow.fm', ['TXT'])).toEqual({ a: [], aaaa: [], cname: [], txt: [] });
+  expect(read).toHaveBeenCalled();
+  read.mockRestore();
+});
