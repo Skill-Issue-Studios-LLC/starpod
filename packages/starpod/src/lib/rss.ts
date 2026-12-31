@@ -33,7 +33,7 @@ const FEED_TIMEOUT_MS = 30_000;
  * of it, and the site would lose every episode after the cut.
  */
 const isCutOff = (xml: string) =>
-  /<(?:channel|feed)[\s>]/.test(xml) && !/<\/(?:channel|feed)\s*>/.test(xml);
+  /<(?:channel|feed)(?=[\s>])(?![^>]*\/>)/.test(xml) && !/<\/(?:channel|feed)\s*>/.test(xml);
 
 export async function fetchFeedXml(url: string) {
   let status: number;

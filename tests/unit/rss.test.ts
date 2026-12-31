@@ -147,6 +147,16 @@ describe('the feed', () => {
     );
   });
 
+  it.each(['<rss><channel /></rss>', '<rss><channel/></rss>', '<rss><channel></channel></rss>'])(
+    'takes an empty feed as whole: %s',
+    async (body) => {
+      fetchMock.mockImplementation(async () => new Response(body));
+      const { fetchFeedXml } = await loadRss();
+
+      await expect(fetchFeedXml('https://feed.example/podcast.xml')).resolves.toBe(body);
+    }
+  );
+
   it('names the address of a web page given in place of a feed', async () => {
     fetchMock.mockImplementation(async () => new Response('<html><body>Hi</body></html>'));
     const { getAllEpisodes } = await loadRss();
