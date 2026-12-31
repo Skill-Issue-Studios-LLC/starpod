@@ -2,6 +2,8 @@
 // the body, and turn an answer or an AgentProblem into a response. Cookies
 // are never read here, so a signed-in visitor's session grants nothing: the
 // token in the Authorization header is the only credential.
+import type { APIRoute } from 'astro';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import * as v from 'valibot';
 
 import { isProblem, type AgentProblem } from '../lib/agent-api';
@@ -43,6 +45,24 @@ export function answer(value: object | AgentProblem, status = 200, headers?: Hea
     }
   );
 }
+
+/** What to answer when something nobody foresaw broke, the database for one. It is logged here. */
+export function unavailable(error: unknown): AgentProblem {
+  // Drizzle's own error repeats the query's values, and a site's token is one of them.
+  console.error('[agents] a request failed', error instanceof DrizzleQueryError ? error.cause : error);
+  return { code: 'unavailable', status: 503, message: 'Something on our side failed. Try again in a minute.' };
+}
+
+/** A route whose failures are answered in the shape its refusals have, not with the error page. */
+export const agentRoute =
+  (route: APIRoute): APIRoute =>
+  async (context) => {
+    try {
+      return await route(context);
+    } catch (error) {
+      return answer(unavailable(error));
+    }
+  };
 
 const unreadable = (detail: string): AgentProblem => ({
   code: 'bad_request',

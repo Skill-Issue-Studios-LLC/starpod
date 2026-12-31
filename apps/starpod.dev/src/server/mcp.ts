@@ -21,6 +21,7 @@ import {
   SettingsPatchSchema,
   siteAnswer
 } from './agents';
+import { unavailable } from './agent-http';
 import * as v from 'valibot';
 
 const NAME = 'starpod-studio';
@@ -78,6 +79,12 @@ const failed = ({ code, message, retryAfterSeconds, fields }: AgentProblem) => (
   ]
 });
 
+/** A tool whose failures are answered as its refusals are. The SDK would send the model the error's own words, a query and its values included. */
+const guarded =
+  <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
+  (...args: A): Promise<R | ReturnType<typeof failed>> =>
+    run(...args).catch((error: unknown) => failed(unavailable(error)));
+
 /** The site a token names, or the refusal to answer with. */
 async function sited(value: string) {
   const show = await agentSiteFor(value);
@@ -112,14 +119,14 @@ function build(origin: string): McpServer {
       outputSchema: z.union([z.object(siteShape), z.object(matchShape)]),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
     },
-    async ({ show, appleId, slug, idempotencyKey }, ctx) => {
+    guarded(async ({ show, appleId, slug, idempotencyKey }, ctx) => {
       const sent = v.safeParse(CreateSiteSchema, { show, ...(appleId && { appleId }), ...(slug !== undefined && { slug }) });
       if (!sent.success) {
         return failed({ code: 'bad_request', status: 400, message: v.summarize(sent.issues) });
       }
       const made = await createAgentSite({ ...sent.output, idempotencyKey }, requestOf(ctx, origin), origin);
       return isProblem(made) ? failed(made) : result(made);
-    }
+    })
   );
 
   server.registerTool(
@@ -133,10 +140,10 @@ function build(origin: string): McpServer {
       outputSchema: z.object(siteShape),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
-    async ({ token: sent }) => {
+    guarded(async ({ token: sent }) => {
       const found = await sited(sent);
       return found.failed ?? result(await siteAnswer(found.show, origin));
-    }
+    })
   );
 
   server.registerTool(
@@ -155,7 +162,7 @@ function build(origin: string): McpServer {
       outputSchema: z.object(siteShape),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
-    async ({ token: sent, settings }) => {
+    guarded(async ({ token: sent, settings }) => {
       const found = await sited(sent);
       if (found.failed) return found.failed;
       const patch = v.safeParse(SettingsPatchSchema, settings);
@@ -164,7 +171,7 @@ function build(origin: string): McpServer {
       }
       const saved = await patchAgentSettings(found.show, patch.output, origin);
       return isProblem(saved) ? failed(saved) : result(saved);
-    }
+    })
   );
 
   server.registerTool(
@@ -178,12 +185,12 @@ function build(origin: string): McpServer {
       outputSchema: z.object(siteShape),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
-    async ({ token: sent }) => {
+    guarded(async ({ token: sent }) => {
       const found = await sited(sent);
       if (found.failed) return found.failed;
       const built = await rebuildAgentPreview(found.show, origin);
       return isProblem(built) ? failed(built) : result(built);
-    }
+    })
   );
 
   return server;

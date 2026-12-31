@@ -74,7 +74,8 @@ export function openApi(origin: string): object {
               ...json(ref('Problem'))
             },
             '413': { description: 'The body is longer than the limit.', ...json(ref('Problem')) },
-            '429': { description: 'A limit was reached.', ...json(ref('Problem')) }
+            '429': { description: 'A limit was reached.', ...json(ref('Problem')) },
+            '503': { description: 'Something on our side failed. Try again in a minute.', ...json(ref('Problem')) }
           }
         }
       },
@@ -84,7 +85,8 @@ export function openApi(origin: string): object {
           summary: 'Read the site the token names',
           responses: {
             '200': { description: 'The site.', ...json(ref('Site')) },
-            '401': { description: 'No token, or one that no longer works.', ...json(ref('Problem')) }
+            '401': { description: 'No token, or one that no longer works.', ...json(ref('Problem')) },
+            '503': { description: 'Something on our side failed. Try again in a minute.', ...json(ref('Problem')) }
           }
         },
         patch: {
@@ -99,7 +101,8 @@ export function openApi(origin: string): object {
             '422': {
               description: 'Settings that would stop the site being published or are too big to store, named in `fields`.',
               ...json(ref('Problem'))
-            }
+            },
+            '503': { description: 'Something on our side failed. Try again in a minute.', ...json(ref('Problem')) }
           }
         }
       },
@@ -111,7 +114,7 @@ export function openApi(origin: string): object {
             '202': { description: 'The preview is building. Read the site until it is ready.', ...json(ref('Site')) },
             '401': { description: 'No token, or one that no longer works.', ...json(ref('Problem')) },
             '429': { description: 'A build limit was reached.', ...json(ref('Problem')) },
-            '503': { description: 'The build could not be started.', ...json(ref('Problem')) }
+            '503': { description: 'The build could not be started, or something else on our side failed.', ...json(ref('Problem')) }
           }
         }
       }
