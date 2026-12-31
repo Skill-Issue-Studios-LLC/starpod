@@ -424,7 +424,7 @@ export const canSendMessage = (showId: string, client: string, now = Date.now())
   within(
     [
       { key: `contact:from:${client}`, windowMs: HOUR_MS, max: MESSAGES_PER_VISITOR_PER_HOUR, reached: 'You’ve sent a lot of messages in the last hour.' },
-      { key: `contact:to:${showId}`, windowMs: HOUR_MS, max: MESSAGES_PER_SHOW_PER_HOUR, reached: 'This show is getting a lot of messages right now.' }
+      { key: `contact:hour:${showId}`, windowMs: HOUR_MS, max: MESSAGES_PER_SHOW_PER_HOUR, reached: 'This show is getting a lot of messages right now.' }
     ],
     now
   );
@@ -433,8 +433,8 @@ export const canSendMessage = (showId: string, client: string, now = Date.now())
 export const canEmailMessage = (showId: string, now = Date.now()): Promise<Verdict> =>
   within(
     [
-      { key: `contact:email:${showId}`, windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_SHOW_PER_DAY, reached: 'This show has had a lot of messages today.' },
-      { key: 'contact:email', windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_DAY, reached: 'We’ve passed on a lot of messages today.' }
+      { key: `contact:to:${showId}`, windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_SHOW_PER_DAY, reached: 'This show has had a lot of messages today.' },
+      { key: 'contact', windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_DAY, reached: 'We’ve passed on a lot of messages today.' }
     ],
     now
   );

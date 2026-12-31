@@ -21,6 +21,9 @@ const EMBED_TEXT = 4096;
 const noHiddenLinks = (text: string) => text.replace(/[\\[]/g, '\\$&');
 
 function forDiscord(address: string, { show, name, replyTo, message }: Said) {
+  const description = noHiddenLinks(message);
+  // Email has room for all of it.
+  if (description.length > EMBED_TEXT) throw new WebhookFailed('The message is too long for Discord.');
   const url = new URL(address);
   // The same webhook, but for Slack's words, in which a visitor could ping everyone.
   url.pathname = url.pathname.replace(/\/slack\/?$/, '');
@@ -32,7 +35,7 @@ function forDiscord(address: string, { show, name, replyTo, message }: Said) {
       embeds: [
         {
           title: `New message for ${show}`.slice(0, EMBED_TITLE),
-          description: noHiddenLinks(message).slice(0, EMBED_TEXT),
+          description,
           fields: [
             { name: 'Name', value: noHiddenLinks(name), inline: true },
             { name: 'Email', value: replyTo, inline: true }

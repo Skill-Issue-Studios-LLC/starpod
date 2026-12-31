@@ -1,5 +1,7 @@
 // Messages from a site's contact form that go to the owner's webhook: what
 // it is sent, what happens when it doesn't take one, and who may set it.
+import { inspect } from 'node:util';
+
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { readWebhook, webhookKind } from '../src/lib/webhook';
@@ -131,10 +133,25 @@ test('Discord gets an embed that can ping nobody and hides no link', async () =>
   expect(emails).toEqual([]);
 });
 
-test('the longest message fits in Discord’s limit, even with every character escaped', async () => {
+test('a message that is too long for Discord once it is escaped is emailed whole', async () => {
   await store.saveContactWebhook('show', 'ada', DISCORD);
-  await send({ message: '['.repeat(4000) });
-  expect(posts[0].body.embeds[0].description).toHaveLength(4096);
+  await send({ message: 'x'.repeat(4000) });
+  expect(posts[0].body.embeds[0].description).toHaveLength(4000);
+  const long = `${'['.repeat(2100)}THE END`;
+  expect((await send({ message: long })).status).toBe(200);
+  expect(posts).toHaveLength(1);
+  expect(emails).toEqual([expect.objectContaining({ message: long, webhookFailed: true })]);
+});
+
+test('an address the database fails to save is in no error', async () => {
+  await db.run('ALTER TABLE show RENAME COLUMN contact_webhook TO gone');
+  try {
+    const error = await store.saveContactWebhook('show', 'ada', OTHER).catch((failed: Error) => failed);
+    expect(error).toBeInstanceOf(Error);
+    expect(inspect(error)).not.toContain('secret-token');
+  } finally {
+    await db.run('ALTER TABLE show RENAME COLUMN gone TO contact_webhook');
+  }
 });
 
 test('Slack gets text in which a visitor can’t mention the channel', async () => {
@@ -176,7 +193,7 @@ test('messages to a webhook use up no emails, and still have an hourly cap', asy
   for (let n = 0; n < limits.MESSAGES_PER_SHOW_PER_HOUR; n++) expect((await send()).status).toBe(200);
   expect(await send()).toMatchObject({ status: 429, message: expect.stringMatching(/^This show is getting a lot of messages right now/) });
   expect(posts).toHaveLength(limits.MESSAGES_PER_SHOW_PER_HOUR);
-  expect((await db.select().from(t.rateLimit)).filter(({ key }) => key.startsWith('contact:email'))).toEqual([]);
+  expect((await db.select().from(t.rateLimit)).filter(({ key }) => key === 'contact' || key.startsWith('contact:to:'))).toEqual([]);
 });
 
 test('a broken webhook doesn’t get past the cap on emails', async () => {

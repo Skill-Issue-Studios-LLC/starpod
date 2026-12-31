@@ -518,7 +518,8 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   gives the webhook and the mailer 10 seconds together, the site gives Studio 15 and the form gives the
   site 25. If Resend takes longer, the visitor hears that the message may not
   have arrived while it is still being sent. The same message sent again within
-  24 hours, as long as Resend keeps an idempotency key, arrives once.
+  24 hours, as long as Resend keeps an idempotency key, is emailed once. A
+  webhook has no such key, so it may get that message twice.
   Nothing rebuilds sites for a new template. A live one gets this form when its
   owner presses Publish or Update from feed, on the hourly pass after a new
   episode or a change of address, or when it comes back from being offline.

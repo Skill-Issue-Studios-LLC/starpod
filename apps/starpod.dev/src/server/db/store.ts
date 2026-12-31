@@ -265,7 +265,11 @@ export async function saveContactWebhook(id: string, ownerId: string, contactWeb
   const result = await db
     .update(t.show)
     .set({ contactWebhook })
-    .where(and(presentShow(id), eq(t.show.ownerId, ownerId)));
+    .where(and(presentShow(id), eq(t.show.ownerId, ownerId)))
+    .catch(() => {
+      // The database's own error repeats the address, which is a secret.
+      throw new Error('Could not save the contact form’s webhook.');
+    });
   return result.rowsAffected > 0;
 }
 
