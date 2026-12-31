@@ -292,22 +292,6 @@ test.describe('the keyboard', () => {
     await expect(field).toBeVisible();
   });
 
-  test('a filter menu opens, chooses and gives focus back', async ({
-    page
-  }) => {
-    await page.goto('/');
-    const year = page.getByRole('button', { name: /^Year/ });
-    await year.scrollIntoViewIfNeeded();
-    await year.focus();
-    await page.keyboard.press('Enter');
-    const menu = page.locator('#xp-year');
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole('radio', { name: /Any year/ })).toBeChecked();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(year).toBeFocused();
-  });
-
   test('a focused card is never under the toolbar at 400% zoom', async ({
     page,
     browserName
@@ -342,6 +326,22 @@ test.describe('the keyboard', () => {
     }
     await expect(page.locator('.xp-card :focus')).toHaveCount(1);
     expect(covered).toEqual([]);
+  });
+
+  test('a filter menu opens, chooses and gives focus back', async ({
+    page
+  }) => {
+    await page.goto('/');
+    const year = page.getByRole('button', { name: /^Year/ });
+    await year.scrollIntoViewIfNeeded();
+    await year.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.locator('#xp-year');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('radio', { name: /Any year/ })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(year).toBeFocused();
   });
 
   test('player keys stay out of what is being typed', async ({ page }) => {
