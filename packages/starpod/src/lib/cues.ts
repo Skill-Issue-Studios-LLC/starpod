@@ -1,6 +1,7 @@
 import type { Episode } from './rss';
 import {
   fetchTranscriptText,
+  htmlCues,
   parseCues,
   readJsonSegment,
   type JsonSegment
@@ -224,7 +225,7 @@ async function fetchRssCues(
       return segments.length ? mergeIntoLines(segments) : null;
     }
     // Plain text, with the speaker from any WebVTT voice span.
-    const cues = parseCues(download.raw);
+    const cues = type.includes('html') ? htmlCues(download.raw) : parseCues(download.raw);
     return cues.length ? mergeIntoLines(cues) : null;
   } catch {
     return null;

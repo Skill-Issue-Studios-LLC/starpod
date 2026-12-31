@@ -200,6 +200,43 @@ describe('getRssTranscriptParagraphs', () => {
     ]);
   });
 
+  it('reads an HTML transcript as its speakers, times and words, not its tags', async () => {
+    const html = [
+      '<!DOCTYPE html><html><head><title>Transcript</title><style>p{}</style></head><body>',
+      '<cite>Ada:</cite>\n<time>00:12</time>\n<p>Hello <b>there</b> &amp; welcome.</p>',
+      '<p>It is a new year.</p>',
+      '<cite>Grace:</cite><time>1:00:41</time><p>Hi &lt;b&gt;.</p></body></html>'
+    ].join('');
+    mockFetch({ body: html });
+    const episode = makeEpisode({ transcriptType: 'text/html' });
+    expect(await getRssTranscriptParagraphs(episode)).toEqual([
+      { start: 12, text: 'Ada: Hello there & welcome.' },
+      { text: 'It is a new year.' },
+      { start: 3641, text: 'Grace: Hi <b>.' }
+    ]);
+    expect((await getRssCues(episode))?.map(({ s, n, t }) => [s, n, t])).toEqual([
+      [12, 'Ada', 'Hello there & welcome.'],
+      [3641, 'Grace', 'Hi <b>.']
+    ]);
+  });
+
+  it('reads an HTML transcript without paragraphs or times', async () => {
+    mockFetch({ body: '<div>Ada: Hello.<br><br>Grace: Hi.</div>' });
+    const episode = makeEpisode({ transcriptType: 'text/html' });
+    expect(await getRssTranscriptParagraphs(episode)).toEqual([
+      { text: 'Ada: Hello.' },
+      { text: 'Grace: Hi.' }
+    ]);
+    expect(await getRssCues(episode)).toBeNull();
+  });
+
+  it('takes a web page sent in place of captions for no transcript', async () => {
+    mockFetch({ body: '<!doctype html><html><body><h1>Sign in</h1></body></html>' });
+    expect(
+      await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/vtt' }))
+    ).toBeNull();
+  });
+
   it('uses the response content-type when the feed omits a transcript type', async () => {
     mockFetch({
       contentType: 'application/json; charset=utf-8',

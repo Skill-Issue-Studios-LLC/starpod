@@ -311,6 +311,26 @@ describe('the feed', () => {
       ]);
     });
 
+    it('takes the transcript that says the most, wherever the feed lists it', async () => {
+      const listed = (...types: Array<string>) =>
+        item(types.join(), (xml) =>
+          xml.replace(
+            '</item>',
+            `${types.map((type) => `<podcast:transcript url="https://show.example/t" type="${type}"/>`).join('')}</item>`
+          )
+        );
+      const episodes = await episodesOf(
+        listed('text/plain', 'text/html', 'application/x-subrip'),
+        listed('text/html', 'application/srt', 'text/vtt'),
+        listed('text/plain', 'text/html')
+      );
+      expect(episodes.slice(1).map(({ transcriptType }) => transcriptType)).toEqual([
+        'application/x-subrip',
+        'text/vtt',
+        'text/html'
+      ]);
+    });
+
     it('knows a bonus and a trailer however their type is capitalized', async () => {
       const typed = (type: string) =>
         item(type, (xml) => xml.replace('>full<', `>${type}<`));

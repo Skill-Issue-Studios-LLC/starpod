@@ -135,13 +135,18 @@ const TranscriptSchema = object({
 });
 
 // A feed may list zero, one, or several transcripts per episode. Prefer a JSON
-// transcript (Flightcast's format), then VTT, then whatever comes first.
+// transcript (Flightcast's format), then captions, then HTML, which can name
+// speakers and times, then whatever comes first: plain text has neither.
+const TRANSCRIPT_TYPES = [/json/i, /vtt/i, /srt|subrip/i, /html/i];
+
 function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
-  return (
-    transcripts.find((t) => t.type?.toLowerCase().includes('json')) ??
-    transcripts.find((t) => t.type?.toLowerCase().includes('vtt')) ??
-    transcripts[0]
-  );
+  for (const type of TRANSCRIPT_TYPES) {
+    const found = transcripts.find((transcript) => type.test(transcript.type ?? ''));
+    if (found) {
+      return found;
+    }
+  }
+  return transcripts[0];
 }
 
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
