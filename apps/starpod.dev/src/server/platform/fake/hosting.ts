@@ -131,6 +131,9 @@ export function fakeHosting(siteUrl: string): Hosting {
         };
       });
     },
+
+    async countVisits() {},
+
     async deploy(projectId, files, target, ref) {
       const deploymentId = id('dpl');
       update((state) => ({

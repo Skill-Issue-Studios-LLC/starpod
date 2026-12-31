@@ -1,0 +1,29 @@
+---
+// Counts visits (Vercel Web Analytics) and page speed (Speed Insights).
+// Vercel serves both scripts, so only its deployments load them.
+type Props = {
+  /** Report the page's route, such as /claim/[token], in place of its address. */
+  routeOnly?: boolean;
+};
+const { routeOnly } = Astro.props;
+const route = routeOnly ? Astro.routePattern : undefined;
+---
+
+{
+  process.env.VERCEL && (
+    <Fragment>
+      <meta name="insights-route" content={route} />
+      <script>
+        import { inject } from '@vercel/analytics';
+        import { injectSpeedInsights } from '@vercel/speed-insights';
+
+        const route = document.querySelector<HTMLMetaElement>('meta[name="insights-route"]')?.content || undefined;
+        const beforeSend = <E extends { url: string }>(event: E): E =>
+          route ? { ...event, url: location.origin + route } : event;
+
+        inject({ beforeSend });
+        injectSpeedInsights({ beforeSend, route });
+      </script>
+    </Fragment>
+  )
+}

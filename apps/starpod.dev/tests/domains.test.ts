@@ -784,6 +784,28 @@ test('a rebuild that keeps failing is tried less often, a new episode at once, a
   }
 }, 30_000);
 
+test('visit counting is turned on before a live build that counts, and the build goes out even if it can’t be', async () => {
+  const { deploy } = await import('../src/server/publish');
+  const { hosting } = platform.platform;
+  const show = showFor('counted', { state: 'active', subscriptionId: 'sub_1' });
+  await store.saveShow(show);
+  const count = vi.spyOn(hosting, 'countVisits');
+  const send = vi.spyOn(hosting, 'deploy');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await deploy(show, { ...settings, analytics: false });
+    expect(count).not.toHaveBeenCalled();
+    count.mockRejectedValueOnce(new Error('Vercel hiccup'));
+    await deploy(show, { ...settings, analytics: true });
+    expect(count).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(count.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[1]);
+    expect(log).toHaveBeenCalledOnce();
+  } finally {
+    for (const spy of [count, send, log]) spy.mockRestore();
+  }
+});
+
 test('an owner told that builds fail is told again once the site has gone offline and can’t come back', async () => {
   const { deploy, refreshDeployment, takeOffline } = await import('../src/server/publish');
   const show = showFor('toldtwice', { state: 'active', subscriptionId: 'sub_1' });
@@ -798,15 +820,17 @@ test('an owner told that builds fail is told again once the site has gone offlin
   const production = serves(latestProduction('toldtwice'));
   const start = Date.parse('2027-03-01T00:00:00Z');
   vi.useFakeTimers({ toFake: ['Date'], now: start });
-  /** An hourly pass that sees `fingerprint`, whose build, if it sends one, fails. */
-  const pass = async (hour: number, fingerprint: string) => {
+  /** An hourly pass, whose build, if it sends one, fails. */
+  const pass = async (hour: number) => {
     vi.setSystemTime(start + hour * 60 * 60_000);
-    if (await hourly('toldtwice', fingerprint)) await settle({ state: 'error', message: 'exit code 1' });
+    if (await hourly('toldtwice', READ)) await settle({ state: 'error', message: 'exit code 1' });
   };
   try {
     await deploy(show, settings);
     await settle(ready);
-    for (const hour of [1, 2, 3]) await pass(hour, 'a newer episode');
+    // The feed has had a new episode since.
+    await store.updateShow('toldtwice', { feed: { ...show.feed, fingerprint: 'before the new episode' } });
+    for (const hour of [1, 2, 3]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: false }));
 
@@ -815,7 +839,7 @@ test('an owner told that builds fail is told again once the site has gone offlin
     await takeOffline('toldtwice');
     await settle(ready);
     await store.changePlan('toldtwice', () => ({ state: 'active', subscriptionId: 'sub_2' }));
-    for (const hour of [4, 5, 6, 7]) await pass(hour, 'a newer episode');
+    for (const hour of [4, 5, 6, 7]) await pass(hour);
     expect(mail).toHaveBeenCalledTimes(2);
     expect(mail).toHaveBeenLastCalledWith('ada@example.com', expect.objectContaining({ offline: true }));
   } finally {

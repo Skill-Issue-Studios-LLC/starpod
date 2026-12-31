@@ -147,8 +147,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   Polar at once, so it never renews (the first payment has been taken by
   then, and is refunded by hand in Polar: the log names it). Polar can't undo
   a revocation, so it looks at the owner once more under the show's domain
-  lock, which a claim needs too: a show handed back to its buyer meanwhile
-  keeps the subscription. A former
+  lock, which a claim needs too, and renews that lock right before Polar hears
+  of it (`revoke`): a show handed back to its buyer meanwhile keeps the
+  subscription. A former
   owner's events may only end what the plan already has: on a trial, it
   only records which ended, so a late event can't make one the plan. One
   that Polar read with the current owner's own subscription as the show's
@@ -271,6 +272,11 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   notice carries the publication's number as Resend's idempotency key, so one
   that went out but wasn't noted doesn't arrive twice. It is sent beside the
   pass (`waitUntil`), which doesn't wait for Resend.
+- **Visit counts.** A site whose `analytics` is on loads Vercel's counting
+  script, which collects only if Web Analytics is on for the show's project
+  too. `deploy` turns it on before each such build is sent. If that fails the
+  site still goes live, and the next build tries again. Studio doesn't show
+  the counts yet.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

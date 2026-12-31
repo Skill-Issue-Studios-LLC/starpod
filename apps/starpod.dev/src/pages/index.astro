@@ -4,7 +4,18 @@ import { getImage, Picture } from 'astro:assets';
 
 import Site from '../layouts/Site.astro';
 import { landingSchema } from '../lib/json-ld';
-import { DESCRIPTION, faqs, features, GITHUB, GO_LIVE, mail, PREVIEW_CTA, PRICE, steps, TITLE } from '../lib/product';
+import {
+  DESCRIPTION,
+  faqs,
+  features,
+  GITHUB,
+  GO_LIVE,
+  mail,
+  PREVIEW_CTA,
+  PRICE,
+  steps,
+  TITLE
+} from '../lib/product';
 
 const themes = [
   { id: 'mint', label: 'Mint' },
@@ -12,15 +23,23 @@ const themes = [
   { id: 'amber', label: 'Amber' }
 ];
 
-const images = import.meta.glob<ImageMetadata>('../assets/landing/*.jpg', { eager: true, import: 'default' });
-const videos = import.meta.glob<string>('../assets/landing/*.mp4', { eager: true, import: 'default' });
+const images = import.meta.glob<ImageMetadata>('../assets/landing/*.jpg', {
+  eager: true,
+  import: 'default'
+});
+const videos = import.meta.glob<string>('../assets/landing/*.mp4', {
+  eager: true,
+  import: 'default'
+});
 const image = (name: string) => images[`../assets/landing/${name}.jpg`];
 
 const clipOf = async (name: string, widest = 1440) => {
   const poster = image(name);
   const width = Math.min(poster.width, widest);
   const [avif, webp] = await Promise.all(
-    (['avif', 'webp'] as const).map((format) => getImage({ src: poster, format, width }))
+    (['avif', 'webp'] as const).map((format) =>
+      getImage({ src: poster, format, width })
+    )
   );
   return {
     src: videos[`../assets/landing/${name}.mp4`],
@@ -31,7 +50,9 @@ const clipOf = async (name: string, widest = 1440) => {
   };
 };
 const clips = Object.fromEntries(
-  await Promise.all(features.map(async ({ clip }) => [clip, await clipOf(clip)]))
+  await Promise.all(
+    features.map(async ({ clip }) => [clip, await clipOf(clip)])
+  )
 );
 // The film fills the page's width, so a sharp screen shows all of its 2560 pixels.
 const film = await clipOf('film', 2560);
@@ -39,153 +60,197 @@ const film = await clipOf('film', 2560);
 const filmAv1 = videos['../assets/landing/film-av1.mp4'];
 
 const [demoAvif, demoWebp] = await Promise.all(
-  (['avif', 'webp'] as const).map((format) => getImage({ src: image('whiskey-poster'), format, width: 1440 }))
+  (['avif', 'webp'] as const).map((format) =>
+    getImage({ src: image('whiskey-poster'), format, width: 1440 })
+  )
 );
 const demoPoster = `background-image: url(${demoWebp.src}); background-image: image-set(url(${demoAvif.src}) type('image/avif'), url(${demoWebp.src}) type('image/webp'))`;
 ---
 
-<Site title={TITLE} description={DESCRIPTION} markdown="/index.html.md" schema={landingSchema(Astro.site!)}>
+<Site
+  title={TITLE}
+  description={DESCRIPTION}
+  markdown="/index.html.md"
+  schema={landingSchema(Astro.site!)}
+>
   <link slot="head" rel="preconnect" href="https://whiskey.fm" />
-    <main id="main" tabindex="-1" class="outline-none">
-      <!-- Hero: the product itself, live. -->
-      <section class="relative px-6 pt-20 pb-24 md:pt-28">
-        <div class="glow pointer-events-none absolute inset-x-0 top-40 h-[900px]" aria-hidden="true"></div>
-        <div class="relative mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.25fr_1fr] md:items-end">
-          <h1 class="display text-hero" data-intro>A website as good as your podcast.</h1>
-          <div class="space-y-7 md:pb-3" data-intro>
-            <p class="max-w-md text-lede text-soft">
-              Starpod turns your podcast feed into a fast, video-first site with a transcript that follows along line by
-              line, instant search and a player that keeps going while people browse. Open source under the MIT license,
-              or hosted by us.
-            </p>
-            <div class="flex flex-wrap items-center gap-3">
-              <a href="/preview" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink">
-                {PREVIEW_CTA}
-              </a>
-              <a
-                href="#features"
-                class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
-              >
-                Take the tour
-              </a>
-            </div>
-            <p class="text-[15px] text-muted">{GO_LIVE}. No card to preview.</p>
+  <main id="main" tabindex="-1" class="outline-none">
+    <!-- Hero: the product itself, live. -->
+    <section class="relative px-6 pt-20 pb-24 md:pt-28">
+      <div
+        class="glow pointer-events-none absolute inset-x-0 top-40 h-[900px]"
+        aria-hidden="true"
+      >
+      </div>
+      <div
+        class="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.25fr_1fr] xl:items-end"
+      >
+        <h1 class="display text-hero" data-intro>
+          A website as good as your podcast.
+        </h1>
+        <div class="space-y-7 xl:pb-3" data-intro>
+          <p class="text-lede text-soft max-w-md">
+            Starpod turns your podcast feed into a fast, video-first site with a
+            transcript that follows along line by line, instant search and a
+            player that keeps going while people browse. Open source under the
+            MIT license, or hosted by us.
+          </p>
+          <div class="flex flex-wrap items-center gap-3">
+            <a
+              href="/preview"
+              class="bg-aqua text-deep hover:bg-ink rounded-full px-6 py-3 font-semibold transition"
+            >
+              {PREVIEW_CTA}
+            </a>
+            <a
+              href="#features"
+              class="text-soft ring-hair-strong hover:text-ink hover:ring-aqua rounded-full px-6 py-3 font-semibold ring-1 transition"
+            >
+              Take the tour
+            </a>
           </div>
+          <p class="text-muted text-[15px]">{GO_LIVE}. No card to preview.</p>
         </div>
+      </div>
 
-        <figure class="relative mx-auto mt-16 max-w-7xl md:mt-20" data-intro data-intro-late>
-          <div class="frame">
-            <div class="flex h-10 items-center gap-2 border-b border-hair bg-raised px-4">
-              <span class="size-2.5 rounded-full bg-hair-strong"></span>
-              <span class="size-2.5 rounded-full bg-hair-strong"></span>
-              <span class="size-2.5 rounded-full bg-hair-strong"></span>
-              <span
-                class="mx-auto flex items-center gap-2 rounded-md bg-night px-4 py-1 font-mono text-[13px] text-muted md:px-24"
+      <figure
+        class="relative mx-auto mt-16 max-w-7xl md:mt-20"
+        data-intro
+        data-intro-late
+      >
+        <div class="frame">
+          <div
+            class="border-hair bg-raised flex h-10 items-center gap-2 border-b px-4"
+          >
+            <span class="bg-hair-strong size-2.5 rounded-full"></span>
+            <span class="bg-hair-strong size-2.5 rounded-full"></span>
+            <span class="bg-hair-strong size-2.5 rounded-full"></span>
+            <span
+              class="bg-night text-muted mx-auto flex items-center gap-2 rounded-md px-4 py-1 font-mono text-[13px] md:px-24"
+            >
+              <svg
+                viewBox="0 0 10 12"
+                class="fill-faint h-3 w-2.5"
+                aria-hidden="true"
               >
-                <svg viewBox="0 0 10 12" class="h-3 w-2.5 fill-faint" aria-hidden="true">
-                  <rect x="1" y="5" width="8" height="6.5" rx="1.5"></rect>
-                  <path d="M3 5V3.5a2 2 0 0 1 4 0V5" fill="none" stroke="currentColor" class="stroke-faint" stroke-width="1.3"></path>
-                </svg>
-                whiskey.fm
-              </span>
-              <span class="w-12"></span>
-            </div>
-            <div class="demo-viewport" style={demoPoster} data-demo>
-              <!-- tabindex="-1" keeps the whole site inside out of the tab
+                <rect x="1" y="5" width="8" height="6.5" rx="1.5"></rect>
+                <path
+                  d="M3 5V3.5a2 2 0 0 1 4 0V5"
+                  fill="none"
+                  stroke="currentColor"
+                  class="stroke-faint"
+                  stroke-width="1.3"></path>
+              </svg>
+              whiskey.fm
+            </span>
+            <span class="w-12"></span>
+          </div>
+          <div class="demo-viewport" style={demoPoster} data-demo>
+            <!-- tabindex="-1" keeps the whole site inside out of the tab
                    order: Tab passes the demo in one step, the mouse still
                    reaches into it, and the caption's link opens it for good. -->
-              <iframe
-                class="opacity-0 transition-opacity duration-500 data-ready:opacity-100 motion-reduce:transition-none"
-                data-src="https://whiskey.fm/"
-                title="whiskey.fm, a podcast site built with Starpod"
-                tabindex="-1"
-              ></iframe>
-            </div>
+            <iframe
+              class="opacity-0 transition-opacity duration-500 data-ready:opacity-100 motion-reduce:transition-none"
+              data-src="https://whiskey.fm/"
+              title="whiskey.fm, a podcast site built with Starpod"
+              tabindex="-1"></iframe>
           </div>
-          <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
-            <span>
-              This is <span class="text-soft">whiskey.fm</span>, a real show running on Starpod. It is live, so click around.
-            </span>
-            <a href="https://whiskey.fm" target="_blank" rel="noopener" class="text-aqua underline-offset-4 hover:underline">Open whiskey.fm in a new tab</a>
-          </figcaption>
-        </figure>
-      </section>
-
-      <!-- Feature tour: copy scrolls past a stage that plays each feature. -->
-      <section id="features" class="scroll-mt-16 border-t border-hair px-6 py-28">
-        <div class="mx-auto max-w-7xl">
-          <h2 class="display max-w-2xl text-section">Everything your listeners reach for.</h2>
-          <p class="mt-5 max-w-xl text-lede text-muted">
-            Recorded on whiskey.fm. Every Starpod site gets all of it from day one.
-          </p>
-          <button
-            type="button"
-            class="mt-7 rounded-full px-5 py-2 text-[15px] font-semibold text-muted ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua aria-pressed:bg-ink aria-pressed:text-deep"
-            aria-pressed="false"
-            data-clips-toggle
+        </div>
+        <figcaption
+          class="text-muted mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px]"
+        >
+          <span>
+            This is <span class="text-soft">whiskey.fm</span>, a real show
+            running on Starpod. It is live, so click around.
+          </span>
+          <a
+            href="https://whiskey.fm"
+            target="_blank"
+            rel="noopener"
+            class="text-aqua underline-offset-4 hover:underline"
+            >Open whiskey.fm in a new tab</a
           >
-            Pause clips
-          </button>
+        </figcaption>
+      </figure>
+    </section>
 
-          <div class="mt-20 grid gap-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
-            <ol class="space-y-10 lg:space-y-0">
-              {
-                features.map((f, i) => (
-                  <li class="feature lg:flex lg:min-h-[70vh] lg:items-center" data-feature={i}>
-                    <div>
-                      <h3 class="display text-2xl md:text-[1.75rem]">{f.title}</h3>
-                      <p class="mt-3 max-w-sm leading-relaxed text-muted">{f.body}</p>
-                      <div class="frame mt-6 lg:hidden">
-                        <video
-                          class="block h-auto w-full"
-                          src={clips[f.clip].src}
-                          data-poster={clips[f.clip].poster}
-                          data-poster-webp={clips[f.clip].posterWebp}
-                          width={clips[f.clip].width}
-                          height={clips[f.clip].height}
-                          muted
-                          loop
-                          playsinline
-                          preload="none"
-                          data-autoplay
-                        />
-                      </div>
+    <!-- Feature tour: copy scrolls past a stage that plays each feature. -->
+    <section id="features" class="border-hair scroll-mt-16 border-t px-6 py-28">
+      <div class="mx-auto max-w-7xl">
+        <h2 class="display text-section max-w-2xl">
+          Everything your listeners reach for.
+        </h2>
+        <p class="text-lede text-muted mt-5 max-w-xl">
+          Recorded on whiskey.fm. Every Starpod site can do all of it from day
+          one, with the video and transcripts in your feed.
+        </p>
+        <button
+          type="button"
+          class="text-muted ring-hair-strong hover:text-ink hover:ring-aqua aria-pressed:bg-ink aria-pressed:text-deep mt-7 rounded-full px-5 py-2 text-[15px] font-semibold ring-1 transition"
+          aria-pressed="false"
+          data-clips-toggle
+        >
+          Pause clips
+        </button>
+
+        <div
+          class="mt-20 grid gap-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20"
+        >
+          <ol class="space-y-10 lg:space-y-0">
+            {
+              features.map((f, i) => (
+                <li
+                  class="feature lg:flex lg:min-h-[70vh] lg:items-center"
+                  data-feature={i}
+                >
+                  <div>
+                    <h3 class="display text-2xl md:text-[1.75rem]">
+                      {f.title}
+                    </h3>
+                    <p class="text-muted mt-3 max-w-sm leading-relaxed">
+                      {f.body}
+                    </p>
+                    <div class="frame mt-6 lg:hidden">
+                      <video
+                        class="block h-auto w-full"
+                        src={clips[f.clip].src}
+                        data-poster={clips[f.clip].poster}
+                        data-poster-webp={clips[f.clip].posterWebp}
+                        width={clips[f.clip].width}
+                        height={clips[f.clip].height}
+                        muted
+                        loop
+                        playsinline
+                        preload="none"
+                        data-autoplay
+                      />
                     </div>
-                  </li>
-                ))
-              }
-            </ol>
-
-            <div class="hidden lg:block">
-              <div class="sticky top-[calc(50vh-17rem)]">
-                <div class="frame relative aspect-[1440/938]">
-                  <div class="flex h-[30px] items-center gap-1.5 border-b border-hair bg-raised px-3">
-                    <span class="size-2 rounded-full bg-hair-strong"></span>
-                    <span class="size-2 rounded-full bg-hair-strong"></span>
-                    <span class="size-2 rounded-full bg-hair-strong"></span>
                   </div>
-                  <div class="absolute inset-x-0 top-[30px] bottom-0 bg-white">
-                    {
-                      features.map((f, i) =>
-                        f.clip === 'phone' ? (
-                          <div class="stage-clip flex items-center justify-center bg-night" data-stage={i}>
-                            <video
-                              class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
-                              src={clips[f.clip].src}
-                              data-poster={clips[f.clip].poster}
-                              data-poster-webp={clips[f.clip].posterWebp}
-                              width={clips[f.clip].width}
-                              height={clips[f.clip].height}
-                              muted
-                              loop
-                              playsinline
-                              preload="none"
-                            />
-                          </div>
-                        ) : (
+                </li>
+              ))
+            }
+          </ol>
+
+          <div class="hidden lg:block">
+            <div class="sticky top-[calc(50vh-17rem)]">
+              <div class="frame relative aspect-[1440/938]">
+                <div
+                  class="border-hair bg-raised flex h-[30px] items-center gap-1.5 border-b px-3"
+                >
+                  <span class="bg-hair-strong size-2 rounded-full"></span>
+                  <span class="bg-hair-strong size-2 rounded-full"></span>
+                  <span class="bg-hair-strong size-2 rounded-full"></span>
+                </div>
+                <div class="absolute inset-x-0 top-[30px] bottom-0 bg-white">
+                  {
+                    features.map((f, i) =>
+                      f.clip === 'phone' ? (
+                        <div
+                          class="stage-clip bg-night flex items-center justify-center"
+                          data-stage={i}
+                        >
                           <video
-                            class="stage-clip h-full w-full object-cover object-top"
-                            data-stage={i}
+                            class="h-[86%] w-auto rounded-[28px] shadow-[0_0_0_6px_var(--color-raised),0_0_0_7px_var(--color-hair-strong)]"
                             src={clips[f.clip].src}
                             data-poster={clips[f.clip].poster}
                             data-poster-webp={clips[f.clip].posterWebp}
@@ -196,78 +261,104 @@ const demoPoster = `background-image: url(${demoWebp.src}); background-image: im
                             playsinline
                             preload="none"
                           />
-                        )
+                        </div>
+                      ) : (
+                        <video
+                          class="stage-clip h-full w-full object-cover object-top"
+                          data-stage={i}
+                          src={clips[f.clip].src}
+                          data-poster={clips[f.clip].poster}
+                          data-poster-webp={clips[f.clip].posterWebp}
+                          width={clips[f.clip].width}
+                          height={clips[f.clip].height}
+                          muted
+                          loop
+                          playsinline
+                          preload="none"
+                        />
                       )
-                    }
-                  </div>
+                    )
+                  }
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- Theming: three looks, one site. -->
-      <section class="border-t border-hair px-6 py-28">
-        <div class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20">
-          <div>
-            <h2 class="display text-section">Make it look like your show.</h2>
-            <p class="mt-5 max-w-md text-lede text-muted">
-              Every color in Starpod comes from a handful of tokens. Pick yours on the settings page and the whole site
-              follows.
-            </p>
-            <div class="mt-9 inline-flex rounded-full p-1 ring-1 ring-hair-strong" role="group" aria-label="Preview a theme">
-              {
-                themes.map((t, i) => (
-                  <button
-                    type="button"
-                    class="rounded-full px-5 py-2 text-[15px] font-semibold text-muted transition hover:text-ink aria-pressed:bg-ink aria-pressed:text-deep"
-                    aria-pressed={i === 0 ? 'true' : 'false'}
-                    data-theme={t.id}
-                  >
-                    {t.label}
-                  </button>
-                ))
-              }
-            </div>
-          </div>
-          <div class="frame relative isolate aspect-[1440/900]" data-themes>
+    <!-- Theming: three looks, one site. -->
+    <section class="border-hair border-t px-6 py-28">
+      <div
+        class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20"
+      >
+        <div>
+          <h2 class="display text-section">Make it look like your show.</h2>
+          <p class="text-lede text-muted mt-5 max-w-md">
+            Every color in Starpod comes from a handful of tokens. Pick yours on
+            the settings page and the whole site follows.
+          </p>
+          <div
+            class="ring-hair-strong mt-9 inline-flex rounded-full p-1 ring-1"
+            role="group"
+            aria-label="Preview a theme"
+          >
             {
               themes.map((t, i) => (
-                <Picture
-                  class="theme-shot"
-                  src={image(`theme-${t.id}`)}
-                  formats={['avif', 'webp']}
-                  widths={[720, 1440]}
-                  sizes="(min-width: 80rem) 768px, (min-width: 64rem) 60vw, 100vw"
-                  alt={`whiskey.fm in the ${t.label} theme`}
-                  data-shot={t.id}
-                  data-active={i === 0 ? '' : undefined}
-                  loading="lazy"
-                />
+                <button
+                  type="button"
+                  class="text-muted hover:text-ink aria-pressed:bg-ink aria-pressed:text-deep rounded-full px-5 py-2 text-[15px] font-semibold transition"
+                  aria-pressed={i === 0 ? 'true' : 'false'}
+                  data-theme={t.id}
+                >
+                  {t.label}
+                </button>
               ))
             }
           </div>
         </div>
-      </section>
+        <div class="frame relative isolate aspect-[1440/900]" data-themes>
+          {
+            themes.map((t, i) => (
+              <Picture
+                class="theme-shot"
+                src={image(`theme-${t.id}`)}
+                formats={['avif', 'webp']}
+                widths={[720, 1440]}
+                sizes="(min-width: 80rem) 768px, (min-width: 64rem) 60vw, 100vw"
+                alt={`whiskey.fm in the ${t.label} theme`}
+                data-shot={t.id}
+                data-active={i === 0 ? '' : undefined}
+                loading="lazy"
+              />
+            ))
+          }
+        </div>
+      </div>
+    </section>
 
-      <!-- Agents: show the real output. -->
-      <section class="border-t border-hair px-6 py-28">
-        <div class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20">
-          <div>
-            <h2 class="display text-section">Readable by AI assistants, too.</h2>
-            <p class="mt-5 max-w-md text-lede text-muted">
-              Every page has a plain markdown version, and every site publishes an llms.txt and a JSON API. When someone
-              asks an assistant about your show, it can find the right episode, quote it and link back to you.
-            </p>
+    <!-- Agents: show the real output. -->
+    <section class="border-hair border-t px-6 py-28">
+      <div
+        class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:items-center lg:gap-20"
+      >
+        <div>
+          <h2 class="display text-section">Readable by AI assistants, too.</h2>
+          <p class="text-lede text-muted mt-5 max-w-md">
+            Every page has a plain markdown version, and every site publishes an
+            llms.txt and a JSON API. When someone asks an assistant about your
+            show, it can find the right episode, quote it and link back to you.
+          </p>
+        </div>
+        <div class="frame">
+          <div
+            class="border-hair bg-raised flex h-10 items-center border-b px-4"
+          >
+            <span class="text-faint font-mono text-[13px]">Terminal</span>
           </div>
-          <div class="frame">
-            <div class="flex h-10 items-center border-b border-hair bg-raised px-4">
-              <span class="font-mono text-[13px] text-faint">Terminal</span>
-            </div>
-            <pre
-              tabindex="0"
-              class="overflow-x-auto p-6 font-mono text-[13.5px] leading-[1.75] text-muted md:p-8 md:text-[14.5px]"><code><span class="text-aqua">$</span> <span class="text-ink">curl https://whiskey.fm/llms.txt</span>
+          <pre
+            tabindex="0"
+            class="text-muted overflow-x-auto p-6 font-mono text-[13.5px] leading-[1.75] md:p-8 md:text-[14.5px]"><code><span class="text-aqua">$</span> <span class="text-ink">curl https://whiskey.fm/llms.txt</span>
 <span class="text-ink"># Whiskey Web and Whatnot</span>
 
 <span class="text-iris">&gt; The authoritative voice of AI, programming, and the modern web.</span>
@@ -280,312 +371,393 @@ Hosted by: RobbieTheWagner, Adam Argyle
 - Retrieve full episode transcripts, show notes and audio links
 - Check whether a person has appeared on the show
 - Link a user to an episode page or a platform to listen on</code></pre>
-          </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- The film. -->
-      <section class="border-t border-hair px-6 py-28">
-        <div class="mx-auto max-w-6xl">
-          <h2 class="display text-center text-section">See it in a minute.</h2>
-          <div class="frame mt-14">
-            <video
-              class="block h-auto w-full"
-              data-poster={film.poster}
-              data-poster-webp={film.posterWebp}
-              width={film.width}
-              height={film.height}
-              controls
-              preload="none"
-              playsinline
+    <!-- The film. -->
+    <section class="border-hair border-t px-6 py-28">
+      <div class="mx-auto max-w-6xl">
+        <h2 class="display text-section text-center">See it in a minute.</h2>
+        <div class="frame mt-14">
+          <video
+            class="block h-auto w-full"
+            data-poster={film.poster}
+            data-poster-webp={film.posterWebp}
+            width={film.width}
+            height={film.height}
+            controls
+            preload="none"
+            playsinline
+          >
+            <source
+              src={filmAv1}
+              type='video/mp4; codecs="av01.0.12M.08, mp4a.40.2"'
+            />
+            <source src={film.src} type="video/mp4" />
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works: a real sequence, so it is numbered. -->
+    <section class="border-hair border-t px-6 py-28">
+      <div class="mx-auto max-w-7xl">
+        <h2 class="display text-section max-w-2xl">Live in an afternoon.</h2>
+        <ol
+          class="rounded-frame bg-hair mt-16 grid gap-px overflow-hidden md:grid-cols-3"
+        >
+          {
+            steps.map((s, i) => (
+              <li class="bg-deep p-8 md:p-10">
+                <span
+                  class="font-display text-faint text-5xl font-light"
+                  aria-hidden="true"
+                >
+                  {i + 1}
+                </span>
+                <h3 class="display mt-8 text-2xl">{s.title}</h3>
+                <p class="text-muted mt-3 max-w-xs leading-relaxed">{s.body}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing" class="border-hair scroll-mt-16 border-t px-6 py-28">
+      <div class="mx-auto max-w-7xl">
+        <h2 class="display text-section max-w-2xl">
+          One plan. Or one of a kind.
+        </h2>
+        <p class="text-lede text-muted mt-5 max-w-xl">
+          Most shows need Standard. If you want a site nobody else has, we will
+          build it with you.
+        </p>
+
+        <div
+          class="mt-16 grid gap-6 lg:grid-cols-[1fr_1.25fr_1fr] lg:items-stretch"
+        >
+          <div class="rounded-frame ring-hair flex flex-col p-8 ring-1">
+            <h3 class="text-lg font-semibold">Open source</h3>
+            <p class="font-display mt-6 text-5xl font-semibold tracking-tight">
+              Free
+            </p>
+            <p class="text-muted mt-4 leading-relaxed">
+              Run Starpod yourself. It is an Astro integration under the MIT
+              license, with the same video, synced transcript, search and
+              player. You host it, rebuild it for new episodes and edit its
+              config file.
+            </p>
+            <a
+              href={GITHUB}
+              class="text-soft ring-hair-strong hover:text-ink hover:ring-aqua mt-auto rounded-full px-5 py-3 text-center font-semibold ring-1 transition"
+              >View on GitHub</a
             >
-              <source src={filmAv1} type='video/mp4; codecs="av01.0.12M.08, mp4a.40.2"' />
-              <source src={film.src} type="video/mp4" />
-            </video>
           </div>
-        </div>
-      </section>
 
-      <!-- How it works: a real sequence, so it is numbered. -->
-      <section class="border-t border-hair px-6 py-28">
-        <div class="mx-auto max-w-7xl">
-          <h2 class="display max-w-2xl text-section">Live in an afternoon.</h2>
-          <ol class="mt-16 grid gap-px overflow-hidden rounded-frame bg-hair md:grid-cols-3">
-            {
-              steps.map((s, i) => (
-                <li class="bg-deep p-8 md:p-10">
-                  <span class="font-display text-5xl font-light text-faint" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <h3 class="display mt-8 text-2xl">{s.title}</h3>
-                  <p class="mt-3 max-w-xs leading-relaxed text-muted">{s.body}</p>
-                </li>
-              ))
-            }
-          </ol>
-        </div>
-      </section>
-
-      <!-- Pricing -->
-      <section id="pricing" class="scroll-mt-16 border-t border-hair px-6 py-28">
-        <div class="mx-auto max-w-7xl">
-          <h2 class="display max-w-2xl text-section">One plan. Or one of a kind.</h2>
-          <p class="mt-5 max-w-xl text-lede text-muted">
-            Most shows need Standard. If you want a site nobody else has, we will build it with you.
-          </p>
-
-          <div class="mt-16 grid gap-6 lg:grid-cols-[1fr_1.25fr_1fr] lg:items-stretch">
-            <div class="flex flex-col rounded-frame p-8 ring-1 ring-hair">
-              <h3 class="text-lg font-semibold">Open source</h3>
-              <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Free</p>
-              <p class="mt-4 leading-relaxed text-muted">
-                Run Starpod yourself. It is an Astro integration under the MIT license, with the same video, synced
-                transcript, search and player. You host it, rebuild it for new episodes and edit its config file.
-              </p>
-              <a
-                href={GITHUB}
-                class="mt-auto rounded-full px-5 py-3 text-center font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
-                >View on GitHub</a
-              >
+          <div
+            class="rounded-frame bg-panel ring-aqua/50 relative flex flex-col p-8 ring-1 md:p-10"
+          >
+            <div
+              class="glow pointer-events-none absolute inset-x-0 -inset-y-10 -z-10 opacity-70 lg:-inset-x-10"
+              aria-hidden="true"
+            >
             </div>
-
-            <div class="relative flex flex-col rounded-frame bg-panel p-8 ring-1 ring-aqua/50 md:p-10">
-              <div class="glow pointer-events-none absolute inset-x-0 -inset-y-10 -z-10 opacity-70 md:-inset-10" aria-hidden="true"></div>
-              <h3 class="text-lg font-semibold">Standard</h3>
-              <p class="mt-6 flex items-baseline gap-2">
-                <span class="font-display text-6xl font-semibold tracking-tight">${PRICE}</span>
-                <span class="text-muted">a month</span>
-              </p>
-              <p class="mt-4 leading-relaxed text-soft">
-                We host your Starpod site and keep it up to date. Set it up and preview it free; billing starts when you check out to go live.
-              </p>
-              <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-soft">
-                {
-                  [
-                    'Connect a domain you own, with HTTPS',
-                    'A settings page for your name, hosts, links and colors',
-                    'New episodes published automatically',
-                    'Video, live transcripts, search and the persistent player',
-                    'Every Starpod improvement, as it ships'
-                  ].map((item) => (
-                    <li class="flex gap-3">
-                      <svg viewBox="0 0 16 16" class="mt-1 size-4 shrink-0 fill-none stroke-aqua" stroke-width="2" aria-hidden="true">
-                        <path d="M3 8.5l3 3 7-7" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                      {item}
-                    </li>
-                  ))
-                }
-              </ul>
-              <a
-                href="/app"
-                class="mt-auto rounded-full bg-aqua px-5 py-3 text-center font-semibold text-deep transition hover:bg-ink"
-                >{PREVIEW_CTA}</a
+            <h3 class="text-lg font-semibold">Standard</h3>
+            <p class="mt-6 flex items-baseline gap-2">
+              <span class="font-display text-6xl font-semibold tracking-tight"
+                >${PRICE}</span
               >
-            </div>
-
-            <div class="flex flex-col rounded-frame p-8 ring-1 ring-hair">
-              <h3 class="text-lg font-semibold">Custom</h3>
-              <p class="mt-6 font-display text-5xl font-semibold tracking-tight">Let’s talk</p>
-              <p class="mt-4 leading-relaxed text-muted">For shows that want a site that is entirely their own. Priced by scope.</p>
-              <ul class="mt-8 mb-10 space-y-3.5 text-[15px] text-muted">
-                {
-                  [
-                    'Your brand’s exact colors and type',
-                    'Bespoke layouts and extra pages',
-                    'Features built for your show',
-                    'Setup and launch handled for you'
-                  ].map((item) => (
-                    <li class="flex gap-3">
-                      <span class="mt-2.5 h-px w-3 shrink-0 bg-faint" aria-hidden="true"></span>
-                      {item}
-                    </li>
-                  ))
-                }
-              </ul>
-              <a
-                href={mail('A custom Starpod site')}
-                class="mt-auto rounded-full px-5 py-3 text-center font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
-                >Tell us what you need</a
-              >
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- FAQ -->
-      <section id="faq" class="scroll-mt-16 border-t border-hair px-6 py-28">
-        <div class="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20">
-          <h2 class="display text-section">Questions</h2>
-          <div class="divide-y divide-hair border-y border-hair">
-            {
-              faqs.map((f) => (
-                <details class="group py-6">
-                  <summary class="flex cursor-pointer pointer-coarse:min-h-11 list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
-                    {f.q}
-                    <svg viewBox="0 0 16 16" class="size-4 shrink-0 stroke-muted transition-transform group-open:rotate-45" stroke-width="1.6" aria-hidden="true">
-                      <path d="M8 2v12M2 8h12" />
+              <span class="text-muted">a month</span>
+            </p>
+            <p class="text-soft mt-4 leading-relaxed">
+              We host your Starpod site and keep it up to date. Set it up and
+              preview it free; billing starts when you check out to go live.
+            </p>
+            <ul class="text-soft mt-8 mb-10 space-y-3.5 text-[15px]">
+              {
+                [
+                  'Connect a domain you own, with HTTPS',
+                  'A settings page for your name, hosts, links and colors',
+                  'New episodes published automatically',
+                  'Video, live transcripts, search and the persistent player',
+                  'Every Starpod improvement, as it ships'
+                ].map((item) => (
+                  <li class="flex gap-3">
+                    <svg
+                      viewBox="0 0 16 16"
+                      class="stroke-aqua mt-1 size-4 shrink-0 fill-none"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3 8.5l3 3 7-7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
                     </svg>
-                  </summary>
-                  <p class="mt-3 max-w-2xl leading-relaxed text-muted">{f.a}</p>
-                </details>
-              ))
-            }
-          </div>
-        </div>
-      </section>
-
-      <!-- Close -->
-      <section class="relative overflow-hidden border-t border-hair px-6 py-32 text-center">
-        <div class="glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
-        <div class="relative">
-          <h2 class="display mx-auto max-w-3xl text-section">Give your show the site it deserves.</h2>
-          <p class="mt-5 text-lede text-muted">{GO_LIVE}.</p>
-          <div class="mt-10 flex flex-wrap justify-center gap-3">
-            <a href="/app" class="rounded-full bg-aqua px-6 py-3 font-semibold text-deep transition hover:bg-ink"
+                    {item}
+                  </li>
+                ))
+              }
+            </ul>
+            <a
+              href="/app"
+              class="bg-aqua text-deep hover:bg-ink mt-auto rounded-full px-5 py-3 text-center font-semibold transition"
               >{PREVIEW_CTA}</a
             >
+          </div>
+
+          <div class="rounded-frame ring-hair flex flex-col p-8 ring-1">
+            <h3 class="text-lg font-semibold">Custom</h3>
+            <p class="font-display mt-6 text-5xl font-semibold tracking-tight">
+              Let’s talk
+            </p>
+            <p class="text-muted mt-4 leading-relaxed">
+              For shows that want a site that is entirely their own. Priced by
+              scope.
+            </p>
+            <ul class="text-muted mt-8 mb-10 space-y-3.5 text-[15px]">
+              {
+                [
+                  'Your brand’s exact colors and type',
+                  'Bespoke layouts and extra pages',
+                  'Features built for your show',
+                  'Setup and launch handled for you'
+                ].map((item) => (
+                  <li class="flex gap-3">
+                    <span
+                      class="bg-faint mt-2.5 h-px w-3 shrink-0"
+                      aria-hidden="true"
+                    />
+                    {item}
+                  </li>
+                ))
+              }
+            </ul>
             <a
               href={mail('A custom Starpod site')}
-              class="rounded-full px-6 py-3 font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua"
-              >Talk to us about custom work</a
+              class="text-soft ring-hair-strong hover:text-ink hover:ring-aqua mt-auto rounded-full px-5 py-3 text-center font-semibold ring-1 transition"
+              >Tell us what you need</a
             >
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
 
-    <script>
-      import { fitDemo } from '../lib/fit-demo';
-
-      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      // The live demo renders whiskey.fm scaled to the frame.
-      // It loads once the page has, so it never competes with the page's own
-      // first paint; its poster stands in until whiskey.fm has drawn.
-      const demo = document.querySelector<HTMLElement>('[data-demo]');
-      if (demo) fitDemo(demo);
-      const frame = demo?.querySelector('iframe');
-      if (frame?.dataset.src) {
-        const start = () => {
-          frame.addEventListener('load', () => frame.toggleAttribute('data-ready', true), { once: true });
-          frame.src = frame.dataset.src!;
-        };
-        const idle = () => (window.requestIdleCallback ?? setTimeout)(start);
-        if (document.readyState === 'complete') idle();
-        else addEventListener('load', idle, { once: true });
-      }
-
-      // A clip's poster loads as the clip nears the screen, as AVIF where
-      // the browser decodes it and WebP elsewhere.
-      const avif = new Promise<boolean>((resolve) => {
-        const probe = new Image();
-        probe.onload = () => resolve(probe.width > 0);
-        probe.onerror = () => resolve(false);
-        probe.src =
-          'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=';
-      });
-      const posters = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) {
-            if (!e.isIntersecting) continue;
-            const v = e.target as HTMLVideoElement;
-            posters.unobserve(v);
-            avif.then((ok) => {
-              v.poster = ok ? v.dataset.poster! : v.dataset.posterWebp!;
-            });
+    <!-- FAQ -->
+    <section id="faq" class="border-hair scroll-mt-16 border-t px-6 py-28">
+      <div
+        class="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:gap-20"
+      >
+        <h2 class="display text-section">Questions</h2>
+        <div class="divide-hair border-hair divide-y border-y">
+          {
+            faqs.map((f) => (
+              <details class="group py-6">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-semibold pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                  {f.q}
+                  <svg
+                    viewBox="0 0 16 16"
+                    class="stroke-muted size-4 shrink-0 transition-transform group-open:rotate-45"
+                    stroke-width="1.6"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 2v12M2 8h12" />
+                  </svg>
+                </summary>
+                <p class="text-muted mt-3 max-w-2xl leading-relaxed">{f.a}</p>
+              </details>
+            ))
           }
-        },
-        { rootMargin: '100% 0px' }
-      );
-      document.querySelectorAll<HTMLVideoElement>('video[data-poster]').forEach((v) => posters.observe(v));
+        </div>
+      </div>
+    </section>
 
-      // Feature tour: the feature nearest the middle of the screen owns the
-      // stage, and only its clip plays, while the stage is on screen. The
-      // stage only shows on wide screens, so its clips stay still on narrow
-      // ones. Reduced motion starts paused; the toggle pauses or resumes
-      // every clip.
-      const wide = matchMedia('(min-width: 64rem)');
-      let paused = still;
-      let stageSeen = false;
-      let current = 0;
-      const features = [...document.querySelectorAll<HTMLElement>('[data-feature]')];
-      const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')];
-      const clipOf = (el: HTMLElement) => (el instanceof HTMLVideoElement ? el : el.querySelector('video'));
-      const show = (i: number) => {
-        current = i;
-        features.forEach((f) => f.toggleAttribute('data-active', Number(f.dataset.feature) === i));
-        stages.forEach((s) => {
-          const on = Number(s.dataset.stage) === i;
-          s.toggleAttribute('data-active', on);
-          const v = clipOf(s);
-          if (!v) return;
-          if (on && stageSeen && wide.matches && !paused) v.play().catch(() => {});
-          else v.pause();
-        });
+    <!-- Close -->
+    <section
+      class="border-hair relative overflow-hidden border-t px-6 py-32 text-center"
+    >
+      <div class="glow pointer-events-none absolute inset-0" aria-hidden="true">
+      </div>
+      <div class="relative">
+        <h2 class="display text-section mx-auto max-w-3xl">
+          Give your show the site it deserves.
+        </h2>
+        <p class="text-lede text-muted mt-5">{GO_LIVE}.</p>
+        <div class="mt-10 flex flex-wrap justify-center gap-3">
+          <a
+            href="/app"
+            class="bg-aqua text-deep hover:bg-ink rounded-full px-6 py-3 font-semibold transition"
+            >{PREVIEW_CTA}</a
+          >
+          <a
+            href={mail('A custom Starpod site')}
+            class="text-soft ring-hair-strong hover:text-ink hover:ring-aqua rounded-full px-6 py-3 font-semibold ring-1 transition"
+            >Talk to us about custom work</a
+          >
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    import { fitDemo } from '../lib/fit-demo';
+
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // The live demo renders whiskey.fm scaled to the frame.
+    // It loads once the page has, so it never competes with the page's own
+    // first paint; its poster stands in until whiskey.fm has drawn.
+    const demo = document.querySelector<HTMLElement>('[data-demo]');
+    if (demo) fitDemo(demo);
+    const frame = demo?.querySelector('iframe');
+    if (frame?.dataset.src) {
+      const start = () => {
+        frame.addEventListener(
+          'load',
+          () => frame.toggleAttribute('data-ready', true),
+          { once: true }
+        );
+        frame.src = frame.dataset.src!;
       };
-      show(0);
-      wide.addEventListener('change', () => show(current));
-      const stageBox = stages[0]?.parentElement;
-      if (stageBox) {
-        new IntersectionObserver(([entry]) => {
-          stageSeen = entry.isIntersecting;
-          show(current);
-        }).observe(stageBox);
-      }
-      const tour = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) if (e.isIntersecting) show(Number((e.target as HTMLElement).dataset.feature));
-        },
-        { rootMargin: '-45% 0px -45% 0px' }
-      );
-      features.forEach((f) => tour.observe(f));
+      const idle = () => (window.requestIdleCallback ?? setTimeout)(start);
+      if (document.readyState === 'complete') idle();
+      else addEventListener('load', idle, { once: true });
+    }
 
-      // On narrow screens each feature has its own clip; play it while it is
-      // on screen.
-      const inlineClips = [...document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]')];
-      const onScreen = new Set<HTMLVideoElement>();
-      const playInline = (v: HTMLVideoElement) => {
-        if (onScreen.has(v) && !paused) v.play().catch(() => {});
+    // A clip's poster loads as the clip nears the screen, as AVIF where
+    // the browser decodes it and WebP elsewhere.
+    const avif = new Promise<boolean>((resolve) => {
+      const probe = new Image();
+      probe.onload = () => resolve(probe.width > 0);
+      probe.onerror = () => resolve(false);
+      probe.src =
+        'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=';
+    });
+    const posters = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const v = e.target as HTMLVideoElement;
+          posters.unobserve(v);
+          avif.then((ok) => {
+            v.poster = ok ? v.dataset.poster! : v.dataset.posterWebp!;
+          });
+        }
+      },
+      { rootMargin: '100% 0px' }
+    );
+    document
+      .querySelectorAll<HTMLVideoElement>('video[data-poster]')
+      .forEach((v) => posters.observe(v));
+
+    // Feature tour: the feature nearest the middle of the screen owns the
+    // stage, and only its clip plays, while the stage is on screen. The
+    // stage only shows on wide screens, so its clips stay still on narrow
+    // ones. Reduced motion starts paused; the toggle pauses or resumes
+    // every clip.
+    const wide = matchMedia('(min-width: 64rem)');
+    let paused = still;
+    let stageSeen = false;
+    let current = 0;
+    const features = [
+      ...document.querySelectorAll<HTMLElement>('[data-feature]')
+    ];
+    const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')];
+    const clipOf = (el: HTMLElement) =>
+      el instanceof HTMLVideoElement ? el : el.querySelector('video');
+    const show = (i: number) => {
+      current = i;
+      features.forEach((f) =>
+        f.toggleAttribute('data-active', Number(f.dataset.feature) === i)
+      );
+      stages.forEach((s) => {
+        const on = Number(s.dataset.stage) === i;
+        s.toggleAttribute('data-active', on);
+        const v = clipOf(s);
+        if (!v) return;
+        if (on && stageSeen && wide.matches && !paused)
+          v.play().catch(() => {});
         else v.pause();
-      };
-      const inline = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) {
-            const v = e.target as HTMLVideoElement;
-            if (e.isIntersecting) onScreen.add(v);
-            else onScreen.delete(v);
-            playInline(v);
-          }
-        },
-        { threshold: 0.5 }
-      );
-      inlineClips.forEach((v) => inline.observe(v));
-
-      const toggle = document.querySelector<HTMLButtonElement>('[data-clips-toggle]');
-      toggle?.setAttribute('aria-pressed', String(paused));
-      toggle?.addEventListener('click', () => {
-        paused = !paused;
-        toggle.setAttribute('aria-pressed', String(paused));
-        show(current);
-        inlineClips.forEach(playInline);
       });
+    };
+    show(0);
+    wide.addEventListener('change', () => show(current));
+    const stageBox = stages[0]?.parentElement;
+    if (stageBox) {
+      new IntersectionObserver(([entry]) => {
+        stageSeen = entry.isIntersecting;
+        show(current);
+      }).observe(stageBox);
+    }
+    const tour = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting)
+            show(Number((e.target as HTMLElement).dataset.feature));
+      },
+      { rootMargin: '-45% 0px -45% 0px' }
+    );
+    features.forEach((f) => tour.observe(f));
 
-      // Theme preview: the chosen look wipes in over the current one.
-      const shots = [...document.querySelectorAll<HTMLElement>('[data-shot]')];
-      document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) =>
+    // On narrow screens each feature has its own clip; play it while it is
+    // on screen.
+    const inlineClips = [
+      ...document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]')
+    ];
+    const onScreen = new Set<HTMLVideoElement>();
+    const playInline = (v: HTMLVideoElement) => {
+      if (onScreen.has(v) && !paused) v.play().catch(() => {});
+      else v.pause();
+    };
+    const inline = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const v = e.target as HTMLVideoElement;
+          if (e.isIntersecting) onScreen.add(v);
+          else onScreen.delete(v);
+          playInline(v);
+        }
+      },
+      { threshold: 0.5 }
+    );
+    inlineClips.forEach((v) => inline.observe(v));
+
+    const toggle = document.querySelector<HTMLButtonElement>(
+      '[data-clips-toggle]'
+    );
+    toggle?.setAttribute('aria-pressed', String(paused));
+    toggle?.addEventListener('click', () => {
+      paused = !paused;
+      toggle.setAttribute('aria-pressed', String(paused));
+      show(current);
+      inlineClips.forEach(playInline);
+    });
+
+    // Theme preview: the chosen look wipes in over the current one.
+    const shots = [...document.querySelectorAll<HTMLElement>('[data-shot]')];
+    document
+      .querySelectorAll<HTMLButtonElement>('[data-theme]')
+      .forEach((button) =>
         button.addEventListener('click', () => {
           const next = button.dataset.theme;
           const current = shots.find((s) => s.hasAttribute('data-active'));
           if (!current || current.dataset.shot === next) return;
           document
             .querySelectorAll('[data-theme]')
-            .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+            .forEach((b) =>
+              b.setAttribute('aria-pressed', String(b === button))
+            );
           shots.forEach((s) => s.removeAttribute('data-was'));
           current.removeAttribute('data-active');
           current.setAttribute('data-was', '');
-          shots.find((s) => s.dataset.shot === next)?.setAttribute('data-active', '');
+          shots
+            .find((s) => s.dataset.shot === next)
+            ?.setAttribute('data-active', '');
         })
       );
-    </script>
+  </script>
 </Site>

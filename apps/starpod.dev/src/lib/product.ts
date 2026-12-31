@@ -78,7 +78,7 @@ export const faqs = [
   },
   {
     q: 'My show is audio only. Is Starpod still for me?',
-    a: 'Yes. Video is optional. Audio episodes get the same player, transcripts and search.'
+    a: 'Yes. Video is optional. Audio episodes get the same player and search, and a transcript that follows along when your feed includes one.'
   },
   {
     q: 'Where do transcripts come from?',
