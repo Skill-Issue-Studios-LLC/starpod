@@ -585,7 +585,7 @@ site on the right (desktop and phone):
 
 | Section | Fields | Beyond the competitors |
 | --- | --- | --- |
-| Show | blurb, description | filled from the feed; "from your feed" with reset |
+| Show | blurb, description, feed address | filled from the feed; "from your feed" with reset; a new address is read and shown before it is used, for a show that changes podcast hosts |
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
