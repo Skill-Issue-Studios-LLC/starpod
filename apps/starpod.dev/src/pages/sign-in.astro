@@ -3,7 +3,7 @@ import * as v from 'valibot';
 
 import Plain from '../layouts/Plain.astro';
 import { GO_LIVE } from '../lib/product';
-import { returnPath, sendSignInLink } from '../server/sign-in-link';
+import { cameByDeadLink, returnPath, sendSignInLink } from '../server/sign-in-link';
 
 export const prerender = false;
 
@@ -42,6 +42,8 @@ if (Astro.request.method === 'POST') {
     badAddress = true;
     problem = 'That does not look like an email address.';
   }
+} else if (cameByDeadLink(Astro.url)) {
+  problem = 'That sign-in link was used or has expired. Enter your email to get a new one.';
 }
 ---
 
