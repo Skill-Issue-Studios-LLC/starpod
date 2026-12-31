@@ -376,6 +376,16 @@ Then pass it to the integration in astro.config.mjs:
   });
 `;
 
+const MISSING_SITE_MESSAGE = `[starpod] There is no \`site\` in astro.config.mjs.
+
+Starpod writes your site's address into its links, sitemap and share cards. Add it:
+
+  export default defineConfig({
+    site: 'https://your-podcast.com',
+    integrations: [starpod(starpodConfig)]
+  });
+`;
+
 /** Starpod 2's second argument, moved into the config: how to write it now. */
 function secondArgumentMessage(options: unknown): string {
   const names =
@@ -564,6 +574,9 @@ export default function starpod(
       },
       'astro:config:done': async (options) => {
         const { config, logger } = options;
+        if (!config.site) {
+          throw new Error(MISSING_SITE_MESSAGE);
+        }
         await sitemapHooks['astro:config:done']?.(options);
         onVercel = config.adapter?.name === '@astrojs/vercel';
         base = config.base;
