@@ -19,15 +19,17 @@ export function resendMailer(apiKey: string, from: string): Mailer {
 
   /** `idempotencyKey` names the message, so a retry after a lost response can't send it twice. */
   async function send(email: { to: string; replyTo?: string; subject: string; text: string }, idempotencyKey: string) {
+    // An earlier request has the message: whatever Resend answers after that, it may still arrive.
+    let stillSending = false;
     for (let attempt = 1; ; attempt++) {
       const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
       if (!error) return;
       // Resend took a message under this key, with other words: that one is on its way.
       if (error.name === 'invalid_idempotent_request') return;
-      const stillSending = error.name === 'concurrent_idempotent_requests';
-      if (stillSending && attempt === ATTEMPTS) throw new StillSending(`Resend: ${error.message}`);
-      if (attempt === ATTEMPTS || !(stillSending || isTransient(error.statusCode))) {
-        throw new Error(`Resend: ${error.message}`);
+      const inFlight = error.name === 'concurrent_idempotent_requests';
+      stillSending ||= inFlight;
+      if (attempt === ATTEMPTS || !(inFlight || isTransient(error.statusCode))) {
+        throw new (stillSending ? StillSending : Error)(`Resend: ${error.message}`);
       }
       const retryAfter = Number(headers?.['retry-after']);
       const waitMs = retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** (attempt - 1);

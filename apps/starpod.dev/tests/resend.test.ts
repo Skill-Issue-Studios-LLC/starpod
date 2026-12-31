@@ -99,6 +99,11 @@ test('a message Resend is still sending for an earlier request is asked about ag
 test('one it goes on sending has not failed', async () => {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => respond(409, inFlight)));
   await expect(mailer.sendContactMessage('host@example.com', fromLee)).rejects.toBeInstanceOf(StillSending);
+
+  // Nor when Resend itself goes down after saying so.
+  const down = { statusCode: 503, name: 'internal_server_error', message: 'down' };
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => respond(503, down)).mockResolvedValueOnce(respond(409, inFlight)));
+  await expect(mailer.sendContactMessage('host@example.com', fromLee)).rejects.toBeInstanceOf(StillSending);
 });
 
 test('a visitor’s message is plain text that answers to the visitor, with all of it below the line that says it is theirs', async () => {
