@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { goesLive } from '../../lib/product';
+import { Button } from '../settings/ui';
 import { ApiError, isGone, type DomainsApi, type DomainView } from './api';
 import RecordsTable from './RecordsTable';
 import StatusLine from './StatusLine';
@@ -84,6 +85,7 @@ export default function DomainCard({
   freeAddress,
   canGoLive,
   paused,
+  connected,
   onChange,
   onRemoved
 }: {
@@ -92,9 +94,15 @@ export default function DomainCard({
   freeAddress: string;
   canGoLive: boolean;
   paused: boolean;
+  /** Just connected here, so the form that had focus is gone and the card takes it. */
+  connected: boolean;
   onChange: (view: DomainView) => void;
   onRemoved: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (connected) heading.current?.focus();
+  }, []);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   // Remove is replaced by the question it asks, so focus moves to the
@@ -151,8 +159,10 @@ export default function DomainCard({
             Your domain
           </p>
           <h3
+            ref={heading}
+            tabIndex={-1}
             id="domain-name"
-            class="font-display mt-1 text-2xl font-semibold tracking-tight break-all"
+            class="outline-none font-display mt-1 text-2xl font-semibold tracking-tight break-all"
           >
             {view.name}
           </h3>
@@ -201,22 +211,20 @@ export default function DomainCard({
               : `Stop connecting ${view.name}? Remove the records you added for it, too.`}
           </p>
           <div class="flex gap-2">
-            <button
-              type="button"
+            <Button
               onClick={remove}
-              disabled={removing}
-              class="bg-iris text-deep hover:bg-ink rounded-full px-4 py-1.5 text-[13px] font-semibold transition disabled:opacity-60"
+              off={removing}
+              class="bg-iris text-deep hover:bg-ink rounded-full px-4 py-1.5 text-[13px] font-semibold transition off:opacity-60"
             >
               {removing ? 'Removing…' : `Yes, remove it`}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               onClick={() => setConfirming(false)}
-              disabled={removing}
-              class="text-muted ring-hair-strong hover:text-ink rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition disabled:opacity-60"
+              off={removing}
+              class="text-muted ring-hair-strong hover:text-ink rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 transition off:opacity-60"
             >
               Keep it
-            </button>
+            </Button>
           </div>
         </div>
       )}

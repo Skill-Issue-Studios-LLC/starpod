@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useState } from 'preact/hooks';
 
+import { Button } from '../settings/ui';
 import type { ConnectName } from '../../lib/domain-name';
 import { readDomain } from '../../lib/domain-syntax';
 import { ApiError, type DomainsApi, type DomainView, nameToConnect } from './api';
@@ -81,13 +82,13 @@ export default function ConnectForm({
           aria-describedby="connect-hint"
           class="bg-night text-ink ring-hair-strong placeholder:text-faint focus:ring-aqua min-w-0 flex-1 rounded-xl px-4 py-3 font-mono ring-1 transition outline-none focus:ring-2"
         />
-        <button
+        <Button
           type="submit"
-          disabled={busy}
-          class="bg-aqua text-deep hover:bg-ink rounded-full px-6 py-3 font-semibold transition disabled:opacity-60"
+          off={busy}
+          class="bg-aqua text-deep hover:bg-ink rounded-full px-6 py-3 font-semibold transition off:opacity-60"
         >
           {busy ? 'Connecting…' : 'Connect'}
-        </button>
+        </Button>
       </div>
       <p
         id="connect-hint"

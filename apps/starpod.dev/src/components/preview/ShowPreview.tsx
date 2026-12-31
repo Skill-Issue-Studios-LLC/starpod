@@ -9,7 +9,7 @@ import { hue, type Theme } from '../../server/model';
 import type { Peek } from '../../server/feed';
 import type { Match } from '../../server/find-show';
 import { schemes } from '../../server/site/theme';
-import { inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
+import { Button, inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
 import SitePreview from './SitePreview';
 
 /** What /api/preview answers: the show, or the shows of that name. */
@@ -172,7 +172,7 @@ export default function ShowPreview() {
             <span class="text-muted">An Apple Podcasts link, your website or your RSS feed works too.</span>
           )}
         </p>
-        <button type="submit" class={`${primaryButton} w-full py-3`} disabled={looking}>
+        <Button type="submit" class={`${primaryButton} w-full py-3`} off={looking}>
           {looking && !picked ? (
             <>
               <Spinner /> Looking for your show…
@@ -180,7 +180,7 @@ export default function ShowPreview() {
           ) : (
             'Show me my site'
           )}
-        </button>
+        </Button>
       </form>
 
       {matches.length > 0 && (

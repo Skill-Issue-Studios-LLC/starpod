@@ -1,6 +1,6 @@
 // The one bar that says what changed and ships it. It shows while the
 // draft differs from what is live, while a build runs, and once it lands.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { Problem } from '../../lib/fields';
 import type { Build } from './builds';
@@ -45,6 +45,12 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 export default function PublishBar(props: Props) {
   const { build, changes, problems } = props;
   const [open, setOpen] = useState(false);
+  // Its buttons give way to how the build is going, so focus moves to the bar around them.
+  const bar = useRef<HTMLElement>(null);
+  const from = (act: () => void) => () => {
+    bar.current?.focus({ preventScroll: true });
+    act();
+  };
   const busy = build.state === 'starting' || build.state === 'building' || build.state === 'checkout';
   const live = build.state === 'ready' && build.target === 'production';
   const previewed = build.state === 'ready' && build.target === 'preview';
@@ -134,7 +140,7 @@ export default function PublishBar(props: Props) {
 
   const blocked = problems.length > 0;
   return (
-    <div class="publish-bar rounded-t-2xl bg-raised/95 p-3 pl-5 sm:rounded-2xl shadow-[0_0_0_1px_var(--color-hair-strong),0_24px_60px_-12px_oklch(0%_0_0/0.8)] backdrop-blur-xl">
+    <section ref={bar} tabIndex={-1} aria-label="Publish" class="publish-bar outline-none rounded-t-2xl bg-raised/95 p-3 pl-5 sm:rounded-2xl shadow-[0_0_0_1px_var(--color-hair-strong),0_24px_60px_-12px_oklch(0%_0_0/0.8)] backdrop-blur-xl">
       {open && changes.length > 0 && !busy && (
         <ul id="change-list" class="mb-3 max-h-48 space-y-1 overflow-auto border-b border-hair pr-2 pb-3 text-[14px] text-soft">
           {changes.map((change) => (
@@ -170,7 +176,7 @@ export default function PublishBar(props: Props) {
         <div class="min-w-0">{status}</div>
         {build.state === 'conflict' ? (
           <div class="flex gap-2">
-            <button type="button" class={quietButton} onClick={props.onDismiss}>
+            <button type="button" class={quietButton} onClick={from(props.onDismiss)}>
               Dismiss
             </button>
             <button type="button" class={primaryButton} onClick={() => location.reload()}>
@@ -179,13 +185,13 @@ export default function PublishBar(props: Props) {
           </div>
         ) : build.state === 'error' ? (
           <div class="flex gap-2">
-            <button type="button" class={quietButton} onClick={props.onDismiss}>
+            <button type="button" class={quietButton} onClick={from(props.onDismiss)}>
               Dismiss
             </button>
             <button
               type="button"
               class={primaryButton}
-              onClick={props.updating ? props.onUpdate : build.target === 'production' ? props.onPublish : props.onPreview}
+              onClick={from(props.updating ? props.onUpdate : build.target === 'production' ? props.onPublish : props.onPreview)}
             >
               Try again
             </button>
@@ -194,16 +200,16 @@ export default function PublishBar(props: Props) {
           pending &&
           !busy && (
             <div class="flex w-full gap-2 sm:w-auto [&>button]:max-sm:px-3.5 [&>button]:max-sm:text-[14px]">
-              <button type="button" class={quietButton} disabled={blocked} onClick={props.onPreview}>
+              <button type="button" class={quietButton} disabled={blocked} onClick={from(props.onPreview)}>
                 Update preview
               </button>
-              <button type="button" class={`${primaryButton} flex-1 sm:flex-none`} disabled={blocked} onClick={props.onPublish}>
+              <button type="button" class={`${primaryButton} flex-1 sm:flex-none`} disabled={blocked} onClick={from(props.onPublish)}>
                 {props.canGoLive ? 'Publish' : 'Start Standard — $19/mo'}
               </button>
             </div>
           )
         )}
       </div>
-    </div>
+    </section>
   );
 }

@@ -27,7 +27,7 @@ import SharingSection from './SharingSection';
 import ShowSection from './ShowSection';
 import SponsorPage from './SponsorPage';
 import SponsorsSection from './SponsorsSection';
-import { CheckIcon, quietButton, Section, Spinner } from './ui';
+import { Button, CheckIcon, quietButton, Section, Spinner } from './ui';
 
 export type SettingsProps = {
   show: { id: string; ownerId: string; slug: string; title: string; artwork?: string };
@@ -290,15 +290,14 @@ export default function Settings(props: SettingsProps) {
           </a>
           {published && props.canGoLive && (
             <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button
-                type="button"
+              <Button
                 class={quietButton}
                 aria-describedby="update-hint"
-                disabled={building || builds.build.state === 'checkout'}
+                off={building || builds.build.state === 'checkout'}
                 onClick={() => void builds.update()}
               >
                 Update from feed
-              </button>
+              </Button>
               <p id="update-hint" class="max-w-prose min-w-0 flex-1 basis-64 text-[14px] text-muted">
                 New episodes appear on their own within about an hour. Press this after you edit an episode, or your show’s
                 name or artwork, at your podcast host.
@@ -356,17 +355,16 @@ export default function Settings(props: SettingsProps) {
               </a>
               .
             </p>
-            <button
-              type="button"
+            <Button
               class={quietButton}
-              disabled={checking}
+              off={checking}
               onClick={async () => {
                 setChecking(true);
                 if (!(await lookAgain(1))) setChecking(false);
               }}
             >
               {checking ? 'Checking…' : 'Check again'}
-            </button>
+            </Button>
           </div>
         ) : props.subscribed && (
           <div class="subscribed mt-6 rounded-2xl bg-aqua/10 p-5 ring-1 ring-aqua/40" role="status">

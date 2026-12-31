@@ -7,7 +7,7 @@ import { themeFromParams } from '../../lib/looks';
 import { slugProblem } from '../../lib/slug';
 import type { Theme } from '../../server/model';
 import type { Match } from '../../server/find-show';
-import { CheckIcon, inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
+import { Button, CheckIcon, inputClass, primaryButton, Spinner, textButton } from '../settings/ui';
 
 type Found = {
   url: string;
@@ -171,7 +171,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
             <span class="text-muted">An Apple Podcasts link, your website or your RSS feed works too.</span>
           )}
         </p>
-        <button type="submit" class={`${primaryButton} w-full py-3`} disabled={looking}>
+        <Button type="submit" class={`${primaryButton} w-full py-3`} off={looking}>
           {looking && !picked ? (
             <>
               <Spinner /> Looking for your show…
@@ -179,7 +179,7 @@ export default function Onboarding({ sitesDomain }: { sitesDomain: string }) {
           ) : (
             'Find my show'
           )}
-        </button>
+        </Button>
       </form>
       {matches.length > 0 && (
         <section aria-labelledby="matches" class="mt-12 space-y-4">
@@ -353,10 +353,10 @@ function Confirm(props: {
             {props.error}
           </p>
         )}
-        <button
+        <Button
           type="submit"
           class={`${primaryButton} w-full py-3`}
-          disabled={check.state !== 'available' || props.creating}
+          off={check.state !== 'available' || props.creating}
         >
           {props.creating ? (
             <>
@@ -365,10 +365,10 @@ function Confirm(props: {
           ) : (
             'Create my site'
           )}
-        </button>
-        <button type="button" class={`${textButton} disabled:opacity-45`} disabled={props.creating} onClick={props.onBack}>
+        </Button>
+        <Button class={`${textButton} off:opacity-45`} off={props.creating} onClick={props.onBack}>
           Not your show? Look again
-        </button>
+        </Button>
       </div>
     </form>
   );

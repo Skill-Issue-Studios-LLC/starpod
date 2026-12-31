@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { CONTACT } from '../../lib/product';
 import type { Plan } from '../../server/model';
-import { inputClass, quietButton, Section } from './ui';
+import { Button, inputClass, quietButton, Section } from './ui';
 
 export default function DeleteSection(props: { showId: string; slug: string; plan: Plan['state'] }) {
   const [confirming, setConfirming] = useState(false);
@@ -14,8 +14,15 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
   const inputId = useId();
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const ask = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
   useEffect(() => {
-    if (!confirming) return;
+    // Keep it takes the question with it, so focus goes back to what asked.
+    if (!confirming) {
+      if (asked.current) ask.current?.focus();
+      return;
+    }
+    asked.current = true;
     input.current?.focus({ preventScroll: true });
     form.current?.scrollIntoView({ block: 'nearest' });
   }, [confirming]);
@@ -81,22 +88,21 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
             autocapitalize="none"
             spellcheck={false}
             value={typed}
-            disabled={busy}
+            readOnly={busy}
             onInput={(event) => setTyped(event.currentTarget.value)}
             class={`${inputClass} font-mono`}
           />
           <div class="flex flex-wrap gap-3">
-            <button
+            <Button
               type="submit"
-              disabled={!matches || busy}
-              class="rounded-full bg-iris px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-iris"
+              off={!matches || busy}
+              class="rounded-full bg-iris px-4 py-2 text-[15px] font-semibold text-deep transition hover:bg-ink off:cursor-not-allowed off:opacity-45 off:hover:bg-iris"
             >
               {busy ? 'Deleting…' : 'Delete for good'}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               class={quietButton}
-              disabled={busy}
+              off={busy}
               onClick={() => {
                 setConfirming(false);
                 setTyped('');
@@ -104,7 +110,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
               }}
             >
               Keep it
-            </button>
+            </Button>
           </div>
           {problem && (
             <p class="text-[14px] text-iris" role="alert">
@@ -113,7 +119,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
           )}
         </form>
       ) : (
-        <button type="button" class={quietButton} onClick={() => setConfirming(true)}>
+        <button ref={ask} type="button" class={quietButton} onClick={() => setConfirming(true)}>
           Delete this show…
         </button>
       )}

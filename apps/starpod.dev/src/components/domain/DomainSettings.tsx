@@ -27,6 +27,8 @@ export default function DomainSettings(props: {
   // Removing the domain takes the card with it, so focus goes to what is in
   // its place: the offer to connect another.
   const [removed, setRemoved] = useState(false);
+  /** The name connected on this visit. */
+  const [connected, setConnected] = useState<string | null>(null);
   const connect = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!removed) return;
@@ -95,6 +97,7 @@ export default function DomainSettings(props: {
           freeAddress={freeAddress}
           canGoLive={canGoLive}
           paused={paused}
+          connected={connected === current.name}
           onChange={(view) => setDomains((all) => (all ?? []).map((d) => (d.name === view.name ? view : d)))}
           onRemoved={() => {
             setDomains((all) => (all ?? []).filter((d) => d.name !== current.name));
@@ -120,7 +123,10 @@ export default function DomainSettings(props: {
           <ConnectForm
             api={api}
             sitesDomain={sitesDomain}
-            onConnected={(view) => setDomains([view])}
+            onConnected={(view) => {
+              setConnected(view.name);
+              setDomains([view]);
+            }}
           />
         </div>
       )}
