@@ -11,6 +11,18 @@ import { assertProductionEnv } from './src/server/platform/production-env.ts';
 // A production build fails here rather than ship a site that runs on fakes.
 assertProductionEnv(process.env);
 
+/**
+ * Puts the libraries that every signed-in request loads in the server's own
+ * files. Left in node_modules, Node finds and reads hundreds of small files for
+ * them each time a function starts, which was most of the wait for its first page.
+ */
+const bundledLibraries = {
+  name: 'bundled-libraries',
+  apply: 'build',
+  configEnvironment: (name) =>
+    name === 'ssr' ? { resolve: { noExternal: [/^(@?better-auth|drizzle-orm)(\/|$)/] } } : undefined
+};
+
 // The landing page is prerendered; sign-in, the app and the API opt out
 // with `export const prerender = false`.
 export default defineConfig({
@@ -29,7 +41,7 @@ export default defineConfig({
   },
   integrations: [preact(), markdownNegotiation()],
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), bundledLibraries],
     // .data holds the local database, fake platform state and test builds.
     server: { watch: { ignored: ['**/.data/**'] } }
   }
