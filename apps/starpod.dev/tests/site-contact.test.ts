@@ -183,13 +183,21 @@ test('one visitor may send five messages an hour, whichever shows they are to', 
   expect(sent).toHaveLength(limits.MESSAGES_PER_VISITOR_PER_HOUR + 1);
 });
 
-test('a flood from many addresses stops at the show’s cap, and other shows still get theirs', async () => {
+test('a flood from many addresses stops at the show’s cap for the day, and other shows still get theirs', async () => {
   await makeShow('show');
   await makeShow('other');
-  for (let n = 0; n < limits.MESSAGES_PER_SHOW_PER_HOUR; n++) await send('show', { visitor: `198.51.100.${n}` });
-  expect(await send('show')).toMatchObject({ status: 429, message: expect.stringMatching(/^This show is getting a lot of messages/) });
+  for (let n = 0; n < limits.EMAILED_MESSAGES_PER_SHOW_PER_DAY + 3; n++) await send('show', { visitor: `198.51.100.${n}` });
+  expect(await send('show')).toMatchObject({ status: 429, message: expect.stringMatching(/^This show has had a lot of messages today\. Try again in /) });
   expect((await send('other')).status).toBe(200);
-  expect(sent).toHaveLength(limits.MESSAGES_PER_SHOW_PER_HOUR + 1);
+  expect(sent).toHaveLength(limits.EMAILED_MESSAGES_PER_SHOW_PER_DAY + 1);
+});
+
+test('all shows together leave Resend’s daily emails for sign-in links, until its day starts over', async () => {
+  const lateEvening = Date.parse('2026-12-30T23:00:00.000Z');
+  const ask = (n: number, now: number) => limits.canSendMessage(`show-${n % 10}`, `client-${n}`, now);
+  for (let n = 0; n < limits.EMAILED_MESSAGES_PER_DAY; n++) expect(await ask(n, lateEvening)).toEqual({ ok: true });
+  expect(await limits.canSendMessage('another', 'someone', lateEvening)).toMatchObject({ ok: false, retryAfterSeconds: 3600 });
+  expect(await limits.canSendMessage('another', 'someone', lateEvening + 3_600_000)).toEqual({ ok: true });
 });
 
 test('nobody’s address is kept, only a keyed hash of it', async () => {

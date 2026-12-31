@@ -501,7 +501,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   whose plan is paused or has ended, or one that is deleted. No answer says who
   the owner is. The site sends the address it saw the visitor at (`x-real-ip`,
   which Vercel sets), and `limits.ts` counts it as a keyed hash: 5 messages an
-  hour for one visitor over all shows, 30 for one show, 300 in all. Studio
+  hour for one visitor over all shows, 10 a day for one show, 50 a day in all.
+  The daily counts start over at midnight UTC, as Resend's do. Its free plan
+  sends 100 emails a day, sign-in links included, so half are kept for those:
+  raise the caps with the plan. Studio
   gives the mailer 10 seconds, the site gives Studio 15 and the form gives the
   site 25. If Resend takes longer, the visitor hears that the message may not
   have arrived while it is still being sent. The same message sent again within
