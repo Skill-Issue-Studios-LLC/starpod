@@ -203,17 +203,17 @@ test('a flood from many addresses stops at the show’s cap for the day, and oth
 
 test('all shows together leave Resend’s daily emails for sign-in links, until its day starts over', async () => {
   const lateEvening = Date.parse('2026-12-30T23:00:00.000Z');
-  const ask = (n: number, now: number) => limits.canSendMessage(`show-${n % 10}`, `client-${n}`, now);
+  const ask = (n: number, now: number) => limits.canEmailMessage(`show-${n % 10}`, now);
   for (let n = 0; n < limits.EMAILED_MESSAGES_PER_DAY; n++) expect(await ask(n, lateEvening)).toEqual({ ok: true });
-  expect(await limits.canSendMessage('another', 'someone', lateEvening)).toMatchObject({ ok: false, retryAfterSeconds: 3600 });
-  expect(await limits.canSendMessage('another', 'someone', lateEvening + 3_600_000)).toEqual({ ok: true });
+  expect(await limits.canEmailMessage('another', lateEvening)).toMatchObject({ ok: false, retryAfterSeconds: 3600 });
+  expect(await limits.canEmailMessage('another', lateEvening + 3_600_000)).toEqual({ ok: true });
 });
 
 test('nobody’s address is kept, only a keyed hash of it', async () => {
   await makeShow('show');
   await send('show');
   const rows = await db.select().from(t.rateLimit);
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(4);
   expect(JSON.stringify(rows)).not.toMatch(/203\.0\.113\.7|lee@example\.com|Hello/);
 });
 

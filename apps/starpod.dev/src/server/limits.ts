@@ -117,13 +117,18 @@ export const APPLE_ASKS_BY_VISITORS_PER_HOUR = 200;
 /** Questions to Apple a minute for every signed-out visitor together. */
 export const APPLE_ASKS_BY_VISITORS_PER_MINUTE = 10;
 
-// Messages through the contact forms of shows' sites (contact.ts). Each one is
+// Messages through the contact forms of shows' sites (contact.ts).
+/** Messages one visitor may send an hour, to every show together. */
+export const MESSAGES_PER_VISITOR_PER_HOUR = 5;
+/** Messages one show may be sent an hour, whoever they are from and wherever they go. */
+export const MESSAGES_PER_SHOW_PER_HOUR = 30;
+/** Webhooks one account may try out an hour. Each try is a post to an address of its choosing. */
+export const WEBHOOK_TRIES_PER_ACCOUNT_PER_HOUR = 20;
+// A webhook costs nothing, so those are its only caps. Without one, a message is
 // an email to the show's owner, sent from the account that sends sign-in links.
 // Resend's free plan sends 100 emails a day in all, so these may use half of
 // them: a flood of messages must not stop anyone signing in. Raise both daily
 // caps with the plan.
-/** Messages one visitor may send an hour, to every show together. */
-export const MESSAGES_PER_VISITOR_PER_HOUR = 5;
 /** Messages one show's owner may be emailed a day, whoever they are from. */
 export const EMAILED_MESSAGES_PER_SHOW_PER_DAY = 10;
 /** Messages emailed a day for every show together: the circuit breaker. */
@@ -397,17 +402,11 @@ export async function canAskApple(account: Account, now = Date.now()): Promise<V
 /** Until the UTC day ends, which is when Resend's own daily count starts over. */
 const restOfDay = (now: number) => DAY_MS - (now % DAY_MS);
 
-/**
- * Counts one message from `client` to the show's owner, and says whether it
- * may be emailed. Narrowest first, so one visitor's flood doesn't use up the
- * show's, nor one show's everybody's.
- */
-export async function canSendMessage(showId: string, client: string, now = Date.now()): Promise<Verdict> {
-  for (const { key, windowMs, max, reached } of [
-    { key: `contact:from:${client}`, windowMs: HOUR_MS, max: MESSAGES_PER_VISITOR_PER_HOUR, reached: 'You’ve sent a lot of messages in the last hour.' },
-    { key: `contact:to:${showId}`, windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_SHOW_PER_DAY, reached: 'This show has had a lot of messages today.' },
-    { key: 'contact', windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_DAY, reached: 'We’ve passed on a lot of messages today.' }
-  ]) {
+type Cap = { key: string; windowMs: number; max: number; reached: string };
+
+/** Counts one use of each cap in turn, up to the first that has no room. */
+async function within(caps: Cap[], now: number): Promise<Verdict> {
+  for (const { key, windowMs, max, reached } of caps) {
     const { count, endsAt } = await countUse(key, windowMs, now);
     if (count > max) {
       const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
@@ -416,6 +415,35 @@ export async function canSendMessage(showId: string, client: string, now = Date.
   }
   return OK;
 }
+
+/**
+ * Counts one message from `client` to the show, and says whether to pass it
+ * on. The visitor first, so one visitor's flood doesn't use up the show's.
+ */
+export const canSendMessage = (showId: string, client: string, now = Date.now()): Promise<Verdict> =>
+  within(
+    [
+      { key: `contact:from:${client}`, windowMs: HOUR_MS, max: MESSAGES_PER_VISITOR_PER_HOUR, reached: 'You’ve sent a lot of messages in the last hour.' },
+      { key: `contact:to:${showId}`, windowMs: HOUR_MS, max: MESSAGES_PER_SHOW_PER_HOUR, reached: 'This show is getting a lot of messages right now.' }
+    ],
+    now
+  );
+
+/** Counts one of those that goes by email, and says whether it may. The show first, so one show's flood doesn't use up everybody's. */
+export const canEmailMessage = (showId: string, now = Date.now()): Promise<Verdict> =>
+  within(
+    [
+      { key: `contact:email:${showId}`, windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_SHOW_PER_DAY, reached: 'This show has had a lot of messages today.' },
+      { key: 'contact:email', windowMs: restOfDay(now), max: EMAILED_MESSAGES_PER_DAY, reached: 'We’ve passed on a lot of messages today.' }
+    ],
+    now
+  );
+
+/** Counts one webhook that `account` tries out, and says whether it may. */
+export const canTryWebhook = async (account: Account, now = Date.now()): Promise<Verdict> =>
+  isStaff(account)
+    ? OK
+    : within([{ key: `webhook:${account.id}`, windowMs: HOUR_MS, max: WEBHOOK_TRIES_PER_ACCOUNT_PER_HOUR, reached: 'You’ve tried a lot of webhooks in the last hour.' }], now);
 
 /** Whether the show's plan lifts the counts: as it is now, since a subscription can start while the host is asked. */
 const paid = async (show: Show) => canGoLive(((await getShow(show.id)) ?? show).plan);

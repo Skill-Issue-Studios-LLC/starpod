@@ -66,7 +66,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       );
     },
 
-    async sendContactMessage(email, { id, show, name, replyTo, message }) {
+    async sendContactMessage(email, { id, show, name, replyTo, message, webhookFailed }) {
       await send(
         {
           to: email,
@@ -75,10 +75,13 @@ export function resendMailer(apiKey: string, from: string): Mailer {
           // Plain text, and the visitor's words last: nothing below them can pass for ours.
           text: [
             `${name} (${replyTo}) sent you a message through the contact page of ${oneLine(show)}’s website. Reply to this email to write back.`,
+            webhookFailed ? 'Your webhook didn’t take this message, so we emailed it. Check it under Contact form in your show’s settings.' : undefined,
             'We didn’t check who they are, so be careful with links. Everything below this line is theirs.',
             '----------',
             message
-          ].join('\n\n')
+          ]
+            .filter((part) => part !== undefined)
+            .join('\n\n')
         },
         `contact/${id}`
       );

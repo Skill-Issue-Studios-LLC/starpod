@@ -4,9 +4,10 @@ import Settings from '../../../components/settings/Settings';
 import SignOut from '../../../components/SignOut.astro';
 import Plain from '../../../layouts/Plain.astro';
 import { claimUrl } from '../../../server/claim';
-import { deploymentsOf, getShowBySlug } from '../../../server/db/store';
+import { contactWebhookOf, deploymentsOf, getShowBySlug } from '../../../server/db/store';
 import { draftFromFeed, fetchEpisodes } from '../../../server/feed';
 import { previewOf } from '../../../server/deployment';
+import { EMAILED_MESSAGES_PER_SHOW_PER_DAY } from '../../../server/limits';
 import { canGoLive } from '../../../server/plan';
 import { SITES_DOMAIN } from '../../../server/platform';
 import { siteUrl } from '../../../server/publish';
@@ -64,6 +65,11 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         look={look}
         episodes={episodes}
         view={view}
+        contact={{
+          email: Astro.locals.signedIn.user.email,
+          webhook: (await contactWebhookOf(owned.id, owned.ownerId)) ?? null,
+          emailsPerDay: EMAILED_MESSAGES_PER_SHOW_PER_DAY
+        }}
         claimUrl={owned.claimToken ? claimUrl(Astro.url.origin, owned.claimToken) : null}
       >
         <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} paused={owned.plan.state === 'paused'} />
