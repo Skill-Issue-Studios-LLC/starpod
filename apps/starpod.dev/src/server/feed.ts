@@ -11,11 +11,15 @@ import { DEFAULT_ACCENT } from '../lib/looks';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings, type Theme } from './model';
 import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
+import { upToLastTag } from './tags';
+
+const withoutTags = (html: string, tag: RegExp, instead: string) => {
+  const tagged = upToLastTag(html);
+  return tagged.replace(tag, instead) + html.slice(tagged.length);
+};
 
 const stripHtml = (html: string) =>
-  html
-    .replace(/<\/?(p|br|div|li|ul|ol|h\d)\b[^>]*>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
+  withoutTags(withoutTags(html, /<\/?(p|br|div|li|ul|ol|h\d)\b[^>]*>/gi, ' '), /<[^>]*>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -261,7 +265,7 @@ export async function peekFeed(url: string, most: number): Promise<Peek> {
 
 /** Whether a feed encloses anything to play. A type left out, or one for any file, may be audio. */
 const hasMedia = (xml: string) =>
-  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
+  (upToLastTag(xml).match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
     const type = /\stype\s*=\s*["']([^"']+)/i.exec(tag)?.[1];
     return !type || /^\s*(audio\/|video\/|application\/octet-stream)/i.test(type);
   });
@@ -336,9 +340,12 @@ export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.spli
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
+/** The most hosts a new show starts with: past any real show, and few enough that a feed naming 100,000 can't stall us. */
+const MOST_HOSTS = 50;
+
 /** A new show's settings, filled in from its feed, in `theme`'s colors. */
 export function draftFromFeed(feed: FeedSnapshot, theme: Theme = { accent: hue(DEFAULT_ACCENT), mode: 'system' }): ShowSettings {
-  const people = feed.people.filter((person) => person.role === 'host');
+  const people = feed.people.filter((person) => person.role === 'host').slice(0, MOST_HOSTS);
   const hosts = people.length ? people : [{ name: feed.author || feed.title, href: undefined, img: undefined }];
   const description = feed.description || feed.title;
   return {

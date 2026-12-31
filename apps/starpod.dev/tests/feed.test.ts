@@ -173,3 +173,11 @@ test('episode reads say what to do when the feed’s host answers with an error'
   await expect(readEpisodes('https://moved.example/feed.xml')).rejects.toThrow('Copy the feed link again from your podcast host.');
   fetch.mockRestore();
 });
+
+test('a feed that names thousands of hosts makes a draft in no time', { timeout: 60_000 }, () => {
+  const people = Array.from({ length: 20_000 }, () => ({ name: 'Ada', role: 'host' }));
+  const start = performance.now();
+  const draft = draftFromFeed({ url: fixtureUrl, title: 'Crowd', description: '', people, fingerprint: '1:1' });
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(draft.people).toHaveLength(50);
+});
