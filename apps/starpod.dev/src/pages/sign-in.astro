@@ -12,6 +12,8 @@ const next = returnPath(Astro.url.searchParams.get('next'));
 const again = next === '/app' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(next)}`;
 
 let sentTo: string | undefined;
+// Only where email is faked, as on a preview of this site: nothing reaches an inbox.
+let link: string | undefined;
 let problem: string | undefined;
 // Only the address itself, not a send that failed.
 let badAddress = false;
@@ -28,6 +30,8 @@ if (Astro.request.method === 'POST') {
     try {
       const { auth } = await import('../server/auth');
       if (await sendSignInLink(auth, Astro.request, email.output, next)) {
+        const { fakeControls } = await import('../server/platform');
+        link = await fakeControls.signInLink?.(email.output);
         sentTo = email.output;
       } else {
         Astro.response.status = 429;
@@ -64,6 +68,12 @@ if (Astro.request.method === 'POST') {
             We sent a sign-in link to <span class="text-ink">{sentTo}</span>. It works once and
             expires in 30 minutes.
           </p>
+          {link && (
+            <p class="text-soft">
+              This copy of Studio sends no email.{' '}
+              <a href={link} class="text-aqua underline underline-offset-4 hover:text-ink">Sign in with the link</a>
+            </p>
+          )}
           <a href={again} class="inline-block text-[15px] text-aqua underline-offset-4 hover:underline">
             Use a different address
           </a>
