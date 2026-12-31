@@ -214,3 +214,34 @@ test('the hourly pass builds the feed as it is now, not one read minutes ago', a
   expect(send).toHaveBeenCalledOnce();
   vi.unstubAllGlobals();
 });
+
+test('a build deleted at the host while it was going out is given up on, so the show’s rebuilds go on', async () => {
+  const { vercelHosting } = await import('../src/server/platform/vercel-hosting');
+  const notFound = Object.assign(new Error('The deployment was not found'), { statusCode: 404 });
+  const vercel = { deployments: { getDeployment: vi.fn().mockRejectedValue(notFound) } };
+  const { deploymentStatus } = vercelHosting(vercel as never, 'team_1', 'sites.example', 'token');
+  vi.spyOn(platform.hosting, 'deploymentStatus').mockImplementation(deploymentStatus);
+  vi.spyOn(platform.hosting, 'findDeployment').mockResolvedValue(null);
+  const { id: pending } = await lostAnswer('gonebuild');
+  const { publishes } = (await store.getDeployment(pending)) as Extract<Deployment, { state: 'building' }>;
+  await store.deleteDeployment(pending);
+  const sent = (minutesAgo: number): Deployment => ({
+    state: 'building',
+    id: `dpl_gone_${minutesAgo}`,
+    target: 'production',
+    startedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    publishes
+  });
+  // Vercel may not know of one it has only just taken.
+  await store.saveDeployment('gonebuild', sent(1));
+  expect(await publish.refreshDeployment('dpl_gone_1')).toMatchObject({ state: 'building' });
+  await store.deleteDeployment('dpl_gone_1');
+
+  await store.saveDeployment('gonebuild', sent(11));
+  await publish.refreshBuildingDeployments();
+  expect(await store.getDeployment('dpl_gone_11')).toMatchObject({ state: 'error', failed: { count: 1 } });
+  // One still marked building would hold off every rebuild from here on.
+  vi.stubGlobal('fetch', async () => new Response('<rss><channel><title>Fixture</title><item><guid>ep-2</guid><title>Two</title></item></channel></rss>'));
+  expect(await publish.redeployIfStale('gonebuild', 'g:2')).toMatchObject({ state: 'building' });
+  vi.unstubAllGlobals();
+});
