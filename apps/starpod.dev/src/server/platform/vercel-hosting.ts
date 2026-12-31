@@ -266,7 +266,15 @@ export function vercelHosting(
 
     async deploymentStatus(id) {
       // Bounded: the feed cron settles every building deployment before it reads any feed.
-      const deployment = await vercel.deployments.getDeployment({ idOrUrl: id, teamId }, { timeoutMs: 10_000 });
+      let deployment;
+      try {
+        deployment = await vercel.deployments.getDeployment({ idOrUrl: id, teamId }, { timeoutMs: 10_000 });
+      } catch (error) {
+        if (status(error) !== 404) {
+          throw error;
+        }
+        return null;
+      }
       switch (deployment.readyState) {
         case 'READY':
           return { state: 'ready', url: urlOf(deployment) };
