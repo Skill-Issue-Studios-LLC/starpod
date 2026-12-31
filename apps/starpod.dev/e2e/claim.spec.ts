@@ -43,6 +43,10 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   await expect(page.getByText('Standard is $19 a month to go live on your own domain.')).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/claim-page.png` });
 
+  // A sign-in link that was used or has expired comes back here with an error.
+  await page.goto(`${claimUrl}?error=INVALID_TOKEN`);
+  await expect(page.getByRole('alert')).toHaveText('That sign-in link was used or has expired. Press Claim this site to get a new one.');
+
   await page.getByRole('link', { name: 'Claim this site' }).click();
   await expect(page).toHaveURL(/\/sign-in\?next=/);
   await page.getByLabel('Email').fill(host);
