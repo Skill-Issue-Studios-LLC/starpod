@@ -121,7 +121,7 @@ function simulatedVercel() {
       }
     }, true)
   };
-  return { projects, hosting: vercelHosting(api as unknown as Vercel, 'team_1', 'starpod.studio') };
+  return { projects, hosting: vercelHosting(api as unknown as Vercel, 'team_1', 'starpod.studio', 'token') };
 }
 
 const request = fc.oneof(
