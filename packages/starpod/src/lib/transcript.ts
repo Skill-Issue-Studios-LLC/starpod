@@ -1,4 +1,5 @@
 import { decodeEntities, escapeHtml } from './entities';
+import { playTime } from './feed';
 import type { Episode } from './rss';
 import { reason } from '../utils/reason';
 
@@ -18,8 +19,9 @@ export interface TranscriptParagraph {
 export interface JsonSegment {
   body?: string;
   speaker?: string;
-  start?: number;
-  startTime?: number;
+  /** Seconds, which some hosts write as text ("12.08"). */
+  start?: number | string;
+  startTime?: number | string;
   text?: string;
 }
 
@@ -37,9 +39,8 @@ export function readJsonSegment(segment: JsonSegment): {
   text?: string;
   speaker?: string;
 } {
-  const start = segment.startTime ?? segment.start;
   return {
-    start: typeof start === 'number' ? start : undefined,
+    start: playTime(segment.startTime ?? segment.start),
     text: (segment.body ?? segment.text)?.trim() || undefined,
     speaker: segment.speaker || undefined
   };
