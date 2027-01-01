@@ -78,12 +78,21 @@ importers:
       eslint-plugin-astro:
         specifier: ^1.7.0
         version: 1.7.0(eslint@9.39.4(jiti@2.7.0))
+      fast-check:
+        specifier: ^5.0.1
+        version: 5.0.1
       globals:
         specifier: ^16.5.0
         version: 16.5.0
       jsdom:
         specifier: ^27.4.0
         version: 27.4.0(@noble/hashes@2.5.0)
+      mdast-util-from-markdown:
+        specifier: ^2.0.3
+        version: 2.0.3
+      mdast-util-to-string:
+        specifier: ^4.0.0
+        version: 4.0.0
       msw:
         specifier: ^2.15.0
         version: 2.15.0(@types/node@24.12.4)(typescript@5.9.3)

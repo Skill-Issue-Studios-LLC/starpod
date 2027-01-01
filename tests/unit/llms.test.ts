@@ -228,6 +228,18 @@ describe('LLM Utilities', () => {
       );
     });
 
+    it('keeps a link whose text and address both hold a backtick', () => {
+      expect(htmlToMarkdown('<a href="https://example.com/?q=`a">the `a</a>')).toBe(
+        '[the \\`a](https://example.com/?q=%60a)'
+      );
+    });
+
+    it('keeps a link right after an exclamation mark from becoming an image', () => {
+      expect(htmlToMarkdown('<p>Join us!<a href="https://example.com/x">Here</a></p>')).toBe(
+        'Join us\\![Here](https://example.com/x)'
+      );
+    });
+
     it('removes images', () => {
       const html = '<img src="test.jpg" alt="Test"> Text content';
       const result = htmlToMarkdown(html);

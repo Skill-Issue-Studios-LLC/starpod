@@ -78,21 +78,27 @@ export function linkTranscriptTimes(text: string, page: string): string {
 /**
  * A link's address as a markdown target: in angle brackets when it holds
  * anything that would end the link early, and with an `&copy;` in its query
- * kept from turning into a character.
+ * kept from turning into a character. A backtick is encoded, since a
+ * backslash doesn't keep it from closing code that an earlier one opened.
  */
 const linkTarget = (href: string) => {
   const url = href
-    .replace(/[<>]/g, encodeURIComponent)
+    .replace(/[<>`]/g, encodeURIComponent)
     .replace(/\\|&(?=#?\w+;)/g, '\\$&');
   return /[()\s]/.test(url) ? `<${url}>` : url;
 };
 
 /**
+ * A link's text, with what would end the link early, keep it from ending or
+ * turn into something else escaped.
+ */
+const linkText = (text: string) => text.replace(/[\\[\]`<]|&(?=#?\w+;)/g, '\\$&');
+
+/**
  * An `<a>` as a markdown link, so a reader of the markdown can follow it.
  * html-to-text's own anchor format writes `text [url]`, which is only text.
  * A link around nothing but an image has no text of its own, so its address
- * stands in; a bracket or a backslash in the text is escaped, as it would
- * end the link early or keep it from ending.
+ * stands in.
  */
 const markdownLink: FormatCallback = (elem, walk, builder) => {
   const href = (elem.attribs?.href as string | undefined) ?? '';
@@ -104,12 +110,12 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
   builder.addInline('[', { noWordTransform: true });
   builder.pushWordTransform((word) => {
     text += word;
-    return word.replace(/[\\[\]]/g, '\\$&');
+    return linkText(word);
   });
   walk(elem.children, builder);
   builder.popWordTransform();
   if (!text.trim()) {
-    builder.addInline(href.replace(/[\\[\]]/g, '\\$&'), { noWordTransform: true });
+    builder.addInline(linkText(href), { noWordTransform: true });
   }
   builder.addInline(`](${linkTarget(href)})`, { noWordTransform: true });
 };
@@ -126,7 +132,8 @@ export function htmlToMarkdown(html: string): string {
       { selector: 'a', format: 'markdownLink' },
       { selector: 'img', format: 'skip' }
     ]
-  });
+    // Images are left out, so this is a link right after an exclamation mark.
+  }).replaceAll('![', '\\![');
 }
 
 /**
