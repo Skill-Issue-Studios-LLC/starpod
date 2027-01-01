@@ -1,3 +1,4 @@
+import { violations } from './axe';
 import { expect, hydrated, signIn, test } from './fixture';
 
 test('a payment nobody confirms is looked for a while, then the page says what to do', async ({ page, feedUrl }) => {
@@ -24,6 +25,7 @@ test('a payment nobody confirms is looked for a while, then the page says what t
   await expect(page.getByText('We haven’t heard about your payment yet')).toBeVisible();
   await expect(page.getByText('You’re on Standard. Thank you.')).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/payment-wait.png` });
+  expect(await violations(page)).toEqual([]);
   const again = page.waitForRequest(/\?subscribed=1$/);
   await page.getByRole('button', { name: 'Check again' }).click();
   await again;
