@@ -57,7 +57,7 @@ beforeAll(async () => {
 
 async function payFor(checkout: { url: string }) {
   const id = checkout.url.split('/').pop()!;
-  const session = platform.fakeControls.payCheckout!(id)!;
+  const session = (await platform.fakeControls.payCheckout!(id))!;
   await billing.handleBillingEvent(session.event);
   // A repeated webhook changes nothing.
   await billing.handleBillingEvent(session.event);
@@ -79,8 +79,8 @@ test('a checkout the former owner finishes after a claim grants nothing, and is 
   await store.releaseLock('domain', 's2', 'claiming');
   await payFor(checkout);
   expect((await store.getShow('s2'))!.plan).toEqual({ state: 'trial' });
-  const { subscriptionId } = platform.fakeControls.payCheckout!(checkout.url.split('/').pop()!)!.event;
-  expect(platform.fakeControls.revokedSubscriptions!()).toContain(subscriptionId);
+  const { subscriptionId } = (await platform.fakeControls.payCheckout!(checkout.url.split('/').pop()!))!.event;
+  expect(await platform.fakeControls.revokedSubscriptions!()).toContain(subscriptionId);
 });
 
 test('an event for a show that isn’t here revokes nothing', async () => {
@@ -90,7 +90,7 @@ test('an event for a show that isn’t here revokes nothing', async () => {
     subscriptionId: 'sub_elsewhere',
     changes: [{ type: 'subscribed', subscriptionId: 'sub_elsewhere', at: 1 }]
   });
-  expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_elsewhere');
+  expect(await platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_elsewhere');
 });
 
 test('a subscription from before owners were recorded still activates', async () => {
@@ -101,7 +101,7 @@ test('a subscription from before owners were recorded still activates', async ()
     changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy', at: 1 }]
   });
   expect((await store.getShow('s3'))!.plan).toMatchObject({ state: 'active', subscriptionId: 'sub_legacy' });
-  expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_legacy');
+  expect(await platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_legacy');
 });
 
 test('a checkout from before owners were recorded grants nothing once the show is claimed', async () => {
@@ -116,7 +116,7 @@ test('a checkout from before owners were recorded grants nothing once the show i
     changes: [{ type: 'subscribed', subscriptionId: 'sub_legacy_claimed', at: 1 }]
   });
   expect((await store.getShow('s5'))!.plan).toEqual({ state: 'trial' });
-  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_claimed');
+  expect(await platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_claimed');
 });
 
 async function claimedShow(id: string) {
@@ -156,7 +156,7 @@ test('a revoked legacy subscription leaves the new owner on their own live one',
     subscriptionId: 'sub_u2',
     ended: ['sub_legacy_s6']
   });
-  expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_u2');
+  expect(await platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_u2');
 });
 
 test('a legacy subscription revoked on a claimed trial show can’t become the plan later', async () => {
@@ -192,7 +192,7 @@ test('a former owner’s paused subscription doesn’t become the plan of the sh
     ]
   });
   expect((await store.getShow('s8'))!.plan).toEqual(canceled);
-  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_s8');
+  expect(await platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_s8');
 });
 
 describe('a former owner’s subscription, delivered while a claim hands the show back to them', () => {
@@ -215,13 +215,13 @@ describe('a former owner’s subscription, delivered while a claim hands the sho
     expect(await store.claimShow('back-s9', 'u1', 'handing back')).toBeDefined();
     await store.releaseLock('domain', 's9', 'handing back');
     await delivered;
-    expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_back');
+    expect(await platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_back');
     expect((await store.getShow('s9'))!.plan).toMatchObject({ state: 'active', subscriptionId: 'sub_back' });
   });
 
   test('is left for Polar’s next try while the claim goes on', async () => {
     await expect(handingBack('s10', 'sub_waits')).rejects.toThrow();
-    expect(platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_waits');
+    expect(await platform.fakeControls.revokedSubscriptions!()).not.toContain('sub_waits');
   });
 });
 
@@ -237,7 +237,7 @@ test('a former owner’s live subscription is revoked, and leaves the new owner 
     ]
   });
   expect((await store.getShow('s11'))!.plan).toMatchObject({ state: 'paused', subscriptionId: 'sub_u2_s11' });
-  expect(platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_s11');
+  expect(await platform.fakeControls.revokedSubscriptions!()).toContain('sub_legacy_s11');
 });
 
 describe('two deliveries in flight at once', () => {

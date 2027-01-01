@@ -692,6 +692,7 @@
 
 .island[data-state='card'] {
   --r: var(--r-card);
+  --muted: var(--muted-on-glass);
   --cw: calc(100vw - 32px);
   --tools-w: calc(var(--cw) - 208px - 48px);
   --art-w: var(--cw);
@@ -1013,8 +1014,10 @@
 
 /* A phone on its side (the site's landscape form): the card lays out in two
    columns, the picture on the left beside its controls (Up next and the
-   shelf below them), and the dock is 48px tall, its art at 44px. */
-@media (orientation: landscape) and (max-height: 500px) {
+   shelf below them), and the dock is 48px tall, its art at 44px. A page at
+   400% zoom is wider than it is tall too, but not wide enough for two
+   columns, and keeps the upright card. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   :root[data-phone] .island[data-state='card'] {
     /* The picture leaves its controls at least 318px (the tools' row). */
     --art-w: min(var(--cw) - 330px, (100dvh - 96px) * 16 / 9);
@@ -1037,7 +1040,9 @@
     --art-w: min(40vw, 100dvh - 96px);
     --art-h: var(--art-w);
   }
+}
 
+@media (orientation: landscape) and (max-height: 500px) {
   @media (max-width: 1023px) {
     :root[data-phone][data-island],
     :root[data-phone][data-island][data-medium='watch'] {

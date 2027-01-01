@@ -5,7 +5,7 @@ import { violations } from './axe';
 import { createShow, expect, hydrated, signIn, test } from './fixture';
 
 test.describe('the public pages', () => {
-  for (const path of ['/', '/preview', '/guides', '/guides/podcast-website-builders', '/privacy', '/terms', '/sign-in', '/no-such-page']) {
+  for (const path of ['/', '/preview', '/guides', '/guides/podcast-website-builders', '/about', '/agents', '/privacy', '/terms', '/sign-in', '/no-such-page']) {
     test(`${path} has no accessibility violations`, async ({ page }) => {
       await page.goto(path);
       expect(await violations(page)).toEqual([]);
@@ -19,7 +19,7 @@ test.describe('the public pages', () => {
   }
 
   // Not sign-in, the preview or the app: those pages put the cursor in their one field.
-  for (const path of ['/', '/guides', '/guides/podcast-website-builders', '/privacy', '/terms']) {
+  for (const path of ['/', '/guides', '/guides/podcast-website-builders', '/about', '/agents', '/privacy', '/terms']) {
     test(`${path} starts with a link to its main content`, async ({ page }) => {
       await page.goto(path);
       await page.keyboard.press('Tab');
@@ -29,6 +29,15 @@ test.describe('the public pages', () => {
       await page.keyboard.press('Enter');
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
     });
+  }
+});
+
+// WCAG's width for reflow: 1280px at 400% zoom.
+test('the public pages do not scroll sideways at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ['/', '/preview', '/guides', '/guides/podcast-website-builders', '/about', '/agents', '/privacy', '/terms', '/sign-in']) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(320);
   }
 });
 

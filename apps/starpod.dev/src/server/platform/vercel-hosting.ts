@@ -176,7 +176,7 @@ export function vercelHosting(
           await vercel.projects.createProject({
             teamId,
             requestBody: { name, framework: 'astro', ssoProtection: null }
-          })
+          }, { timeoutMs: 30_000 })
         ).id;
       // Vercel builds a new project's first deployment for production whatever
       // target it is given. A placeholder takes that slot, so the show's first
