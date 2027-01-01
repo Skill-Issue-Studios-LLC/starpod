@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
+import { violations } from './axe';
 import { expect, hydrated, signIn, test } from './fixture';
 
 const projects = (): Record<string, string> => JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')).projects;
@@ -84,6 +85,7 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   await expect(section.getByText('Cancel Standard first.')).toBeVisible();
   await expect(section.getByRole('button')).toHaveCount(0);
   await shot(page, 'delete-4-subscribed');
+  expect(await violations(page)).toEqual([]);
   const billing = (await section.getByRole('link', { name: 'billing portal' }).getAttribute('href'))!;
   const refused = await page.request.delete(billing.replace(/\/billing$/, ''), {
     data: { confirm: next },
