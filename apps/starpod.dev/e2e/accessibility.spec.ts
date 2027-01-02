@@ -1,6 +1,8 @@
 // Every page an owner or a visitor reaches, checked with axe, and the
 // keyboard paths axe cannot see: the skip links, the frames that hold a
 // whole site, and the settings pages.
+import type { Locator, Route } from '@playwright/test';
+
 import { violations } from './axe';
 import { createShow, expect, hydrated, signIn, test } from './fixture';
 
@@ -327,5 +329,129 @@ test.describe('the app', () => {
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await page.getByRole('button', { name: 'Yes, remove it' }).click();
     await expect(connect).toBeFocused();
+  });
+
+  test('a button that is working, or that its answer takes away, never drops focus', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    const slug = await createShow(page, feedUrl, `a11y-busy-${Date.now()}@example.com`);
+
+    /** Presses it by keyboard, checks that focus is still on it, then lets the answer through. */
+    const press = async (button: Locator, url: string | RegExp, answer: Parameters<Route['fulfill']>[0]) => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(url, async (route) => {
+        await held;
+        await route.fulfill(answer);
+      }, { times: 1 });
+      const asked = page.waitForRequest(url);
+      const pressed = await button.elementHandle();
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await asked;
+      await expect.poll(() => pressed!.evaluate((el) => el.matches(':disabled, [aria-disabled="true"]'))).toBe(true);
+      expect(await pressed!.evaluate((el) => el === document.activeElement)).toBe(true);
+      release();
+    };
+    const refusal = { status: 500, json: { error: 'It broke.' } };
+
+    // The webhook: refused, the field says why; taken, the button is still there; given up, the field is what is left.
+    const contact = page.locator('#contact');
+    const webhook = contact.getByLabel('Send them to a webhook instead');
+    const url = 'https://discord.com/api/webhooks/1/x';
+    await webhook.fill(url);
+    await press(contact.getByRole('button', { name: 'Test and use it' }), '**/contact-webhook', refusal);
+    await expect(webhook).toBeFocused();
+    await expect(webhook).toHaveAccessibleDescription('It broke.');
+    await press(contact.getByRole('button', { name: 'Test and use it' }), '**/contact-webhook', { json: { url } });
+    await expect(contact.getByRole('status')).toContainText('Messages go to Discord');
+    await expect(contact.getByRole('button', { name: 'Test and use it' })).toBeFocused();
+    await press(contact.getByRole('button', { name: 'Email me instead' }), '**/contact-webhook', { json: { url: null } });
+    await expect(contact.getByRole('status')).toContainText('We email messages to');
+    await expect(webhook).toBeFocused();
+
+    // An owner who has gone on to something else is left there.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/contact-webhook', async (route) => {
+      await held;
+      await route.fulfill(refusal);
+    }, { times: 1 });
+    await webhook.fill(url);
+    await contact.getByRole('button', { name: 'Test and use it' }).press('Enter');
+    await page.getByLabel('Your domain').focus();
+    answer();
+    await expect(webhook).toHaveAccessibleDescription('It broke.');
+    await expect(page.getByLabel('Your domain')).toBeFocused();
+
+    // One who has only scrolled on is not pulled back, by any answer.
+    const scrolledOn = async (button: string, reply: Parameters<Route['fulfill']>[0]) => {
+      let release = () => {};
+      const waiting = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/contact-webhook', async (route) => {
+        await waiting;
+        await route.fulfill(reply);
+      }, { times: 1 });
+      await contact.getByRole('button', { name: button }).click();
+      const top = await page.evaluate(() => (scrollTo({ top: 0 }), scrollY));
+      release();
+      return () => page.evaluate(() => scrollY).then((y) => expect(y).toBe(top));
+    };
+    await webhook.fill(url);
+    let stayed = await scrolledOn('Test and use it', refusal);
+    await expect(webhook).toBeFocused();
+    await stayed();
+    stayed = await scrolledOn('Test and use it', { json: { url } });
+    await expect(contact.getByRole('status')).toContainText('Messages go to Discord');
+    await stayed();
+    stayed = await scrolledOn('Email me instead', { json: { url: null } });
+    await expect(webhook).toBeFocused();
+    await stayed();
+
+    // The claim link: made, it is a field to copy from; withdrawn, the offer is back.
+    const plan = page.locator('#plan');
+    await plan.getByRole('button', { name: 'Create link' }).press('Enter');
+    await expect(plan.getByRole('textbox', { name: 'Claim link' })).toBeFocused();
+    await press(plan.getByRole('button', { name: 'Make a new link' }), '**/claim', refusal);
+    await expect(plan.getByRole('alert')).toHaveText('It broke.');
+    await expect(plan.getByRole('button', { name: 'Make a new link' })).toBeFocused();
+    await plan.getByRole('button', { name: 'Withdraw' }).press('Enter');
+    await expect(plan.getByRole('button', { name: 'Create link' })).toBeFocused();
+
+    // Deleting: thought better of, then refused.
+    const remove = page.locator('#delete');
+    await remove.getByRole('button', { name: 'Delete this show\u2026' }).press('Enter');
+    await remove.getByRole('button', { name: 'Keep it' }).press('Enter');
+    await expect(remove.getByRole('button', { name: 'Delete this show\u2026' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await remove.getByRole('textbox').fill(slug);
+    await press(remove.getByRole('button', { name: 'Delete for good' }), /\/api\/shows\/[^/]+$/, refusal);
+    await expect(remove.getByRole('alert')).toHaveText('It broke.');
+    await expect(remove.getByRole('button', { name: 'Delete for good' })).toBeFocused();
+
+    // Connecting a domain replaces the form with the domain's card.
+    const name = `busy${Date.now().toString(36)}.fm`;
+    await page.getByLabel('Your domain').fill(name);
+    await page.getByRole('button', { name: 'Connect', exact: true }).press('Enter');
+    await expect(page.getByRole('heading', { name })).toBeFocused();
+
+    // The publish bar's buttons give way to how the build is going.
+    await page.getByRole('button', { name: 'Update preview' }).press('Enter');
+    const bar = page.getByRole('region', { name: 'Publish' });
+    await expect(bar).toBeFocused();
+    await expect(page.getByText('Preview updated')).toBeVisible({ timeout: 30_000 });
+    await expect(bar).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await bar.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+    // Published, with nothing left to say, the bar itself goes when it is dismissed.
+    await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
+    await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.reload();
+    await hydrated(page);
+    await page.route('**/update', (route) => route.fulfill(refusal), { times: 1 });
+    await page.getByRole('button', { name: 'Update from feed' }).press('Enter');
+    await page.getByRole('button', { name: 'Dismiss' }).press('Enter');
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 });

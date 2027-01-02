@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import CopyButton from '../domain/CopyButton';
 import { errorOf } from '../../lib/api-error';
 import { CONTACT, FREE_DAYS, PAID_BY_ANOTHER_EMAIL, PRICE } from '../../lib/product';
 import type { Plan } from '../../server/model';
-import { inputClass, quietButton, Section, textButton } from './ui';
+import { Button, focusIsFree, inputClass, quietButton, Section, textButton } from './ui';
 
 const SAYS: Record<Plan['state'], string> = {
   trial: 'You’re previewing for free. Start Standard, $19 a month, to publish your site and connect your domain.',
@@ -60,9 +60,9 @@ export default function PlanSection(props: {
           </a>
         )}
         {props.plan === 'canceled' && (
-          <button type="button" class={quietButton} disabled={props.busy} onClick={props.onSubscribe}>
+          <Button class={quietButton} off={props.busy} onClick={props.onSubscribe}>
             Start Standard again
-          </button>
+          </Button>
         )}
       </div>
       {refused && subscribed && (
@@ -80,6 +80,16 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
   const [url, setUrl] = useState(props.claimUrl);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Making the link and withdrawing it each replace what was pressed, so
+  // focus goes to what is there instead.
+  const link = useRef<HTMLInputElement>(null);
+  const create = useRef<HTMLButtonElement>(null);
+  const had = useRef(url !== null);
+  useEffect(() => {
+    if (had.current === (url !== null)) return;
+    had.current = url !== null;
+    if (focusIsFree()) (link.current ?? create.current)?.focus();
+  }, [url]);
   const endpoint = `/api/shows/${encodeURIComponent(props.showId)}/claim`;
 
   const call = async (method: 'POST' | 'DELETE') => {
@@ -106,6 +116,7 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
         <div class="space-y-3">
           <div class="flex items-center gap-2">
             <input
+              ref={link}
               type="text"
               readOnly
               value={url}
@@ -116,18 +127,18 @@ function HandOver(props: { showId: string; claimUrl: string | null }) {
             <CopyButton value={url} label="claim link" />
           </div>
           <div class="flex flex-wrap items-center gap-4">
-            <button type="button" class={textButton} disabled={busy} onClick={() => call('POST')}>
+            <Button class={textButton} off={busy} onClick={() => call('POST')}>
               Make a new link
-            </button>
-            <button type="button" class={textButton} disabled={busy} onClick={() => call('DELETE')}>
+            </Button>
+            <Button class={textButton} off={busy} onClick={() => call('DELETE')}>
               Withdraw
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button type="button" class={quietButton} disabled={busy} onClick={() => call('POST')}>
+        <Button buttonRef={create} class={quietButton} off={busy} onClick={() => call('POST')}>
           Create link
-        </button>
+        </Button>
       )}
       {problem && (
         <p class="text-[14px] text-iris" role="alert">

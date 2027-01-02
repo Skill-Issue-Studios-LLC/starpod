@@ -5,6 +5,9 @@
 
 /* Starpod's own ink and accents, tuned for one dark page. Aqua is kept for
    things you can act on; iris only ever glows. */
+/* A control that is out of use for now, by either attribute (see Button in ui.tsx). */
+@custom-variant off (&:is(:disabled, [aria-disabled='true']));
+
 @theme {
   --color-night: oklch(13.5% 0.018 282);
   --color-deep: oklch(10.5% 0.015 282);

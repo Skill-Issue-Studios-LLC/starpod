@@ -1,19 +1,44 @@
 // The settings page's controls, in the landing page's language: dark
 // panels, hairline rings, aqua only on what you can act on.
-import type { ComponentChildren, JSX } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, JSX, Ref } from 'preact';
 import { useId } from 'preact/hooks';
 
 export const inputClass =
   'w-full rounded-xl bg-panel px-3.5 py-2.5 text-[15px] text-ink ring-1 ring-hair-strong outline-none transition placeholder:text-faint focus:ring-2 focus:ring-aqua aria-[invalid=true]:ring-iris';
 
 export const primaryButton =
-  'inline-flex items-center justify-center gap-2 rounded-full bg-aqua px-5 py-2.5 text-[15px] font-semibold text-deep transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-aqua';
+  'inline-flex items-center justify-center gap-2 rounded-full bg-aqua px-5 py-2.5 text-[15px] font-semibold text-deep transition hover:bg-ink off:cursor-not-allowed off:opacity-45 off:hover:bg-aqua';
 
 export const quietButton =
-  'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:ring-hair-strong';
+  'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold text-soft ring-1 ring-hair-strong transition hover:text-ink hover:ring-aqua off:cursor-not-allowed off:opacity-45 off:hover:ring-hair-strong';
 
 export const textButton =
   'inline-flex items-center gap-1.5 rounded-md text-[14px] text-aqua underline-offset-4 transition hover:underline';
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { off?: boolean; buttonRef?: Ref<HTMLButtonElement> };
+
+/**
+ * A button that can be out of use for a moment, while what it asked for is on
+ * its way: not `disabled`, which would drop the focus it has to the page.
+ */
+export function Button({ off = false, buttonRef, onClick, ...rest }: ButtonProps) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      {...rest}
+      aria-disabled={off}
+      onClick={(event) => {
+        // Pressing it, or Enter in its form, does nothing.
+        if (off) event.preventDefault();
+        else onClick?.(event);
+      }}
+    />
+  );
+}
+
+/** Whether focus was on something now gone: an owner who has gone on to another field is left there. */
+export const focusIsFree = () => document.activeElement === document.body;
 
 export function Section(props: {
   id: string;

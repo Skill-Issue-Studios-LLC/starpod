@@ -1,11 +1,11 @@
 // Where messages from the site's contact form go: the owner's email, or a
 // webhook. Not part of the draft: Studio passes the messages on, so a change
 // applies at once, with nothing to publish.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 
 import { errorOf } from '../../lib/api-error';
 import { WEBHOOK_NAMES, webhookKind } from '../../lib/webhook';
-import { Field, inputClass, quietButton, Section } from './ui';
+import { Button, Field, inputClass, quietButton, Section } from './ui';
 
 /** The server gives the webhook 4 seconds, and does little else. */
 const ANSWERS_MS = 20_000;
@@ -23,8 +23,11 @@ export default function ContactSection({ showId, contact }: { showId: string; co
   const [typed, setTyped] = useState(contact.webhook ?? '');
   const [busy, setBusy] = useState<'testing' | 'removing' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   const save = async (url: string | null) => {
+    const pressed = document.activeElement;
+    const pressedAt = scrollY;
     setBusy(url === null ? 'removing' : 'testing');
     setProblem(null);
     const response = await fetch(`/api/shows/${encodeURIComponent(showId)}/contact-webhook`, {
@@ -41,6 +44,10 @@ export default function ContactSection({ showId, contact }: { showId: string; co
       setProblem(await errorOf(response?.ok ? null : response));
     }
     setBusy(null);
+    // Refused, the field's note says why; back to email, the button pressed goes.
+    // Taken, that button is still there and keeps the focus. An owner who has
+    // scrolled on to read something else isn't pulled back.
+    if (!answer?.url && document.activeElement === pressed) field.current?.focus({ preventScroll: scrollY !== pressedAt });
   };
 
   return (
@@ -72,6 +79,7 @@ export default function ContactSection({ showId, contact }: { showId: string; co
         >
           {({ id, describedBy, invalid }) => (
             <input
+              ref={field}
               id={id}
               type="url"
               autocomplete="off"
@@ -90,13 +98,13 @@ export default function ContactSection({ showId, contact }: { showId: string; co
           )}
         </Field>
         <div class="flex flex-wrap gap-3">
-          <button type="submit" class={quietButton} disabled={Boolean(busy) || !typed.trim() || typed.trim() === saved}>
+          <Button type="submit" class={quietButton} off={Boolean(busy) || !typed.trim() || typed.trim() === saved}>
             {busy === 'testing' ? 'Sending a test…' : 'Test and use it'}
-          </button>
+          </Button>
           {saved && (
-            <button type="button" class={quietButton} disabled={Boolean(busy)} onClick={() => void save(null)}>
+            <Button class={quietButton} off={Boolean(busy)} onClick={() => void save(null)}>
               {busy === 'removing' ? 'Switching…' : 'Email me instead'}
-            </button>
+            </Button>
           )}
         </div>
       </form>

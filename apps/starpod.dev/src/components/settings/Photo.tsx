@@ -79,7 +79,7 @@ export default function Photo(props: {
           </span>
         )}
       </div>
-      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2 has-disabled:cursor-wait has-disabled:opacity-60`}>
+      <label for={inputId} class={`${textButton} cursor-pointer has-focus-visible:outline-2 has-aria-disabled:cursor-wait has-aria-disabled:opacity-60`}>
         {isPicture(props.src) ? `Change ${props.noun}` : `Add ${props.noun}`}
         <input
           id={inputId}
@@ -87,10 +87,14 @@ export default function Photo(props: {
           accept={props.noun === 'logo' ? 'image/svg+xml,image/png' : 'image/jpeg,image/png,image/webp'}
           class="sr-only"
           // One upload at a time, so an earlier one cannot land over a later choice.
-          disabled={state.uploading}
+          // Not `disabled`, which would drop the focus to the page.
+          aria-disabled={state.uploading}
+          onClick={(event) => {
+            if (state.uploading) event.preventDefault();
+          }}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
-            if (file) void upload(file);
+              if (file && !state.uploading) void upload(file);
             event.currentTarget.value = '';
           }}
         />
