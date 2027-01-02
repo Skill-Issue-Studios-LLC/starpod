@@ -153,21 +153,22 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
-  An owner who has not had Standard gets 14 days free (`getsFreeTrial`,
+  An owner who has not had Standard gets 14 days free (`freeDaysFor`,
   `FREE_DAYS`): checkout takes a card, and Polar charges it when they end.
   That is Polar's trial, `trialing` there and `active` here, and not the plan
   state `trial`, which is a show that has not subscribed. It is set on each
   checkout, not on the product. Polar's "Prevent trial abuse" must be on too:
-  only Polar can tell that an email or card had a trial under another account
-  or for a deleted show. A trial starts with `subscription.created` and no
+  only Polar can tell that an email or card had a trial under another account,
+  or for a deleted show once its row is gone. A trial starts with `subscription.created` and no
   other event, so the webhook endpoint must send that one; nothing tells us
   that it was paid for when it ended, and nothing needs to. If that payment
   fails, the site stays live while Polar retries, as at any renewal.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
-  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
-  every 15 minutes, so a page left open may take a payment for up to that much
-  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  failed, or its 24 hours are up. If its free trial is no longer the one the
+  owner gets, Publish changes it at Polar first (`setFreeDays`). (Polar
+  expires checkouts in a job that runs every 15 minutes, so a page left open
+  may take a payment for up to that much longer.) Polar can't list checkouts by metadata, and its lookup may not have
   a new one yet, so Studio remembers it. For a paid
   one, Publish reads the subscription it sold from Polar (`boughtWith`) and
   handles it as its event. That is the subscription whose `checkout_id` is the

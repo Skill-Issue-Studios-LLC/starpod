@@ -61,6 +61,16 @@ export const fakeBilling: Billing = {
       successUrl
     });
   },
+  async setFreeDays({ id }, freeDays) {
+    const { sessions } = await updateState(FILE, empty, (state) => {
+      const session = state.sessions[id];
+      if (!session || session.paidAt) return state;
+      const freeUntil = freeDays ? Date.now() + freeDays * 24 * 60 * 60_000 : undefined;
+      const changes = session.event.changes.map((change) => (change.type === 'subscribed' ? { ...change, freeUntil } : change));
+      return { ...state, sessions: { ...state.sessions, [id]: { ...session, event: { ...session.event, changes } } } };
+    });
+    return Boolean(sessions[id] && !sessions[id].paidAt);
+  },
   async checkoutState({ id }) {
     const session = (await readState(FILE, empty)).sessions[id];
     if (!session) return 'over';

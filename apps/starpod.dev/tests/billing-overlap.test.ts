@@ -105,7 +105,7 @@ test('an owner is left with one subscription, the show’s plan, whatever overla
           if (before.includes(subscriptionId) && mine().length === 0 && !changedUnheard) wrong ||= `Studio canceled ${subscriptionId}, all that ${ownerId} had`;
         }
       };
-      for (const name of ['readSubscriptions', 'checkoutSubscription', 'checkoutState', 'boughtWith'] as const) {
+      for (const name of ['readSubscriptions', 'checkoutSubscription', 'setFreeDays', 'checkoutState', 'boughtWith'] as const) {
         vi.spyOn(platform.billing, name).mockImplementation(inTurn(name, true, polar.billing[name] as never) as never);
       }
       vi.spyOn(platform.billing, 'revokeSubscription').mockImplementation(inTurn('revokeSubscription', true, revoke));

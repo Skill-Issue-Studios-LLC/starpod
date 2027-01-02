@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 import CopyButton from '../domain/CopyButton';
 import { errorOf } from '../../lib/api-error';
@@ -14,15 +14,16 @@ const SAYS: Record<Plan['state'], string> = {
   canceled: 'Standard has ended, so your site is offline. Start it again and it comes back as you left it.'
 };
 
-/** In UTC, so the server and the browser write the same day. */
-const day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+/** To the minute and with its zone: the card is charged then, which may be a day earlier where the owner is than in UTC. */
+const moment = (at: number, timeZone: string | undefined) =>
+  new Date(at).toLocaleString('en-US', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short' });
 
-const says = (plan: Plan['state'], getsFreeTrial: boolean, freeUntil: number | null) => {
+const says = (plan: Plan['state'], getsFreeTrial: boolean, freeUntil: number | null, timeZone: string | undefined) => {
   if (plan === 'trial' && getsFreeTrial) {
     return `You’re previewing for free. Start Standard to publish your site and connect your domain: free for ${FREE_DAYS} days, then $${PRICE} a month. You add a card to start, and can cancel before it’s charged.`;
   }
   if (plan === 'active' && freeUntil) {
-    return `Standard, free until ${day(freeUntil)}, then $${PRICE} a month unless you cancel. Your card, receipts and canceling are in the billing portal.`;
+    return `Standard, free until ${moment(freeUntil, timeZone)}, then $${PRICE} a month unless you cancel. Your card, receipts and canceling are in the billing portal.`;
   }
   return SAYS[plan];
 };
@@ -40,12 +41,15 @@ export default function PlanSection(props: {
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
 }) {
+  // The server doesn't know the owner's zone, and the first render has to match its own.
+  const [timeZone, setTimeZone] = useState<string | undefined>('UTC');
+  useEffect(() => setTimeZone(undefined), []);
   const subscribed = props.plan === 'active' || props.plan === 'past_due' || props.plan === 'paused';
   return (
     <Section id="plan" title="Plan" lede="Sold by Skill Issue Studios through Polar, which handles payment and sales tax.">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <p class={`max-w-prose text-[15px] ${props.plan === 'past_due' ? 'text-iris' : 'text-soft'}`} role={props.plan === 'past_due' ? 'alert' : undefined}>
-          {says(props.plan, props.getsFreeTrial, props.freeUntil)}
+          {says(props.plan, props.getsFreeTrial, props.freeUntil, timeZone)}
         </p>
         {subscribed && (
           <a class={quietButton} href={`/api/shows/${props.showId}/billing`}>

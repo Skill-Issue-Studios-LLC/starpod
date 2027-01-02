@@ -239,7 +239,7 @@ test('a show is previewed, claimed, paid for, published on its domain, ended, an
     expect(trial.status).toBe('trialing');
     expect(freeUntil).toBe(Date.parse(trial.trial_end!));
     expect(Math.round((freeUntil! - Date.parse(trial.created_at)) / 86_400_000)).toBe(14);
-    await expect(host.locator('#plan')).toContainText(/Standard, free until \w+ \d+, then \$19 a month/);
+    await expect(host.locator('#plan')).toContainText(/Standard, free until \w+ \d+.* \S+, then \$19 a month/);
 
     const canceled = await polar().subscriptions.update(subscriptionId!, { cancel_at_period_end: true });
     expect(canceled.status).toBe('trialing');

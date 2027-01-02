@@ -65,13 +65,6 @@ export function nextPlan(plan: Plan, event: PlanEvent): Plan {
   }
 }
 
-/**
- * Whether the owner of these shows gets Standard's free trial: only one who
- * has not had Standard. Polar's "Prevent trial abuse" also refuses one to an
- * email or card that had it under another account, or for a show since deleted.
- */
-export const getsFreeTrial = (shows: { plan: Plan }[]): boolean => shows.every(({ plan }) => plan.state === 'trial');
-
 /** Whether the show may publish to production and serve its own domain. */
 export const canGoLive = (plan: Plan): boolean =>
   plan.state === 'active' || plan.state === 'past_due';

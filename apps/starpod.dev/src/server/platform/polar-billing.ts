@@ -181,6 +181,23 @@ export function polarBilling(options: {
       return { id: checkout.id, url: checkout.url, expiresAt: Date.parse(checkout.expires_at) };
     },
 
+    async setFreeDays({ id }, freeDays) {
+      try {
+        await polar.checkouts.update(
+          id,
+          freeDays
+            ? { allow_trial: true, trial_interval: 'day', trial_interval_count: freeDays }
+            : { allow_trial: false, trial_interval: null, trial_interval_count: null },
+          { timeout: 10 }
+        );
+        return true;
+      } catch (error) {
+        // Polar refuses to change one that is being paid, or is over.
+        if ((await polar.checkouts.get(id, { timeout: 10 })).status !== 'open') return false;
+        throw error;
+      }
+    },
+
     async checkoutState({ id, expiresAt }) {
       const now = Date.now();
       const longOver = now >= expiresAt + LAST_PAYMENT_MS;

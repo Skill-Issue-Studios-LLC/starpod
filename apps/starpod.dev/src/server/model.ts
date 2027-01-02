@@ -90,7 +90,9 @@ const CheckoutSchema = v.object({
   url: v.string(),
   ownerId: v.string(),
   /** When it can't be paid any more, in ms. */
-  expiresAt: v.number()
+  expiresAt: v.number(),
+  /** The free trial it offers, in days; none for one that is paid from the start. */
+  freeDays: v.optional(v.number())
 });
 export type Checkout = v.InferOutput<typeof CheckoutSchema>;
 const checkout = v.optional(CheckoutSchema);

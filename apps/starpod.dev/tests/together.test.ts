@@ -193,7 +193,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const [name, method] of Object.entries(host.hosting)) {
     vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
+  for (const name of ['checkoutSubscription', 'setFreeDays', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
     vi.spyOn(platform.billing, name).mockImplementation(polar.billing[name] as never);
   }
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {

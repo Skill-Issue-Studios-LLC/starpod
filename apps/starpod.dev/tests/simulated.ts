@@ -201,6 +201,11 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
         sessions = [...sessions, made];
         return made;
       },
+      update: async (id: string) => {
+        pass(300);
+        mayFail();
+        if (!payable().some((c) => c.id === id)) throw new Lost('The checkout is not open');
+      },
       get: async (id: string) => {
         mayFail();
         expire();

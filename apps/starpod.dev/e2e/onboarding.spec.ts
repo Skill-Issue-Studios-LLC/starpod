@@ -163,7 +163,7 @@ for (const { width, height, name } of [
 
       // The plan says Standard, and Manage billing goes to the billing portal
       // (the fake's portal returns straight to the page).
-      await expect(page.getByText(/^Standard, free until \w+ \d+, then \$19 a month unless you cancel\./)).toBeVisible();
+      await expect(page.getByText(/^Standard, free until \w+ \d+.* \S+, then \$19 a month unless you cancel\./)).toBeVisible();
       await page.locator('#plan').scrollIntoViewIfNeeded();
       await shot(page, `${name}-10-plan`);
       await page.getByRole('link', { name: 'Manage billing' }).click();

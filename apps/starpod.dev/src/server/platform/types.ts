@@ -122,7 +122,9 @@ export interface Billing {
     cancelUrl: string;
     /** Days free before the first payment. Polar asks for the card at once. */
     freeDays?: number;
-  }): Promise<Omit<Checkout, 'ownerId'>>;
+  }): Promise<Omit<Checkout, 'ownerId' | 'freeDays'>>;
+  /** Changes the free trial an open checkout offers, or takes it away. False if the checkout is being paid, or is over. */
+  setFreeDays(checkout: Checkout, freeDays: number | undefined): Promise<boolean>;
   checkoutState(checkout: Checkout): Promise<CheckoutState>;
   /** The subscription this checkout sold for the show, as an event read now; null while there is none. */
   boughtWith(showId: string, checkout: Checkout): Promise<BillingEvent | null>;
