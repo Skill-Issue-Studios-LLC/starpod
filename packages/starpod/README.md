@@ -371,6 +371,10 @@ the two most frequent speakers each get their own typeface in the live
 transcript beside the player. A transcript that puts the name before the time
 (`**Name:** [00:01:23] text`) gets the same live transcript.
 
+A listener who comes back to an episode three hours or more after stopping
+partway sees "Where you left off" there: the last sentence or two they heard,
+with "Pick up here" and "Start over". This stays on their device.
+
 ## Chapters
 
 Each episode's chapters come from the first of these that has two or more:
