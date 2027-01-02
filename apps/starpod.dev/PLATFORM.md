@@ -274,17 +274,19 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   site still goes live, and the next build tries again. Studio doesn't show
   the counts yet.
 - **A feed that can't be read.** The site stays online and stops updating, so
-  the owner is emailed (`feed-down.ts`) once every hourly pass has failed to
-  read the published feed for 24 hours. One pass that reads it starts the 24
-  hours over. An owner gets one email per outage, and none within seven days
-  of the last. When at least three feeds fail in a pass, and more than were
-  read, the fault is likely ours: that pass counts against no feed and emails
-  nobody. Feeds whose owners know already are left out of that count. With one
-  or two shows, an outage of ours that lasts a day does send the email. Since
-  when the feed is down (`down`) and when the owner was last told (`downTold`)
-  are in the show's `feed` JSON. An older version drops both when it reads a
-  show and leaves them in the row. The settings page has no field for the feed
-  address, so the email asks an owner whose feed has moved to write to us.
+  the owner is emailed (`feed-down.ts`) once the hourly pass has failed to read
+  the published feed 25 times in a row: for 24 hours. One pass that reads it
+  starts the count over, and so does the end of the plan, as the feed isn't
+  read until it is paid for again. An owner gets one email per outage, and none
+  within seven days of the last. When at least three feeds fail in a pass, and
+  more than were read, the fault is likely ours: that pass counts against no
+  feed and emails nobody. Feeds whose owners know already are left out of that
+  tally. With one or two shows, an outage of ours that lasts a day does send
+  the email. Since when the feed is down, over how many passes (`down`), and
+  when the owner was last told (`downTold`) are in the show's `feed` JSON. An
+  older version drops both when it reads a show and leaves them in the row. The
+  settings page has no field for the feed address, so the email asks an owner
+  whose feed has moved to write to us.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on

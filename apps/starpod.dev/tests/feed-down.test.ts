@@ -174,6 +174,35 @@ test('when most feeds fail at once nobody is told, and the hours don’t count',
   expect(mails.map((mail) => mail.show)).toEqual(['The c show']);
 });
 
+test('hours when the fault was ours don’t count for a feed that had failed before them either', async () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  for (const id of ids) await live(id);
+  for (const id of ['a', 'b']) feeds.set(feedUrl(id), gone);
+  await hours(1);
+  for (const id of ['c', 'd']) feeds.set(feedUrl(id), gone);
+  await hours(23);
+  for (const id of ['c', 'd']) feeds.delete(feedUrl(id));
+  // Hours 2 to 24 were ours, so hour 25 is the second that counts.
+  expect(await hours(23)).toEqual([]);
+  expect(await hours(1)).toEqual([48, 48]);
+});
+
+test.each([
+  ['before its owner was told', 20],
+  ['after', 30]
+])('a feed that was down when the plan ended, %s, has a day of its own once it is paid for again', async (_, down) => {
+  await live('ada');
+  feeds.set(feedUrl('ada'), gone);
+  await hours(down);
+  await store.changePlan('ada', () => ({ state: 'canceled', subscriptionId: 'sub_ada' }));
+  await hours(24 * 10);
+  await store.changePlan('ada', () => ({ state: 'active', subscriptionId: 'sub_again' }));
+  // Its site is back online.
+  await db.delete(t.deployment);
+  const again = clock + 1;
+  expect(await hours(30)).toEqual([again + 24]);
+});
+
 test('feeds whose owners know don’t make the next one look like an outage', async () => {
   for (const id of ['a', 'b', 'c', 'd']) await live(id);
   for (const id of ['a', 'b']) feeds.set(feedUrl(id), gone);

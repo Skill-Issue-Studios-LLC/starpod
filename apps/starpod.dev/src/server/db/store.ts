@@ -746,12 +746,17 @@ export async function saveTold(showId: string, build: number, told: NonNullable<
     .where(and(presentShow(showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
 }
 
-/** Notes that the feed at `down.url` is down, unless it is noted already: `since` is the first pass that failed. */
-export async function saveFeedDown(showId: string, down: NonNullable<FeedSnapshot['down']>): Promise<void> {
+/** Counts a pass at `now` that couldn't read the feed at `url`. The first one is when the feed went down. */
+export async function countFeedDown(showId: string, url: string, now: number): Promise<void> {
+  const first: NonNullable<FeedSnapshot['down']> = { url, since: now, passes: 1 };
   await db
     .update(t.show)
-    .set({ feed: sql`json_set(${t.show.feed}, '$.down', json(${JSON.stringify(down)}))` })
-    .where(and(presentShow(showId), sql`json_extract(${t.show.feed}, '$.down.url') is not ${down.url}`));
+    .set({
+      feed: sql`case when json_extract(${t.show.feed}, '$.down.url') is ${url}
+        then json_set(${t.show.feed}, '$.down.passes', json_extract(${t.show.feed}, '$.down.passes') + 1)
+        else json_set(${t.show.feed}, '$.down', json(${JSON.stringify(first)})) end`
+    })
+    .where(presentShow(showId));
 }
 
 export async function clearFeedDown(showId: string): Promise<void> {

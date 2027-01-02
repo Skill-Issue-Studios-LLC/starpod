@@ -44,7 +44,10 @@ export const GET: APIRoute = async ({ request }) => {
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
       // An ended plan's site goes offline whatever its feed is doing.
-      if (!canGoLive(show.plan)) return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
+      if (!canGoLive(show.plan)) {
+        feeds.skip(show);
+        return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
+      }
       const { fingerprint } = await feeds.read(show, fetchFeed);
       const deployment = await redeployIfStale(show.id, fingerprint);
       return { slug: show.slug, rebuilt: Boolean(deployment) };

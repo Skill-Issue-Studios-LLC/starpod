@@ -77,8 +77,11 @@ export const FeedSnapshotSchema = v.object({
   /** Latest episode guid and episode count: changes when an episode lands. */
   fingerprint: v.string(),
   appleId: v.optional(v.string()),
-  /** Set while the hourly pass can't read the published feed at `url`: since when, in ms. See feed-down.ts. */
-  down: v.optional(v.object({ url: v.string(), since: v.number() })),
+  /**
+   * Set while the hourly pass can't read the published feed at `url`: since
+   * when, in ms, and how many passes have counted against it. See feed-down.ts.
+   */
+  down: v.optional(v.object({ url: v.string(), since: v.number(), passes: v.number() })),
   /** When the owner was last told that the feed is down, in ms. It stays once the feed is back. */
   downTold: v.optional(v.number())
 });

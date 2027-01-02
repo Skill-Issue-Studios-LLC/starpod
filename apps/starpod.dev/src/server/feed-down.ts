@@ -2,15 +2,19 @@
 // since when, and tells the owner, whose site has stopped updating.
 import { waitUntil } from '@vercel/functions';
 
-import { clearFeedDown, deploymentsOf, emailOf, getShow, saveFeedDown, saveFeedDownTold } from './db/store';
+import { clearFeedDown, countFeedDown, deploymentsOf, emailOf, getShow, saveFeedDownTold } from './db/store';
 import { FeedError } from './feed';
 import type { Show } from './model';
 import { canGoLive } from './plan';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
 const DAY_MS = 24 * 60 * 60_000;
-/** How long every pass must fail before the owner hears. One that reads the feed starts it over. */
-const TELL_AFTER_MS = DAY_MS;
+/**
+ * How many hourly passes must fail before the owner hears: a day's, after the
+ * first. Counted, not timed, so hours when the fault was ours are left out.
+ * One that reads the feed starts them over.
+ */
+const TELL_AFTER_PASSES = 25;
 /** The least time between two emails about a show's feed, however often it comes and goes. */
 const QUIET_MS = 7 * DAY_MS;
 /** Fewer feeds than this failing at once is no sign that the fault is ours. */
@@ -28,6 +32,7 @@ const told = ({ show: { feed }, url }: Failure) =>
 /** One pass's reads of the published feeds. */
 export function watchFeeds() {
   const back: Show[] = [];
+  const skipped: Show[] = [];
   const failures: Failure[] = [];
   return {
     /** Reads the show's published feed with `fetch`, and remembers how that went. */
@@ -42,8 +47,10 @@ export function watchFeeds() {
         throw error;
       }
     },
+    /** The show's feed isn't read while its plan is over, so what was counted against it is out of date. */
+    skip: (show: Show) => void skipped.push(show),
     /** Once every feed was tried. Beside the pass, which doesn't wait for Resend. */
-    settle: () => waitUntil(settle(back, failures))
+    settle: () => waitUntil(settle(back, skipped, failures))
   };
 }
 
@@ -53,16 +60,16 @@ export function watchFeeds() {
  * whose owners know are left out, or a few dead ones would look like an
  * outage forever. Never throws: what fails here is tried on the next pass.
  */
-async function settle(back: Show[], failures: Failure[]): Promise<void> {
+async function settle(back: Show[], skipped: Show[], failures: Failure[]): Promise<void> {
   const now = Date.now();
   const news = failures.filter((failure) => !told(failure));
   try {
-    await Promise.all(back.filter((show) => show.feed.down).map((show) => clearFeedDown(show.id)));
+    await Promise.all([...back, ...skipped].filter((show) => show.feed.down).map((show) => clearFeedDown(show.id)));
     if (news.length >= OUTAGE_FEEDS && news.length > back.length) {
       console.error(`[feed-down] ${news.length} feeds failed and ${back.length} were read, so no owner is told`);
       return;
     }
-    await Promise.all(news.map(({ show, url }) => saveFeedDown(show.id, { url, since: now })));
+    await Promise.all(news.map(({ show, url }) => countFeedDown(show.id, url, now)));
   } catch (error) {
     console.error('[feed-down] could not note which feeds are down', error);
     return;
@@ -81,7 +88,7 @@ async function tellOwner({ show: { id, slug }, url, error }: Failure, now: numbe
     const show = await getShow(id);
     if (!show || !canGoLive(show.plan) || feedOf(show) !== url) return;
     const { down, downTold = -Infinity } = show.feed;
-    if (!down || now - down.since < TELL_AFTER_MS || now - downTold < QUIET_MS) return;
+    if (!down || down.passes < TELL_AFTER_PASSES || now - downTold < QUIET_MS) return;
     // Paid for again, but still the offline page: the email would say the site is online.
     const latest = (await deploymentsOf(id)).find((d) => d.target === 'production' && d.state !== 'error');
     if (latest?.offline) return;
