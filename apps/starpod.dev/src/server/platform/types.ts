@@ -1,6 +1,7 @@
 // One interface per external system. ./index.ts picks the real or fake
 // implementation of each from the environment; nothing else knows which.
 import type { HostLookup } from '../../lib/dns-check';
+import type { Span, Visits } from '../../lib/visits';
 import type { Checkout, DnsRecord, Target } from '../model';
 import type { PlanEvent } from '../plan';
 
@@ -43,6 +44,8 @@ export interface Hosting {
    * sent after it can count, if their pages load the counting script.
    */
   countVisits(projectId: string): Promise<void>;
+  /** The visits counted on the project's production site; null if counting was never turned on. */
+  visits(projectId: string, span: Span): Promise<Visits | null>;
   /** Starts a build; `ref`, when given, tags it so findDeployment can find it again. */
   deploy(
     projectId: string,

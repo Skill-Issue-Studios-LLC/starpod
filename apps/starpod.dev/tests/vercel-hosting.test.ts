@@ -1,5 +1,5 @@
 import type { Vercel } from '@vercel/sdk';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { LOCK_MS } from '../src/server/db/store';
 import { vercelHosting } from '../src/server/platform/vercel-hosting';
@@ -118,6 +118,63 @@ test('visit counting is turned on for the show’s project, and a refusal is an 
   fetched.mockResolvedValueOnce(new Response('', { status: 403 }));
   await expect(hosting.countVisits('prj_1')).rejects.toThrow('403');
   fetched.mockRestore();
+});
+
+describe('reading visits', () => {
+  const span = { since: new Date('2026-12-29T00:00:00Z'), until: new Date('2026-12-31T09:00:00Z'), by: 'day' as const };
+  const hosting = vercelHosting({} as Vercel, 'team_1', 'sites.example', 'token');
+  const answering = (answer: (by: string, url: URL) => Response) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      return answer(url.searchParams.get('by')!, url);
+    });
+  afterEach(() => vi.restoreAllMocks());
+
+  test('fills in quiet days and leaves out the row for the rest', async () => {
+    const urls: URL[] = [];
+    answering((by, url) => {
+      urls.push(url);
+      const data = {
+        day: [{ timestamp: '2026-12-30T00:00:00.000Z', visitors: 4, pageviews: 9 }],
+        requestPath: [{ requestPath: 'Others', visitors: 8, pageviews: 8 }, { requestPath: '/a', visitors: 3, pageviews: 5 }],
+        referrerHostname: [{ referrerHostname: '', visitors: 4, pageviews: 9 }],
+        country: [{ country: 'US', visitors: 4, pageviews: 9 }]
+      }[by];
+      return Response.json({ data });
+    });
+    expect(await hosting.visits('prj_1', span)).toEqual({
+      by: 'day',
+      steps: [
+        { start: '2026-12-29T00:00:00.000Z', visitors: 0, pageviews: 0 },
+        { start: '2026-12-30T00:00:00.000Z', visitors: 4, pageviews: 9 },
+        { start: '2026-12-31T00:00:00.000Z', visitors: 0, pageviews: 0 }
+      ],
+      paths: [{ name: '/a', visitors: 3 }],
+      referrers: [{ name: '', visitors: 4 }],
+      countries: [{ name: 'US', visitors: 4 }]
+    });
+    for (const url of urls) {
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ projectId: 'prj_1', teamId: 'team_1', since: span.since.toISOString() });
+    }
+    // Vercel gives 10 rows unless asked for more: too few for a month of days.
+    expect(urls.find((url) => url.searchParams.get('by') === 'day')?.searchParams.get('limit')).toBe('100');
+  });
+
+  test('a project that never counted has none, and any other refusal is an error', async () => {
+    answering(() => Response.json({ error: { code: 'web_analytics_not_enabled' } }, { status: 400 }));
+    expect(await hosting.visits('prj_1', span)).toBeNull();
+    answering(() => Response.json({ error: { code: 'forbidden' } }, { status: 403 }));
+    await expect(hosting.visits('prj_1', span)).rejects.toThrow('403 (forbidden)');
+  });
+
+  test.each([
+    ['no data', {}],
+    ['rows without counts', { data: [{ timestamp: '2026-12-30T00:00:00.000Z', requestPath: '/a' }] }],
+    ['days without a date', { data: [{ visitors: 4, pageviews: 9 }] }]
+  ])('an answer with %s is an error, not a project that never counted', async (_, answer) => {
+    answering(() => Response.json(answer));
+    await expect(hosting.visits('prj_1', span)).rejects.toThrow();
+  });
 });
 
 test('a domain call gives up well inside the domain lock’s lease', async () => {

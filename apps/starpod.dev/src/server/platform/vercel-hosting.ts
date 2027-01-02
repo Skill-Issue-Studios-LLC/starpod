@@ -1,8 +1,14 @@
 import { Vercel } from '@vercel/sdk';
+import * as v from 'valibot';
 
 import { CONTACT } from '../../lib/product';
+import { everyStep, type Share, type Span } from '../../lib/visits';
 import type { DnsRecord } from '../model';
 import type { Hosting } from './types';
+
+const VisitStep = v.object({ timestamp: v.string(), visitors: v.number(), pageviews: v.number() });
+const Dimension = v.nullish(v.string());
+const VisitShare = v.object({ visitors: v.number(), requestPath: Dimension, referrerHostname: Dimension, country: Dimension });
 
 const status = (error: unknown) => (error as { statusCode?: number }).statusCode;
 
@@ -133,6 +139,35 @@ export function vercelHosting(
     return { id, deployed: deployments.length > 0 };
   }
 
+  /**
+   * The project's production visits by one dimension, or null if counting
+   * was never turned on. The SDK has no method for this either.
+   */
+  async function visitsBy<Row extends v.GenericSchema>(
+    projectId: string,
+    { since, until }: Span,
+    by: string,
+    limit: number,
+    row: Row
+  ): Promise<v.InferOutput<Row>[] | null> {
+    const query = new URLSearchParams({
+      projectId,
+      ...(teamId && { teamId }),
+      since: since.toISOString(),
+      until: until.toISOString(),
+      by,
+      limit: String(limit)
+    });
+    const response = await fetch(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (response.ok) return v.parse(v.object({ data: v.array(row) }), await response.json()).data;
+    const { error } = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
+    if (error?.code === 'web_analytics_not_enabled') return null;
+    throw new Error(`Vercel answered ${response.status} (${error?.code}) to reading visits by ${by} for ${projectId}`);
+  }
+
   return {
     // Also finishes a project an earlier call created but did not set up:
     // the show has no projectId until this returns, so it is called again.
@@ -195,6 +230,25 @@ export function vercelHosting(
         signal: AbortSignal.timeout(10_000)
       });
       if (!response.ok) throw new Error(`Vercel answered ${response.status} to turning on Web Analytics for ${projectId}`);
+    },
+
+    async visits(projectId, span) {
+      const shares = async (by: 'requestPath' | 'referrerHostname' | 'country', limit: number): Promise<Share[] | null> => {
+        const rows = await visitsBy(projectId, span, by, limit, VisitShare);
+        // Vercel adds up what is past the limit in a row called Others.
+        return rows && rows.map((row) => ({ name: row[by] ?? '', visitors: row.visitors })).filter(({ name }) => name !== 'Others');
+      };
+      const [steps, paths, referrers, countries] = await Promise.all([
+        // Past any span's steps. Left out it is 10, and Vercel doesn't say that days are exempt.
+        visitsBy(projectId, span, span.by, 100, VisitStep),
+        // As many as it gives, to find the episodes among them.
+        shares('requestPath', 100),
+        shares('referrerHostname', 5),
+        shares('country', 5)
+      ]);
+      if (!steps || !paths || !referrers || !countries) return null;
+      const counted = steps.map(({ timestamp, visitors, pageviews }) => ({ start: timestamp, visitors, pageviews }));
+      return { by: span.by, steps: everyStep(span, counted), paths, referrers, countries };
     },
 
     async deploy(projectId, files, target, ref) {

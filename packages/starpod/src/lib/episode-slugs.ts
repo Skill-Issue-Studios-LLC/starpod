@@ -70,6 +70,8 @@ function oldestFirst(items: Array<FeedItem>): Array<[index: number, item: FeedIt
 export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> {
   const slugs = new Array<string | undefined>(items.length).fill(undefined);
   const taken = new Set(RESERVED);
+  /** The next number to try for each repeated title, so that a feed of one title takes linear time. */
+  const counts = new Map<string, number>();
   for (const [index, item] of oldestFirst(items)) {
     if (item.itunes_episodeType === 'trailer' || !playable(item.enclosures).length) {
       continue;
@@ -81,7 +83,9 @@ export function episodeSlugs(items: Array<FeedItem>): Array<string | undefined> 
     if (taken.has(slug)) {
       slug = `${plain}-${episodeNumber(item)?.toLowerCase() ?? 2}`;
     }
-    for (let count = 3; taken.has(slug); count++) {
+    while (taken.has(slug)) {
+      const count = counts.get(plain) ?? 3;
+      counts.set(plain, count + 1);
       slug = `${plain}-${count}`;
     }
     taken.add(slug);

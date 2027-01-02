@@ -26,6 +26,23 @@ describe('episodeSlugs', () => {
     ]);
   });
 
+  it('numbers a title repeated without episode numbers in order', () => {
+    expect(slugs(['Mail'], ['Mail'], ['Mail 3'], ['Mail'], ['Mail'])).toEqual([
+      'mail-5',
+      'mail-4',
+      'mail-3',
+      'mail-2',
+      'mail'
+    ]);
+  });
+
+  it('names a feed of one title over and over in no time', { timeout: 60_000 }, () => {
+    const start = performance.now();
+    const named = slugs(...Array.from({ length: 50_000 }, (): [string] => ['Mail']));
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(new Set(named).size).toBe(50_000);
+  });
+
   it('goes by date in a feed that lists the oldest first', () => {
     const [first, second, third] = [1, 2, 3].map((n) =>
       item('Mail', { itunes_episode: n, published: Date.UTC(2024, 0, n) })

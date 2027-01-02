@@ -1,8 +1,6 @@
-// How the site looks when a link to it is shared, and whether search
-// engines and analytics see it.
+// How the site looks when a link to it is shared.
 import type { ShowSettings } from '../../server/model';
-import type { Update } from './ShowSection';
-import { Section, Toggle } from './ui';
+import { Section } from './ui';
 
 type Card = { title: string; description: string; artwork: string | undefined; host: string };
 
@@ -58,9 +56,8 @@ export default function SharingSection(props: {
   title: string;
   artwork: string | undefined;
   siteUrl: string;
-  update: Update;
 }) {
-  const { draft, update } = props;
+  const { draft } = props;
   const card: Card = {
     title: props.title,
     description: draft.description,
@@ -77,12 +74,6 @@ export default function SharingSection(props: {
         <BlueskyCard {...card} />
         <MessagesCard {...card} />
       </div>
-      <Toggle
-        label="Count visitors"
-        description="Private, cookie-free page view counts from Vercel Web Analytics."
-        checked={draft.analytics}
-        onChange={(analytics) => update((d) => ({ ...d, analytics }))}
-      />
     </Section>
   );
 }

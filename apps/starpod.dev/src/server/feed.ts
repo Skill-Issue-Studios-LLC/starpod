@@ -5,7 +5,8 @@ import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
-import { playable } from 'starpod/src/lib/episode-slugs.ts';
+import { decodeEntities } from 'starpod/src/lib/entities.ts';
+import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { DEFAULT_ACCENT } from '../lib/looks';
@@ -58,6 +59,8 @@ export type FeedEpisode = {
   id: EpisodeId;
   title: string;
   number?: string;
+  /** Its page's address on the site: `/<slug>`. */
+  slug?: string;
   /** Milliseconds since the epoch; 0 when the feed gives no date. */
   published: number;
   /** The episode's own `<podcast:person>` tags. */
@@ -100,10 +103,14 @@ const Episodes = v.array(
  */
 export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
 
-function episodesIn({ items }: Parsed): FeedEpisode[] {
+function episodesIn(parsed: Parsed): FeedEpisode[] {
+  // As the site reads them: its slugs come from titles decoded once more than the XML asks.
+  const items = parsed.items.map((item) => ({ ...item, title: decodeEntities(item.title) }));
+  const slugs = episodeSlugs(items);
   return v
     .parse(Episodes, items)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }, index) => {
+      const slug = slugs[index];
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const files = playable(enclosures);
       const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
@@ -114,6 +121,7 @@ function episodesIn({ items }: Parsed): FeedEpisode[] {
           id,
           title,
           ...(itunes_episode && { number: itunes_episode }),
+          ...(slug && { slug }),
           published: published || 0,
           people
         }

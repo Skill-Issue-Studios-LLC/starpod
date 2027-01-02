@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
 
-import { draftFromFeed, parseFeed } from '../src/server/feed';
+import { draftFromFeed, parseEpisodes, parseFeed } from '../src/server/feed';
 
 const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 'utf8');
 const fixtureUrl = 'https://feed.fixture.example/show.xml';
@@ -196,4 +196,11 @@ test('a feed that names thousands of hosts makes a draft in no time', { timeout:
   const draft = draftFromFeed({ url: fixtureUrl, title: 'Crowd', description: '', people, fingerprint: '1:1' });
   expect(performance.now() - start).toBeLessThan(1000);
   expect(draft.people).toHaveLength(50);
+});
+
+test('an episode has the address its page has, when the feed encodes its title twice', () => {
+  const [episode] = parseEpisodes(
+    channelXml.replace('<title>Two</title>', '<title>Q&amp;amp;A</title><enclosure url="https://example.com/2.mp3" type="audio/mpeg"/>')
+  ).filter(({ id }) => id === 'ep-2');
+  expect(episode).toMatchObject({ title: 'Q&A', slug: 'qa' });
 });

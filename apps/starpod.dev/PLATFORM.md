@@ -286,8 +286,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
 - **Visit counts.** A site whose `analytics` is on loads Vercel's counting
   script, which collects only if Web Analytics is on for the show's project
   too. `deploy` turns it on before each such build is sent. If that fails the
-  site still goes live, and the next build tries again. Studio doesn't show
-  the counts yet.
+  site still goes live, and the next build tries again. The Visitors section
+  reads the counts from Vercel's Web Analytics API through `visits.ts`, which
+  keeps each answer an hour. Vercel counts a visitor once a day and keeps 12
+  months on our plan, at $0.03 for 1,000 page views.
 - **A feed that can't be read.** The site stays online and stops updating, so
   the owner is emailed (`feed-down.ts`) once the hourly pass has failed to read
   the published feed 25 times in a row: for 24 hours. One pass that reads it
@@ -633,7 +635,8 @@ site on the right (desktop and phone):
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | a TXT record that shows it is theirs, then records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |
-| Search & sharing | share card preview, analytics | the actual card a link unfurls to |
+| Search & sharing | share card preview | the actual card a link unfurls to |
+| Visitors | count visitors | visitors and page views by day or month, top episodes, referrers and countries |
 | Contact form | a webhook instead of email | tested before it is saved; applies without publishing |
 
 Edits autosave to the draft. One bar says what changed and publishes it;
