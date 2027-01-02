@@ -13,7 +13,6 @@
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
-/* Utilities and variants for the modern CSS Tailwind doesn't ship. */
 @import './utilities.css';
 
 /*
@@ -98,7 +97,6 @@
 
   --blur-xs: 4px;
   --blur-sm: 8px;
-  /* The frosted bars and trays, and the island's deeper frost. */
   --blur-glass: 14px;
   --blur-haze: 28px;
 

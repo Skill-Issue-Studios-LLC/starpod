@@ -6,7 +6,6 @@
  */
 import type { ImageMetadata } from 'astro';
 
-/** How a logo draws: its SVG inline, or an image from a URL. */
 export type Logo = { svg: string } | { src: string };
 
 const svgs = import.meta.glob<string>('/src/img/sponsors/*.svg', {
@@ -19,7 +18,6 @@ const pngs = import.meta.glob<ImageMetadata>('/src/img/sponsors/*.png', {
   eager: true
 });
 
-/** An SVG's width over its height, from its viewBox, else its width and height. */
 export function svgAspect(svg: string): number | null {
   const root = /<svg\b[^>]*>/i.exec(svg)?.[0] ?? '';
   const attribute = (name: string) =>

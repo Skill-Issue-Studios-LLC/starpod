@@ -24,7 +24,6 @@
   initial-value: 0;
 }
 
-/* A host poster's ground, tinted by its photo once that is sampled. */
 @property --ab-ground {
   syntax: '<color>';
   inherits: true;
@@ -36,7 +35,6 @@
      tablets, at the very top beside the rail. */
   --ep-stick: calc(var(--topbar-h) + env(safe-area-inset-top));
   --ep-bar-h: 56px;
-  /* What covers the bottom of the viewport: tab bar and dock. */
   --ep-floor: calc(var(--tabbar-h) + var(--dock-h));
   --ep-under-bar: calc(var(--ep-stick) + var(--ep-bar-h));
 }
@@ -97,8 +95,6 @@
   view-timeline: --ep-read block;
   view-timeline-inset: var(--ep-stick) 0px;
 }
-
-/* ---------- The bar ---------- */
 
 .ep-bar {
   container: ep-bar / scroll-state;
@@ -181,7 +177,6 @@
   }
 }
 
-/* Its parts follow in order as it opens: the disc, the number, the name. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-trigger: --ep-docked play-forwards) {
     .ep-bar-ring,
@@ -283,8 +278,6 @@
     scale: 1 1;
   }
 }
-
-/* ---------- Section links ---------- */
 
 /* The links scroll sideways when they don't fit; edges fade only on the
    side there is more to see (scroll-state queries). */
@@ -439,7 +432,6 @@
   );
 }
 
-/* Episode art leans toward the pointer. */
 @media (prefers-reduced-motion: no-preference) {
   .ep-card .ep-card-art {
     transform: perspective(900px)
@@ -536,7 +528,6 @@
   outline-offset: -2px;
 }
 
-/* The hairline over the art, which also takes the hover tint. */
 .ep-tile-art::after {
   content: '';
   position: absolute;
@@ -570,7 +561,6 @@
   text-decoration: none;
 }
 
-/* With guests, the hosts in one line under them. */
 .ep-hosted .person-chip {
   transition: color var(--quick);
 }
@@ -620,14 +610,11 @@
   }
 }
 
-/* ---------- Sponsors ---------- */
-
 .ep-sponsor .ep-pill {
   flex: none;
   margin: 0;
 }
 
-/* Hovering the sponsor card draws its pill's outline (interactions.css). */
 @media (hover: hover) {
   .ep-sponsor:hover .ep-pill {
     --halo: 100;
@@ -671,9 +658,6 @@
   }
 }
 
-/* ---------- Transcript ---------- */
-
-/* A preview until the visitor asks for all of it. */
 .transcript[data-clamped] {
   max-height: 26rem;
   /* clip, not hidden: no scroll container, so heads stay sticky to the page. */
@@ -685,7 +669,6 @@
   );
 }
 
-/* A turn: who spoke and when, in a gutter, then the words. */
 .transcript .ep-turn {
   display: grid;
   /* Wide enough for a speaker's name; feed transcripts only carry times. */
@@ -823,7 +806,6 @@
   }
 }
 
-/* The line being heard. */
 .ep-turn[data-live] {
   background: var(--accent-soft);
   color: var(--ink);
@@ -835,7 +817,6 @@
   color: var(--on-ink);
 }
 
-/* The line a shared link quotes. */
 .transcript [data-quoted] {
   background: var(--accent-soft);
   color: var(--ink);
@@ -1076,8 +1057,6 @@ p:not(.ep-turn) > .ep-share {
   }
 }
 
-/* ---------- Onward ---------- */
-
 /* The shelf: a snap carousel. Native carousel buttons and markers where the
    browser has them; a plain sideways scroll everywhere else. */
 .ep-shelf {
@@ -1104,7 +1083,6 @@ p:not(.ep-turn) > .ep-share {
   inset: 1px;
 }
 
-/* The card the shelf rests on leads; the rest sit back a little. */
 @supports (container-type: scroll-state) {
   .ep-card .ep-card-art {
     scale: 0.94;
@@ -1137,7 +1115,6 @@ p:not(.ep-turn) > .ep-share {
     background-color 200ms var(--ease-out);
 }
 
-/* At either end the arrow that can't go further is gone, not dimmed. */
 .ep-shelf::scroll-button(*):disabled {
   visibility: hidden;
   opacity: 0;
@@ -1175,8 +1152,6 @@ p:not(.ep-turn) > .ep-share {
   background: var(--accent);
 }
 
-/* ---------- About: the hosts ---------- */
-
 /* One poster per host, two across from 1024px: the photo on top, its lower
    third fading into a color sampled from it (img-color), then the name in
    the host's voice, what they have done on the show, the bio, their two
@@ -1211,8 +1186,6 @@ p:not(.ep-turn) > .ep-share {
   pointer-events: none;
 }
 
-/* Their two latest episodes, in a tray (24px, 4px in: 20px tiles), two
-   across even on phones. */
 .ab-host-tray .ep-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-flow: row;

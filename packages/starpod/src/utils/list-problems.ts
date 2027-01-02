@@ -1,6 +1,5 @@
 import type { BaseIssue } from 'valibot';
 
-/** Valibot's issues as an indented list, each with the path it is at. */
 export const listProblems = (issues: ReadonlyArray<BaseIssue<unknown>>): string =>
   issues
     .map((issue) => {
