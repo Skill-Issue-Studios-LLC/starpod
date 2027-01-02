@@ -333,7 +333,7 @@ describe('the feed', () => {
       ]);
     });
 
-    it('takes the transcript that says the most, wherever the feed lists it', async () => {
+    it('takes captions over HTML and plain text, and those in the order the feed lists them', async () => {
       const listed = (...types: Array<string>) =>
         item(types.join(), (xml) =>
           xml.replace(
@@ -344,13 +344,48 @@ describe('the feed', () => {
       const episodes = await episodesOf(
         listed('text/plain', 'text/html', 'application/x-subrip'),
         listed('text/html', 'application/srt', 'text/vtt'),
-        listed('text/plain', 'text/html')
+        listed('text/plain', 'text/html'),
+        listed('text/html', 'text/plain')
       );
       expect(episodes.slice(1).map(({ transcriptType }) => transcriptType)).toEqual([
         'application/x-subrip',
         'text/vtt',
+        'text/plain',
         'text/html'
       ]);
+    });
+
+    it("takes a transcript in the show's language, whatever its type", async () => {
+      const listed = (...transcripts: Array<[name: string, type: string, language?: string]>) =>
+        item(transcripts.join(), (xml) =>
+          xml.replace(
+            '</item>',
+            `${transcripts
+              .map(
+                ([name, type, language]) =>
+                  `<podcast:transcript url="https://show.example/${name}" type="${type}"${language ? ` language="${language}"` : ''}/>`
+              )
+              .join('')}</item>`
+          )
+        );
+      const items = [
+        listed(['en', 'text/html', 'en'], ['es', 'application/x-subrip', 'es']),
+        listed(['unnamed', 'text/plain'], ['es', 'text/vtt', 'es']),
+        listed(['es', 'text/vtt', 'es'], ['en', 'text/html', 'en-GB']),
+        listed(['fr', 'text/plain', 'fr'], ['es', 'text/vtt', 'es'], ['fr-vtt', 'text/vtt', 'fr-FR'])
+      ];
+      const picked = async (...xml: Array<string>) =>
+        (await episodesOf(...xml))
+          .slice(1)
+          .map(({ transcriptUrl }) => transcriptUrl?.split('/').pop());
+      expect(await picked('<language>en-us</language>', ...items)).toEqual([
+        'en',
+        'unnamed',
+        'en',
+        'fr-vtt'
+      ]);
+      // A feed that names no language: the first listed decides.
+      expect(await picked(...items)).toEqual(['en', 'unnamed', 'es', 'fr-vtt']);
     });
 
     it('knows a bonus and a trailer however their type is capitalized', async () => {

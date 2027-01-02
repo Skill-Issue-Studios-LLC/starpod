@@ -151,18 +151,29 @@ const TranscriptSchema = object({
 });
 
 // A feed may list zero, one, or several transcripts per episode. Prefer a JSON
-// transcript (Flightcast's format), then captions, then HTML, which can name
-// speakers and times, then whatever comes first: plain text has neither.
-const TRANSCRIPT_TYPES = [/json/i, /vtt/i, /srt|subrip/i, /html/i];
+// transcript (Flightcast's format), then captions, then whatever comes first.
+// HTML gets no preference over plain text: it may be a page about the episode.
+const TRANSCRIPT_TYPES = [/json/i, /vtt/i, /srt|subrip/i];
 
-function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
+/** The best of an episode's transcripts in the show's language, else in the first one's. */
+function pickTranscript(
+  transcripts: Array<{ url: string; type?: string; language?: string }>,
+  showLanguage?: string
+) {
+  // "en" of "en-US". One that names no language is in the show's.
+  const spoken = (language = showLanguage) => language?.toLowerCase().split(/[-_]/)[0];
+  const first =
+    transcripts.find(({ language }) => spoken(language) === spoken()) ?? transcripts[0];
+  const understood = transcripts.filter(
+    ({ language }) => spoken(language) === spoken(first.language)
+  );
   for (const type of TRANSCRIPT_TYPES) {
-    const found = transcripts.find((transcript) => type.test(transcript.type ?? ''));
+    const found = understood.find((transcript) => type.test(transcript.type ?? ''));
     if (found) {
       return found;
     }
   }
-  return transcripts[0];
+  return first;
 }
 
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
@@ -258,7 +269,8 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
   });
 
   const { rssFeed } = await resolveConfig(config);
-  const { items } = parse(FeedSchema, await readFeed(rssFeed));
+  const feed = await readFeed(rssFeed);
+  const { items } = parse(FeedSchema, feed);
 
   const slugs = episodeSlugs(items);
   for (const { enclosures, itunes_episodeType, title } of items) {
@@ -297,7 +309,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             feedDescription || itunes_summary || content_encoded || '';
           // Safe here, once, for every page and file made from it.
           const episodeContent = sanitizeNotes(content_encoded || description);
-          const transcript = pickTranscript(podcast_transcript);
+          const transcript = pickTranscript(podcast_transcript, feed.language);
           const audioEnclosure =
             enclosures.find((enclosure) =>
               enclosure.type?.toLowerCase().startsWith('audio/')
