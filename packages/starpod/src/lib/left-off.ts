@@ -12,6 +12,11 @@ interface Phrase extends TranscriptCue {
   timed: boolean;
 }
 
+/** Chinese and Japanese, with their punctuation: fewer characters say as much, and none is a space. */
+const WIDE = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/g;
+/** How long a text is to say and to read, in Latin characters. */
+const lengthOf = (text: string) => text.length + (text.match(WIDE)?.length ?? 0);
+
 /** Characters that are enough to find the thread again. */
 const ENOUGH = 70;
 /** As many as are read at a glance: a sentence or two. */
@@ -25,10 +30,10 @@ const HEARD_SECONDS = 2;
 /** Worked-out starts can be late, so playing from one begins this much sooner. */
 const LEAD_SECONDS = 1;
 
-const SENTENCES = /.+?(?:[.!?…]["”’)]*(?=\s|$)|$)/g;
-/** Transcripts without punctuation run on: those break between words. */
-const PIECES = /.{1,140}(?:\s|$)|\S+/g;
-const ENDS = /[.!?…]["”’)]*$/;
+const SENTENCES = /.+?(?:[.!?…]["”’)]*(?=\s|$)|[。！？]["”’)」』）]*|$)/gu;
+/** Transcripts without punctuation run on: those break between words, or anywhere if they have no spaces. */
+const PIECES = /.{1,140}(?:\s|$)|\S{1,70}/gu;
+const ENDS = /[.!?…。！？]["”’)」』）]*$/;
 
 /** Does a line of `speaker` go on with the sentence `before` broke off? */
 const continues = (before: Phrase | undefined, speaker: string | undefined) =>
@@ -39,14 +44,16 @@ function phrasesBefore(cues: Array<TranscriptCue>, seconds: number): Array<Phras
   const heard = seconds - HEARD_SECONDS;
   const phrases: Array<Phrase> = [];
   cues.forEach((cue, index) => {
-    if (cue.s > heard || (cue.t.length < ASIDE && !continues(phrases.at(-1), cue.n))) {
+    if (cue.s > heard || (lengthOf(cue.t) < ASIDE && !continues(phrases.at(-1), cue.n))) {
       return;
     }
+    // A line of a transcript can have line breaks in it.
+    const text = cue.t.replace(/\s/g, ' ');
     // Speech runs at some 15 characters a second; a pause may follow it.
-    const span = Math.min((cues[index + 1]?.s ?? Infinity) - cue.s, cue.t.length / 12);
+    const span = Math.min((cues[index + 1]?.s ?? Infinity) - cue.s, lengthOf(text) / 12);
     let offset = 0;
-    for (const part of (cue.t.match(SENTENCES) ?? []).flatMap((it) => it.match(PIECES) ?? [])) {
-      const s = cue.s + (span * offset) / cue.t.length;
+    for (const part of (text.match(SENTENCES) ?? []).flatMap((it) => it.match(PIECES) ?? [])) {
+      const s = cue.s + (span * offset) / text.length;
       if (s <= heard && part.trim()) {
         phrases.push({ ...cue, s, t: part.trim(), timed: offset === 0 });
       }
@@ -70,10 +77,10 @@ export function leftOff(cues: Array<TranscriptCue>, seconds: number): LeftOff | 
     const before = said[from - 1]!;
     const complete = first?.timed && !continues(before, first.n) && length >= ENOUGH;
     const turn = !first || before.n !== first.n ? 1 : 0;
-    if (complete || (first && (length + before.t.length > MOST || turns + turn > 2))) {
+    if (complete || (first && (length + lengthOf(before.t) > MOST || turns + turn > 2))) {
       break;
     }
-    length += before.t.length;
+    length += lengthOf(before.t);
     turns += turn;
     from -= 1;
   }
@@ -86,7 +93,7 @@ export function leftOff(cues: Array<TranscriptCue>, seconds: number): LeftOff | 
   for (const { n, t, v } of said.slice(from)) {
     const last = lines.at(-1);
     if (last && last.n === n) {
-      last.t += ` ${t}`;
+      last.t += last.t.at(-1)!.match(WIDE) ? t : ` ${t}`;
     } else {
       lines.push({ t, n, v });
     }

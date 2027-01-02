@@ -120,6 +120,7 @@ const cast = await Promise.all(
           const place = Number(saved);
           const [then, heard] = (localStorage.getItem(heardKey) ?? '').split('@');
           if (
+            document.readyState === 'loading' &&
             then === saved &&
             heard > 0 &&
             Date.now() - heard >= away &&

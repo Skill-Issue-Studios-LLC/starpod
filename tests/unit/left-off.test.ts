@@ -104,6 +104,31 @@ describe('leftOff', () => {
     expect(leftOff(cues, 100)).toEqual({ at: 90, lines: [{ t: 'Four teams and one button.' }] });
   });
 
+  it('keeps all the words of a line with a line break in it', () => {
+    const cues = [{ s: 100, t: 'The first half of this line is here\nand the second half comes after the break.' }];
+    expect(leftOff(cues, 108)).toEqual({
+      at: 100,
+      lines: [{ t: 'The first half of this line is here and the second half comes after the break.' }]
+    });
+  });
+
+  it('keeps to a sentence or two of a language written without spaces', () => {
+    const sentence = (n: number) => `これは第${n}の文で、デザインシステムについて話しています。`;
+    const cues = [{ s: 600, t: Array.from({ length: 20 }, (_, n) => sentence(n + 10)).join('') }];
+    const passage = leftOff(cues, 640)!;
+    // Six or so characters a second: the ninth sentence had begun by then.
+    expect(passage.lines[0]!.t).toBe(`${sentence(17)}${sentence(18)}`);
+    expect(passage.at).toBeGreaterThan(620);
+    // A short line is no aside.
+    expect(said([{ s: 600, t: 'ボタンは何のためにありますか？' }], 604)).toEqual(['ボタンは何のためにありますか？']);
+  });
+
+  it('cuts words that have neither spaces nor sentence ends', () => {
+    const [text] = said([{ s: 600, t: 'あ'.repeat(600) }], 640)!;
+    expect(text).toMatch(/^… あ{70,}$/);
+    expect(text!.length).toBeLessThan(160);
+  });
+
   it('gives nothing when an aside is all that was said lately', () => {
     expect(leftOff([{ s: 60, t: `${HARD} Right.` }], 96)).toBeNull();
   });
