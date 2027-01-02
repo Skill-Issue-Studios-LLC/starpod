@@ -34,10 +34,10 @@ const STARPOD_VERSION = JSON.parse(
 ).version;
 
 /**
- * @starpod/turso versions on its own, so this package can't read its version.
- * Its 1.x line is the one for Starpod 3; move this when it takes a major.
+ * @starpod/turso versions on its own, and this package can't read its version.
+ * tests/unit/cli.test.ts fails when this is not the range of its major.
  */
-const TURSO_RANGE = '^1.0.0';
+const TURSO_RANGE = '^2.0.0';
 
 const HELP = `starpod — podcast websites from an RSS feed
 
