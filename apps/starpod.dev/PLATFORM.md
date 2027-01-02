@@ -123,7 +123,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   can't keep out a show that has proved the name is its own, unless Vercel
   already has the name for the holder. A connect that stops or fails partway
   leaves the name `attaching`, and the next check finishes the job, with no
-  TXT record needed if the show's project has the name by then. A domain that has not verified a week after it
+  TXT record needed if the show's project has the name by then. An open settings
+  page checks a waiting domain every 10 seconds, and the hourly pass checks one
+  that Vercel has, so it goes live with no page open. A domain that has not verified a week after it
   was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
   nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
   until the plan may go live again, but a `kept` one (live before, and its
@@ -596,7 +598,7 @@ site on the right (desktop and phone):
 
 | Section | Fields | Beyond the competitors |
 | --- | --- | --- |
-| Show | blurb, description | filled from the feed; "from your feed" with reset |
+| Show | blurb, description, feed address | filled from the feed; "from your feed" with reset; a new address is read and shown before it is used, for a show that changes podcast hosts |
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |

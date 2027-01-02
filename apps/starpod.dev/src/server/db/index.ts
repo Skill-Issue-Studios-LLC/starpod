@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 
 import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
+import { SQLitePreparedQuery } from 'drizzle-orm/sqlite-core/session';
 
 import * as schema from './schema';
 
@@ -18,6 +19,17 @@ if (url.startsWith('file:')) {
     );
   }
 }
+
+// The error Drizzle throws for a failed query ends with the query's values,
+// and a site's token or a session's may be one of them. Astro and every catch
+// that logs would put it in the logs, so the values never reach the error.
+// Nothing else reads them here: they are the key of Drizzle's cache, which is off.
+type Queries = { queryWithCache(query: string, values: unknown[], run: () => Promise<unknown>): Promise<unknown> };
+const queries = SQLitePreparedQuery.prototype as unknown as Queries;
+const { queryWithCache } = queries;
+queries.queryWithCache = function (query, _values, run) {
+  return queryWithCache.call(this, query, [], run);
+};
 
 export const db = drizzle(
   createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN }),
