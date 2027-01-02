@@ -6,6 +6,14 @@ import { visitsOf } from '../src/server/visits';
 
 afterEach(() => vi.restoreAllMocks());
 
+const counted = (visitors: number): Visits => ({
+  by: 'day',
+  steps: [{ start: '2026-12-31T00:00:00.000Z', visitors, pageviews: visitors }],
+  paths: [],
+  referrers: [],
+  countries: []
+});
+
 test('a span is whole UTC days or months, today’s included', () => {
   const now = new Date('2026-03-05T23:30:00Z');
   expect(spanOf('7d', now)).toEqual({ since: new Date('2026-02-27T00:00:00Z'), until: now, by: 'day' });
@@ -33,13 +41,6 @@ test('episodes are found by their pages, however the browser wrote the address',
 });
 
 test('counts are kept, but not their absence', async () => {
-  const counted = (visitors: number): Visits => ({
-    by: 'day',
-    steps: [{ start: '2026-12-31T00:00:00.000Z', visitors, pageviews: visitors }],
-    paths: [],
-    referrers: [],
-    countries: []
-  });
   const show = { projectId: `prj_${crypto.randomUUID()}` };
   const ask = vi
     .spyOn(platform.hosting, 'visits')
@@ -54,4 +55,10 @@ test('counts are kept, but not their absence', async () => {
   await visitsOf(show, '30d');
   expect(ask).toHaveBeenCalledTimes(4);
   expect(await visitsOf({ projectId: null }, '7d')).toBeNull();
+});
+
+test('two shows whose keys the cache would hash alike keep their own counts', async () => {
+  vi.spyOn(platform.hosting, 'visits').mockResolvedValueOnce(counted(1)).mockResolvedValueOnce(counted(2));
+  expect(await visitsOf({ projectId: 'prj_27c8sk' }, '7d')).toEqual(counted(1));
+  expect(await visitsOf({ projectId: 'prj_27eyk4' }, '7d')).toEqual(counted(2));
 });

@@ -156,6 +156,8 @@ describe('reading visits', () => {
     for (const url of urls) {
       expect(Object.fromEntries(url.searchParams)).toMatchObject({ projectId: 'prj_1', teamId: 'team_1', since: span.since.toISOString() });
     }
+    // Vercel gives 10 rows unless asked for more: too few for a month of days.
+    expect(urls.find((url) => url.searchParams.get('by') === 'day')?.searchParams.get('limit')).toBe('100');
   });
 
   test('a project that never counted has none, and any other refusal is an error', async () => {

@@ -142,7 +142,7 @@ export function vercelHosting(
     projectId: string,
     { since, until }: Span,
     by: K,
-    limit?: number
+    limit: number
   ): Promise<(Count & { [key in K | 'timestamp']?: string })[] | null> {
     const query = new URLSearchParams({
       projectId,
@@ -150,7 +150,7 @@ export function vercelHosting(
       since: since.toISOString(),
       until: until.toISOString(),
       by,
-      ...(limit && { limit: String(limit) })
+      limit: String(limit)
     });
     const response = await fetch(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${query}`, {
       headers: { authorization: `Bearer ${token}` },
@@ -233,7 +233,8 @@ export function vercelHosting(
         return rows && rows.map((row) => ({ name: row[by] ?? '', visitors: row.visitors })).filter(({ name }) => name !== 'Others');
       };
       const [steps, paths, referrers, countries] = await Promise.all([
-        visitsBy(projectId, span, span.by),
+        // Past any span's steps. Left out it is 10, and Vercel doesn't say that days are exempt.
+        visitsBy(projectId, span, span.by, 100),
         // As many as it gives, to find the episodes among them.
         shares('requestPath', 100),
         shares('referrerHostname', 5),

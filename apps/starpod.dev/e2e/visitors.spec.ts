@@ -62,3 +62,24 @@ test('a live site that isn’t counting yet says how to start', async ({ page, f
   await expect(section).toContainText('Visitors aren’t being counted.');
   await expect(section.getByRole('group', { name: 'Time shown' })).toHaveCount(0);
 });
+
+test('an owner whose feed can’t be read isn’t told that nobody visited an episode', async ({ page, feedUrl }) => {
+  test.setTimeout(120_000);
+  const slug = await createShow(page, feedUrl, `unread-feed-${Date.now()}@example.com`);
+  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+  // The show's feed moves to a port nothing answers on.
+  await page.route('**/api/shows/*/draft', (route) =>
+    route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), rssFeed: 'http://127.0.0.1:1/feed.xml' }) })
+  );
+  const saved = page.waitForResponse('**/api/shows/*/draft');
+  await page.getByLabel('Tagline').fill('Tea, unread.');
+  expect((await saved).status()).toBe(204);
+  await page.goto(`/app/${slug}`);
+  await hydrated(page);
+  const section = page.getByRole('region', { name: 'Visitors' });
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('We could not read your feed’s episodes just now.');
+  await expect(section).not.toContainText('No episode pages were visited.');
+});

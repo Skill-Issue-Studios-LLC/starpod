@@ -11,7 +11,8 @@ const KEEP_SECONDS = 60 * 60;
 /** Null while nothing counts the show's visits: it was never built with counting on. */
 export async function visitsOf(show: Pick<Show, 'projectId'>, period: Period): Promise<Visits | null> {
   if (!show.projectId) return null;
-  const cache = getCache({ namespace: 'visits' });
+  // Whole keys: the default hashes them to 32 bits, where two shows can meet.
+  const cache = getCache({ namespace: 'visits', keyHashFunction: (key) => key });
   const key = `${show.projectId}:${period}`;
   const kept = (await cache.get(key)) as Visits | null | undefined;
   if (kept) return kept;

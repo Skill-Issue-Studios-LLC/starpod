@@ -128,7 +128,11 @@ function Counts({ visits, episodes }: { visits: Visits; episodes: EpisodeOption[
       <Chart key={visits.steps[0].start} by={visits.by} steps={visits.steps} />
       <Ranking
         title="Top episodes"
-        none="No episode pages were visited."
+        none={
+          episodes.length
+            ? 'No episode pages were visited.'
+            : 'We could not read your feed’s episodes just now. Reload in a minute.'
+        }
         rows={top.map(({ episode, visitors }) => ({ key: episode.id, name: episodeName(episode), visitors }))}
       />
       <div class="grid gap-7 sm:grid-cols-2">

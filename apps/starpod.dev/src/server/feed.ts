@@ -5,6 +5,7 @@ import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
+import { decodeEntities } from 'starpod/src/lib/entities.ts';
 import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
@@ -102,7 +103,9 @@ const Episodes = v.array(
  */
 export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
 
-function episodesIn({ items }: Parsed): FeedEpisode[] {
+function episodesIn(parsed: Parsed): FeedEpisode[] {
+  // As the site reads them: its slugs come from titles decoded once more than the XML asks.
+  const items = parsed.items.map((item) => ({ ...item, title: decodeEntities(item.title) }));
   const slugs = episodeSlugs(items);
   return v
     .parse(Episodes, items)
