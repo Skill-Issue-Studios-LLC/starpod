@@ -39,9 +39,15 @@ describe('findNotesChapters', () => {
     ['a list', list('00:00 One', '10:00 Two', '40:00 Three')],
     ['line breaks', '<p>00:00 One<br>10:00 Two<br />40:00 Three</p>'],
     ['paragraphs', '<p>00:00 One</p>\n<p>10:00 Two</p>\n<p>40:00 Three</p>'],
-    ['plain text', '00:00 One\n10:00 Two\n40:00 Three']
+    ['plain text', '00:00 One\n10:00 Two\n40:00 Three'],
+    ['a colon after the time', list('00:00: One', '10:00: Two', '40:00: Three')]
   ])('finds them in %s', (_, notes) => {
     expect(titles(notes)).toEqual(['One', 'Two', 'Three']);
+  });
+
+  test.each([':', ' -', ' – |'])('finds none in times with only "%s" after them', (mark) => {
+    const notes = ['00:00', '10:00', '40:00'].map((time) => time + mark).join('\n');
+    expect(findNotesChapters(notes, HOUR)).toEqual({ chapters: [], notes });
   });
 
   test.each([
