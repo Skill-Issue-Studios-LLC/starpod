@@ -1,6 +1,9 @@
 // What an assistant is told when something on our side breaks, here the
 // database: that it is our fault and when to try again, and nothing of the
-// query, whose values hold the site's token.
+// query. Nor does any error, whoever logs it, hold the query's values: a
+// site's token is one of them.
+import { inspect } from 'node:util';
+
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
@@ -48,7 +51,7 @@ let logged: string;
 beforeEach(() => {
   logged = '';
   vi.spyOn(console, 'error').mockImplementation((...said) => {
-    logged += said.map((part) => (part instanceof Error ? `${part.stack} ${JSON.stringify(part)}` : String(part))).join(' ');
+    logged += said.map((part) => inspect(part)).join(' ');
   });
 });
 afterEach(() => void vi.restoreAllMocks());
@@ -70,4 +73,19 @@ test.each(['create_site', 'get_site', 'update_settings', 'rebuild_preview'])('th
   expect(JSON.parse(result.content[0].text)).toEqual({ error: { code: 'unavailable', message: SAYS } });
   expect(logged).toContain('no such table');
   expect(logged).not.toContain(TOKEN);
+});
+
+// Astro logs what a page or a route throws: the claim page's look-up, and the
+// routes that claim a site and put its link out.
+test.each(['the claim page', 'the claim button', 'a new claim link'])('an error from %s names no token', async (from) => {
+  const store = await import('../src/server/db/store');
+  const claim = await import('../src/pages/api/claim/[token]');
+  const failing: Record<string, () => unknown> = {
+    'the claim page': () => store.getShowByClaimToken(TOKEN),
+    'the claim button': () => claim.POST({ params: { token: TOKEN }, locals: { signedIn: { user: { id: 'u' } } } } as never),
+    'a new claim link': () => store.setClaimToken('s', 'u', TOKEN)
+  };
+  const error = await Promise.resolve(failing[from]()).then(() => undefined, (thrown: unknown) => thrown);
+  expect(inspect(error)).toContain('no such table');
+  expect(inspect(error)).not.toContain(TOKEN);
 });
