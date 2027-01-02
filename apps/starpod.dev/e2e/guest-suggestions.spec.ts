@@ -82,6 +82,17 @@ test('guests the feed names are added or turned down, and both are remembered', 
   await expect(people.getByRole('link', { name: /John Potter/ })).toContainText('guest on 3');
   await saved(page);
 
+  // Another name for someone just added doesn't bring the suggestion back.
+  await people.getByRole('link', { name: /John Potter/ }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Johnny P');
+  await page.goBack();
+  await expect(people.getByRole('link', { name: /Johnny P/ })).toContainText('guest on 3');
+  await expect(names).toHaveText(['Oscar Lindqvist', 'Ruth Adeyemi', 'Hana Sato', 'Priya Newcomer']);
+  await people.getByRole('link', { name: /Johnny P/ }).click();
+  await page.getByLabel('Name', { exact: true }).fill('John Potter');
+  await page.goBack();
+  await saved(page);
+
   await page.reload();
   await hydrated(page);
   await expect(names).toHaveText(['Oscar Lindqvist', 'Ruth Adeyemi', 'Hana Sato', 'Priya Newcomer']);

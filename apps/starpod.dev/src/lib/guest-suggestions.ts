@@ -96,7 +96,7 @@ const JOINS = new RegExp(
   'gu'
 );
 /** Said of another episode: "last week’s guest", "check out our interview with". */
-const ELSEWHERE = /(?:last|next|previous|previously|recent|earlier|upcoming|check out|listen to|his|her)\s[^.!?]{0,60}$/i;
+const ELSEWHERE = /(?<!\p{L})(?:last|next|previous|previously|recent|earlier|upcoming|check out|listen to|his|her)\s[^.!?]{0,60}$/iu;
 const TELLS = String.raw`,?\s(?:shares|explains|discusses|talks|tells|joins|reveals|breaks down|opens up|reflects|describes|walks)\s`;
 const PROMO = /^(?:introducing|presenting|listen now|coming soon|what to listen)|trailer|new (?:podcast|show)\b/i;
 
@@ -186,10 +186,18 @@ export function findGuests(
   return [...found.values()];
 }
 
+/** "Dr. A Name" as "A Name": a title is no part of who somebody is. */
+const LEADING_HONORIFICS = new RegExp(String.raw`^(?:${HONORIFIC}\s+)+(?=\S+\s+\S)`);
+const withoutHonorifics = (name: string) => name.trim().replace(LEADING_HONORIFICS, '');
+
+/** Every spelling of one person's name starts with the same three letters, so only those need comparing. */
+const startOf = (name: string) => nameSlug(name).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3);
+
 /**
  * The ones to ask the owner about: not those on the show already, however
  * their name is spelled there, nor on the episodes whose own feed tags
- * credit them.
+ * credit them. Someone the tags credit elsewhere goes by the tags' spelling,
+ * which is the one that joins them to those episodes once added.
  */
 export function notYetOn(
   found: readonly NamedGuest[],
@@ -197,13 +205,35 @@ export function notYetOn(
   episodes: readonly FeedEpisode[]
 ): NamedGuest[] {
   const cast = castFileOf(people, [], episodes);
-  const who = whoIsWho(cast, [], found.map(({ name }) => ({ name, role: 'guest' })));
+  const names = new Map(cast.people.map(({ id, name }) => [id, name]));
+  const records = Object.groupBy(
+    cast.people.map((record) => ({ ...record, name: withoutHonorifics(record.name) })),
+    ({ name }) => startOf(name)
+  );
+  const who = new Map(
+    [...Map.groupBy(found, ({ name }) => startOf(name))].map(([start, guests]) => [
+      start,
+      whoIsWho({ ...cast, people: records[start] ?? [] }, [], guests.map(({ name }) => ({ name, role: 'guest' })))
+    ])
+  );
   const onShow = new Set(people.map(({ id }) => id));
   const credited = new Set(cast.appearances.map(({ personId, episode }) => `${personId} ${episode}`));
-  return found.flatMap((guest) => {
-    const id = who.byName(guest.name).record?.id;
-    if (!id) return [guest];
-    const rest = onShow.has(id) ? [] : guest.episodes.filter((episode) => !credited.has(`${id} ${episode.id}`));
-    return rest.length ? [{ ...guest, episodes: rest }] : [];
-  });
+  const order = new Map(episodes.map(({ id }, index) => [id, index]));
+  const asked = new Map<string | NamedGuest, NamedGuest>();
+  for (const guest of found) {
+    const id = who.get(startOf(guest.name))?.byName(guest.name).record?.id;
+    if (!id) {
+      asked.set(guest, guest);
+      continue;
+    }
+    if (onShow.has(id)) continue;
+    // Two spellings in the notes can be the same person.
+    const before = asked.get(id)?.episodes ?? [];
+    const more = guest.episodes.filter(
+      (episode) => !credited.has(`${id} ${episode.id}`) && !before.some((other) => other.id === episode.id)
+    );
+    const all = [...before, ...more].toSorted((a, b) => (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0));
+    if (all.length) asked.set(id, { name: names.get(id) ?? guest.name, episodes: all });
+  }
+  return [...asked.values()];
 }

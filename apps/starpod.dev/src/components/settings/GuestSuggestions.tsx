@@ -1,7 +1,7 @@
 // The guests the feed names who aren't on the show, a few at a time. The
 // owner says of each whether they were one; both answers are saved with the
 // draft, and neither publishes anything.
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sameName } from 'starpod/src/lib/cast.ts';
 
 import type { NamedGuest } from '../../lib/guest-suggestions';
@@ -52,10 +52,15 @@ export default function GuestSuggestions(props: {
 }) {
   const { people, notGuests = [], episodes } = props;
   const byId = useMemo(() => new Map(episodes.map((episode) => [episode.id, episode])), [episodes]);
+  /** The people added here, by the name suggested: the owner may since have given them another. */
+  const [added, setAdded] = useState<ReadonlyMap<string, string>>(new Map());
   const open = useMemo(() => {
     const settled = [...people.map(({ name }) => name), ...notGuests];
-    return props.guests.filter(({ name }) => !settled.some((other) => sameName(other, name)));
-  }, [props.guests, people, notGuests]);
+    const ids = new Set(people.map(({ id }) => id));
+    return props.guests.filter(
+      ({ name }) => !ids.has(added.get(name) ?? '') && !settled.some((other) => sameName(other, name))
+    );
+  }, [props.guests, people, notGuests, added]);
   const shown = open.slice(0, SHOWN);
 
   // An answered row leaves, and focus with it: on to the one that took its
@@ -78,12 +83,11 @@ export default function GuestSuggestions(props: {
     how();
   };
   const add = ({ name, episodes: named }: NamedGuest) => {
-    props.update((d) => {
-      const id = personId(name, new Set(d.people.map((p) => p.id)));
-      const person: Person = { id, name, bio: '', photo: null, exceptions: {} };
-      const on = named.map((episode) => episode.id);
-      return { ...d, people: [...d.people, withRole(person, [...byId.keys()], on, 'guest')] };
-    });
+    const id = personId(name, new Set(people.map((p) => p.id)));
+    const person: Person = { id, name, bio: '', photo: null, exceptions: {} };
+    const on = named.map((episode) => episode.id);
+    props.update((d) => ({ ...d, people: [...d.people, withRole(person, [...byId.keys()], on, 'guest')] }));
+    setAdded((before) => new Map(before).set(name, id));
     props.say(`${name} added as a guest on ${named.length} ${named.length === 1 ? 'episode' : 'episodes'}`);
   };
   const dismiss = ({ name }: NamedGuest) => {

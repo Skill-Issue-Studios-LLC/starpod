@@ -5,6 +5,7 @@ import { sameSettings } from '../src/lib/same-settings';
 import type { Person } from '../src/server/cast';
 import { type NotedEpisode, parseEpisodes } from '../src/server/feed';
 import { hue, type ShowSettings, ShowSettingsSchema } from '../src/server/model';
+import { castFileOf } from '../src/server/site/cast-file';
 import { siteFiles } from '../src/server/site/files';
 import * as v from 'valibot';
 
@@ -26,7 +27,11 @@ describe('who a title or its notes name', () => {
     ['Glowing Skin', 'We’re joined by Dr. Thivi Maruthappu, Consultant Dermatologist.', ['Thivi Maruthappu']],
     ['Cannabis at the Bedside', 'Today we sit down with nurse and author Meagan O’Neil to unpack it.', ['Meagan O’Neil']],
     ['An Artisan', 'Michael Brophy, president of a college, joins us.', ['Michael Brophy']],
-    ['Heritage', 'I talk to Bob van den Oord about hotels.', ['Bob van den Oord']]
+    ['Heritage', 'I talk to Bob van den Oord about hotels.', ['Bob van den Oord']],
+    ['Night birds', 'In this episode, we talk to Emily Nichols about owls.', ['Emily Nichols']],
+    ['Night birds', 'This week we are joined by Emily Nichols.', ['Emily Nichols']],
+    ['Night birds', 'Another week, another guest: Emily Nichols.', ['Emily Nichols']],
+    ['Emily Nichols: Owls', 'In this episode, we talk to Emily Nichols about owls.', ['Emily Nichols']]
   ])('%s', (title, notes, expected) => {
     expect(namesIn(title, notes)).toEqual(expected);
   });
@@ -42,6 +47,7 @@ describe('who a title or its notes name', () => {
     ['a sentence that goes on', 'Outrage as Pat Sides With Randy Orton and Leaves', ''],
     ['a first name alone', 'Online safety', 'We loved speaking with Dr Martha about it.'],
     ['last week’s guest', 'Leftovers', 'In last week’s episode we talked to Joost Bakker.'],
+    ['a guest of someone else’s', 'Leftovers', 'Hear her interview with Joost Bakker.'],
     ['a trailer', 'Introducing Deep Steep with Emily Nichols', 'Emily Nichols hosts.']
   ])('leaves out %s', (_, title, notes) => {
     expect(namesIn(title, notes)).toEqual([]);
@@ -90,6 +96,44 @@ test('people on the show are left out however they’re spelled, and tagged gues
   ).toEqual([{ name: 'Umar Farouk', episodes: [{ id: 'b' }] }, guest('Ines Carvalho')]);
 });
 
+test('someone the feed tags goes by the tag’s spelling, so that adding them makes one person', () => {
+  const episodes = [
+    { ...episode('A', '', 'a'), people: [{ name: 'Jen Lee', role: 'guest' }] },
+    episode('B', '', 'b'),
+    episode('C', '', 'c')
+  ];
+  const [suggested, ...rest] = notYetOn(
+    [
+      { name: 'Jennifer Lee', episodes: [{ id: 'c' }, { id: 'a' }] },
+      { name: 'Jen Lee', episodes: [{ id: 'b' }] }
+    ],
+    [],
+    episodes
+  );
+  expect(rest).toEqual([]);
+  expect(suggested).toEqual({ name: 'Jen Lee', episodes: [{ id: 'c' }, { id: 'b' }] });
+  const added = person(suggested!.name, { exceptions: { b: 'guest', c: 'guest' } });
+  expect(castFileOf([added], [], episodes).people).toHaveLength(1);
+});
+
+test('someone on the show under a title isn’t suggested without it', () => {
+  const guest = { name: 'Emily Nichols', episodes: [{ id: 'a' }] };
+  expect(notYetOn([guest], [person('Dr. Emily Nichols')], [episode('A', '', 'a')])).toEqual([]);
+});
+
+test('a show with a thousand guests is checked in no time', { timeout: 60_000 }, () => {
+  const letter = (n: number) => String.fromCharCode(97 + (n % 26));
+  const nameOf = (n: number) => `${letter(n).toUpperCase()}${letter(n / 26)}${letter(n / 7)}n ${letter(n / 3).toUpperCase()}${letter(n)}${letter(n / 26)}son`;
+  const episodes = Array.from({ length: 1000 }, (_, n) => ({
+    ...episode(`${n}`),
+    people: n % 2 ? [{ name: nameOf(n), role: 'guest' }] : []
+  }));
+  const found = episodes.map(({ id }, n) => ({ name: nameOf(n), episodes: [{ id }] }));
+  const start = performance.now();
+  expect(notYetOn(found, [], episodes)).toHaveLength(500);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
 test('a name turned down is kept with the settings, and changes nothing about the site', () => {
   const settings: ShowSettings = {
     blurb: 'Tea.',
@@ -104,6 +148,6 @@ test('a name turned down is kept with the settings, and changes nothing about th
   const after = v.parse(ShowSettingsSchema, { ...settings, notGuests: ['Laura Palmer'] });
   expect(after.notGuests).toEqual(['Laura Palmer']);
   expect(sameSettings(settings, after)).toBe(true);
-  const built = (from: ShowSettings) => siteFiles({ url: 'https://tea.starpod.studio' }, from, []);
+  const built = (from: ShowSettings) => siteFiles({ url: 'https://tea.starpod.studio', contactToken: 'token' }, from, []);
   expect(built(after)).toEqual(built(settings));
 });
