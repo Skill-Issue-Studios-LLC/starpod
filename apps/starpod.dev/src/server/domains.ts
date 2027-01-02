@@ -171,11 +171,21 @@ const NOT_SET_UP: Status = {
 };
 
 /** Vercel didn't answer, so what the page shows is what we knew, and what public DNS has. */
-const NOT_CHECKED: Status = {
+const notChecked = (records: RecordCheck[]): Status => ({
   tone: 'waiting',
   title: 'We couldn’t check your domain just now',
-  detail: `Our host isn’t answering. The records below are still the ones to add, and we keep trying while this page is open. If it stays this way, write to ${CONTACT}.`
-};
+  detail: `Our host isn’t answering. ${recordsWord(records)}We keep trying while this page is open. If it stays this way, write to ${CONTACT}.`
+});
+
+/** What is left for the owner to do at their DNS, from what public DNS has. A kept domain may have no records to show. */
+function recordsWord(records: RecordCheck[]): string {
+  if (records.length === 0) return '';
+  const found = records.filter((record) => record.found).length;
+  if (found === records.length) return 'Every record below is in place, so there is nothing to change. ';
+  return found > 0
+    ? `We found ${found} of the ${records.length} records below, so only the rest are still to add. `
+    : 'The records below are still the ones to add. ';
+}
 
 /** What went wrong in the check a view follows: the host turned down a proved domain, or didn't answer. */
 type Trouble = 'refused' | 'unchecked';
@@ -232,7 +242,7 @@ async function viewOf(
               ? NOT_SET_UP
               : // What DNS shows to be wrong is still the owner's to fix.
                 trouble === 'unchecked' && status.tone === 'waiting'
-                ? NOT_CHECKED
+                ? notChecked(records)
                 : status
       };
     }

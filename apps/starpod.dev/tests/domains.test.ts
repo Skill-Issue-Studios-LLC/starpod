@@ -1807,6 +1807,31 @@ test('while the host can’t answer, a waiting domain keeps its records on the p
   expect(view).toMatchObject(unchecked);
   expect(view.records.map(({ type }) => type)).toEqual(['A', 'CNAME']);
   expect(log).toHaveBeenCalledWith(expect.stringContaining('hostdown.com'), expect.any(Error));
+  expect(view.status.detail).toContain('still the ones to add');
+
+  // What public DNS has by now is said, not asked for again.
+  const realLookup = platform.platform.dns.lookup;
+  const added = new Map(view.records.map(({ type, host, value }) => [host, type === 'A' ? { a: [value] } : { cname: [value] }]));
+  const lookup = vi.spyOn(platform.platform.dns, 'lookup').mockImplementation(async (host, types) => ({
+    ...(await realLookup(host, types)),
+    ...(host === 'hostdown.com' ? added.get(host) : {})
+  }));
+  const some = await domains.refreshDomain(show, 'hostdown.com');
+  expect(some).toMatchObject(unchecked);
+  expect(some!.status.detail).toContain('We found 1 of the 2 records below');
+  lookup.mockImplementation(async (host, types) => ({ ...(await realLookup(host, types)), ...added.get(host) }));
+  const all = await domains.refreshDomain(show, 'hostdown.com');
+  expect(all).toMatchObject({ ...unchecked, records: [{ found: true }, { found: true }] });
+  expect(all!.status.detail).toContain('Every record below is in place');
+  lookup.mockRestore();
+
+  // One that was live, put back after a Remove that failed, has no records to point to.
+  await store.saveShow(showFor('hostdownkept', { state: 'trial' }));
+  const wasLive = (await store.getShow('hostdownkept'))!;
+  await store.addDomain('hostdownkept', 'hostdownkept.com', { state: 'awaiting_dns', records: [], kept: true });
+  const kept = await domains.refreshDomain(wasLive, 'hostdownkept.com');
+  expect(kept).toMatchObject({ name: 'hostdownkept.com', records: [], status: { title: unchecked.status.title } });
+  expect(kept!.status.detail).not.toMatch(/records? below/);
   status.mockRestore();
   expect(await domains.refreshDomain(show, 'hostdown.com')).toMatchObject({ status: { title: 'Waiting for your DNS…' } });
 
