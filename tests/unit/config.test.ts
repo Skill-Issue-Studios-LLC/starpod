@@ -273,6 +273,12 @@ describe('starpod()', () => {
     expect(() => starpod()).toThrow(/Missing podcast config/);
   });
 
+  it("asks for the site's address when astro.config.mjs has none", async () => {
+    const done = starpod(validConfig).hooks['astro:config:done'] as (options: unknown) => unknown;
+    const options = { config: { base: '/', image: { service: {} } }, logger: console };
+    await expect(done(options)).rejects.toThrow(/no `site` in astro\.config\.mjs/);
+  });
+
   it('validates options passed in the one object', () => {
     expect(() =>
       starpod({

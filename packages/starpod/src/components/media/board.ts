@@ -323,7 +323,9 @@ export function mountBoard(host: HTMLElement): Board {
       tile.classList.toggle('is-now', place.name === '--slot-now');
       tile.toggleAttribute('data-queued', place.name.startsWith('--slot-q'));
       tile.hidden = false;
-      set(hit(tile), 'aria-label', `${episode.title}: ${place.label}`);
+      // Its number first, as on the cover.
+      const label = [shortEpisodeLabel(episode.episodeNumber), episode.title].filter(Boolean).join(' ');
+      set(hit(tile), 'aria-label', `${label}: ${place.label}`);
     }
     for (const [id, tile] of tiles) {
       if (!places.has(id)) {

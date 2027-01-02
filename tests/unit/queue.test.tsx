@@ -433,10 +433,10 @@ describe('the Up next board', () => {
     await waitFor(() => expect(fill('ep-5')).toMatch(/^--slot-s/));
     act(() => enqueue(episode(2)));
     expect(document.querySelector('.tile[data-id="ep-2"] .tile-hit')).toHaveAccessibleName(
-      'Episode Title 2: Up next 1 of 1, tap to play now'
+      'Ep 2 Episode Title 2: Up next 1 of 1, tap to play now'
     );
     expect(document.querySelector('.tile[data-id="ep-6"] .tile-hit')).toHaveAccessibleName(
-      'Episode Title 6: more episodes, tap to play next'
+      'Ep 6 Episode Title 6: more episodes, tap to play next'
     );
     // Captions in sentence case, and a remove control on the queued cover.
     expect(document.querySelector('.board-row-meta')).toHaveTextContent('Ep 2 · 30 min');

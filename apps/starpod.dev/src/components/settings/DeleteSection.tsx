@@ -35,7 +35,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
         <p class="max-w-prose text-[15px] text-soft">
           {props.plan === 'paused' && 'Your subscription is paused, so it could start again. '}
           Cancel the subscription in the{' '}
-          <a class="text-aqua underline-offset-4 hover:underline" href={`/api/shows/${props.showId}/billing`}>
+          <a class="text-aqua underline underline-offset-4 hover:text-ink" href={`/api/shows/${props.showId}/billing`}>
             billing portal
           </a>
           {props.plan === 'paused'
