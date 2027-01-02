@@ -1,4 +1,3 @@
-/** The markdown twins of /people and of each person's page. */
 import { formatDate, literalLine } from './llms';
 import { factLine, introduction, type PeopleGroup, type PersonPage } from './person-pages';
 import type { Episode, Show } from './rss';

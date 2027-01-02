@@ -85,7 +85,6 @@ function toTurn(paragraph) {
       last.value = last.value.replace(/:\s*$/, '');
     }
     head.push(speaker);
-    // The name, for pages to set each speaker in their voice.
     headProperties.dataSpeaker = textOf(speaker).trim();
   }
   const words = children.slice(head.length === 2 ? next + 1 : 1);
@@ -137,7 +136,6 @@ function transform(node) {
   }
 }
 
-/** Turns per group in a long transcript. */
 export const TURNS_PER_GROUP = 20;
 
 const isTurn = (node) => node.properties?.className?.includes('ep-turn');

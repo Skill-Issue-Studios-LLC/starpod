@@ -8,11 +8,6 @@ import type { StarpodConfig } from '../utils/config';
 const limitNote = (limit: number) =>
   `At most ${limit.toLocaleString('en-US')} UTF-16 code units after trimming, with each line break counted as one. An emoji outside the Basic Multilingual Plane counts as 2.`;
 
-/**
- * Generate an OpenAPI 3.1 specification describing every public machine-usable
- * endpoint the site exposes, so agents can discover the API surface
- * automatically at /openapi.json.
- */
 export function generateOpenApiSpec(
   show: Show,
   config: StarpodConfig,

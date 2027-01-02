@@ -10,7 +10,6 @@
 import type { ImageMetadata } from 'astro';
 import config from 'virtual:starpod/config';
 
-// The face for someone without a photo, light or dark with the page.
 import avatar from '../assets/avatar.svg?url';
 import type { Host } from '../utils/config';
 import { sameName, sortCast, type CastPerson } from './cast';
@@ -76,7 +75,6 @@ export const peopleBySlug = once(
         );
       }
     }
-    // An episode with no people anywhere has the show's hosts.
     const hosts = config.hosts.map(({ img, name }) => credit(name, true, img));
     for (const episode of episodes) {
       if (!bySlug.has(episode.episodeSlug) && hosts.length > 0) {
@@ -87,7 +85,6 @@ export const peopleBySlug = once(
   }
 );
 
-/** An episode's hosts and guests, in the order its page credits them. */
 export async function creditsOf(episodeSlug: string): Promise<Array<CastPerson>> {
   return sortCast(
     (await peopleBySlug()).get(episodeSlug) ?? [],
@@ -95,7 +92,6 @@ export async function creditsOf(episodeSlug: string): Promise<Array<CastPerson>>
   );
 }
 
-/** The configured host a person is, by their id, for their profile links. */
 export async function configuredHost(id: string): Promise<Host | undefined> {
   await peopleBySlug();
   return hostById.get(id);

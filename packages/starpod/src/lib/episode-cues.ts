@@ -32,7 +32,6 @@ const bySlug = (entries: Array<TranscriptEntry>, slug: string) =>
       )
     : undefined;
 
-/** An episode's transcript among the site's: number first, else slug. */
 const pick = (entries: Array<TranscriptEntry>, episode: Episode) => {
   const number = numberOf(episode);
   return (
