@@ -14,7 +14,6 @@ self.onmessage = ({ data: frame }: MessageEvent<ImageBitmap>) => {
   self.postMessage(context ? tones(context.getImageData(0, 0, 16, 16).data) : null);
 };
 
-/** The most common color in the frame, and the most vivid one that is not rare. */
 function tones(pixels: Uint8ClampedArray) {
   const buckets = new Map<number, Array<number>>();
   for (let i = 0; i < pixels.length; i += 4) {

@@ -51,8 +51,6 @@
 .tilt-body {
   position: relative;
   display: block;
-  /* The hovered side presses in, as much as 15deg at the edges, and the
-     art lifts a little toward the viewer. */
   transform: rotateX(calc(var(--tilt-y) * -15deg))
     rotateY(calc(var(--tilt-x) * 15deg));
   scale: calc(1 + 0.04 * var(--tilt-in));

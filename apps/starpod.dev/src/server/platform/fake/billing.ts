@@ -41,13 +41,35 @@ const asItStands = async (event: BillingEvent): Promise<BillingEvent> =>
 export const fakeRevoked = async (): Promise<string[]> => (await readState(FILE, empty)).revoked ?? [];
 
 export const fakeBilling: Billing = {
-  async checkoutSubscription({ showId, ownerId, email, successUrl }) {
+  async checkoutSubscription({ showId, ownerId, email, successUrl, freeDays }) {
     const subscriptionId = `sub_fake_${crypto.randomUUID().slice(0, 8)}`;
     return startCheckout({
-      event: { showId, ownerId, subscriptionId, changes: [{ type: 'subscribed', subscriptionId, at: Date.now() }] },
+      event: {
+        showId,
+        ownerId,
+        subscriptionId,
+        changes: [
+          {
+            type: 'subscribed',
+            subscriptionId,
+            at: Date.now(),
+            ...(freeDays && { freeUntil: Date.now() + freeDays * 24 * 60 * 60_000 })
+          }
+        ]
+      },
       email,
       successUrl
     });
+  },
+  async setFreeDays({ id }, freeDays) {
+    const { sessions } = await updateState(FILE, empty, (state) => {
+      const session = state.sessions[id];
+      if (!session || session.paidAt) return state;
+      const freeUntil = freeDays ? Date.now() + freeDays * 24 * 60 * 60_000 : undefined;
+      const changes = session.event.changes.map((change) => (change.type === 'subscribed' ? { ...change, freeUntil } : change));
+      return { ...state, sessions: { ...state.sessions, [id]: { ...session, event: { ...session.event, changes } } } };
+    });
+    return Boolean(sessions[id] && !sessions[id].paidAt);
   },
   async checkoutState({ id }) {
     const session = (await readState(FILE, empty)).sessions[id];

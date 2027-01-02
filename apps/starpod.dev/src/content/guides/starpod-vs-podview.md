@@ -16,7 +16,7 @@ We make Starpod, so read this with that in mind. The facts about PodView come fr
 
 | Feature | Starpod | PodView |
 | --- | --- | --- |
-| Free plan | Free if you host it yourself, and a free hosted preview | Yes, on a podview.com address |
+| Free plan | Free if you host it yourself. Hosted, a free preview and a 14-day trial, no free plan | Yes, on a podview.com address |
 | Lowest monthly price with your own domain | $19 | $5.99, billed yearly at $71.88 |
 | Video on the site | HLS from your feed | HLS from your feed, and YouTube |
 | Build a site from a YouTube channel, without a feed | No | Yes |

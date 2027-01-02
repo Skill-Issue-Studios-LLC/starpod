@@ -9,7 +9,6 @@ import SpeakerCard, { type Speaker } from './SpeakerCard';
 type Props = {
   episode: NonNullable<(typeof currentEpisode)['value']>;
   children: ComponentChildren;
-  /** The episode's people, by the name the transcript gives them. */
   speakers?: Record<string, Speaker>;
 };
 

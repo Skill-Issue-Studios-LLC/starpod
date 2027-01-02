@@ -176,7 +176,6 @@ function endStandIn() {
   }
 }
 
-/** The last place saved, playing or not. */
 let lastPlace: { id: string; seconds: number } | null = null;
 
 function keepPlace(id: string, seconds: number) {
@@ -544,7 +543,6 @@ export function seek(seconds: number) {
   waitAt(seconds);
 }
 
-/** Goes where a link to the current episode says to, if one is waiting. */
 export function followLink(id: string): boolean {
   const moment = takeMoment(id);
   if (moment === undefined) {
@@ -557,7 +555,6 @@ export function followLink(id: string): boolean {
   return true;
 }
 
-/** Is the media element (or its container) showing fullscreen right now? */
 function isFullscreen() {
   return Boolean(element) && document.fullscreenElement === element;
 }
@@ -595,7 +592,6 @@ export function setRate(rate: number) {
   }
 }
 
-/** Move the element into a container without interrupting playback. */
 function moveInto(container: Element) {
   if (!element || element.parentElement === container) {
     return;
@@ -614,7 +610,6 @@ function moveInto(container: Element) {
 const box = () => document.querySelector<HTMLElement>('[data-player-media]');
 const flyer = (outer: HTMLElement) => outer.firstElementChild as HTMLElement;
 
-/** The in-page home for a station: the current episode's stage slot, or the player's cell. */
 function homeOf(station: Station) {
   if (station === 'corner') {
     return null;
@@ -627,7 +622,6 @@ function homeOf(station: Station) {
   return selector ? document.querySelector<HTMLElement>(selector) : null;
 }
 
-/** Half or more of a stage's picture is on screen. */
 function halfInView(frame: Element) {
   const rect = frame.getBoundingClientRect();
   const shown = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0);
@@ -663,7 +657,6 @@ let launch: DOMRect | null = null;
 // The episode whose picture is on screen (the one last placed).
 let shown: string | null = null;
 
-/** The box waits, invisible, on the home the element lives in. */
 function park(outer: HTMLElement, station: Station) {
   outer.dataset.station = station;
   outer.dataset.parked = '';
@@ -900,7 +893,6 @@ export function startEngine() {
     }
   });
 
-  // Re-home whenever anything that decides the home changes.
   effect(() => {
     void currentEpisode.value;
     void activeMedium.value;
@@ -913,7 +905,6 @@ export function startEngine() {
     placeMedia();
   });
 
-  // The artwork stands in for the picture whenever there is none to show.
   effect(() => {
     const image = currentEpisode.value?.image;
     box()?.style.setProperty('--art', image ? `url(${JSON.stringify(image)})` : 'none');

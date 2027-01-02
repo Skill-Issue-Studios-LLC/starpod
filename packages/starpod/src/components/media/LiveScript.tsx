@@ -22,7 +22,6 @@ type Props = {
   opening: Array<TranscriptCue>;
 };
 
-/** How many lines the script shows before it plays. */
 export const OPENING = 4;
 
 const BEFORE = 5;

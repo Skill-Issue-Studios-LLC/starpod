@@ -16,6 +16,12 @@ const { version } = JSON.parse(
     'utf8'
   )
 );
+const { version: tursoVersion } = JSON.parse(
+  readFileSync(
+    new URL('../../packages/turso/package.json', import.meta.url),
+    'utf8'
+  )
+);
 
 const root = mkdtempSync(join(tmpdir(), 'starpod-cli-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -96,7 +102,9 @@ describe('starpod new', () => {
 
   it('with --database, reads guests and sponsors from @starpod/turso', () => {
     const { read, files, pkg } = scaffold('database', '--database');
-    expect(pkg.dependencies['@starpod/turso']).toBe('^1.0.0');
+    expect(pkg.dependencies['@starpod/turso']).toBe(
+      `^${tursoVersion.split('.')[0]}.0.0`
+    );
     expect(pkg.scripts['db:seed']).toBe('tsx db/seed.ts');
 
     const config = read('starpod.config.ts');

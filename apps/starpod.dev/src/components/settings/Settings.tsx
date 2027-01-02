@@ -37,6 +37,10 @@ export type SettingsProps = {
   fromFeed: ShowSettings;
   canGoLive: boolean;
   plan: Plan['state'];
+  /** Starting Standard starts its free trial. */
+  getsFreeTrial: boolean;
+  /** When the free trial under way ends, in ms. */
+  freeUntil: number | null;
   siteUrl: string;
   /** The newest build that finished, for the preview. */
   preview: { url: string } | null;
@@ -473,6 +477,8 @@ export default function Settings(props: SettingsProps) {
         <PlanSection
           showId={show.id}
           plan={props.plan}
+          getsFreeTrial={props.getsFreeTrial}
+          freeUntil={props.freeUntil}
           busy={building || builds.build.state === 'checkout'}
           onSubscribe={() => builds.start('production')}
           claimUrl={props.claimUrl}
@@ -489,6 +495,7 @@ export default function Settings(props: SettingsProps) {
             neverPublished={!published}
             problems={problems}
             canGoLive={props.canGoLive || props.plan === 'paused'}
+            getsFreeTrial={props.getsFreeTrial}
             siteUrl={siteUrl}
             onPreview={() => builds.start('preview')}
             onPublish={() => builds.start('production')}

@@ -157,7 +157,6 @@ const publicationLinkTag =
       )
     }
 
-    {/* Favicons */}
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -173,17 +172,14 @@ const publicationLinkTag =
       media="(prefers-color-scheme: dark)"
     />
 
-    {/* Title */}
     <title>{title}</title>
     <meta content={title} property="og:title" />
     <meta content={title} name="twitter:title" />
 
-    {/* Description */}
     <meta content={description} name="description" />
     <meta content={description} property="og:description" />
     <meta content={description} name="twitter:description" />
 
-    {/* Image */}
     <meta content={imageUrl ?? show.image} property="og:image" />
     <meta content="summary" name="twitter:card" />
     <meta content={imageUrl ?? show.image} name="twitter:image:src" />
@@ -389,7 +385,6 @@ const publicationLinkTag =
         </div>
       </aside>
 
-      {/* Top bar (phones, tablets, foldables). */}
       <header
         class="topbar sticky top-0 z-30 col-span-full box-content flex h-topbar items-center gap-3 border-b border-line bg-ground/86 px-gutter pt-[env(safe-area-inset-top)] backdrop-blur-glass backdrop-saturate-140"
       >

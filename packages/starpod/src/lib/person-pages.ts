@@ -203,7 +203,6 @@ export function factLine({ episodes, host }: PersonPage): string {
     : fact;
 }
 
-/** A sentence that says who they are to the show and what they are on. */
 export function introduction({ episodes, host, name }: PersonPage, show: string): string {
   const role = host ? 'a host' : 'a guest';
   const latest = `“${episodes[0]!.title}”`;

@@ -10,7 +10,6 @@ export interface Props {
 const { title } = Astro.props;
 const { pathname } = Astro.url;
 
-/** "my-cool-page" -> "My Cool Page" */
 function titleize(segment: string): string {
   return decodeURIComponent(segment)
     .split('-')

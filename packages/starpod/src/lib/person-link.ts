@@ -1,5 +1,3 @@
-/** The web addresses the feed, the cast and the config give a person. */
-
 export interface PersonLink {
   href: string;
   label: string;
@@ -34,7 +32,6 @@ export function personLink(href: string | null | undefined): PersonLink | undefi
 export const sameAddress = (href: string) =>
   href.toLowerCase().replace(/^https?:\/\/(?:www\.)?|\/+$/g, '');
 
-/** The web addresses among `hrefs`, each as `sameAddress` writes it. */
 export const addressesOf = (hrefs: Array<string | null | undefined>) =>
   new Set(
     hrefs.flatMap((href) => {

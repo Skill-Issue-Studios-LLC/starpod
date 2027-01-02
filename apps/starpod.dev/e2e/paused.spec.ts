@@ -18,7 +18,7 @@ test('a paused show is told to resume, not to buy again or delete, and comes bac
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`), { timeout: 20_000 });
   await hydrated(page);
   await expect(page.getByText('Your site is not live yet')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
 
   /** Polar's next event for the subscription, by way of the fake checkout. */

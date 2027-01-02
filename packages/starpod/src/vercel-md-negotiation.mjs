@@ -80,7 +80,6 @@ export function buildNegotiationRoutes(mdPaths) {
     });
   }
 
-  // Rewrite to the markdown twin when the client asks for markdown.
   if (hasHome) {
     routes.push({
       src: '^/$',

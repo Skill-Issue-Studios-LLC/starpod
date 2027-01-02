@@ -146,7 +146,6 @@
     min-height: 100%;
   }
 
-  /* No transcript: the stage takes the room. */
   .stage:has(.script[data-state='empty']) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'frame' 'meta';
@@ -253,8 +252,6 @@
   opacity: 1;
 }
 
-/* Spoken lines don't only dim: they shrink, narrow, and soften back into
-   the page. */
 .script-line:is([data-d='-3'], [data-d='-4'], [data-d='-5']) {
   --size: var(--text-md);
   opacity: 0.4;
@@ -314,7 +311,6 @@
   text-wrap: balance;
 }
 
-/* Voices. */
 .script-line[data-v='0'] {
   color: var(--voice-0);
   font-family: var(--font-voice-0);
@@ -454,7 +450,6 @@
     row-gap: 14px;
   }
 
-  /* Two voices argue across the hinge: one per page. */
   .script-line[data-v='0'] {
     max-width: calc(50% - var(--hinge) / 2);
   }
@@ -465,7 +460,6 @@
     text-align: left;
   }
 
-  /* Unfold: each page swings open from the hinge, once. */
   :root[data-unfolding] :is(.stage-frame, .stage-meta) {
     transform-origin: right center;
     animation: unfold-left 1000ms var(--ease-out) both;
@@ -494,8 +488,6 @@
 
 @media (horizontal-viewport-segments: 2),
   (min-width: 700px) and (max-width: 1180px) and (min-aspect-ratio: 6/5) and (max-aspect-ratio: 8/5) and (max-height: 960px) and (pointer: coarse) {
-  /* On the spread the exchange stays in view: the last line, the live one,
-     and what comes next. */
   .script-line:is([data-d='-2'], [data-d='-3'], [data-d='-4'], [data-d='-5']) {
     display: none;
   }
@@ -558,8 +550,6 @@
     opacity: 0.45;
   }
 }
-
-/* ---------- Stage: scrubber preview speaks in the voice ---------- */
 
 .scrub-preview-line[data-v='0'] {
   color: var(--voice-0);

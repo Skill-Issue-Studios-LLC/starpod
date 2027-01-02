@@ -8,6 +8,7 @@ import { contactWebhookOf, deploymentsOf, getShowBySlug } from '../../../server/
 import { draftFromFeed, episodesForPage } from '../../../server/feed';
 import { previewOf } from '../../../server/deployment';
 import { EMAILED_MESSAGES_PER_SHOW_PER_DAY } from '../../../server/limits';
+import { freeDaysFor } from '../../../server/checkout';
 import { canGoLive } from '../../../server/plan';
 import { SITES_DOMAIN } from '../../../server/platform';
 import { siteUrl } from '../../../server/publish';
@@ -18,15 +19,17 @@ const show = await getShowBySlug(Astro.params.slug ?? '');
 const owned = show && show.ownerId === Astro.locals.signedIn.user.id ? show : undefined;
 if (!owned) Astro.response.status = 404;
 
-const [builds, episodes, address, webhook] = owned
+const [builds, episodes, address, webhook, freeDays] = owned
   ? await Promise.all([
       deploymentsOf(owned.id),
       // The people and sponsor pages pick from these; settings still work without them.
       episodesForPage(owned.draft.rssFeed),
       siteUrl(owned),
-      contactWebhookOf(owned.id, owned.ownerId)
+      contactWebhookOf(owned.id, owned.ownerId),
+      freeDaysFor(owned.ownerId)
     ])
   : [[], []];
+const freeUntil = owned?.plan.state === 'active' ? owned.plan.freeUntil : undefined;
 // Offline pages (sent when the plan ended) are no build of the owner's to show.
 const deployments = builds.filter((d) => d.offline === undefined);
 const ready = owned && previewOf(deployments, owned.draft);
@@ -64,6 +67,8 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         fromFeed={draftFromFeed(owned.feed)}
         canGoLive={Boolean(live)}
         plan={owned.plan.state}
+        getsFreeTrial={freeDays !== undefined}
+        freeUntil={freeUntil && freeUntil > Date.now() ? freeUntil : null}
         siteUrl={address ?? ''}
         preview={ready ? { url: ready.url } : null}
         building={latest && latest.state !== 'ready' ? latest : null}

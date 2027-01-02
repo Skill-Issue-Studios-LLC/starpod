@@ -45,7 +45,6 @@ const text = (value: Node) => {
   return texts.find(Boolean) ?? texts[0];
 };
 
-/** An element's text if it has some. */
 const textIn = (value: Node): string | undefined => text(value) || undefined;
 
 export interface FeedVideo {
@@ -102,7 +101,6 @@ function isVideoType(type: string): boolean {
   return lower.startsWith('video/') || HLS_TYPES.includes(lower);
 }
 
-/** The stream of the first alternate enclosure that is video or HLS. */
 function videoOf(item: Node): FeedVideo | undefined {
   return list(item['podcast:alternateEnclosure'])
     .map((enclosure) => ({
@@ -112,7 +110,6 @@ function videoOf(item: Node): FeedVideo | undefined {
     .find(({ src, type }) => src && isVideoType(type));
 }
 
-/** The `<podcast:person>` tags of the show or an item that give a name. */
 function peopleOf(node: Node): Array<FeedPerson> | undefined {
   const people = list(node['podcast:person']).flatMap((person) => {
     const name = textIn(person)?.trim();
@@ -148,7 +145,6 @@ function categoriesOf(channel: Node): Array<string> {
   });
 }
 
-/** Where an item gives its chapters, if it does. */
 function chaptersOf(item: Node): FeedChapters | undefined {
   const url = list(item['podcast:chapters']).map((file) => webUrl(file.url)).find(Boolean);
   const inline = list(item['psc:chapters'])

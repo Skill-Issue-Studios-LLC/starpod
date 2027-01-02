@@ -14,7 +14,6 @@ const ROW =
 
 const DONE_MS = 2000;
 
-/** Where this episode is now: playing, waiting on a link's moment, or as it was left. */
 function placeIn(episode: PlayableEpisode) {
   const moment = offered.value;
   if (moment?.id === episode.id) {
@@ -25,7 +24,6 @@ function placeIn(episode: PlayableEpisode) {
   );
 }
 
-/** Share the episode: its link, its link at the time it is at, or the system's share sheet. */
 export default function ShareMenu({ episode }: { episode: PlayableEpisode }) {
   const open = useSignal(false);
   const sheet = useSignal(false);

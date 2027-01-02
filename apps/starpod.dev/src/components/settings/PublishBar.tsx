@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { Problem } from '../../lib/fields';
+import { FREE_DAYS, PRICE } from '../../lib/product';
 import type { Build } from './builds';
 import { CheckIcon, primaryButton, quietButton, Spinner } from './ui';
 
@@ -16,6 +17,8 @@ type Props = {
   neverPublished: boolean;
   problems: Problem[];
   canGoLive: boolean;
+  /** Starting Standard starts its free trial. */
+  getsFreeTrial: boolean;
   siteUrl: string;
   onPreview: () => void;
   onPublish: () => void;
@@ -198,7 +201,7 @@ export default function PublishBar(props: Props) {
                 Update preview
               </button>
               <button type="button" class={`${primaryButton} flex-1 sm:flex-none`} disabled={blocked} onClick={props.onPublish}>
-                {props.canGoLive ? 'Publish' : 'Start Standard — $19/mo'}
+                {props.canGoLive ? 'Publish' : props.getsFreeTrial ? `Start ${FREE_DAYS}-day free trial` : `Start Standard — $${PRICE}/mo`}
               </button>
             </div>
           )
