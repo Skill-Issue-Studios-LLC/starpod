@@ -2,20 +2,20 @@
   "covered": {
     "apps/starpod.dev/src/server/publish.ts": {
       "refused": "74c77445e9df7f46",
-      "deploy": "226c290bd9dd5079",
+      "deploy": "837cd0792e83063e",
       "unrecorded": "c0c0acb2bcd2e538",
       "pendingId": "675715e429d7d0f1",
       "PENDING_MS": "18daae584ad4dbee",
       "LOOKUP_AFTER_MS": "e2f3f78dc1a112b8",
-      "rebuildPublished": "70dc821510580e85",
+      "rebuildPublished": "7c5b2dc4479ee264",
       "refreshDeployment": "2b2cbdf00c6812f0",
       "refreshBuildingDeployments": "c9fb1362088c58cb",
       "mayServe": "289bd273bbf16264",
       "serving": "c06993eee5eb208e",
       "takeOffline": "05c3e99aba26e62a",
       "outOfPlace": "317f137aecf92ab2",
-      "syncWithPlan": "aec25f42cd8d2969",
-      "redeployIfStale": "f8f7a16ce9908274",
+      "syncWithPlan": "596f56aa4e0c4066",
+      "redeployIfStale": "d155dadce204c99d",
       "ifStill": "2793e2d3f6556daf"
     },
     "apps/starpod.dev/src/server/db/store.ts": {
@@ -57,7 +57,7 @@
       "deploymentStatus": "8de0415a805131df"
     },
     "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
-      "GET": "745ad7986ef7b583"
+      "GET": "72ad719b78984a74"
     }
   },
   "callers": [

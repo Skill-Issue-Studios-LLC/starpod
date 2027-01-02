@@ -9,7 +9,8 @@ import { playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { DEFAULT_ACCENT } from '../lib/looks';
-import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings, type Theme } from './model';
+import { fingerprintOf, withoutHash } from './fingerprint';
+import { hue, type FeedPerson, type FeedRead, type FeedSnapshot, type ShowSettings, type Theme } from './model';
 import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
 import { upToLastTag } from './tags';
@@ -35,10 +36,8 @@ type Parsed = ReturnType<typeof parseStarpodFeed>;
 /** Parses feed XML. Throws when it is not an RSS feed with a channel title. */
 export const parseFeed = (xml: string, url: string): Omit<FeedSnapshot, 'appleId'> => showIn(parseStarpodFeed(xml), url);
 
-function showIn(
-  { format, title, description, image, author, people, items }: Parsed,
-  url: string
-): Omit<FeedSnapshot, 'appleId'> {
+function showIn(parsed: Parsed, url: string): Omit<FeedSnapshot, 'appleId'> {
+  const { format, title, description, image, author, people, items } = parsed;
   if (format !== 'rss' || !title) throw new Error('Not an RSS feed with a channel title.');
   const [latest] = items;
   return {
@@ -49,7 +48,7 @@ function showIn(
     ...(author && { author }),
     // People listed on the show, else the ones on its newest episode.
     people: people ?? latest?.people ?? [],
-    fingerprint: `${inFingerprint(latest?.guid ?? latest?.title?.trim() ?? '')}:${items.length}`
+    fingerprint: fingerprintOf(parsed, inFingerprint(latest?.guid ?? latest?.title?.trim() ?? ''))
   };
 }
 
@@ -168,8 +167,8 @@ export const PEEK_MAX_BYTES = 4 * 1024 * 1024;
 const inMegabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
 
 /** The feed's response, or a FeedError the owner can act on. */
-const getFeed = (url: string, maxBytes: number) =>
-  fetchPublic(url, { timeout: 15_000, maxBytes }).catch((error: unknown) => {
+const getFeed = (url: string, maxBytes: number, headers?: Record<string, string>) =>
+  fetchPublic(url, { timeout: 15_000, maxBytes, headers }).catch((error: unknown) => {
     throw error instanceof NotPublic
       ? new FeedError(
           'That is not a public web address. Paste the feed link from your podcast host.',
@@ -188,6 +187,34 @@ const getFeed = (url: string, maxBytes: number) =>
 /** What is at the address, and where its redirects ended, or a FeedError the owner can act on. */
 async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: string; at: string }> {
   const response = await getFeed(url, maxBytes);
+  return { body: await textOf(response), at: response.url };
+}
+
+/**
+ * Reads a published feed for the hourly pass, with the episodes to build from
+ * if it changed. A host that says it is as it was last time (304) sends no
+ * body, and `feed.read` comes back as it is.
+ * That is asked only while the site is built from that read, so a host that
+ * wrongly says "unchanged" can't keep a rebuild going every hour.
+ */
+export async function checkFeed(url: string, feed: FeedSnapshot): Promise<{ read: FeedRead; episodes?: FeedEpisode[] }> {
+  const last = feed.read?.url === url && feed.read.fingerprint === feed.fingerprint ? feed.read : undefined;
+  const response = await getFeed(url, FEED_MAX_BYTES, {
+    ...(last?.etag && { 'if-none-match': last.etag }),
+    ...(last?.lastModified && { 'if-modified-since': last.lastModified })
+  });
+  if (last && response.status === 304) return { read: last };
+  const { parsed, feed: { fingerprint } } = snapshotOf(await textOf(response), url);
+  const etag = response.headers.get('etag');
+  const lastModified = response.headers.get('last-modified');
+  return {
+    read: { url, fingerprint, ...(etag && { etag }), ...(lastModified && { lastModified }) },
+    episodes: episodesIn(parsed)
+  };
+}
+
+/** The response's text, or a FeedError saying what it answered instead. */
+async function textOf(response: Response): Promise<string> {
   if (!response.ok) {
     throw response.status === 404 || response.status === 410
       ? new FeedError(
@@ -199,10 +226,10 @@ async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: 
           `It answers with an error (${response.status}).`
         );
   }
-  return { body: await response.text(), at: response.url };
+  return response.text();
 }
 
-/** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
+/** Fetches and parses a feed, without the Apple lookup. */
 export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
   snapshotOf((await getText(url)).body, url).feed;
 
@@ -386,7 +413,7 @@ export async function episodesForPage(url: string): Promise<FeedEpisode[]> {
 }
 
 /** How many episodes the feed held when it was read. */
-export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
+export const episodeCount = (feed: FeedSnapshot) => Number(withoutHash(feed.fingerprint).split(':').pop()) || 0;
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 

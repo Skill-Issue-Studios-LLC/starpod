@@ -141,8 +141,9 @@ LookAtRows(p) ==
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
 \* outOfPlace(), then rebuildPublished(show). Only the hourly pass also compares the feed.
-\* The hourly pass then reads the feed again: one step with the look, as only NewEpisode could tell them apart.
-\* The waits of rebuilds.ts (retryDue) only put this off to a later pass.
+\* It builds from the read it compared. (If the host said the feed hasn't changed since the read the site was built
+\* from, it reads again: a newer episode is all that could differ, and not having it is the harder case.)
+\* The waits of rebuilds.ts (retryDue), and an edit's wait for a second read, only put this off to a later pass.
 Settling == 99 \* for `seen`: one of the rows was building
 Stale(p) ==
   LET replaced == at[p].seen # Settling /\ Asked(at[p].seen, at[p].from) \notin {"unsettled", "published"}
@@ -150,7 +151,7 @@ Stale(p) ==
   IN replaced \/ newEpisode
 LookAtHost(p) ==
   /\ pc[p] = "look-host"
-  /\ IF Stale(p) THEN Go(p, "lock") /\ at' = [at EXCEPT ![p].feed = IF p = "hourly" THEN feed ELSE @] ELSE Stop(p)
+  /\ IF Stale(p) THEN Go(p, "lock") /\ UNCHANGED at ELSE Stop(p)
   /\ UNCHANGED <<live, feed, published, counter, lock, rows, landed, served, syncDue, left>>
 
 -----------------------------------------------------------------------------
@@ -184,7 +185,11 @@ CheckShow(p) ==
   /\ pc[p] = "check-show"
   /\ LET next == IF Broken = "publication-before-builds" THEN "check-rows"
                  ELSE IF at[p].looked /\ Broken # "resend-published" THEN "look-again" ELSE "number"
-         stop == ~live \/ (at[p].rebuild /\ SeqOf(published) # SeqOf(at[p].from))
+         \* The hourly pass's read may be older than one published since (publishedSince), so that one stays.
+         \* It is part of the same check as LookAgain, so the mistake that leaves that out leaves this out too.
+         stop == \/ ~live
+                 \/ at[p].rebuild /\ SeqOf(published) # SeqOf(at[p].from)
+                 \/ p = "hourly" /\ published # at[p].from /\ Broken # "resend-published"
      IN IF at[p].kind = "offline" THEN Go(p, IF live THEN "release" ELSE "check-host") /\ UNCHANGED at
         ELSE IF stop THEN Go(p, "release") /\ UNCHANGED at
         ELSE Go(p, next) /\ at' = [at EXCEPT ![p].from = IF at[p].rebuild THEN published ELSE 0]

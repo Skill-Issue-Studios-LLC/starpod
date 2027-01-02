@@ -41,9 +41,11 @@ export const POST: APIRoute = async ({ params, request, locals, url }) => {
     );
   }
   return build(() =>
-    deploy(show, settings, undefined, async () => {
-      const verdict = await underPublishCap(accountOf(locals), show);
-      if (!verdict.ok) throw new OverLimit(verdict);
+    deploy(show, settings, undefined, {
+      check: async () => {
+        const verdict = await underPublishCap(accountOf(locals), show);
+        if (!verdict.ok) throw new OverLimit(verdict);
+      }
     })
   );
 };

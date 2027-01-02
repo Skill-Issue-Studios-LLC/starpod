@@ -24,9 +24,11 @@ export const POST: APIRoute = async ({ params, locals }) => {
   return build(async () => {
     // The settings page read the feed when it opened, maybe before the edit.
     await readEpisodes(published.rssFeed, 0);
-    const deployment = await rebuildPublished(show, async () => {
-      const verdict = await underUpdateCap(account, show);
-      if (!verdict.ok) throw new OverLimit(verdict);
+    const deployment = await rebuildPublished(show, {
+      check: async () => {
+        const verdict = await underUpdateCap(account, show);
+        if (!verdict.ok) throw new OverLimit(verdict);
+      }
     });
     if (!deployment) throw new Busy('Your site is already being built. Try again once it’s done.');
     return deployment;
