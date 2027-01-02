@@ -20,6 +20,8 @@ const PAGES = [
   ['about', '/about'],
   ['people', '/people'],
   ['person', `/people/${guests.casey.id}`],
+  ['collections', '/collections'],
+  ['collection', '/collections/start-here'],
   ['contact', '/contact'],
   ['not found', '/nothing-here']
 ] as const;

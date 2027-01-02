@@ -664,6 +664,14 @@ test.describe('desktop rail', () => {
     await expect(page.locator('#player')).toHaveAttribute('data-state', /./);
     await page.keyboard.press('4');
     await expect(page.locator('html')).toHaveAttribute('data-island', 'rail');
+    await at(960, true);
+    await at(940, false);
+
+    // Without collections, the nav is a row shorter.
+    await page
+      .locator('.rail-nav')
+      .getByRole('link', { name: 'Collections' })
+      .evaluate((link) => (link.closest('.rail-slot') ?? link).remove());
     await at(920, true);
     await at(900, false);
   });
@@ -790,7 +798,7 @@ test.describe('rail popovers', () => {
     await toggle(page).click();
     await settled(page);
     // Collapsed, so is an icon.
-    const icon = page.locator('.rail-nav a').nth(1);
+    const icon = page.locator('.rail-nav').getByRole('link', { name: 'About' });
     await icon.hover();
     await expect(tip).toHaveText('About');
     const iconBox = await icon.boundingBox();
@@ -809,6 +817,10 @@ test.describe('rail popovers', () => {
       await stack.click();
       const box = page.locator(`${fly} .rail-fly-box`);
       await expect(box).toBeVisible();
+      // It grows as it opens; its place is where it comes to rest.
+      await box.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished))
+      );
       const s = (await stack.boundingBox())!;
       const f = (await box.boundingBox())!;
       // Beside its stack, level with it, on screen, and here flipped up:

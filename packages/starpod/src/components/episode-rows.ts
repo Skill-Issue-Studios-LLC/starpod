@@ -1,4 +1,4 @@
-/** The episode rows on a person's page: play one, or go to it. Client-only. */
+/** Episode rows outside the explorer, on a person's or a collection's page: play one, or go to it. Client-only. */
 import { playableOf, startCards } from './FullPlayButton';
 import { resumePoint } from './media/position';
 import { seekToEpisode } from './state';

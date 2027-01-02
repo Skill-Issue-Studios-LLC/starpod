@@ -11,6 +11,7 @@ import {
   isPlaying,
   moveInQueue,
   playEpisode,
+  playInOrder,
   playNext,
   queue
 } from 'starpod/src/components/state';
@@ -76,6 +77,23 @@ describe('Up next queue', () => {
     playEpisode(episode(2));
     expect(ids()).toEqual([]);
     expect(playNext()).toBe(false);
+  });
+
+  it('plays a list in order, ahead of what was already queued', () => {
+    [9, 2].forEach((n) => enqueue(episode(n)));
+    playInOrder([1, 2, 3].map(episode));
+    expect(currentEpisode.value?.id).toBe('ep-1');
+    expect(isPlaying.value).toBe(true);
+    expect(ids()).toEqual(['ep-2', 'ep-3', 'ep-9']);
+    playNext();
+    expect(currentEpisode.value?.id).toBe('ep-2');
+  });
+
+  it('keeps playing a list’s first episode when it is already on', () => {
+    playEpisode(episode(1));
+    playInOrder([1, 2].map(episode));
+    expect(isPlaying.value).toBe(true);
+    expect(ids()).toEqual(['ep-2']);
   });
 
   it('adds at a place in Up next, where 0 plays next', () => {

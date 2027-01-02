@@ -43,6 +43,7 @@ import { episodeSlugs } from 'starpod/src/lib/episode-slugs';
 import { parseFeed } from 'starpod/src/lib/feed';
 import { fetchFeedXml } from 'starpod/src/lib/rss';
 import { reason } from 'starpod/src/utils/reason';
+import { reservedPaths } from 'starpod/src/utils/reserved-paths';
 
 const BACKFILL = process.argv.includes('--backfill');
 // Set by the GitHub workflow when it has just triggered a site rebuild:
@@ -107,7 +108,8 @@ export function readEpisodes(xml: string) {
   const feed = parseFeed(xml);
   const { items } = parse(FeedSchema, feed);
   const slugs = episodeSlugs(
-    items.map(({ title }, index) => ({ ...feed.items[index]!, title }))
+    items.map(({ title }, index) => ({ ...feed.items[index]!, title })),
+    reservedPaths(starpodConfig.collections)
   );
   return items.flatMap((item, index) => {
     const slug = slugs[index];

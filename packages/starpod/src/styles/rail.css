@@ -201,6 +201,15 @@
     }
   }
 
+  /* Sooner on a site with collections: their link is a row more. */
+  @media (max-height: 959px) {
+    :root[data-island='rail']
+      .rail-in:has(.rail-nav a[href='/collections'])
+      .rail-credit {
+      display: none;
+    }
+  }
+
   /* The island's home in the rail takes no room until the player sizes it. */
   .rail-island-slot {
     display: block;

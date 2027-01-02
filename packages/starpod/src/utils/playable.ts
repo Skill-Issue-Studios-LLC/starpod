@@ -28,4 +28,7 @@ export function formatDuration(seconds: number): string {
   return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
 }
 
+export const countEpisodes = (count: number) =>
+  `${count} ${count === 1 ? 'episode' : 'episodes'}`;
+
 export { formatClock } from '../lib/seek-chip.mjs';

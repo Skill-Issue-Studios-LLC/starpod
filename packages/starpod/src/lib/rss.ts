@@ -21,6 +21,7 @@ import { optimizeImage, optimizeImageSet } from './optimize-episode-image';
 import { sanitizeNotes } from './sanitize-notes';
 import type { Funding, StarpodConfig, StarpodShow } from '../utils/config';
 import { reason } from '../utils/reason';
+import { reservedPaths } from '../utils/reserved-paths';
 import { truncate } from '../utils/truncate';
 
 // The deadline covers the whole request, body included, so a server that
@@ -90,6 +91,12 @@ const readFeed = once(async (url: string) => {
 // never reached.
 async function resolveConfig(config?: StarpodConfig): Promise<StarpodShow> {
   return config ?? (await import('virtual:starpod/config')).default;
+}
+
+/** The config's `collections`, found the same way. */
+export async function resolveCollections(config?: StarpodConfig) {
+  const { collections } = config ?? (await import('virtual:starpod/config'));
+  return collections ?? [];
 }
 
 export interface Show {
@@ -292,7 +299,7 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
   const feed = await readFeed(rssFeed);
   const { items } = parse(FeedSchema, feed);
 
-  const slugs = episodeSlugs(items);
+  const slugs = episodeSlugs(items, reservedPaths(await resolveCollections(config)));
   for (const { enclosures, itunes_episodeType, title } of items) {
     if (itunes_episodeType !== 'trailer' && !playable(enclosures).length) {
       console.warn(`[starpod] Left out "${title}": the feed gives no file to play.`);
