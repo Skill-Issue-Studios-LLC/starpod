@@ -240,6 +240,16 @@ describe('LLM Utilities', () => {
       );
     });
 
+    it('leaves an exclamation mark that is already escaped before a link', () => {
+      expect(htmlToMarkdown('<p>Join us\\!<a href="https://example.com/x">Here</a></p>')).toBe(
+        'Join us\\![Here](https://example.com/x)'
+      );
+    });
+
+    it('leaves an exclamation mark before a bracket that opens no link', () => {
+      expect(htmlToMarkdown('<p>Use `foo![0]` here</p>')).toBe('Use `foo![0]` here');
+    });
+
     it('removes images', () => {
       const html = '<img src="test.jpg" alt="Test"> Text content';
       const result = htmlToMarkdown(html);

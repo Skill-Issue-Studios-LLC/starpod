@@ -94,6 +94,9 @@ const linkTarget = (href: string) => {
  */
 const linkText = (text: string) => text.replace(/[\\[\]`<]|&(?=#?\w+;)/g, '\\$&');
 
+/** Opens each link `markdownLink` writes, until it is known what comes before it. */
+const LINK_START = '\uE000[';
+
 /**
  * An `<a>` as a markdown link, so a reader of the markdown can follow it.
  * html-to-text's own anchor format writes `text [url]`, which is only text.
@@ -107,7 +110,7 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
     return;
   }
   let text = '';
-  builder.addInline('[', { noWordTransform: true });
+  builder.addInline(LINK_START, { noWordTransform: true });
   builder.pushWordTransform((word) => {
     text += word;
     return linkText(word);
@@ -132,8 +135,11 @@ export function htmlToMarkdown(html: string): string {
       { selector: 'a', format: 'markdownLink' },
       { selector: 'img', format: 'skip' }
     ]
-    // Images are left out, so this is a link right after an exclamation mark.
-  }).replaceAll('![', '\\![');
+  })
+    // An exclamation mark right before a link would make it an image. One
+    // that is escaped already has an odd number of backslashes before it.
+    .replace(/(?<!\\)((?:\\\\)*)!(?=\uE000\[)/g, '$1\\!')
+    .replaceAll(LINK_START, '[');
 }
 
 /**
