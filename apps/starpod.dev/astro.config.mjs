@@ -30,6 +30,9 @@ export default defineConfig({
   integrations: [preact(), markdownNegotiation()],
   vite: {
     plugins: [tailwindcss()],
+    // Bundled into the server's own files: left in node_modules, Node reads
+    // hundreds of small files for them each time a function starts.
+    ssr: { noExternal: [/^(@?better-auth|drizzle-orm)(\/|$)/] },
     // .data holds the local database, fake platform state and test builds.
     server: { watch: { ignored: ['**/.data/**'] } }
   }

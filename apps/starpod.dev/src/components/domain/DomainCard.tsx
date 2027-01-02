@@ -246,7 +246,7 @@ export default function DomainCard({
                     href={view.provider.helpUrl}
                     target="_blank"
                     rel="noreferrer"
-                    class="text-aqua underline-offset-4 hover:underline"
+                    class="text-aqua underline underline-offset-4 hover:text-ink"
                   >
                     How to add records at {view.provider.name}
                     <span class="sr-only"> (opens in a new tab)</span> →

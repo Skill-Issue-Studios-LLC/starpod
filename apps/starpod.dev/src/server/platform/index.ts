@@ -3,7 +3,7 @@ import { dohDns } from './doh-dns';
 import { fakeBilling, fakeRevoked, payFakeCheckout } from './fake/billing';
 import { fakeDirectory } from './fake/directory';
 import { addFakeTxtRecord, fakeDns, fakeHosting, verifyFakeDomain } from './fake/hosting';
-import { fakeMailer } from './fake/mailer';
+import { fakeMailer, fakeSignInLink } from './fake/mailer';
 import { fakeStorage } from './fake/storage';
 import { onFirstCall } from './on-first-call';
 import { assertProductionEnv } from './production-env';
@@ -90,6 +90,8 @@ export const platform: Platform = {
  */
 const allFake = !vercel && !polar;
 export const fakeControls = {
+  /** The link in the email that was never sent, to show on the page instead. */
+  signInLink: allFake && !resend ? fakeSignInLink : undefined,
   verifyDomain: allFake ? verifyFakeDomain : undefined,
   addTxtRecord: allFake ? addFakeTxtRecord : undefined,
   payCheckout: allFake ? payFakeCheckout : undefined,

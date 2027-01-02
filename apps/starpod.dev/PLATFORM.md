@@ -577,6 +577,15 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   `unsent` fails, as when Resend is down), notices in
   `.data/notices.json` and contact form messages in `.data/messages.json`. The two dev routes answer only
   while hosting and billing are both fake. The e2e suite runs on the fakes.
+- **Previews of Studio itself.** A pull request's Vercel preview of this app
+  runs on the fakes, with a Turso database that all previews share
+  (`starpod-studio-previews`). It has three settings of its own on Vercel:
+  `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `BETTER_AUTH_SECRET`. The fakes
+  keep their state in that database (`fake/state.ts`), since a function can't
+  write files, and the sign-in page shows the link, since no email is sent.
+  Each build runs its branch's migrations there, merged or not. If two
+  branches' migrations clash, delete the database, create it again, give
+  Vercel the new URL and token, and redeploy: it holds nothing worth keeping.
 
 ## Settings page
 
