@@ -132,8 +132,6 @@
   }
 }
 
-/* ---------- The band, at the end of a page ---------- */
-
 .sponsor-band {
   margin-top: clamp(56px, 7vw, 96px);
 }
@@ -254,7 +252,6 @@
   color: var(--on-media);
 }
 
-/* No photo: the name set large. */
 .sponsor-band-type .sponsor-band-copy {
   display: grid;
   gap: 14px;

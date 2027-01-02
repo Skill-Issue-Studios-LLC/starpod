@@ -1,5 +1,5 @@
 import type { Hosting, SiteFile } from '../src/server/platform/types';
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
 import { delivery, secret } from './polar-webhook';
 
@@ -122,8 +122,11 @@ export function simulatedVercel({ dice, weather, pass }: World, episodesIn: (fee
   };
 }
 
-type Status = 'active' | 'past_due' | 'paused' | 'canceled';
+type Status = 'trialing' | 'active' | 'past_due' | 'paused' | 'canceled';
+/** What tells of a status a subscription changes to. Nothing we listen to tells of a trial turned paid. */
 const EVENT = { active: 'active', past_due: 'past_due', paused: 'paused', canceled: 'revoked' } as const;
+/** The plan's state while its subscription has this status: on a free trial it is active. */
+export const planStateOf = (status: Status) => (status === 'trialing' ? 'active' : status);
 export type PolarEvent = { type: string; data: { id: string } };
 
 /** What createPolar answers with: the Polar of the show being run. */
@@ -198,6 +201,11 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
         sessions = [...sessions, made];
         return made;
       },
+      update: async (id: string) => {
+        pass(300);
+        mayFail();
+        if (!payable().some((c) => c.id === id)) throw new Lost('The checkout is not open');
+      },
       get: async (id: string) => {
         mayFail();
         expire();
@@ -209,12 +217,15 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
   };
   const billing = polarBilling({ accessToken: 'unused', webhookSecret: secret, environment: 'sandbox' });
   // The checkout's own subscription_id stays null: it only names one that the checkout upgrades.
-  const sell = (data: Record<string, unknown>, checkout_id: string): Subscription => {
+  // Every other one starts with a free trial, whose start has an event of its own.
+  const sell = (data: Record<string, unknown>, checkout_id: string): PolarEvent => {
     before = now;
     changedAt = Date.now();
     const id = `sub_${now.length + 1}`;
-    now = [...now, { id, status: 'active', started_at: at(), created_at: at(), modified_at: null, cancel_at_period_end: false, checkout_id, metadata: data }];
-    return now.at(-1)!;
+    const trial = now.length % 2 === 0;
+    const trial_end = trial ? new Date(Date.now() + 14 * 24 * HOUR).toISOString() : null;
+    now = [...now, { id, status: trial ? 'trialing' : 'active', started_at: at(), created_at: at(), modified_at: null, trial_end, cancel_at_period_end: false, checkout_id, metadata: data }];
+    return { type: trial ? 'subscription.created' : 'subscription.active', data: now.at(-1)! };
   };
 
   return {
@@ -229,7 +240,7 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
       const session = payable().find((c) => c.url === url);
       if (!session) return undefined;
       setSession(session, 'succeeded');
-      return { type: 'subscription.active', data: sell(session.metadata, session.id) };
+      return sell(session.metadata, session.id);
     },
     /** Starts to pay the checkout at this address; the bank answers later. */
     startToBuy(url: string): boolean {
@@ -243,11 +254,15 @@ export function simulatedPolar({ dice, weather, pass }: World, metadata: { showI
       const session = sessions.find((c) => c.status === 'confirmed');
       if (!session) return undefined;
       setSession(session, paid ? 'succeeded' : 'open');
-      return paid ? { type: 'subscription.active', data: sell(session.metadata, session.id) } : undefined;
+      return paid ? sell(session.metadata, session.id) : undefined;
     },
     /** One that slipped through: another payment, as if a second checkout had been open. */
-    sellAnother: (): PolarEvent => ({ type: 'subscription.active', data: sell({ ...metadata, onlyOne: 'yes' }, `cs_other_${now.length + 1}`) }),
+    sellAnother: (): PolarEvent => sell({ ...metadata, onlyOne: 'yes' }, `cs_other_${now.length + 1}`),
     cancelAtPeriodEnd: (id: string) => void change(id, { cancel_at_period_end: true }),
-    change: (id: string, status: Status): PolarEvent => ({ type: `subscription.${EVENT[status]}`, data: change(id, { status }) })
+    change(id: string, status: keyof typeof EVENT): PolarEvent | undefined {
+      const turnsPaid = status === 'active' && now.find((s) => s.id === id)?.status === 'trialing';
+      const data = change(id, { status });
+      return turnsPaid ? undefined : { type: `subscription.${EVENT[status]}`, data };
+    }
   };
 }

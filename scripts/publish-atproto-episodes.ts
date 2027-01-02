@@ -139,10 +139,8 @@ async function main() {
     BACKFILL ? '📚 Backfilling all episodes...' : '🆕 Publishing new episodes...'
   );
 
-  // Fetch episodes from RSS
   const episodes = readEpisodes(await fetchFeedXml(starpodConfig.rssFeed));
 
-  // Initialize publisher
   const publisher = new StandardSitePublisher({
     identifier,
     password
@@ -156,7 +154,6 @@ async function main() {
   });
   console.log(`✅ Logged in as ${publisher.getDid()}`);
 
-  // Get existing documents to avoid duplicates
   const existingPaths = new Set<string>();
   let cursor: string | undefined;
 

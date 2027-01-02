@@ -44,7 +44,6 @@ export default function ContactForm() {
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const confirmation = useRef<HTMLDivElement>(null);
 
-  // The form, and the focus in it, give way to the confirmation.
   useEffect(() => {
     if (status.state === 'sent') {
       confirmation.current?.focus();

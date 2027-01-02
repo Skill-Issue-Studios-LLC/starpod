@@ -6,7 +6,6 @@
    (explorer.css, episode.css) may still load after it, so a selector of
    theirs is raised by :root. */
 @media (forced-colors: active) {
-  /* The chosen segment, and a toggle that is on. */
   :root .xp-seg label:has(:checked),
   :root .island-station label:has(:checked),
   .medium-option[aria-checked='true'],
@@ -30,7 +29,6 @@
     background: CanvasText;
   }
 
-  /* The chosen radio in a menu. */
   :root .xp-option:has(:checked) .xp-radio {
     border-color: Highlight;
     background: Highlight;
@@ -41,7 +39,6 @@
     color: CanvasText;
   }
 
-  /* Icons painted as a filled mask. */
   .platform-icon {
     background: LinkText !important;
   }
@@ -61,7 +58,6 @@
     background: ButtonFace;
   }
 
-  /* The seek track, and the thin lights that show how far it has played. */
   .scrubber,
   .island-track .scrubber {
     forced-color-adjust: none;

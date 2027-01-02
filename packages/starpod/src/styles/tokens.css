@@ -20,7 +20,6 @@
   --aqua-400: oklch(77.5% 0.13 222);
   --aqua-700: oklch(48% 0.105 226);
 
-  /* Light: daytime. */
   --ground: oklch(97.65% 0.005 274.97);
   --surface: oklch(99.6% 0.002 280);
   --raised: oklch(95.2% 0.01 280);
@@ -135,7 +134,6 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* Dark: night. */
     --ground: oklch(13.85% 0.025 273.24);
     --surface: oklch(17.4% 0.025 277);
     --raised: oklch(21.57% 0.029 280.68);
@@ -226,7 +224,6 @@
   }
 }
 
-/* The original pill: a 1px gradient-ready border around a padded label. */
 .btn {
   display: inline-flex;
   align-items: center;

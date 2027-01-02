@@ -2,7 +2,7 @@
 // creating a show through the UI, paying on Polar's sandbox checkout, and
 // reading back what Vercel built and what our database stored.
 import { createClient } from '@libsql/client';
-import { createPolar } from '@polar-sh/sdk/2026-10';
+import { createPolar } from '@polar-sh/sdk/2027-01';
 import { expect, type Page } from '@playwright/test';
 import { Vercel } from '@vercel/sdk';
 import { Resend } from 'resend';
@@ -118,16 +118,24 @@ export async function payWithTestCard(page: Page) {
   await expect(street, 'is “Allow multiple subscriptions” on in Polar’s sandbox?').toBeVisible();
   await street.fill('1 Market St');
   await page.getByRole('textbox', { name: 'Postal code' }).fill('94105');
-  await page.getByRole('textbox', { name: 'City' }).fill('San Francisco');
+  const city = page.getByRole('textbox', { name: 'City' });
+  await city.fill('San Francisco');
   await pick(page, /^State$/, 'California');
   const card = page.locator('iframe[title*="payment" i]').first().contentFrame();
   await card.getByLabel(/card number/i).fill('4242 4242 4242 4242');
   await card.getByLabel(/expiration|expiry/i).fill('12 / 34');
-  await card.getByRole('textbox', { name: /security code|cvc/i }).fill('123');
+  // Polar's page can take the focus back as this is typed, and get the digits itself.
+  const code = card.getByRole('textbox', { name: /security code|cvc/i });
+  await expect(async () => {
+    await city.fill('San Francisco');
+    await code.fill('123');
+    await expect(code).toHaveValue('123', { timeout: 1_000 });
+    await expect(city).toHaveValue('San Francisco', { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   const name = page.getByLabel(/cardholder name|name on card/i);
   if (await name.isVisible().catch(() => false)) await name.fill('Staging Tester');
   await expect(page.getByRole('combobox').filter({ hasText: 'California' })).toBeVisible();
-  await page.getByRole('button', { name: /subscribe|pay/i }).click();
+  await page.getByRole('button', { name: /subscribe|pay|trial/i }).click();
 }
 
 /** Chooses `option` in the picker showing `label`, reopening it if it closed first. */
@@ -226,7 +234,7 @@ export async function storedPlan(slug: string) {
     return {
       id: String(row.id),
       state: String(row.plan_state),
-      ...(JSON.parse(String(row.plan)) as { subscriptionId?: string })
+      ...(JSON.parse(String(row.plan)) as { subscriptionId?: string; freeUntil?: number })
     };
   } finally {
     db.close();

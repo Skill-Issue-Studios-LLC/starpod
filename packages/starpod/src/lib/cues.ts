@@ -1,3 +1,4 @@
+import { isHtml, readHtmlTurns } from './html-transcript';
 import type { Episode } from './rss';
 import {
   fetchTranscriptText,
@@ -128,47 +129,72 @@ function stripInlineMarkdown(text: string): string {
 /**
  * Parse a markdown transcript (`[HH:MM:SS] Speaker: text` paragraphs, or
  * `**Speaker:** [HH:MM:SS] text`) into timed lines with voices. Long speeches
- * split into sentences that share the paragraph's start time, so they still
- * perform one phrase at a time.
+ * split into sentences, so they still perform one phrase at a time.
  */
 export function parseMarkdownCues(markdown: string): Array<TranscriptCue> {
-  const paragraphs: Array<{ start: number; speaker?: string; sentences: Array<string> }> = [];
-  for (const block of timeFirstParagraphs(markdown)) {
-    const match = block.replace(/\n/g, ' ').match(MARKDOWN_LINE);
-    if (!match) {
-      continue;
-    }
-    const [, h, m, sec, name, text] = match;
-    const sentences = (
-      stripInlineMarkdown(text).trim().match(/[^.!?]+[.!?]+["”’)]?|[^.!?]+$/g) ?? []
+  return mergeIntoLines(
+    paceSentences(
+      timeFirstParagraphs(markdown).flatMap((block) => {
+        const match = block.replace(/\n/g, ' ').match(MARKDOWN_LINE);
+        if (!match) {
+          return [];
+        }
+        const [, h, m, sec, name, text] = match;
+        return {
+          start: Number(h ?? 0) * 3600 + Number(m) * 60 + Number(sec),
+          speaker: name?.trim(),
+          text: stripInlineMarkdown(text)
+        };
+      })
     )
-      .map((sentence) => sentence.trim())
-      .filter(Boolean);
-    paragraphs.push({
-      start: Number(h ?? 0) * 3600 + Number(m) * 60 + Number(sec),
-      speaker: name?.trim(),
-      sentences
-    });
+  );
+}
+
+/**
+ * Paragraphs as timed sentences. Each starts partway from its paragraph's time
+ * to the next one's, in proportion to the text before it, so the live line
+ * moves at roughly the pace of speech. A paragraph without a time follows on
+ * from the one before it, or from 0:00 if it is first.
+ */
+function paceSentences(
+  paragraphs: Array<{ start?: number; speaker?: string; text: string }>
+): Array<Segment> {
+  const spans: Array<{ start: number; sentences: Array<Omit<Segment, 'start'>> }> = [];
+  for (const { start, speaker, text } of paragraphs) {
+    const since = start ?? spans.at(-1)?.start ?? 0;
+    // Paragraphs with one time share its span, so the later one follows the earlier.
+    if (since !== spans.at(-1)?.start) {
+      spans.push({ start: since, sentences: [] });
+    }
+    // Only at a space: "transistor.fm" and "3.5" are one word.
+    for (const sentence of text.split(/(?<=[.!?]["”’)]?)\s+/)) {
+      if (sentence.trim()) {
+        spans.at(-1)!.sentences.push({ text: sentence.trim(), speaker });
+      }
+    }
   }
 
-  // Each sentence starts partway through its paragraph, in proportion to the
-  // text before it, so the live line moves at roughly the pace of speech.
-  const segments: Array<Segment> = [];
-  paragraphs.forEach((paragraph, index) => {
-    const total = paragraph.sentences.reduce((sum, item) => sum + item.length, 0) || 1;
-    const next = paragraphs[index + 1]?.start;
-    const span = next && next > paragraph.start ? next - paragraph.start : total / 15;
+  return spans.flatMap(({ start, sentences }, index) => {
+    const total = sentences.reduce((sum, { text }) => sum + text.length, 0) || 1;
+    const next = spans[index + 1]?.start;
+    const span = next && next > start ? next - start : total / 15;
     let offset = 0;
-    for (const sentence of paragraph.sentences) {
-      segments.push({
-        start: paragraph.start + (span * offset) / total,
-        text: sentence,
-        speaker: paragraph.speaker
-      });
-      offset += sentence.length;
-    }
+    return sentences.map(({ text, speaker }) => {
+      const segment = { start: start + (span * offset) / total, text, speaker };
+      offset += text.length;
+      return segment;
+    });
   });
-  return mergeIntoLines(segments);
+}
+
+/**
+ * An HTML transcript's sentences, for the live lines: none unless most of its
+ * paragraphs have a time, as the pace of the rest would be a guess.
+ */
+function htmlSegments(raw: string): Array<Segment> {
+  const turns = readHtmlTurns(raw);
+  const timed = turns.filter(({ start }) => start !== undefined);
+  return timed.length > turns.length / 2 ? paceSentences(turns) : [];
 }
 
 /**
@@ -182,10 +208,6 @@ export function jsonSegments(data: { segments?: Array<JsonSegment> } | null): Ar
   });
 }
 
-/**
- * Timed lines from the feed's `<podcast:transcript>` (VTT/SRT cues or JSON
- * segments). Returns `null` when none is available.
- */
 const rssCueCache = new Map<string, Promise<Array<TranscriptCue> | null>>();
 
 export function getRssCues(
@@ -223,8 +245,7 @@ async function fetchRssCues(
       const segments = jsonSegments(JSON.parse(download.raw));
       return segments.length ? mergeIntoLines(segments) : null;
     }
-    // Plain text, with the speaker from any WebVTT voice span.
-    const cues = parseCues(download.raw);
+    const cues = isHtml(download.raw, type) ? htmlSegments(download.raw) : parseCues(download.raw);
     return cues.length ? mergeIntoLines(cues) : null;
   } catch {
     return null;

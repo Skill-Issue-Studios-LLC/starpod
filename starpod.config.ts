@@ -38,6 +38,5 @@ export default defineStarpodConfig({
     { label: 'Become a sponsor', href: '/sponsor', icon: 'sponsor' },
     { label: 'Store', href: 'https://whiskey.fund/', icon: 'store' }
   ],
-  // Per-episode guests and sponsors from Turso.
   cast: tursoCast()
 });

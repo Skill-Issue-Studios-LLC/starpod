@@ -80,8 +80,8 @@ jobs:
           branch: update-hosted-site
           sign-commits: true
           labels: internal
-          commit-message: 'chore(starpod.dev): build customer sites with the latest release'
-          title: 'chore(starpod.dev): build customer sites with the latest release'
+          commit-message: 'chore(studio): build customer sites with the latest release'
+          title: 'chore(studio): build customer sites with the latest release'
           body: |
             Moves `apps/hosted-site` to the starpod that was just released, and to the versions of Astro and the rest that this repo is tested with. The workflow built a customer site with them before opening this.
 

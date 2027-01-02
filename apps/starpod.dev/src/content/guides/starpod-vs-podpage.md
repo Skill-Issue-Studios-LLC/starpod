@@ -10,13 +10,13 @@ We make Starpod, so read this with that in mind. The facts about Podpage come fr
 ## The short answer
 
 - **Choose Starpod** if you want a transcript that highlights the line being spoken (your feed needs a timed transcript), or if you want to own the code. Starpod is open source under the MIT license.
-- **Choose Podpage** if your video is on YouTube, if you want to try it free for 14 days, or if you want to keep your podcast host's own player.
+- **Choose Podpage** if your video is on YouTube, if you want to try a live site without a credit card, or if you want to keep your podcast host's own player.
 
 ## The comparison
 
 | Feature | Starpod | Podpage |
 | --- | --- | --- |
-| Free option | Free if you host it yourself, and a free hosted preview | 14-day trial, no credit card |
+| Free option | Free if you host it yourself, and hosted: a free preview with no card, then a 14-day trial of the live site with one | 14-day trial, no credit card |
 | Lowest monthly price with your own domain | $19 | $12 on Basic, billed yearly |
 | Video on the site | HLS from your feed | HLS from your feed (plan not stated), and YouTube on Pro |
 | Matches episodes to YouTube videos | No | Yes, on Pro |
@@ -43,7 +43,7 @@ Podpage shows two prices for each plan. The lower one is the price billed yearly
 
 **It uses your YouTube video.** Podpage's Pro plan matches episodes to YouTube videos on its own. Starpod plays video only from your feed, so a show whose video is only on YouTube needs Podpage or another builder.
 
-**You can try it first, and pay less for a simple site.** Every Podpage plan has a 14-day free trial. Basic, at $12 a month billed yearly, gives you your own domain. Transcripts and YouTube matching need Pro. We didn't find which plans show the HLS video that comes from your feed.
+**You can try it without a card, and pay less for a simple site.** Every Podpage plan has a 14-day free trial with no credit card. Starpod's preview needs no card either, but its 14-day trial of the live site does. Basic, at $12 a month billed yearly, gives you your own domain. Transcripts and YouTube matching need Pro. We didn't find which plans show the HLS video that comes from your feed.
 
 **You can keep your player.** Podpage lets you swap its player for your podcast host's or Fusebox, or paste your own player's embed code into any episode page. Transcript timestamps are clickable only with Podpage's own player. Starpod always uses its own. PodView has offered your host's player too since August 2026.
 

@@ -37,7 +37,6 @@ export function readMoment(search: string): Moment | undefined {
   return end !== undefined && end > start ? { start, end } : { start };
 }
 
-/** The link to `moment` on an episode's page (to the page itself without one). */
 export function momentUrl(page: string | URL, moment?: Moment, hash = ''): string {
   const url = new URL(page);
   url.search = '';
@@ -51,7 +50,6 @@ export function momentUrl(page: string | URL, moment?: Moment, hash = ''): strin
   return url.href;
 }
 
-/** `12:34`, or `12:34 to 13:10` for a clip. */
 export function formatMoment({ start, end }: Moment): string {
   return end === undefined
     ? formatClock(start)

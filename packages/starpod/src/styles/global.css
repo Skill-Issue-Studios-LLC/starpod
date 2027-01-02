@@ -44,8 +44,6 @@
       transform-origin: left;
     }
 
-    /* Siblings that enter together, a row of cards, arrive one after
-       another: each starts a little further into its entry. */
     .ep-reveal {
       animation-range: entry calc(min(sibling-index() - 1, 3) * 16px) entry
         calc(120px + min(sibling-index() - 1, 3) * 16px);

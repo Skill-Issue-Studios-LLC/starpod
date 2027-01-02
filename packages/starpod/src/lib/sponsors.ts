@@ -20,10 +20,6 @@ interface Sponsors {
   presented: Map<string, number>;
 }
 
-/**
- * Every episode's sponsors keyed by episode slug, and each sponsor's episode
- * count, from the cast; empty without a cast source. Gathered once.
- */
 export const episodeSponsors = once(
   async (): Promise<Sponsors> => {
     const [cast, episodes] = await Promise.all([getCast(), getAllEpisodes()]);

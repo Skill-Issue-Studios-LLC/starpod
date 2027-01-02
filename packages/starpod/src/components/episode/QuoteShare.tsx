@@ -140,7 +140,6 @@ export default function QuoteShare({ episode, root }: Props) {
       }
     };
 
-    /** Under the end of the selection, or over its start when that is off screen. */
     const place = (range: Range) => {
       const rects = range.getClientRects();
       const last = rects[rects.length - 1] ?? range.getBoundingClientRect();

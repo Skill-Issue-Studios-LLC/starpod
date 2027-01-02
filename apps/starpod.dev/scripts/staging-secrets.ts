@@ -1,6 +1,6 @@
 // `pnpm staging:secrets`: copies every filled-in value of .env.staging into
 // the GitHub repository's `staging` environment, which the staging workflow
-// (.github/workflows/starpod-dev-staging.yml) reads, and removes those left
+// (.github/workflows/studio-staging.yml) reads, and removes those left
 // blank, so a default the file restores applies in CI too. Rerun it after
 // changing a value. Values go to `gh` on stdin, never on the command line.
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { parseEnv } from 'node:util';
 const ENV_FILE = '.env.staging';
 const ENVIRONMENT = 'staging';
 // Named, not left to gh's current repository: the one whose workflow may run
-// with these values (the repository check in starpod-dev-staging.yml).
+// with these values (the repository check in studio-staging.yml).
 const REPO = 'Skill-Issue-Studios-LLC/starpod';
 
 if (!existsSync(ENV_FILE)) {

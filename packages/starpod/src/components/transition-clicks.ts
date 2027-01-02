@@ -7,7 +7,6 @@
 // outside the curtain, so a flight carries on. (Keys go to the focused
 // element, overlay or not.)
 let playing: ViewTransition | null = null;
-/** The page transition under way, if one is. */
 export const pageTransition = () => playing;
 /** The page coming in has run its scripts. */
 let loaded: Promise<void> = Promise.resolve();
