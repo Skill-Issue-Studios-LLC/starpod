@@ -2,6 +2,8 @@
 // A sponsor's logo sits in a circle on the site, so it must be square: an
 // SVG, or a PNG for a sponsor with no SVG. Starpod refuses any other logo.
 
+import { upToLastTag } from './tags';
+
 export type ImageKind = 'photo' | 'logo';
 
 export type Checked =
@@ -28,7 +30,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
 
 /** An SVG's size from its root element's viewBox, else its width and height. */
 export function svgSize(svg: string): { width: number; height: number } | null {
-  const root = /<svg\b[^>]*>/i.exec(svg)?.[0];
+  const root = /<svg\b[^>]*>/i.exec(upToLastTag(svg))?.[0];
   if (!root) return null;
   const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(root)?.[1];
   const box = attribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
