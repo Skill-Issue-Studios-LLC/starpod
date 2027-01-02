@@ -21,6 +21,8 @@ type Props = {
   onPublish: () => void;
   onUpdate: () => void;
   onDismiss: () => void;
+  /** Dismissed with nothing else to show, so the bar is gone and focus needs a place to go. */
+  onEmpty: () => void;
   /** Shows a settings section, from a person's or sponsor's page too. */
   onShowSection: (section: string) => void;
 };
@@ -63,6 +65,11 @@ export default function PublishBar(props: Props) {
   }, [previewed]);
 
   const pending = changes.length > 0 || props.unpublished || props.neverPublished;
+  const dismiss = () => {
+    if (pending) return from(props.onDismiss)();
+    props.onDismiss();
+    props.onEmpty();
+  };
   if (!pending && !busy && build.state !== 'error' && build.state !== 'conflict' && !live) return null;
 
   let status;
@@ -176,7 +183,7 @@ export default function PublishBar(props: Props) {
         <div class="min-w-0">{status}</div>
         {build.state === 'conflict' ? (
           <div class="flex gap-2">
-            <button type="button" class={quietButton} onClick={from(props.onDismiss)}>
+            <button type="button" class={quietButton} onClick={dismiss}>
               Dismiss
             </button>
             <button type="button" class={primaryButton} onClick={() => location.reload()}>
@@ -185,7 +192,7 @@ export default function PublishBar(props: Props) {
           </div>
         ) : build.state === 'error' ? (
           <div class="flex gap-2">
-            <button type="button" class={quietButton} onClick={from(props.onDismiss)}>
+            <button type="button" class={quietButton} onClick={dismiss}>
               Dismiss
             </button>
             <button

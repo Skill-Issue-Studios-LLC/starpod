@@ -361,5 +361,16 @@ test.describe('the app', () => {
     await expect(bar).toBeFocused();
     await page.keyboard.press('Tab');
     expect(await bar.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+    // Published, with nothing left to say, the bar itself goes when it is dismissed.
+    await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+    await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.reload();
+    await hydrated(page);
+    await page.route('**/update', (route) => route.fulfill(refusal), { times: 1 });
+    await page.getByRole('button', { name: 'Update from feed' }).press('Enter');
+    await page.getByRole('button', { name: 'Dismiss' }).press('Enter');
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 });

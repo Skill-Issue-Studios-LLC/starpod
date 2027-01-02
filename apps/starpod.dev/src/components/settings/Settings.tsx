@@ -164,6 +164,7 @@ export default function Settings(props: SettingsProps) {
   // get here is gone: focus has to be put somewhere. The heading of the page
   // opened, or of the section come back to.
   const heading = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const land = useRef<string | null>(null);
   const open = (path: string, hash = '') => {
     history.pushState(null, '', `${base}${path && `/${path}`}${hash}`);
@@ -279,7 +280,7 @@ export default function Settings(props: SettingsProps) {
     <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
       <div class="min-w-0">
         <div class="pt-4">
-          <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
+          <h1 ref={title} tabIndex={-1} class="display outline-none text-3xl break-words md:text-4xl">{show.title}</h1>
           <a
             href={siteUrl}
             target="_blank"
@@ -463,6 +464,7 @@ export default function Settings(props: SettingsProps) {
             onPublish={() => builds.start('production')}
             onUpdate={() => void builds.update()}
             onDismiss={builds.dismiss}
+            onEmpty={() => title.current?.focus({ preventScroll: true })}
             onShowSection={(section) => open('', `#${section}`)}
           />
         </div>
