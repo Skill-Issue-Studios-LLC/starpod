@@ -270,11 +270,13 @@ export function vercelHosting(
       try {
         deployment = await vercel.deployments.getDeployment({ idOrUrl: id, teamId }, { timeoutMs: 10_000 });
       } catch (error) {
-        if (status(error) !== 404) {
+        if (status(error) !== 404 && status(error) !== 410) {
           throw error;
         }
         return null;
       }
+      // Vercel can still answer for a deleted build, in the state it was in.
+      if ('deletedAt' in deployment && deployment.deletedAt) return null;
       switch (deployment.readyState) {
         case 'READY':
           return { state: 'ready', url: urlOf(deployment) };

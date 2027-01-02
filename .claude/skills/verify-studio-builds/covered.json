@@ -54,7 +54,7 @@
       "findDeployment": "66b386ba3d9cc06b",
       "productionDeployment": "f0a8451438e75ba8",
       "takeOffline": "15675e57b052af3d",
-      "deploymentStatus": "cc9e1b43951c8262"
+      "deploymentStatus": "8de0415a805131df"
     },
     "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
       "GET": "4a039c5babadea65"
