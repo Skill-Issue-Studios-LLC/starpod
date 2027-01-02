@@ -160,10 +160,29 @@ export type RebuildFailing = {
   settingsUrl: string;
 };
 
+/** What a visitor wrote in the contact form of a show's site. */
+export type ContactMessage = {
+  /** Names the message: sent again under the same name, it arrives once. */
+  id: string;
+  show: string;
+  /** On one line. */
+  name: string;
+  /** The visitor's address, which a reply goes to. */
+  replyTo: string;
+  message: string;
+  /** The owner has a webhook, and it didn't take this message. */
+  webhookFailed?: boolean;
+};
+
+/** The same message is still being sent by an earlier request, so whether it arrives isn't known yet. */
+export class StillSending extends Error {}
+
 export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
   /** The show's site isn't updating. */
   sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
+  /** Passes a visitor's message on to the show's owner, at `email`. Throws StillSending if an earlier try is under way. */
+  sendContactMessage(email: string, message: ContactMessage): Promise<void>;
 }
 
 export interface Storage {

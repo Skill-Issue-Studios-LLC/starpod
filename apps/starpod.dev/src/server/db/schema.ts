@@ -112,6 +112,12 @@ export const show = sqliteTable(
      * and signs in takes the show over. Only a trial show has one.
      */
     claimToken: text('claim_token'),
+    /**
+     * Where the owner has contact form messages sent instead of their email.
+     * A secret of theirs, so it is no part of the settings, which builds hold,
+     * and a claim clears it.
+     */
+    contactWebhook: text('contact_webhook'),
     /** When its owner deleted it: nothing shows it from then on, and delete-show.ts removes what is left. */
     deletingAt: integer('deleting_at', { mode: 'timestamp_ms' }),
     /**

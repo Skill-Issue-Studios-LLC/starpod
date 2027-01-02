@@ -185,6 +185,26 @@ describe('a feed written to do harm', () => {
     expect(show.artwork).toBeUndefined();
     expect(show.episodes[0].title.length).toBeLessThanOrEqual(200);
   });
+
+  // One instance answers many visitors, so a slow read holds up all of them.
+  test.each([
+    ['a description of tags that never end', `<description><![CDATA[${'<p '.repeat(40_000)}]]></description>`],
+    ['the same with a tag after them', `<description><![CDATA[${'<'.repeat(80_000)}<p>]]></description>`]
+  ])('is read in no time: %s', { timeout: 60_000 }, async (_, description) => {
+    web[FEED] = () => new Response(`<rss><channel><title>Slow</title>${description}</channel></rss>`);
+    const start = performance.now();
+    expect((await ask({ show: FEED })).status).toBe(200);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  test('is read in no time when a page links to it', { timeout: 60_000 }, async () => {
+    const page = FEED.replace('.xml', '');
+    web[page] = () => new Response(`<html><link rel="alternate" type="application/rss+xml" href="${FEED}">`);
+    web[FEED] = () => new Response('<enclosure '.repeat(30_000));
+    const start = performance.now();
+    expect((await ask({ show: page })).status).toBe(422);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
 });
 
 test('a show behind a private address is refused without being fetched', async () => {

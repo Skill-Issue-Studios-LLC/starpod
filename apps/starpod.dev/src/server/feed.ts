@@ -1,6 +1,7 @@
 // Reads a podcast's RSS feed at the boundary: Starpod's own reader parses the
 // XML, so the Studio and the site agree about a show, and a FeedSnapshot and
 // FeedEpisodes are the only shapes the rest of the app sees.
+import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
@@ -12,11 +13,15 @@ import { DEFAULT_ACCENT } from '../lib/looks';
 import { hue, type FeedPerson, type FeedSnapshot, type ShowSettings, type Theme } from './model';
 import { platform } from './platform';
 import { fetchPublic, NotPublic, TooLarge } from './public-fetch';
+import { upToLastTag } from './tags';
+
+const withoutTags = (html: string, tag: RegExp, instead: string) => {
+  const tagged = upToLastTag(html);
+  return tagged.replace(tag, instead) + html.slice(tagged.length);
+};
 
 const stripHtml = (html: string) =>
-  html
-    .replace(/<\/?(p|br|div|li|ul|ol|h\d)\b[^>]*>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
+  withoutTags(withoutTags(html, /<\/?(p|br|div|li|ul|ol|h\d)\b[^>]*>/gi, ' '), /<[^>]*>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -26,9 +31,15 @@ const stripHtml = (html: string) =>
  */
 const inFingerprint = (id: string) => (id && Math.abs(Number(id)) < 1e15 ? String(Number(id)) : id);
 
+type Parsed = ReturnType<typeof parseStarpodFeed>;
+
 /** Parses feed XML. Throws when it is not an RSS feed with a channel title. */
-export function parseFeed(xml: string, url: string): Omit<FeedSnapshot, 'appleId'> {
-  const { format, title, description, image, author, people, items } = parseStarpodFeed(xml);
+export const parseFeed = (xml: string, url: string): Omit<FeedSnapshot, 'appleId'> => showIn(parseStarpodFeed(xml), url);
+
+function showIn(
+  { format, title, description, image, author, people, items }: Parsed,
+  url: string
+): Omit<FeedSnapshot, 'appleId'> {
   if (format !== 'rss' || !title) throw new Error('Not an RSS feed with a channel title.');
   const [latest] = items;
   return {
@@ -109,9 +120,11 @@ const Episodes = v.array(
  * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
  * left out, as Starpod leaves them off the site.
  */
-export function parseEpisodes(xml: string): NotedEpisode[] {
+export const parseEpisodes = (xml: string): NotedEpisode[] => episodesIn(parseStarpodFeed(xml));
+
+function episodesIn({ items }: Parsed): NotedEpisode[] {
   return v
-    .parse(Episodes, parseStarpodFeed(xml).items)
+    .parse(Episodes, items)
     .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, ...item }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const files = playable(enclosures);
@@ -198,18 +211,20 @@ async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: 
 
 /** Fetches and parses a feed, without the Apple lookup: what the cron needs. */
 export const fetchFeed = async (url: string): Promise<Omit<FeedSnapshot, 'appleId'>> =>
-  snapshotOf((await getText(url)).body, url);
+  snapshotOf((await getText(url)).body, url).feed;
+
+/** A feed as Starpod's reader gave it, for a caller that reads the episodes too, and the show in it. */
+type Snapshot = { parsed: Parsed; feed: Omit<FeedSnapshot, 'appleId'> };
 
 /**
- * The feed at `url`, or the podcast feed the web page there links to, with
- * its XML for a caller that reads the episodes too. A FeedError says what is
- * there when neither is a feed.
+ * The feed at `url`, or the podcast feed the web page there links to. A
+ * FeedError says what is there when neither is a feed.
  */
-async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; feed: Omit<FeedSnapshot, 'appleId'> }> {
+async function readFeed(url: string, maxBytes: number): Promise<Snapshot> {
   const { body, at } = await getText(url, maxBytes);
   const links = feedLinks(body, at);
   try {
-    return { xml: body, feed: snapshotOf(body, url) };
+    return snapshotOf(body, url);
   } catch (error) {
     if (!links.length && !isPage(body)) throw error;
   }
@@ -217,7 +232,7 @@ async function readFeed(url: string, maxBytes: number): Promise<{ xml: string; f
     try {
       const { body: xml } = await getText(link, maxBytes);
       // A blog's posts or comments are a feed too, with at most pictures.
-      if (hasMedia(xml)) return { xml, feed: snapshotOf(xml, link) };
+      if (hasMedia(xml)) return snapshotOf(xml, link);
     } catch {
       // Try the next one.
     }
@@ -261,8 +276,8 @@ const webUrl = (value: string | undefined) =>
  * is sent back and cached is bounded whatever the feed holds.
  */
 export async function peekFeed(url: string, most: number): Promise<Peek> {
-  const { xml, feed } = await readFeed(url, PEEK_MAX_BYTES);
-  const episodes = parseEpisodes(xml);
+  const { parsed, feed } = await readFeed(url, PEEK_MAX_BYTES);
+  const episodes = episodesIn(parsed);
   const artwork = webUrl(feed.artwork);
   return {
     url: feed.url,
@@ -284,7 +299,7 @@ export async function peekFeed(url: string, most: number): Promise<Peek> {
 
 /** Whether a feed encloses anything to play. A type left out, or one for any file, may be audio. */
 const hasMedia = (xml: string) =>
-  (xml.match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
+  (upToLastTag(xml).match(/<enclosure\s[^>]*>/gi) ?? []).some((tag) => {
     const type = /\stype\s*=\s*["']([^"']+)/i.exec(tag)?.[1];
     return !type || /^\s*(audio\/|video\/|application\/octet-stream)/i.test(type);
   });
@@ -310,9 +325,10 @@ export function feedLinks(html: string, pageUrl: string): string[] {
 }
 
 /** The feed in `body`, or a FeedError saying what is there instead. */
-function snapshotOf(body: string, url: string): Omit<FeedSnapshot, 'appleId'> {
+function snapshotOf(body: string, url: string): Snapshot {
   try {
-    return parseFeed(body, url);
+    const parsed = parseStarpodFeed(body);
+    return { parsed, feed: showIn(parsed, url) };
   } catch {
     throw new FeedError(
       isPage(body)
@@ -340,8 +356,8 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
   const read = getText(url)
     .then(({ body: xml }) => {
       // First: it says in words what is wrong with a page that is no feed.
-      const { fingerprint } = snapshotOf(xml, url);
-      return { episodes: parseEpisodes(xml), fingerprint };
+      const { parsed, feed } = snapshotOf(xml, url);
+      return { episodes: episodesIn(parsed), fingerprint: feed.fingerprint };
     });
   read.catch(() => {
     if (episodeLists.get(url)?.read === read) episodeLists.delete(url);
@@ -351,17 +367,38 @@ export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<Episod
   return read;
 }
 
-export const fetchEpisodes = (url: string): Promise<NotedEpisode[]> =>
-  readEpisodes(url).then((read) => read.episodes);
+/** How long a page waits for episodes it can do without. */
+const EPISODES_WAIT_MS = 3000;
+
+/**
+ * The feed's episodes for a page that works without them: none when the feed
+ * can't be read, or isn't yet after a few seconds. The read goes on, so
+ * loading the page again finds them.
+ */
+export async function episodesForPage(url: string): Promise<NotedEpisode[]> {
+  const read = readEpisodes(url).then(
+    ({ episodes }) => episodes,
+    () => []
+  );
+  waitUntil(read);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<NotedEpisode[]>((resolve) => {
+    timer = setTimeout(resolve, EPISODES_WAIT_MS, []);
+  });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
 
 /** How many episodes the feed held when it was read. */
 export const episodeCount = (feed: FeedSnapshot) => Number(feed.fingerprint.split(':').pop()) || 0;
 
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
+/** The most hosts a new show starts with: past any real show, and few enough that a feed naming 100,000 can't stall us. */
+const MOST_HOSTS = 50;
+
 /** A new show's settings, filled in from its feed, in `theme`'s colors. */
 export function draftFromFeed(feed: FeedSnapshot, theme: Theme = { accent: hue(DEFAULT_ACCENT), mode: 'system' }): ShowSettings {
-  const people = feed.people.filter((person) => person.role === 'host');
+  const people = feed.people.filter((person) => person.role === 'host').slice(0, MOST_HOSTS);
   const hosts = people.length ? people : [{ name: feed.author || feed.title, href: undefined, img: undefined }];
   const description = feed.description || feed.title;
   return {

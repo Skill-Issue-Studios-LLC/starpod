@@ -24,6 +24,12 @@ describe('a sponsor logo', () => {
     expect(logo('image/png', png(512, 512))).toMatchObject({ ok: true, extension: 'png' });
   });
 
+  it('is refused in no time when its tags never end', { timeout: 60_000 }, () => {
+    const start = performance.now();
+    expect(logo('image/svg+xml', svg('<svg '.repeat(60_000))).ok).toBe(false);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it('allows 1% off square, for rounding in an exported viewBox', () => {
     expect(logo('image/svg+xml', svg('<svg viewBox="0 0 340 342.5">')).ok).toBe(true);
     expect(logo('image/png', png(500, 506)).ok).toBe(false);

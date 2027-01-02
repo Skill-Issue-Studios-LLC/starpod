@@ -13,6 +13,7 @@
 // named for a site made without an account, whoever the caller is, so a
 // signed-out page on this site could be one too.
 import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
 
 import { ipAddress } from '@vercel/functions';
 import * as v from 'valibot';
@@ -60,8 +61,24 @@ export const expiresAt = (createdAt: Date) => new Date(createdAt.getTime() + UNC
  * reads, so a client cannot claim another's address. Off Vercel there is
  * none, and every caller shares one bucket.
  */
-export function clientOf(request: Request): string {
-  return keyed(`ip\n${ipAddress(request) ?? 'unknown'}`);
+export const clientOf = (request: Request): string => clientAt(ipAddress(request));
+
+/** The same for an address already read, such as the one a show's site saw a visitor at. */
+export const clientAt = (ip: string | null | undefined): string => keyed(`ip\n${networkOf(ip ?? 'unknown')}`);
+
+/** The address, or for IPv6 the /64 it is in: one connection is given all of those. */
+export function networkOf(address: string): string {
+  if (isIP(address) !== 6) return address;
+  // The URL parser writes an address one way, however it was sent.
+  const [head, tail] = new URL(`http://[${address.replace(/%.*$/, '')}]`).hostname.slice(1, -1).split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right];
+  // An IPv4 address written as IPv6 is that one address.
+  if (groups.slice(0, 5).every((group) => group === '0') && groups[5] === 'ffff') {
+    return groups.slice(6).flatMap((group) => [parseInt(group, 16) >> 8, parseInt(group, 16) & 255]).join('.');
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
 const keyed = (value: string) =>

@@ -13,6 +13,7 @@ import type { Deployment, Plan, ShowSettings } from '../../server/model';
 import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import ContactSection, { type Contact } from './ContactSection';
 import DeleteSection from './DeleteSection';
 import ListenSection from './ListenSection';
 import LookSection from './LookSection';
@@ -59,6 +60,7 @@ export type SettingsProps = {
   view: string;
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
+  contact: Contact;
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
@@ -71,6 +73,7 @@ const SECTIONS = [
   ['sponsors', 'Sponsors'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
+  ['contact', 'Contact form'],
   ['domain', 'Domain'],
   ['plan', 'Plan']
 ] as const;
@@ -100,7 +103,7 @@ function SaveProblem({ why }: { why: SaveFailure }) {
       {why === 'signed-out' && (
         <>
           {' '}
-          <a href="/sign-in" target="_blank" class="text-aqua underline-offset-4 hover:underline">
+          <a href="/sign-in" target="_blank" class="text-aqua underline underline-offset-4 hover:text-ink">
             Sign in<span class="sr-only"> (opens in a new tab)</span> ↗
           </a>
         </>
@@ -108,7 +111,7 @@ function SaveProblem({ why }: { why: SaveFailure }) {
       {why === 'gone' && (
         <>
           {' '}
-          <a href="/app" class="text-aqua underline-offset-4 hover:underline">
+          <a href="/app" class="text-aqua underline underline-offset-4 hover:text-ink">
             Go to your shows
           </a>
         </>
@@ -351,7 +354,7 @@ export default function Settings(props: SettingsProps) {
               If you paid, you don’t need to pay again. Polar can take up to half an hour to tell us. Your plan starts by
               itself when it does, and then you can press Publish. If it hasn’t started by then, press Start Standard: we ask
               Polar about your payment and don’t charge you twice. If that doesn’t help,{' '}
-              <a class="text-aqua underline-offset-4 hover:underline" href={mail(`My payment for ${show.slug} is not confirmed`)}>
+              <a class="text-aqua underline underline-offset-4 hover:text-ink" href={mail(`My payment for ${show.slug} is not confirmed`)}>
                 email us
               </a>
               .
@@ -423,7 +426,7 @@ export default function Settings(props: SettingsProps) {
           ) : (
             <p class="py-10 text-[15px] text-muted">
               Nothing is here. It may have been removed.{' '}
-              <a href={base} onClick={(event) => (event.preventDefault(), open(''))} class="text-aqua underline-offset-4 hover:underline">
+              <a href={base} onClick={(event) => (event.preventDefault(), open(''))} class="text-aqua underline underline-offset-4 hover:text-ink">
                 Back to settings
               </a>
             </p>
@@ -445,6 +448,7 @@ export default function Settings(props: SettingsProps) {
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
+        <ContactSection showId={show.id} contact={props.contact} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}
         </Section>

@@ -5,9 +5,10 @@ import SignOut from '../../../components/SignOut.astro';
 import Plain from '../../../layouts/Plain.astro';
 import { findGuests, notYetOn } from '../../../lib/guest-suggestions';
 import { claimUrl } from '../../../server/claim';
-import { deploymentsOf, getShowBySlug } from '../../../server/db/store';
-import { draftFromFeed, fetchEpisodes, withoutNotes } from '../../../server/feed';
+import { contactWebhookOf, deploymentsOf, getShowBySlug } from '../../../server/db/store';
+import { draftFromFeed, episodesForPage, withoutNotes } from '../../../server/feed';
 import { previewOf } from '../../../server/deployment';
+import { EMAILED_MESSAGES_PER_SHOW_PER_DAY } from '../../../server/limits';
 import { canGoLive } from '../../../server/plan';
 import { SITES_DOMAIN } from '../../../server/platform';
 import { siteUrl } from '../../../server/publish';
@@ -18,8 +19,17 @@ const show = await getShowBySlug(Astro.params.slug ?? '');
 const owned = show && show.ownerId === Astro.locals.signedIn.user.id ? show : undefined;
 if (!owned) Astro.response.status = 404;
 
+const [builds, noted, address, webhook] = owned
+  ? await Promise.all([
+      deploymentsOf(owned.id),
+      // The people and sponsor pages pick from these; settings still work without them.
+      episodesForPage(owned.draft.rssFeed),
+      siteUrl(owned),
+      contactWebhookOf(owned.id, owned.ownerId)
+    ])
+  : [[], []];
 // Offline pages (sent when the plan ended) are no build of the owner's to show.
-const deployments = owned ? (await deploymentsOf(owned.id)).filter((d) => d.offline === undefined) : [];
+const deployments = builds.filter((d) => d.offline === undefined);
 const ready = owned && previewOf(deployments, owned.draft);
 const [latest] = deployments;
 // A Publish has a settings version of its own; a rebuild has the published one.
@@ -27,8 +37,6 @@ const version =
   latest?.state === 'building' ? latest.publishes?.seq : latest?.state === 'error' ? latest.failed?.seq : undefined;
 const updating = version !== undefined && version === owned?.publication?.seq;
 const live = owned && canGoLive(owned.plan);
-// The people and sponsor pages pick from these; settings still work without them.
-const noted = owned ? await fetchEpisodes(owned.draft.rssFeed).catch(() => []) : [];
 const episodes = withoutNotes(noted);
 const guests = owned ? notYetOn(findGuests(owned.feed, noted), owned.draft.people, episodes) : [];
 const view = Astro.params.view ?? '';
@@ -59,7 +67,7 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         fromFeed={draftFromFeed(owned.feed)}
         canGoLive={Boolean(live)}
         plan={owned.plan.state}
-        siteUrl={await siteUrl(owned)}
+        siteUrl={address ?? ''}
         preview={ready ? { url: ready.url } : null}
         building={latest && latest.state !== 'ready' ? latest : null}
         updating={updating}
@@ -68,6 +76,11 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         episodes={episodes}
         guests={guests}
         view={view}
+        contact={{
+          email: Astro.locals.signedIn.user.email,
+          webhook: webhook ?? null,
+          emailsPerDay: EMAILED_MESSAGES_PER_SHOW_PER_DAY
+        }}
         claimUrl={owned.claimToken ? claimUrl(Astro.url.origin, owned.claimToken) : null}
       >
         <DomainSettings client:load showId={owned.id} slug={owned.slug} sitesDomain={SITES_DOMAIN} canGoLive={Boolean(live)} paused={owned.plan.state === 'paused'} />

@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
+import { contactToken } from '../src/server/contact-token';
 import { parseEpisodes } from '../src/server/feed';
 import { hue } from '../src/server/model';
+import type { ContactMessage } from '../src/server/platform/types';
 import { siteFiles } from '../src/server/site/files';
 
 // The proof that a generated site builds: siteFiles for the fixture show,
@@ -27,7 +30,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
   const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
-    { url: 'https://fixture.starpod.studio' },
+    { url: 'https://fixture.starpod.studio', contactToken: contactToken('show') },
     {
       blurb: 'A made-up show for testing Starpod.',
       description: 'The fixture show, built by starpod.dev.',
@@ -113,4 +116,101 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   expect(page('70')).toContain('href="/people/jane"');
   expect(html('people/jane')).toContain('Jane draws maps.');
   expect(html('people/jane')).toContain('href="https://x.com/jane"');
+});
+
+// The site built above, as Vercel runs it: its server function gets the
+// form's post, and Studio's own route answers what the function sends on.
+type Fetch = (request: Request) => Promise<Response>;
+async function siteServer(): Promise<Fetch> {
+  const fn = join(out, '.vercel/output/functions/_render.func');
+  const { handler } = JSON.parse(readFileSync(join(fn, '.vc-config.json'), 'utf8'));
+  const { default: server } = await import(/* @vite-ignore */ pathToFileURL(join(fn, handler)).href);
+  return server.fetch;
+}
+
+const post = (site: Fetch, message = 'Hello!') => {
+  const body = new FormData();
+  for (const [name, value] of Object.entries({ name: 'Lee', email: 'lee@example.com', message })) body.set(name, value);
+  const origin = 'https://fixture.starpod.studio';
+  return site(new Request(`${origin}/api/contact`, { method: 'POST', body, headers: { origin, 'x-real-ip': '203.0.113.7' } }));
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+test('the built site’s contact form reaches the show’s owner through Studio', { timeout: 60_000 }, async () => {
+  for (const key of ['VERCEL_TOKEN', 'POLAR_ACCESS_TOKEN', 'RESEND_API_KEY', 'BLOB_READ_WRITE_TOKEN']) delete process.env[key];
+  process.env.TURSO_DATABASE_URL = ':memory:';
+  const { db } = await import('../src/server/db');
+  const { migrate } = await import('drizzle-orm/libsql/migrator');
+  await migrate(db, { migrationsFolder: 'drizzle' });
+  const t = await import('../src/server/db/schema');
+  await db.insert(t.user).values({ id: 'ada', name: 'Ada', email: 'ada@owner.example' });
+  const { saveShow } = await import('../src/server/db/store');
+  const draft = {
+    blurb: '',
+    description: '',
+    people: [],
+    sponsors: [],
+    platforms: {},
+    rssFeed: 'https://feed.fixture.example/show.xml',
+    theme: { accent, mode: 'light' as const },
+    analytics: true
+  };
+  await saveShow({
+    id: 'show',
+    ownerId: 'ada',
+    slug: 'fixture',
+    feed: { url: draft.rssFeed, title: 'The Show', description: '', people: [], fingerprint: 'f' },
+    draft,
+    published: null,
+    publication: null,
+    projectId: null,
+    claimToken: null,
+    plan: { state: 'active', subscriptionId: 'sub_1' }
+  });
+  const { platform } = await import('../src/server/platform');
+  const emails: [string, ContactMessage][] = [];
+  vi.spyOn(platform.mailer, 'sendContactMessage').mockImplementation(async (...email) => void emails.push(email));
+  const { POST: studio } = await import('../src/pages/api/site-contact');
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    expect(url).toBe('https://starpod.studio/api/site-contact');
+    return studio({ request: new Request(url, init) } as unknown as Parameters<typeof studio>[0]);
+  });
+
+  const site = await siteServer();
+  const answer = await post(site);
+  expect(await answer.json()).toEqual({ message: 'Thanks! Your message is on its way to the show.' });
+  expect(answer.status).toBe(200);
+  expect(emails).toEqual([
+    ['ada@owner.example', { id: expect.any(String), show: 'The Show', name: 'Lee', replyTo: 'lee@example.com', message: 'Hello!' }]
+  ]);
+
+  // Studio's refusals reach the visitor in words, with when to try again.
+  for (let n = 0; n < 4; n++) expect((await post(site, `${n}`)).status).toBe(200);
+  const refused = await post(site);
+  expect(refused.status).toBe(429);
+  expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+  expect((await refused.json()).message).toContain('Try again in about');
+});
+
+test('the built site says so when Studio is down or answers with a page', async () => {
+  const site = await siteServer();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  for (const studio of [async () => Promise.reject(new TypeError('fetch failed')), async () => new Response('<h1>Oops</h1>', { status: 500 })]) {
+    vi.stubGlobal('fetch', studio);
+    const answer = await post(site);
+    expect(answer.status).toBe(502);
+    expect(await answer.json()).toMatchObject({ message: expect.stringContaining('Try again in a few minutes'), error: { code: 'delivery_failed' } });
+  }
+});
+
+test('no file a browser can load holds the site’s contact token', () => {
+  const token = contactToken('show');
+  const holds = (dir: string) =>
+    readdirSync(join(out, dir), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((path) => readFileSync(path).includes(token));
+  expect(holds('.vercel/output/static')).toEqual([]);
+  expect(holds('.vercel/output/functions')).not.toEqual([]);
 });

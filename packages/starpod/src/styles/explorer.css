@@ -1102,6 +1102,25 @@
   }
 }
 
+/* A page at 400% zoom is some 256px tall: a stuck toolbar and the bars at the
+   foot would leave a focused card no room to show in. There the toolbar
+   scrolls away with the page, whole. */
+@media (max-height: 360px) {
+  .xp-bar {
+    --xp-bar-cut: 0px;
+    position: static;
+  }
+
+  .xp-bar-in,
+  .xp-chips {
+    animation: none;
+  }
+
+  .xp-card :is(a, button) {
+    scroll-margin-block-start: calc(var(--xp-stick) + 12px);
+  }
+}
+
 /* Under the pointer the artwork grows: a flat scale, from its center,
    eased both ways (a tile by 6%, a list row's thumb by 12%, so both read).
    At rest no card in the wall is in 3D. The scale is tweened through a
