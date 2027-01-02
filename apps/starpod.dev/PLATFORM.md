@@ -252,10 +252,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
-  Polar's API version 2026-10 through the SDK's `@polar-sh/sdk/2026-10`
-  import, and the webhook endpoint in Polar's dashboard must be set to the
-  same version, or the payloads won't match what `validateEvent` parses.
-  Moving versions means changing every import and the endpoint together. Merchants of record do not
+  Polar's API version 2027-01 through the SDK's `@polar-sh/sdk/2027-01`
+  import, and the webhook endpoint in Polar's dashboard should be set to the
+  same version, which is what the payloads' types describe. Moving versions
+  means changing every import, then the endpoint: an event sent before keeps
+  the version it was made with, so the handler reads only fields that both
+  versions have. Merchants of record do not
   sell other companies' services, so we never sell domains, and custom
   work is invoiced outside the app.
 - **Publishing.** `siteFiles` is pure, and the cron, domains and the
