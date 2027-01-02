@@ -391,6 +391,9 @@ async function attachProven(show: Show, name: string, had: boolean, fence: Fence
     }
     return true;
   } catch (error) {
+    // Saved, with only the answer lost: the host has to keep it.
+    const saved = error instanceof Busy ? undefined : await getDomain(name).catch(() => undefined);
+    if (saved?.showId === show.id && saved.domain.state === 'awaiting_dns' && !saved.domain.attaching) return true;
     // Taken back, still holding the lock. If that fails too, Remove or
     // another try finishes it.
     if (!had) {
