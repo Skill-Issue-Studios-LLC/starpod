@@ -1,3 +1,6 @@
+/** Better Auth's word for it. */
+const DEAD_LINK = 'INVALID_TOKEN';
+
 /**
  * Where a sign-in link may return to: a path on this site, else `/app`. A
  * second slash or a backslash would make it another host's, and browsers
@@ -7,6 +10,12 @@
 export function returnPath(next: unknown): string {
   return typeof next === 'string' && /^\/(?!\/)/.test(next) && !/[\\\s\p{Cc}]|^\/%(2f|5c)/iu.test(next) ? next : '/app';
 }
+
+/** Whether Better Auth sent the visitor here because their sign-in link was used or has expired. */
+export const cameByDeadLink = (url: URL) => url.searchParams.get('error') === DEAD_LINK;
+
+/** Where to say so to someone who is signed out. */
+export const DEAD_LINK_SIGN_IN = `/sign-in?error=${DEAD_LINK}`;
 
 type Auth = { handler: (request: Request) => Promise<Response> };
 

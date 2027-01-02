@@ -215,6 +215,53 @@ test.describe('a playing episode', () => {
   });
 });
 
+test.describe('the now-playing card', () => {
+  /** Plays the video episode, and opens the card from the dock's title. */
+  async function openCard(page: Page) {
+    await page.goto(hero.path);
+    await page
+      .locator('.stage')
+      .getByRole('button', { name: 'Play episode', exact: true })
+      .first()
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-playing', 'true');
+    await page.locator('.island-name').click();
+    const card = page.getByRole('dialog', { name: /^Now playing/ });
+    await expect(card).toBeVisible();
+    await expect(card).not.toHaveAttribute('data-moving');
+    return card;
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`passes axe, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const card = await openCard(page);
+      // Covers included: they carry an episode's number, so it is in their name.
+      await expect(card.getByRole('button', { name: /^Ep 69\b/ })).toBeVisible();
+      const { violations } = await scan(page);
+      expect(await report(page, violations)).toEqual([]);
+    });
+  }
+
+  // 1280 by 1024 at 400% zoom: wider than it is tall, as a phone on its side
+  // is, with none of its width.
+  test('fits its width at 400% zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    const card = await openCard(page);
+    const cutOff = await card.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('.island-name, .scrubber, button')]
+        .filter((part) => part.checkVisibility({ visibilityProperty: true }))
+        .filter((part) => !part.closest('.island-queue'))
+        .filter((part) => {
+          const box = part.getBoundingClientRect();
+          return box.left < 0 || box.right > innerWidth;
+        })
+        .map((part) => part.getAttribute('aria-label') ?? part.textContent)
+    );
+    expect(cutOff).toEqual([]);
+  });
+});
+
 test.describe('names say what is on screen', () => {
   test('a live transcript line is named by the words it holds', async ({
     page
@@ -292,6 +339,42 @@ test.describe('the keyboard', () => {
     await expect(field).toBeVisible();
   });
 
+  test('a focused card is never under the toolbar at 400% zoom', async ({
+    page,
+    browserName
+  }) => {
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto('/');
+    await expect(page.locator('.xp-park').first()).toBeAttached();
+    await page.getByRole('button', { name: /^Sort/ }).focus();
+    const covered: Array<string> = [];
+    for (let stops = 0; stops < 24; stops++) {
+      await page.keyboard.press(tab);
+      await rendered(page);
+      const found = await page.evaluate(() => {
+        const el = document.activeElement!;
+        const box = el.getBoundingClientRect();
+        const seen = [0.1, 0.5, 0.9].some((y) =>
+          [0.1, 0.5, 0.9].some((x) =>
+            el.contains(
+              document.elementFromPoint(
+                box.x + box.width * x,
+                box.y + box.height * y
+              )
+            )
+          )
+        );
+        return seen ? null : (el.getAttribute('aria-label') ?? el.textContent);
+      });
+      if (found !== null) {
+        covered.push(found);
+      }
+    }
+    await expect(page.locator('.xp-card :focus')).toHaveCount(1);
+    expect(covered).toEqual([]);
+  });
+
   test('a filter menu opens, chooses and gives focus back', async ({
     page
   }) => {
@@ -306,6 +389,25 @@ test.describe('the keyboard', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(year).toBeFocused();
+  });
+
+  test('tabbing on into a folded transcript keeps the focus on screen', async ({
+    page,
+    browserName
+  }) => {
+    // 1280 by 1024 at 400% zoom: what is under the transcript is on screen
+    // with its fold, and the browser would hold on to that as it opens.
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto(hero.path);
+    const folded = page.locator('.transcript[data-clamped]');
+    await page.locator('.transcript .seek-chip').first().focus();
+    await expect(folded).toHaveCount(1);
+    for (let stops = 0; (await folded.count()) && stops < 20; stops++) {
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+      await rendered(page);
+      await expect(page.locator(':focus')).toBeInViewport();
+    }
+    await expect(folded).toHaveCount(0);
   });
 
   test('player keys stay out of what is being typed', async ({ page }) => {

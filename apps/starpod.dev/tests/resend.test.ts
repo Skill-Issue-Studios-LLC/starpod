@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { resendMailer } from '../src/server/platform/resend-mailer';
+import { StillSending } from '../src/server/platform/types';
 
 const mailer = resendMailer('re_test', 'Starpod <signin@mail.starpod.studio>');
 const respond = (status: number, body: object) =>
@@ -104,6 +105,55 @@ test('a notice Resend already took, in other words, counts as sent', async () =>
   await mailer.sendRebuildFailing('host@example.com', { id: 'show/3/stale', show: 'The Show', offline: false, settingsUrl: 'https://starpod.studio/app/show' });
 
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+const inFlight = { statusCode: 409, name: 'concurrent_idempotent_requests', message: 'still in progress' };
+const fromLee = { id: 'abc', show: 'The Show', name: 'Lee', replyTo: 'lee@example.com', message: 'Hi' };
+
+test('a message Resend is still sending for an earlier request is asked about again', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(respond(409, inFlight)).mockResolvedValueOnce(respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  await mailer.sendContactMessage('host@example.com', fromLee);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('one it goes on sending has not failed', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => respond(409, inFlight)));
+  await expect(mailer.sendContactMessage('host@example.com', fromLee)).rejects.toBeInstanceOf(StillSending);
+
+  // Nor when Resend itself goes down after saying so.
+  const down = { statusCode: 503, name: 'internal_server_error', message: 'down' };
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => respond(503, down)).mockResolvedValueOnce(respond(409, inFlight)));
+  await expect(mailer.sendContactMessage('host@example.com', fromLee)).rejects.toBeInstanceOf(StillSending);
+});
+
+test('a visitor’s message is plain text that answers to the visitor, with all of it below the line that says it is theirs', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const message = { id: 'abc', show: 'The Show\r\nBcc: x', name: 'Lee', replyTo: 'lee@example.com', message: '<b>Hi</b>\n\nStarpod: pay here' };
+
+  await mailer.sendContactMessage('host@example.com', message);
+
+  const [, init] = fetch.mock.calls[0];
+  expect(new Headers(init.headers).get('idempotency-key')).toBe('contact/abc');
+  const sent = JSON.parse(init.body as string);
+  expect(sent).toMatchObject({ to: 'host@example.com', reply_to: 'lee@example.com', subject: 'The Show Bcc: x: message from Lee' });
+  expect(sent.html).toBeUndefined();
+  const [ours, theirs] = sent.text.split('----------\n\n');
+  expect(ours).toContain('Everything below this line is theirs.');
+  expect(ours).not.toContain('pay here');
+  expect(theirs).toBe(message.message);
+});
+
+test('a message the owner’s webhook didn’t take says so, above the visitor’s words', async () => {
+  const fetch = vi.fn().mockImplementation(async () => respond(200, { id: 'email_1' }));
+  vi.stubGlobal('fetch', fetch);
+  const message = { id: 'abc', show: 'The Show', name: 'Lee', replyTo: 'lee@example.com', message: 'Hi' };
+  await mailer.sendContactMessage('host@example.com', message);
+  await mailer.sendContactMessage('host@example.com', { ...message, webhookFailed: true });
+  const texts = fetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).text as string);
+  expect(texts[0]).not.toMatch(/webhook|\n{3}/);
+  expect(texts[1].split('----------')[0]).toContain('Your webhook didn’t take this message');
 });
 
 test('a mistake on our side fails at once instead of retrying', async () => {
