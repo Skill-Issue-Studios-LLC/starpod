@@ -18,6 +18,8 @@ const SubscriptionEvent = v.object({
   // Not `subscription.canceled`: it only schedules the end, so the site stays
   // live until `subscription.revoked`.
   type: v.picklist([
+    // Only for a free trial's start: see `tells`.
+    'subscription.created',
     'subscription.active',
     'subscription.past_due',
     'subscription.paused',
@@ -30,10 +32,20 @@ const SubscriptionEvent = v.object({
     status: v.string(),
     created_at: v.string(),
     modified_at: v.nullable(v.string()),
+    trial_end: v.optional(v.nullable(v.string())),
     metadata: v.object({ showId: v.string(), ownerId: v.optional(v.string()) })
   })
 });
 type EventSubscription = v.InferOutput<typeof SubscriptionEvent>['data'];
+
+/**
+ * A free trial starts with `subscription.created` alone: `subscription.active`
+ * is for a paid one. Any other new subscription may still be `incomplete`,
+ * which would read as ended for good, and has an event of its own once paid.
+ * The trial's own end needs no event: the plan is active before and after.
+ */
+const tells = ({ type, data }: v.InferOutput<typeof SubscriptionEvent>) =>
+  type !== 'subscription.created' || data.status === 'trialing';
 
 type OfShow = {
   metadata: { showId: string };
@@ -55,6 +67,7 @@ type PolarSubscription = {
   started_at: string | null;
   created_at: string;
   modified_at: string | null;
+  trial_end?: string | null;
   cancel_at_period_end?: boolean;
   checkout_id?: string | null;
   metadata?: Record<string, unknown>;
@@ -72,7 +85,8 @@ export function changesOf(s: PolarSubscription): PlanEvent[] {
   const seen = { subscriptionId: s.id, at: changed(s) };
   if (s.status === 'paused') return [{ type: 'paused', ...seen }];
   if (!isLive(s.status)) return [{ type: 'ended', subscriptionId: s.id }];
-  return [{ type: 'subscribed', ...seen }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
+  const freeUntil = s.status === 'trialing' && s.trial_end ? { freeUntil: Date.parse(s.trial_end) } : {};
+  return [{ type: 'subscribed', ...seen, ...freeUntil }, ...(s.status === 'past_due' ? [{ type: 'payment_failed' as const, ...seen }] : [])];
 }
 
 /**
@@ -154,15 +168,34 @@ export function polarBilling(options: {
   };
 
   return {
-    async checkoutSubscription({ showId, ownerId, email, successUrl, cancelUrl }) {
+    async checkoutSubscription({ showId, ownerId, email, successUrl, cancelUrl, freeDays }) {
       const checkout = await polar.checkouts.create({
         products: [STANDARD_PRODUCT[options.environment]],
         customer_email: email,
         success_url: successUrl,
         return_url: cancelUrl,
-        metadata: { showId, ownerId, ...ONLY_ONE }
+        metadata: { showId, ownerId, ...ONLY_ONE },
+        // Set here, not on the product, so that only owners who get one are offered it.
+        ...(freeDays && { trial_interval: 'day' as const, trial_interval_count: freeDays })
       });
       return { id: checkout.id, url: checkout.url, expiresAt: Date.parse(checkout.expires_at) };
+    },
+
+    async setFreeDays({ id }, freeDays) {
+      try {
+        await polar.checkouts.update(
+          id,
+          freeDays
+            ? { allow_trial: true, trial_interval: 'day', trial_interval_count: freeDays }
+            : { allow_trial: false, trial_interval: null, trial_interval_count: null },
+          { timeout: 10 }
+        );
+        return true;
+      } catch (error) {
+        // Polar refuses to change one that is being paid, or is over.
+        if ((await polar.checkouts.get(id, { timeout: 10 })).status !== 'open') return false;
+        throw error;
+      }
     },
 
     async checkoutState({ id, expiresAt }) {
@@ -206,7 +239,7 @@ export function polarBilling(options: {
         throw error;
       }
       const parsed = v.safeParse(SubscriptionEvent, event);
-      return parsed.success
+      return parsed.success && tells(parsed.output)
         ? currentChange(subscriptions, STANDARD_PRODUCT[options.environment], parsed.output.data)
         : null;
     },

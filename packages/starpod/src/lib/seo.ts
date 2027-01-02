@@ -7,14 +7,12 @@ import type { Chapter } from './chapters';
 import { momentUrl } from './moment';
 import type { Episode, Show } from './rss';
 
-/** How long a search result's description may run before it is cut. */
 const META_DESCRIPTION_LENGTH = 155;
 
 export function metaDescription(text: string): string {
   return truncate(text, META_DESCRIPTION_LENGTH);
 }
 
-/** An episode page's title: its own, the show's, then its number if it has one. */
 export function episodeTitle(
   episode: Pick<Episode, 'episodeNumber' | 'title'>,
   showTitle: string
@@ -24,12 +22,10 @@ export function episodeTitle(
     .join(' - ');
 }
 
-/** The page's title with the show's name after it, unless it names the show. */
 export function pageTitle(title: string, showTitle: string): string {
   return title.includes(showTitle) ? title : `${title} - ${showTitle}`;
 }
 
-/** An ISO 8601 duration of whole seconds, or undefined for none. */
 export function isoDuration(seconds: number): string | undefined {
   const whole = Math.round(seconds);
   if (!whole) {
@@ -67,10 +63,6 @@ export function publisherId(site: URL | string | undefined): string {
   return `${new URL('/', site).href}#publisher`;
 }
 
-/**
- * Someone on the show, with their profiles when the config has them and the
- * address of their own page when they have one.
- */
 export function personOf(name: string, host?: Host, page?: string): Person {
   const sameAs = [host?.twitter, host?.github, host?.website].filter(
     (url): url is string => Boolean(url)

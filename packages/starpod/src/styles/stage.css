@@ -123,7 +123,6 @@
   }
 }
 
-/* The color stays here: the global `a { color: inherit }` would beat a utility. */
 .link-on {
   color: var(--accent-ink);
 }
@@ -136,15 +135,10 @@
   translate: 3px -3px;
 }
 
-/* Desktop composition is the worlds' call; see worlds.css. */
-
-/* ---------- Episode page body ---------- */
-
 .transcript p {
   margin: 0 0 1.1rem;
 }
 
-/* The cast: shown by the Stage world, beside the voices they speak in. */
 .cast .person-face {
   --person-size: 52px;
 }

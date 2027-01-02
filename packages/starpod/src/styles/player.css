@@ -9,12 +9,10 @@
 
 .dock,
 .player-air {
-  /* Where the picture's room starts: under the top bar. */
   --room-top: calc(var(--topbar-h) + env(safe-area-inset-top));
   --pip-gap: 12px;
   --pip-w: min(52vw, 360px);
   --pip-bar-h: 36px;
-  /* The bar above (or below) the floating picture, and the gap round it. */
   --pip-bar-space: calc(var(--pip-bar-h) + 12px);
   /* Flights: across on an ease-out, up and down a little later with a
      slight settle (a full spring would dip past the player on the long
@@ -222,8 +220,6 @@
   }
 }
 
-/* ---------- The island ---------- */
-
 .island {
   /* Its springs, from the demo (soft for x and size, livelier for y). */
   --spring-soft: linear(0, 0.012, 0.044, 0.09, 0.147, 0.211, 0.278, 0.346, 0.414, 0.48, 0.542, 0.601,
@@ -385,7 +381,6 @@
   opacity: 0;
 }
 
-/* On-air bars: they run while the engine says playing and rest otherwise. */
 .island-eq i {
   flex: 1;
   height: 100%;
@@ -593,8 +588,6 @@
   }
 }
 
-/* ---------- Pill ---------- */
-
 .island[data-state='pill'] {
   --r: 28px;
   --title-w: 156px;
@@ -614,8 +607,6 @@
 [data-state='pill'] .island-art {
   --r: 20px;
 }
-
-/* ---------- Dock: the full transport bar ---------- */
 
 .island[data-state='dock'] {
   --r: var(--r-tray);
@@ -648,7 +639,6 @@
   pointer-events: none;
 }
 
-/* On phones the progress is a thin light under the title. */
 .island-light {
   display: none;
 }
@@ -687,8 +677,6 @@
   }
 }
 
-
-/* ---------- Card: the large now-playing surface, with Up next ---------- */
 
 .island[data-state='card'] {
   --r: var(--r-card);
@@ -756,7 +744,6 @@
   }
 }
 
-/* Below 1440px the tools take their own row under the transport. */
 @media (min-width: 1024px) and (max-width: 1439px) {
   .island[data-state='card'] {
     grid-template:
@@ -805,7 +792,6 @@
   }
 }
 
-/* Behind the card, the page steps back (Island.tsx). */
 :root[data-island='card'] .player-scrim {
   z-index: 59;
   opacity: 1;
@@ -857,7 +843,6 @@
 }
 
 @media (min-width: 1024px) {
-  /* (Across the card, over the queue's column too.) */
   [data-state='card'] .island-grab {
     grid-column: 1 / -1;
     margin-top: -20px;
@@ -1121,9 +1106,6 @@
   }
 }
 
-/* ---------- Rail: inside the sidebar ---------- */
-
-/* The open rail: a compact card. */
 .island[data-state='rail'] {
   --r: var(--r-tray);
   --art-w: 40px;
@@ -1153,7 +1135,6 @@
   display: none;
 }
 
-/* The icon rail: a vertical stack, as in the demo. */
 :where(:root[data-rail-form='icons'], :root[data-rail='collapsed']:not([data-rail-form])) .island[data-state='rail'] {
   --r: 26px;
   padding: 6px;
@@ -1366,8 +1347,6 @@
   }
 }
 
-/* ---------- More: what a narrow dock folds away ---------- */
-
 .island-more-dots,
 .island:is([data-fit='fold'], [data-fit='lean'], [data-fit='tight']) .island-more-move {
   display: none;
@@ -1377,7 +1356,6 @@
   display: block;
 }
 
-/* The caret points at the button, and turns when the popover flips below. */
 .island-more-in::after {
   content: '';
   position: absolute;
@@ -1407,7 +1385,6 @@
   visibility: visible;
 }
 
-/* Which rows show follows the dock's form. */
 .island-more-times,
 .island-more-sound,
 .island-more-picture,
@@ -1461,8 +1438,6 @@
   outline: 1.5px solid var(--ink);
 }
 
-/* Now playing: a square in the middle of the art, where a cover lands and
-   then gives way to the picture. */
 .slot-now {
   grid-area: art;
   justify-self: start;
@@ -1512,7 +1487,6 @@
    again on any change to its style, so flying the anchored box itself cost
    a layout every frame of a flight. */
 .tile {
-  /* The queue demo's clocks: across on an ease-out, up and down on a spring. */
   --flip-dx: 0.55s;
   --flip-ex: var(--ease-out);
   --flip-dy: 0.85s;
@@ -1588,8 +1562,6 @@
   pointer-events: none;
 }
 
-/* Remove sits on a queued cover, out of sight until the cover is hovered or
-   holds focus. */
 .tile[data-queued] .tile-remove {
   display: grid;
 }
@@ -1603,7 +1575,6 @@
   display: none;
 }
 
-/* The cover in the now-playing slot lands, then gives way to the picture. */
 .tile[data-queued] .tile-face {
   --r: var(--r-thumb);
 }
@@ -1833,8 +1804,6 @@
   display: none;
 }
 
-/* ---------- Picture-in-picture: the room and its corners ---------- */
-
 /* The screen between the chrome: below the top bar (and room for sticky
    page headers), above the player, beside the sidebar. */
 .player-room {
@@ -1876,7 +1845,6 @@
   }
 }
 
-/* While the picture is held, its four landing places show. */
 .pip-zone {
   position: fixed;
   z-index: 1;
@@ -2114,7 +2082,6 @@
     color var(--quick);
 }
 
-/* The bar's title and controls arrive one after another, in tree order. */
 .pip-bar-in > :is(a, button) {
   transition:
     background var(--quick),
