@@ -167,7 +167,7 @@ test('requests that never reach Starpod say it was the connection', async ({ pag
 test('artwork that can’t be read isn’t called gray', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   await createShow(page, feedUrl, `artwork-${Date.now()}@example.com`);
-  await page.route('**/artwork', (route) => route.fulfill({ status: 502 }));
+  await page.route('**/artwork?*', (route) => route.fulfill({ status: 502 }));
   await page.route(/fixture\.example\/.*\.(jpe?g|png|svg|webp)/, (route) => route.abort());
   await page.reload();
   await expect(page.getByText('We could not read the colors in your artwork, so pick a preset.')).toBeVisible();

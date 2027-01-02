@@ -118,8 +118,16 @@ function SaveProblem({ why }: { why: SaveFailure }) {
 }
 
 export default function Settings(props: SettingsProps) {
-  const { show } = props;
   const [draft, setDraft] = useState(props.draft);
+  // What the page reads from the feed, all of which another address changes.
+  const [feed, setFeed] = useState({
+    title: props.show.title,
+    artwork: props.show.artwork,
+    fromFeed: props.fromFeed,
+    episodes: props.episodes
+  });
+  const { fromFeed, episodes } = feed;
+  const show = { ...props.show, title: feed.title, artwork: feed.artwork };
   const [published, setPublished] = useState(props.published);
   const [preview, setPreview] = useState({ url: props.preview?.url ?? null, version: 0 });
   const [builtTheme, setBuiltTheme] = useState(props.draft.theme);
@@ -196,7 +204,7 @@ export default function Settings(props: SettingsProps) {
   useEffect(() => {
     document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
   }, [page, show.title]);
-  const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
+  const episodeIds = useMemo(() => new Set(episodes.map((e) => e.id)), [episodes]);
 
   // A production build's settings are published once it is ready, so a
   // failed build leaves its changes pending. The server says what is
@@ -271,7 +279,7 @@ export default function Settings(props: SettingsProps) {
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   // Every field, labeled or not (such as the Apple ID behind the site's app banner).
   const unpublished = published ? !sameSettings(published, draft) : false;
-  const problems = useMemo(() => draftProblems(draft, props.episodes), [draft, props.episodes]);
+  const problems = useMemo(() => draftProblems(draft, episodes), [draft, episodes]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
 
@@ -411,7 +419,7 @@ export default function Settings(props: SettingsProps) {
                 showId={show.id}
                 person={person}
                 people={draft.people}
-                episodes={props.episodes}
+                episodes={episodes}
                 update={setDraft}
                 onRemoved={() => open('', '#people')}
               />
@@ -425,7 +433,7 @@ export default function Settings(props: SettingsProps) {
                 key={sponsor.id}
                 showId={show.id}
                 sponsor={sponsor}
-                episodes={props.episodes}
+                episodes={episodes}
                 update={setDraft}
                 onRemoved={() => open('', '#sponsors')}
               />
@@ -440,10 +448,21 @@ export default function Settings(props: SettingsProps) {
           )
         ) : null}
         <div hidden={Boolean(view)}>
-        <ShowSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <ShowSection
+          showId={show.id}
+          title={show.title}
+          draft={draft}
+          episodes={episodes}
+          fromFeed={fromFeed}
+          update={setDraft}
+          onFeed={({ url, title, artwork, fromFeed, episodes }) => {
+            setFeed({ title, artwork, fromFeed, episodes });
+            setDraft((d) => ({ ...d, rssFeed: url }));
+          }}
+        />
         <LookSection showId={show.id} artwork={show.artwork} draft={draft} update={setDraft} />
-        <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
-        <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
+        <ListenSection draft={draft} fromFeed={fromFeed} update={setDraft} />
+        <PeopleSection base={base} people={draft.people} episodes={episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />

@@ -15,6 +15,7 @@ const swatch = (h: number) => schemes.dark(h)['--accent'];
 function useArtworkHues(showId: string, artwork: string | undefined) {
   const [hues, setHues] = useState<number[] | 'unreadable' | null>(artwork ? null : []);
   useEffect(() => {
+    setHues(artwork ? null : []);
     if (!artwork) return;
     let canceled = false;
     const sample = (src: string) =>
@@ -36,7 +37,8 @@ function useArtworkHues(showId: string, artwork: string | undefined) {
         image.src = src;
       });
     sample(artwork)
-      .catch(() => sample(`/api/shows/${showId}/artwork`))
+      // Kept for an hour by its address, so each artwork has its own.
+      .catch(() => sample(`/api/shows/${showId}/artwork?of=${encodeURIComponent(artwork)}`))
       .then((found) => !canceled && setHues(found))
       .catch(() => !canceled && setHues('unreadable'));
     return () => {
