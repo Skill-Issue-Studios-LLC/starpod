@@ -123,6 +123,17 @@ test('an assistant builds a site and the podcaster takes it over', async ({ page
   await expect(page.getByLabel('Tagline')).toHaveValue('Five minutes of silence, weekly.');
 });
 
+test('a claim link opened after the site expired says so', async ({ page, feedUrl }) => {
+  const made = await call(page, 'create_site', { show: feedUrl, slug: `too-late-${Date.now()}`, idempotencyKey: crypto.randomUUID() });
+  expect(made.failed).toBe(false);
+  await expect
+    .poll(async () => ((await (await page.request.delete('/api/dev/unclaimed-sites')).json()) as { expired: string[] }).expired)
+    .toContain(made.out.address.slug);
+  expect((await page.goto(made.out.claimUrl))?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+  await expect(page.getByText('nobody claimed the site within 14 days')).toBeVisible();
+});
+
 test('the REST routes answer an agent the same way, and never from a cookie', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   const stamp = Date.now();
