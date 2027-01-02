@@ -8,6 +8,7 @@
 @media (forced-colors: active) {
   /* The chosen segment, and a toggle that is on. */
   :root .xp-seg label:has(:checked),
+  :root .island-station label:has(:checked),
   .medium-option[aria-checked='true'],
   :root .xp-pick[aria-pressed='true'],
   :root .xp-queue[aria-pressed='true'] {

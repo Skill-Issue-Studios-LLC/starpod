@@ -8,6 +8,7 @@ import { expiresAt } from '../../server/agents';
 import { createdAtOf, deploymentsOf, getShowByClaimToken } from '../../server/db/store';
 import { isHouseAccount } from '../../server/house-account';
 import { refreshDeployment } from '../../server/publish';
+import { cameByDeadLink } from '../../server/sign-in-link';
 
 export const prerender = false;
 
@@ -37,6 +38,7 @@ const goes = made
 const action = `/api/claim/${encodeURIComponent(token)}`;
 // The claim was pressed, but the show was being changed just then.
 const again = signedIn && Astro.url.searchParams.has('again');
+const deadLink = !signedIn && cameByDeadLink(Astro.url);
 const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
 ---
 
@@ -80,6 +82,11 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
             {again && (
               <p class="max-w-xs text-[15px] text-iris sm:text-right" role="alert">
                 That didn’t go through, but your link still works. Press Claim this site again.
+              </p>
+            )}
+            {deadLink && (
+              <p class="max-w-xs text-[15px] text-iris sm:text-right" role="alert">
+                That sign-in link was used or has expired. Press Claim this site to get a new one.
               </p>
             )}
             <p class="text-[14px] text-muted">

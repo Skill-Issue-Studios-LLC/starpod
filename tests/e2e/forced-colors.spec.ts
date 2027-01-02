@@ -78,6 +78,14 @@ test('forced colors show what is chosen, the marks and the seek track', async ({
     await ground(media.locator('[aria-checked="false"]'))
   );
 
+  // The player's home, in its card.
+  await page.keyboard.press('2');
+  const homes = page.locator('.island[data-state="card"] .island-station:visible label');
+  await expect(homes.filter({ has: page.locator(':checked') })).toHaveText('Card');
+  await expect
+    .poll(async () => (await ground(homes.filter({ hasText: 'Card' }))) !== (await ground(homes.filter({ hasText: 'Dock' }))))
+    .toBe(true);
+
   const track = page.locator('.island .scrubber');
   await expect(track).toBeVisible();
   await expect

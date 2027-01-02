@@ -3,6 +3,7 @@ import Deleted from '../../components/Deleted.astro';
 import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { showsOf } from '../../server/db/store';
+import { canGoLive } from '../../server/plan';
 import { SITES_DOMAIN } from '../../server/platform';
 
 export const prerender = false;
@@ -41,7 +42,7 @@ if (shows.length === 1 && !deleted) return Astro.redirect(`/app/${shows[0].slug}
                   {show.slug}.{SITES_DOMAIN}
                 </span>
               </span>
-              <span class="text-[14px] text-muted">{show.published ? 'Live' : 'Not live yet'}</span>
+              <span class="text-[14px] text-muted">{!show.published ? 'Not live yet' : canGoLive(show.plan) ? 'Live' : 'Offline'}</span>
             </a>
           </li>
         ))
