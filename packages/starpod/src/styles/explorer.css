@@ -24,7 +24,6 @@
 }
 
 :root {
-  /* The sticky toolbar sits under the top bar below desktop. */
   --xp-stick: calc(var(--topbar-h) + env(safe-area-inset-top));
   --xp-glass: color-mix(in oklch, var(--media-shade) 78%, transparent);
   --xp-on-glass: var(--on-media);
@@ -41,8 +40,6 @@
     --xp-glow: 60%;
   }
 }
-
-/* ---------- The latest episode ---------- */
 
 .xp-hero {
   /* The pointer over the picture (prop-for-that pointer-local, hoisted
@@ -138,7 +135,6 @@
   contain-intrinsic-size: 12.5px 0.7rem;
 }
 
-/* Each bar takes its own tempo and phase from its place in the row. */
 .xp-onair > span {
   animation: xp-onair 760ms ease-in-out infinite alternate;
   animation-duration: calc(760ms - (sibling-index() - 1) * 110ms);
@@ -196,7 +192,6 @@
   text-align: center;
 }
 
-/* As the archive takes over, the hero recedes with the scroll. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .xp-hero-media {
@@ -239,13 +234,9 @@
   }
 }
 
-/* ---------- The archive ---------- */
-
 .xp {
   container: xp / inline-size;
 }
-
-/* ---------- The toolbar: sticks, and knows when it's stuck ---------- */
 
 /* The bar and its form (sticky, a scroll-state container; a blurred
    ground where scroll state is missing) style themselves in Toolbar.astro. */
@@ -255,7 +246,6 @@
     backdrop-filter: none;
   }
 
-  /* Stuck: the bar becomes chrome over the cards scrolling under it. */
   @container xp-bar scroll-state(stuck: top) {
     .xp-bar-in {
       background-color: color-mix(in oklch, var(--ground) 86%, transparent);
@@ -421,8 +411,6 @@
   }
 }
 
-/* Pills that pick a value: sort, year, people, in progress. (Reset, a
-   plain link-like pill, is styled in its markup.) */
 .xp-pick {
   display: inline-flex;
   flex: none;
@@ -497,8 +485,6 @@
   }
 }
 
-/* The With chip wears the chosen person's face (the shared identity, at
-   20px: a 1px ring, 1px clear). */
 .person-face.xp-pick-face {
   --person-size: 20px;
   --person-ring: color-mix(in oklch, var(--on-ink) 45%, transparent);
@@ -527,7 +513,6 @@
   rotate: 180deg;
 }
 
-/* Chips that come and go (In progress, Reset) arrive in the row's order. */
 .xp-chips > * {
   transition:
     opacity calc(260ms * var(--slomo)) var(--ease-out),
@@ -734,8 +719,6 @@
   }
 }
 
-/* ---------- Menus: anchored popovers that know which way they flipped ---------- */
-
 /* (The menus, their boxes, scrolling lists and titles style themselves in
    Toolbar.astro: 28px corners, 12px in, so the rows round at 16px.) */
 
@@ -771,7 +754,6 @@
   margin-inline-start: -6px;
 }
 
-/* The choice's radio, on the right: a ring that fills when chosen. */
 .xp-radio {
   flex: none;
   width: 20px;
@@ -807,7 +789,6 @@
   background: var(--raised);
 }
 
-/* Opening a menu, its choices arrive one after another, from the tree. */
 .xp-menu:popover-open .xp-option {
   transition:
     background-color var(--quick),
@@ -1060,7 +1041,6 @@
     'art'
     'text';
   align-content: start;
-  /* Text sits 8px under the art and 4px in from its edge. */
   gap: 8px 18px;
   /* Room for focus rings inside the card's paint containment. */
   margin: -6px;
@@ -1143,7 +1123,6 @@
   --xp-hover-grow: 1.12;
 }
 
-/* It grows under the pointer and with keyboard focus anywhere in the card. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .xp:not([data-still]) .xp-card:hover .xp-art {
     --xp-grow: var(--xp-hover-grow);
@@ -1416,7 +1395,6 @@
   }
 }
 
-/* A list row's description. */
 .xp-detail {
   display: none;
   grid-area: detail;
@@ -1506,8 +1484,6 @@
   }
 }
 
-/* ---------- List view: the same parts, in a row ---------- */
-
 .xp-list[data-view='list'] {
   --xp-span: 1;
   --xp-row-text: calc(var(--xp-facts-lh) + 0.3rem + 2 * var(--xp-title-lh));
@@ -1588,7 +1564,6 @@
   align-self: center;
 }
 
-/* A thumb's corners, not a tile's. */
 .xp-list[data-view='list'] .xp-art {
   --r: var(--r-thumb);
   --xp-r: var(--r-thumb);
@@ -1770,5 +1745,3 @@
     opacity: 0;
   }
 }
-
-/* (Nothing matches: its column is in EpisodeList.astro.) */
