@@ -113,7 +113,8 @@ export function seriesJsonLd(
       '@type': 'Organization',
       '@id': publisherId(site),
       name: show.title,
-      url: siteUrl
+      url: siteUrl,
+      ...(show.image ? { logo: show.image } : {})
     },
     // Only what the feed says the show is. `genre` takes the iTunes
     // categories; nothing here guesses a topic the show never claimed.
