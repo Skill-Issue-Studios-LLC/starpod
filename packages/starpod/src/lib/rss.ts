@@ -102,7 +102,8 @@ export async function resolveCollections(config?: StarpodConfig) {
 export interface Show {
   title: string;
   description: string;
-  image: string;
+  /** Its artwork; absent when the feed names none. */
+  image?: string;
   /** The show's artwork at the widths its slots in the shell can need. */
   imageSrcset?: string;
   link: string;
@@ -167,6 +168,25 @@ function pickTranscript(transcripts: Array<{ url: string; type?: string }>) {
   );
 }
 
+// A card or a search result has no room for a link's address after its text.
+const WORDS_ONLY = {
+  selectors: [
+    { selector: 'a', options: { ignoreHref: true } },
+    { selector: 'img', format: 'skip' }
+  ]
+};
+
+/** The words of the first that has any: one may be only an image. */
+function firstWords(...sources: Array<string | undefined>): string {
+  for (const html of sources) {
+    const words = html && htmlToText(html, WORDS_ONLY);
+    if (words) {
+      return words;
+    }
+  }
+  return '';
+}
+
 // An `<itunes:duration>` is seconds or a clock time (`HH:MM:SS` or `MM:SS`).
 function toSeconds(duration: string): number {
   const seconds = duration
@@ -183,7 +203,7 @@ export async function readShow(config?: StarpodConfig): Promise<Show> {
   return {
     title,
     description,
-    image,
+    image: image || undefined,
     link,
     language,
     categories,
@@ -201,7 +221,7 @@ export const getShowInfo = once(async (config?: StarpodConfig) => {
     width: 640,
     widths: [160, 320, 640]
   });
-  showInfo.image = art?.src as string;
+  showInfo.image = art?.src;
   showInfo.imageSrcset = art?.srcset;
   return showInfo;
 });
@@ -295,10 +315,10 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
           itunes_episodeType,
           itunes_image
         }) => {
-          const description =
-            feedDescription || itunes_summary || content_encoded || '';
           // Safe here, once, for every page and file made from it.
-          const episodeContent = sanitizeNotes(content_encoded || description);
+          const episodeContent = sanitizeNotes(
+            content_encoded || feedDescription || itunes_summary || ''
+          );
           const transcript = pickTranscript(podcast_transcript);
           const audioEnclosure =
             enclosures.find((enclosure) =>
@@ -309,7 +329,10 @@ export const getAllEpisodes = once(async (config?: StarpodConfig) => {
             id: guid ?? audioEnclosure.url,
             title,
             content: episodeContent,
-            description: truncate(htmlToText(description), 260),
+            description: truncate(
+              firstWords(feedDescription, itunes_summary, content_encoded),
+              260
+            ),
             duration: itunes_duration,
             episodeImage: itunes_image?.href,
             episodeNumber: episodeNumber({ itunes_episode, itunes_episodeType }),

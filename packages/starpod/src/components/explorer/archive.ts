@@ -24,7 +24,7 @@ export interface ArchiveCard {
   episode: Episode;
   /** Feed order: 0 is the newest. */
   index: number;
-  art: { src: string; srcset?: string };
+  art: { src?: string; srcset?: string };
   people: Array<ArchivePerson>;
   year: string;
 }
@@ -41,7 +41,7 @@ export interface ArchiveChoice {
 const avatarFor = (img: string | null) => faceOf(img, 64);
 
 /** Square artwork at the sizes a card can be shown at, grid tile to list row. */
-async function cardArt(src: string | undefined, fallback: string) {
+async function cardArt(src: string | undefined, fallback: string | undefined) {
   if (!src) {
     return { src: fallback };
   }

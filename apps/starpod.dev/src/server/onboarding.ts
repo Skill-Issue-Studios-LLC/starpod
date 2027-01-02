@@ -12,10 +12,14 @@ import { slugify, slugProblem, SLUG_MAX } from '../lib/slug';
 const recent = new Map<string, { feed: FeedSnapshot; at: number }>();
 const KEEP_MS = 10 * 60_000;
 
-/** The feed at `url`, or linked from the page there, with its Apple Podcasts id: `knownId`, else one found by its title. */
-export async function readNewFeed(account: Account, url: string, knownId?: string): Promise<FeedSnapshot> {
+/**
+ * The feed at `url`, or linked from the page there, with its Apple Podcasts
+ * id: `knownId`, else one found by its title. From a read at most `maxAgeMs`
+ * old: ten minutes, unless told.
+ */
+export async function readNewFeed(account: Account, url: string, knownId?: string, maxAgeMs = KEEP_MS): Promise<FeedSnapshot> {
   const kept = recent.get(`${account.id} ${url}`);
-  if (kept && Date.now() - kept.at < KEEP_MS) {
+  if (kept && Date.now() - kept.at < maxAgeMs) {
     if (knownId) kept.feed = { ...kept.feed, appleId: knownId };
     return kept.feed;
   }
