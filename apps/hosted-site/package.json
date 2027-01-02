@@ -12,7 +12,7 @@
     "astro": "7.4.14",
     "preact": "10.29.2",
     "sharp": "0.35.6",
-    "starpod": "4.0.0",
+    "starpod": "4.1.0",
     "undici": "6.29.2"
   },
   "engines": {

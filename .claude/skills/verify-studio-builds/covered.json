@@ -8,7 +8,7 @@
       "PENDING_MS": "18daae584ad4dbee",
       "LOOKUP_AFTER_MS": "e2f3f78dc1a112b8",
       "rebuildPublished": "70dc821510580e85",
-      "refreshDeployment": "ab504988cd7640f6",
+      "refreshDeployment": "2b2cbdf00c6812f0",
       "refreshBuildingDeployments": "c9fb1362088c58cb",
       "mayServe": "289bd273bbf16264",
       "serving": "c06993eee5eb208e",
@@ -54,7 +54,7 @@
       "findDeployment": "66b386ba3d9cc06b",
       "productionDeployment": "f0a8451438e75ba8",
       "takeOffline": "15675e57b052af3d",
-      "deploymentStatus": "bd717b80acb7e1f6"
+      "deploymentStatus": "8de0415a805131df"
     },
     "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
       "GET": "4a039c5babadea65"

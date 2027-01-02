@@ -2,8 +2,8 @@ import type { Plan } from './model';
 
 /** `at`: when Polar had last changed the copy of the subscription that says so, in ms. */
 export type PlanEvent =
-  /** Paid: a new subscription, or a late payment that went through. */
-  | { type: 'subscribed'; subscriptionId: string; at: number }
+  /** A new subscription, paid or on its free trial, or a late payment that went through. */
+  | { type: 'subscribed'; subscriptionId: string; at: number; /** On a free trial, when it ends, in ms. */ freeUntil?: number }
   | { type: 'payment_failed'; subscriptionId: string; at: number }
   /** Not billed and without access until the same subscription is resumed, which is `subscribed` again. */
   | { type: 'paused'; subscriptionId: string; at: number }
@@ -54,9 +54,11 @@ export function nextPlan(plan: Plan, event: PlanEvent): Plan {
   const seen = { ...others, [subscriptionId]: event.at };
   switch (event.type) {
     case 'subscribed':
-      return { state: 'active', subscriptionId, ...history(plan, ended, seen) };
+      return { state: 'active', subscriptionId, freeUntil: event.freeUntil, ...history(plan, ended, seen) };
     case 'payment_failed':
-      return plan.state === 'active' && plan.subscriptionId === subscriptionId ? { ...plan, state: 'past_due', seen } : plan;
+      return plan.state === 'active' && plan.subscriptionId === subscriptionId
+        ? { state: 'past_due', subscriptionId, ...history(plan, ended, seen) }
+        : plan;
     case 'paused':
       if (plan.state !== 'trial' && plan.state !== 'canceled' && plan.subscriptionId !== subscriptionId) return { ...plan, seen };
       return { state: 'paused', subscriptionId, ...history(plan, ended, seen) };

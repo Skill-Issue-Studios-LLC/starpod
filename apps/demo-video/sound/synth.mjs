@@ -4,7 +4,6 @@ import { Buffer } from 'node:buffer';
 export const RATE = 48_000;
 const TAU = Math.PI * 2;
 
-/** A stereo buffer that sounds are added to. */
 export class Track {
   constructor(seconds) {
     this.length = Math.ceil(seconds * RATE);

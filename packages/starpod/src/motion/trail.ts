@@ -20,7 +20,6 @@ const COAST = 220;
 export const coast = (at: number, velocity: number) =>
   at + (velocity * COAST) / 1000;
 
-/** Follow a pointer from its press. */
 export function trail(press: Sample) {
   const samples = [press];
   return {

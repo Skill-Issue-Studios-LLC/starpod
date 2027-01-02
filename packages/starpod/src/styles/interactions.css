@@ -139,7 +139,6 @@
   color: var(--on-glow);
 }
 
-/* The round play buttons also swell a little, as the original did. */
 :is(.dock-play, [data-episode-row][data-current] .row-play):is(:focus-visible, [data-flash]) {
   scale: 1.08;
 }

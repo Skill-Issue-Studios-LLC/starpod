@@ -3,7 +3,7 @@
 Goal: a podcaster signs in with an email link, types their show's name (or
 pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
-domain they own. Standard is $19 a month and includes no domain: shows buy
+domain they own. Standard is $19 a month, free for an owner's first 14 days, and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
 
 ## Shape
@@ -82,7 +82,7 @@ type Plan =                                      // checkout?: the last one open
                                                  // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
-  | { state: 'active'; subscriptionId; ended? }
+  | { state: 'active'; subscriptionId; ended?; freeUntil? }  // freeUntil: when Polar's free trial ends, or ended
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
   | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
@@ -128,7 +128,9 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   can't keep out a show that has proved the name is its own, unless Vercel
   already has the name for the holder. A connect that stops or fails partway
   leaves the name `attaching`, and the next check finishes the job, with no
-  TXT record needed if the show's project has the name by then. A domain that has not verified a week after it
+  TXT record needed if the show's project has the name by then. An open settings
+  page checks a waiting domain every 10 seconds, and the hourly pass checks one
+  that Vercel has, so it goes live with no page open. A domain that has not verified a week after it
   was connected (`UNVERIFIED_MS`) is released by that hourly pass, so
   nobody holds a name they can't point here. A lapsed site's pending domain isn't verified
   until the plan may go live again, but a `kept` one (live before, and its
@@ -158,11 +160,22 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  An owner who has not had Standard gets 14 days free (`freeDaysFor`,
+  `FREE_DAYS`): checkout takes a card, and Polar charges it when they end.
+  That is Polar's trial, `trialing` there and `active` here, and not the plan
+  state `trial`, which is a show that has not subscribed. It is set on each
+  checkout, not on the product. Polar's "Prevent trial abuse" must be on too:
+  only Polar can tell that an email or card had a trial under another account,
+  or for a deleted show once its row is gone. A trial starts with `subscription.created` and no
+  other event, so the webhook endpoint must send that one; nothing tells us
+  that it was paid for when it ended, and nothing needs to. If that payment
+  fails, the site stays live while Polar retries, as at any renewal.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
-  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
-  every 15 minutes, so a page left open may take a payment for up to that much
-  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  failed, or its 24 hours are up. If its free trial is no longer the one the
+  owner gets, Publish changes it at Polar first (`setFreeDays`). (Polar
+  expires checkouts in a job that runs every 15 minutes, so a page left open
+  may take a payment for up to that much longer.) Polar can't list checkouts by metadata, and its lookup may not have
   a new one yet, so Studio remembers it. For a paid
   one, Publish reads the subscription it sold from Polar (`boughtWith`) and
   handles it as its event. That is the subscription whose `checkout_id` is the
@@ -599,7 +612,7 @@ site on the right (desktop and phone):
 
 | Section | Fields | Beyond the competitors |
 | --- | --- | --- |
-| Show | blurb, description | filled from the feed; "from your feed" with reset |
+| Show | blurb, description, feed address | filled from the feed; "from your feed" with reset; a new address is read and shown before it is used, for a show that changes podcast hosts |
 | Look | accent, light/dark/system | swatches sampled from the artwork; applied to the preview instantly; contrast checked |
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |

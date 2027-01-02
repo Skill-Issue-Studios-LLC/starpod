@@ -55,7 +55,8 @@ export interface Hosting {
    * host has it: for a submission whose answer was lost.
    */
   findDeployment(projectId: string, ref: string, since: number): Promise<{ id: string } | null>;
-  deploymentStatus(id: string): Promise<DeploymentStatus>;
+  /** How the build is doing; null when the host has no such build (any more, or yet). */
+  deploymentStatus(id: string): Promise<DeploymentStatus | null>;
   /**
    * Production's target deployment and where it stands: still building,
    * ready, or failed (errored or canceled); null when the project has none.
@@ -120,7 +121,11 @@ export interface Billing {
     email: string;
     successUrl: string;
     cancelUrl: string;
-  }): Promise<Omit<Checkout, 'ownerId'>>;
+    /** Days free before the first payment. Polar asks for the card at once. */
+    freeDays?: number;
+  }): Promise<Omit<Checkout, 'ownerId' | 'freeDays'>>;
+  /** Changes the free trial an open checkout offers, or takes it away. False if the checkout is being paid, or is over. */
+  setFreeDays(checkout: Checkout, freeDays: number | undefined): Promise<boolean>;
   checkoutState(checkout: Checkout): Promise<CheckoutState>;
   /** The subscription this checkout sold for the show, as an event read now; null while there is none. */
   boughtWith(showId: string, checkout: Checkout): Promise<BillingEvent | null>;

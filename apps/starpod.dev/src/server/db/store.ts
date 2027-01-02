@@ -102,6 +102,15 @@ export async function showsOf(ownerId: string): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+/** Whether one of the owner's shows has had Standard, deleted ones included while they still have a row. */
+export async function hasHadStandard(ownerId: string): Promise<boolean> {
+  const row = await db.query.show.findFirst({
+    columns: { id: true },
+    where: and(eq(t.show.ownerId, ownerId), ne(t.show.planState, 'trial'))
+  });
+  return row !== undefined;
+}
+
 /**
  * The shows in the rows the hourly pass walks, without any it can't read, such
  * as one that a later version of Studio saved: that one is logged, and the
@@ -164,13 +173,31 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
 }
 
 /**
+ * Takes another feed's title, artwork and the rest, and its address in the
+ * draft, if `ownerId` still owns the show, and says whether it did. The fingerprint stays: it is of the
+ * feed the site was built from, until a Publish builds it from another.
+ */
+export async function moveFeed(id: string, ownerId: string, feed: FeedSnapshot): Promise<boolean> {
+  const result = await db
+    .update(t.show)
+    .set({
+      feed: sql`json_set(${JSON.stringify(feed)}, '$.fingerprint', json_extract(${t.show.feed}, '$.fingerprint'))`,
+      draft: sql`json_set(${t.show.draft}, '$.rssFeed', ${feed.url})`
+    })
+    .where(and(presentShow(id), eq(t.show.ownerId, ownerId)));
+  return result.rowsAffected > 0;
+}
+
+/**
  * Replaces the draft, if `ownerId` still owns the show, and says whether it
  * did: an autosave the former owner sent before a claim can't land after it.
+ * The feed address stays: only moveFeed changes it, with the title and artwork
+ * that go with it, so a page that hasn't heard of a move can't undo half of it.
  */
 export async function saveDraft(id: string, ownerId: string, draft: ShowSettings): Promise<boolean> {
   const result = await db
     .update(t.show)
-    .set({ draft })
+    .set({ draft: sql`json_set(${JSON.stringify(draft)}, '$.rssFeed', ${t.show.draft} -> '$.rssFeed')` })
     .where(and(presentShow(id), eq(t.show.ownerId, ownerId)));
   return result.rowsAffected > 0;
 }
