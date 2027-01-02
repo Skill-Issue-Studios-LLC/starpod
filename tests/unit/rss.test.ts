@@ -368,6 +368,21 @@ describe('the feed', () => {
       expect(episodes[1].description).toBe('Una from The CSS Podcast & Chuck.');
     });
 
+    it('describes an episode by its summary when its description is only an image', async () => {
+      const image = '<a href="https://a.example"><img alt="Listen" src="https://a.example/q.png"></a>';
+      const episodes = await episodesOf(
+        item('image', (xml) =>
+          xml.replace(
+            '<description>Notes</description>',
+            `<description><![CDATA[${image}]]></description><itunes:summary>Summary notes</itunes:summary>`
+          )
+        )
+      );
+
+      expect(episodes[1].description).toBe('Summary notes');
+      expect(episodes[1].content).toContain('q.png');
+    });
+
     it('keeps an item whose pubDate does not parse', async () => {
       const episodes = await episodesOf(
         item('undated', (xml) =>
