@@ -179,7 +179,6 @@ export function startExplorer() {
   };
   addEventListener('pointermove', moved, { signal, passive: true });
 
-  // Everyone on the show, from the With menu: a search finds them by name.
   const everyone = new Map<string, string>();
   for (const option of form.querySelectorAll('#xp-people .xp-option')) {
     const id = option.querySelector('input')!.value;
@@ -254,7 +253,6 @@ export function startExplorer() {
   // The page arrives newest first.
   let order = cards;
   let sorted: ExplorerState['sort'] = 'newest';
-  // The stage's width, as last measured.
   let width = '';
   /** The explorer's own width, unrounded: its container queries read it. */
   let rootWidth = 0;
@@ -265,8 +263,6 @@ export function startExplorer() {
   let fromView = 'grid';
   let stageAt: DOMRect | null = null;
   let scale = 1;
-
-  /* ---------- What is on screen ---------- */
 
   const near = new Set<Card>();
   const watcher = new IntersectionObserver(
@@ -293,7 +289,6 @@ export function startExplorer() {
     return bar.getBoundingClientRect().bottom - cut;
   }
 
-  /** Shown cards whose box is in the viewport now, found by bisection. */
   function onScreen() {
     const shown = order.filter(
       (card) => !card.li.hidden && card.li.parentElement === list
@@ -530,7 +525,6 @@ export function startExplorer() {
     lay(below, null, shown.slice(to).filter(parks));
   }
 
-  /** Move the window to the viewport, if it is getting near an edge. */
   function follow(force = false) {
     if (!windowed || !metrics()) {
       return;
@@ -545,7 +539,6 @@ export function startExplorer() {
     partition(top - reach, bottom + reach, kept());
   }
 
-  /** Cards the window keeps wherever they fall. */
   function kept() {
     const keep = new Set<Card>([...flying.keys()].map((li) => cardOf.get(li)!));
     // The focused card, and the card named for a view transition (coming
@@ -675,8 +668,6 @@ export function startExplorer() {
     }, after);
   }
 
-  /* ---------- Motion ---------- */
-
   const flying = new Map<HTMLElement, number>();
   // Frames and timers still to come when the page swaps out.
   const frames = new Set<number>();
@@ -749,7 +740,6 @@ export function startExplorer() {
     }).onfinish = () => layer.remove();
   }
 
-  /** Text that lands somewhere new fades in there (opacity only). */
   function fadeIn(el: HTMLElement, delay: number, s: number) {
     refitting.get(el)?.cancel();
     refitting.set(
@@ -1097,7 +1087,6 @@ export function startExplorer() {
         if (scroll !== undefined) {
           window.scrollTo({ top: scroll, behavior: 'instant' });
         } else if (held) {
-          // Hold the reader's place.
           window.scrollBy({
             top: held.card.li.getBoundingClientRect().top - held.y,
             behavior: 'instant'
@@ -1123,7 +1112,6 @@ export function startExplorer() {
           });
         }
       },
-      // The cascade runs in the order the cards are shown.
       { order: (a, b) => rank(a) - rank(b) }
     );
     mine = false;
@@ -1176,8 +1164,6 @@ export function startExplorer() {
       nextFrame(rise);
     }
   }
-
-  /* ---------- State ---------- */
 
   function render(next: ExplorerState) {
     const shown = cards.filter((card) => matches(card.entry, next));
@@ -1236,7 +1222,6 @@ export function startExplorer() {
     ofTotal.hidden = !isFiltered(next);
   }
 
-  /** Make the controls say what the state is (after a URL load or a back). */
   function syncControls(next: ExplorerState) {
     if (search.value.trim() !== next.q) {
       search.value = next.q;
@@ -1274,7 +1259,6 @@ export function startExplorer() {
             unset.hidden = !next[name];
           }
         }
-        // The With chip shows the chosen person's face.
         if (name === 'guest') {
           const face = form.querySelector<HTMLElement>('[data-xp-face]');
           const photo =
@@ -1557,8 +1541,6 @@ export function startExplorer() {
   sizes.observe(bar);
   sizes.observe(heading);
 
-  /* ---------- Controls ---------- */
-
   form.addEventListener(
     'input',
     (event) => {
@@ -1705,7 +1687,6 @@ export function startExplorer() {
     { signal }
   );
 
-  // While the page scrolls the window follows.
   addEventListener('scroll', followSoon, { passive: true, signal });
   // A card's controls carry a scroll margin that clears the sticky toolbar
   // and the dock (explorer.css). Chromium honors it when focus scrolls a

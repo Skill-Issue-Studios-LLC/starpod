@@ -4,7 +4,6 @@ import starpod from 'starpod';
 
 import starpodConfig from './starpod.config';
 
-// https://astro.build/config
 export default defineConfig({
   output: 'static',
   adapter: vercel({

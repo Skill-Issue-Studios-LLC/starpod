@@ -40,7 +40,6 @@ export interface ArchiveChoice {
 
 const avatarFor = (img: string | null) => faceOf(img, 64);
 
-/** Square artwork at the sizes a card can be shown at, grid tile to list row. */
 async function cardArt(src: string | undefined, fallback: string | undefined) {
   if (!src) {
     return { src: fallback };
