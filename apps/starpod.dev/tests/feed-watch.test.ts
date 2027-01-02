@@ -464,6 +464,23 @@ test('no show is always the last to have its feed read', async () => {
   expect(first.size).toBe(6);
 });
 
+test('a pass that runs out of time ends, and the next ones go on from where it got to', async () => {
+  for (let i = 0; i < 90; i++) {
+    const { host } = await published(`slow${i}`);
+    // Each host takes the whole 15 seconds, four at a time.
+    host.whileRead = async () => void vi.setSystemTime(Date.now() + 15_000 / 4);
+  }
+  const seen = new Set<string>();
+  for (let pass = 0; pass < 4; pass++) {
+    vi.setSystemTime(Math.floor(Date.now() / HOUR) * HOUR);
+    reads.length = 0;
+    await hourly();
+    expect(reads.length).toBeLessThan(65);
+    for (const { url } of reads) seen.add(url);
+  }
+  expect(seen.size).toBe(90);
+});
+
 test('a paused show’s feed isn’t read, and an edit made meanwhile is built after it resumes', async () => {
   const { host, plan } = await published('paused');
   await plan({ state: 'paused', subscriptionId: 'sub_1' });

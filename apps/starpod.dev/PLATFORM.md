@@ -289,8 +289,10 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   ends the check. A feed whose address redirects is read in full every time. A
   transcript or picture replaced at the same address goes unnoticed. Takedowns
   come first in the pass. Then the feeds and the domains are checked side by
-  side, so neither can use up the other's time, and each hour starts from
-  another feed, so slow ones don't keep the same shows waiting. A site that needs a second
+  side, so neither can use up the other's time. No feed is begun after 220
+  seconds, so the pass ends and answers. Each hour starts from another feed: with
+  more than 24, as many further on as a pass gets through at worst, so slow
+  ones don't keep the same shows waiting. A site that needs a second
   read, such as one that was offline, goes ahead of the feeds still waiting. A show
   published while its feed is read is left to the next pass.
 - **Visit counts.** A site whose `analytics` is on loads Vercel's counting

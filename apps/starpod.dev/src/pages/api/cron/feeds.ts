@@ -13,6 +13,10 @@ export const prerender = false;
 
 /** Feeds read at once: each may be 25 MB, in memory until it is parsed. Its episodes are a small part of that. */
 const FEEDS_AT_ONCE = 4;
+/** No feed is begun later than this into the pass, so that it ends, and answers, within the function's 300 seconds. */
+const LAST_FEED_MS = 220_000;
+/** Feeds a pass gets through even if each takes its whole 15 seconds, and what comes before them two minutes. */
+const FEEDS_A_PASS = 24;
 
 /**
  * Hourly (vercel.json): finishDeletions removes what is left of shows their
@@ -32,6 +36,7 @@ export const GET: APIRoute = async ({ request }) => {
   if (secret ? request.headers.get('authorization') !== `Bearer ${secret}` : !import.meta.env.DEV) {
     return new Response('Unauthorized', { status: 401 });
   }
+  const begun = Date.now();
   // Before the feeds, which can take the rest of the function's time, and side
   // by side: each takes about a minute at most. One show or site that won't go
   // is logged, and the rest still get their turn.
@@ -67,7 +72,9 @@ export const GET: APIRoute = async ({ request }) => {
     startingElsewhere(published.filter((show) => canGoLive(show.plan))).map(async (show) => {
       // The feed the site was published from, which Publish may have changed.
       const url = show.published?.rssFeed ?? show.feed.url;
-      const { read, episodes } = await inTurn(() => checkFeed(url, show.feed));
+      const checked = await inTurn(async () => (Date.now() - begun < LAST_FEED_MS ? checkFeed(url, show.feed) : null));
+      if (!checked) return { slug: show.slug, waiting: true };
+      const { read, episodes } = checked;
       // The version checked is the version built. Only a site rebuilt for
       // another reason than its feed needs a read of its own, ahead of the
       // feeds not looked at yet: it may be offline.
@@ -104,9 +111,14 @@ export const GET: APIRoute = async ({ request }) => {
   });
 };
 
-/** The shows from another one on each hour, so feeds that use up a pass's time don't keep the same ones waiting. */
+/**
+ * The shows from another one on each hour, so feeds that use up a pass's time
+ * don't keep the same ones waiting. More than a pass is sure to get through
+ * start where the last one surely got to.
+ */
 function startingElsewhere(shows: Show[]): Show[] {
-  const first = Math.floor(Date.now() / 3_600_000) % (shows.length || 1);
+  const step = shows.length > FEEDS_A_PASS ? FEEDS_A_PASS : 1;
+  const first = (Math.floor(Date.now() / 3_600_000) * step) % (shows.length || 1);
   return [...shows.slice(first), ...shows.slice(0, first)];
 }
 
