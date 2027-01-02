@@ -37,11 +37,12 @@ const wordsOf = (...pieces: Array<string>) =>
 const words = wordsOf('&', '&amp;', '<', '>', '<b>', '"', "'", ']', ']]', '007', '3.10', 'true', '__proto__');
 
 /** Endless answers to "which way is this one written?". */
-const choices = fc.array(fc.nat(11), { minLength: 30, maxLength: 120 }).map((answers) => {
+const choices = fc.array(fc.nat(11), { minLength: 30, maxLength: 120 });
+/** Gives them from the first. Made anew in each run, or a run would depend on those before it. */
+const chooser = (answers: Array<number>) => {
   let asked = 0;
   return <T>(...ways: Array<T>): T => ways[answers[asked++ % answers.length]! % ways.length]!;
-});
-type Choose = typeof choices extends fc.Arbitrary<infer T> ? T : never;
+};
 
 const entities = (text: string) =>
   [...text].map((character) => `&#x${character.codePointAt(0)!.toString(16)};`).join('');
@@ -58,7 +59,8 @@ it('reads a feed the same however it is spelled', () =>
       }),
       choices
     ],
-    (show, choose: Choose) => {
+    (show, answers: Array<number>) => {
+      const choose = chooser(answers);
       const gap = () => choose('', '\n  ', '\r\n', '<!-- <item> -->');
       const text = (name: string, value: string) => {
         const written = choose(
@@ -102,7 +104,8 @@ it('reads the same cues from WebVTT and SRT, however they are spelled', () =>
       fc.boolean(),
       choices
     ],
-    (cues, srt: boolean, choose: Choose) => {
+    (cues, srt: boolean, answers: Array<number>) => {
+      const choose = chooser(answers);
       const end = choose('\n', '\r\n');
       const clock = (ms: number) => {
         const [hours, minutes, seconds] = [ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60].map((part) =>
@@ -136,8 +139,9 @@ it('finds the chapters in show notes, however the list is written', () =>
       fc.array(wordsOf('&', '<', "'", '(', ')', '!', '#', '3').map((title) => `T${title}`), { minLength: 7, maxLength: 7 }),
       choices
     ],
-    (later: Array<number>, titles: Array<string>, choose: Choose) => {
-      const starts = [0, ...later.sort((a, b) => a - b)];
+    (later: Array<number>, titles: Array<string>, answers: Array<number>) => {
+      const choose = chooser(answers);
+      const starts = [0, ...later.toSorted((a, b) => a - b)];
       const chapters = starts.map((start, i) => ({ start, title: titles[i]! }));
       const around = choose(
         (time: string) => `${time} `,

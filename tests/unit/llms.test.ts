@@ -250,6 +250,14 @@ describe('LLM Utilities', () => {
       expect(htmlToMarkdown('<p>Use `foo![0]` here</p>')).toBe('Use `foo![0]` here');
     });
 
+    it.each(['\uE000', '\0', '&#0;'])('keeps its own mark for a link out of text that holds %j', (odd) => {
+      const kept = odd === '\uE000' ? odd : odd === '&#0;' ? '\uFFFD' : '';
+      expect(htmlToMarkdown(`<p>x${odd}[0] and y!${odd}[1]</p>`)).toBe(`x${kept}[0] and y!${kept}[1]`);
+      expect(htmlToMarkdown(`<a href="https://example.com/?q=${odd}[0]">Here</a>`)).toBe(
+        `[Here](https://example.com/?q=${kept}[0])`
+      );
+    });
+
     it('removes images', () => {
       const html = '<img src="test.jpg" alt="Test"> Text content';
       const result = htmlToMarkdown(html);

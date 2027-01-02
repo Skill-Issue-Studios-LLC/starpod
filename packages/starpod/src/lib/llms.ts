@@ -91,8 +91,11 @@ const linkTarget = (href: string) => {
  */
 const linkText = (text: string) => text.replace(/[\\[\]`<]|&(?=#?\w+;)/g, '\\$&');
 
-/** Opens each link `markdownLink` writes, until it is known what comes before it. */
-const LINK_START = '\uE000[';
+/**
+ * Opens each link `markdownLink` writes, until it is known what comes before
+ * it. No text holds a NUL: XML can't, and HTML reads `&#0;` as another character.
+ */
+const LINK_START = '\0[';
 
 /**
  * An `<a>` as a markdown link, so a reader of the markdown can follow it.
@@ -121,7 +124,7 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
 };
 
 export function htmlToMarkdown(html: string): string {
-  return htmlToText(html, {
+  return htmlToText(html.replaceAll('\0', ''), {
     wordwrap: false,
     preserveNewlines: true,
     formatters: { markdownLink },
@@ -132,7 +135,7 @@ export function htmlToMarkdown(html: string): string {
   })
     // An exclamation mark right before a link would make it an image. One
     // that is escaped already has an odd number of backslashes before it.
-    .replace(/(?<!\\)((?:\\\\)*)!(?=\uE000\[)/g, '$1\\!')
+    .replace(/(?<!\\)((?:\\\\)*)!(?=\0\[)/g, '$1\\!')
     .replaceAll(LINK_START, '[');
 }
 

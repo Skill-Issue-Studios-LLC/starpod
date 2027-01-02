@@ -45,6 +45,11 @@ describe('findNotesChapters', () => {
     expect(titles(notes)).toEqual(['One', 'Two', 'Three']);
   });
 
+  test.each([':', ' -', ' – |'])('finds none in times with only "%s" after them', (mark) => {
+    const notes = ['00:00', '10:00', '40:00'].map((time) => time + mark).join('\n');
+    expect(findNotesChapters(notes, HOUR)).toEqual({ chapters: [], notes });
+  });
+
   test.each([
     ['fewer than three', list('00:00 One', '40:00 Two')],
     [
