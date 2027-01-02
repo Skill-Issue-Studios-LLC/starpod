@@ -2,6 +2,37 @@
 
 ## Release (2027-01-02)
 
+* starpod 4.2.0 (minor)
+
+#### :rocket: Enhancement
+* `starpod`
+  * [#333](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/333) feat(starpod.dev): show owners who visits their site ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* Other
+  * [#327](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/327) feat(starpod.dev): tell an owner whose feed can't be read for a day ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#374](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/374) feat(starpod.dev): a 14-day free trial when a first show goes live ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :bug: Bug Fix
+* `starpod`
+  * [#370](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/370) fix(starpod): keep odd links and chapter lists, and test with random text ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#352](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/352) fix(starpod): read HTML transcripts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#376](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/376) fix(starpod): let a new site with a database install ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* Other
+  * [#384](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/384) ci: split Starpod Studio's tests into three jobs ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#373](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/373) chore(starpod.dev): move to Polar's API version 2027-01 ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#382](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/382) chore(starpod.dev): build customer sites with the latest release ([@github-actions[bot]](https://github.com/apps/github-actions))
+  * [#380](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/380) chore: delete starter and repeated comments in config and scripts ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `starpod`
+  * [#378](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/378) chore(starpod): delete comments that repeat the components ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+  * [#379](https://github.com/Skill-Issue-Studios-LLC/starpod/pull/379) chore(starpod): delete comments that repeat the lib code ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 2
+- GitHub Actions [Bot] ([@github-actions](https://github.com/apps/github-actions))
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+## Release (2027-01-02)
+
 * starpod 4.1.0 (minor)
 
 #### :rocket: Enhancement
