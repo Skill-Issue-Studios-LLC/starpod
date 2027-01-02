@@ -179,10 +179,7 @@ click(39.9, 0.35);
 click(41.5, 0.35);
 chime(55.6, [72, 79, 84, 88], 0.1);
 
-// ---- The hosts
-
 const EPISODE = 'https://episode.flightcast.com/hls/v/01M7DY5A0MWAVSF36MT2CA45MT.m3u8';
-/** Plays the episode from `cue` to `end` at `at`, as the picture does. */
 function speak(at, cue, end) {
   const file = here(`../public/captures/voice-${cue}-${end}.raw`);
   if (!existsSync(file)) {
