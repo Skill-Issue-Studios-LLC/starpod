@@ -49,7 +49,6 @@ const LIFT = 400;
 /** How far (px) a press strays before it is no longer a tap: by mouse, and by finger. */
 const STRAY = { mouse: 5, finger: 10 };
 
-/** Episodes the board has met, by id. */
 const known = new Map<string, PlayableEpisode>();
 /** The shelf's own order: more episodes, the ones played most recently last. */
 let shelf: Array<string> = [];
@@ -147,7 +146,6 @@ export function mountBoard(host: HTMLElement): Board {
   const say = (message: string) => (live.textContent = message);
   const open = () => islandAt.value === 'card';
 
-  /** The ring: which episode fills which slot, in slot order. */
   function ring() {
     const now = currentEpisode.value;
     const next = queue.value.slice(0, MAX_NEXT);
@@ -323,7 +321,6 @@ export function mountBoard(host: HTMLElement): Board {
       tile.classList.toggle('is-now', place.name === '--slot-now');
       tile.toggleAttribute('data-queued', place.name.startsWith('--slot-q'));
       tile.hidden = false;
-      // Its number first, as on the cover.
       const label = [shortEpisodeLabel(episode.episodeNumber), episode.title].filter(Boolean).join(' ');
       set(hit(tile), 'aria-label', `${label}: ${place.label}`);
     }
@@ -352,7 +349,6 @@ export function mountBoard(host: HTMLElement): Board {
     });
   }
 
-  /** The one cover in the tab order, with its remove control when it has one. */
   function rove(tile: HTMLElement, active: boolean) {
     // The attribute, not the tabIndex property: reading that asks whether the
     // button can take focus, which brings style up to date mid-update.
@@ -371,7 +367,6 @@ export function mountBoard(host: HTMLElement): Board {
       .filter((tile) => !tile.hidden && !tile.classList.contains('is-now'))
       .sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
 
-  /** Change the state and fly every cover that moved, in slot order. */
   function commit(change: () => void, opts: { stagger?: number; force?: (el: HTMLElement) => boolean } = {}) {
     committing = true;
     const shelfBefore = shelf;
@@ -406,16 +401,12 @@ export function mountBoard(host: HTMLElement): Board {
     }
   }
 
-  // ---------- what each gesture means ----------
-
   const kindOf = (name: string) =>
     name === '--slot-now' ? 'now' : name.startsWith('--slot-s') ? 'shelf' : 'next';
   const indexOf = (name: string) => Number(name.replace(/\D+/g, '')) || 0;
 
-  /** The one that plays when the current one leaves now: Up next first, then the shelf. */
   const successor = () => queue.value[0] ?? known.get(ring().rest[0] ?? '');
 
-  /** Tap: a shelf cover plays next; a queued one plays now. */
   function tap(tile: HTMLElement) {
     const episode = known.get(tile.dataset.id!);
     const kind = kindOf(tile.dataset.slot ?? '');
@@ -490,7 +481,6 @@ export function mountBoard(host: HTMLElement): Board {
     say(`${episode.title} moved.`);
   }
 
-  /** Take one out of Up next (its cover's remove, or its row's on phones). */
   function remove(id: string | undefined) {
     const episode = known.get(id ?? '');
     if (episode) {
@@ -506,8 +496,6 @@ export function mountBoard(host: HTMLElement): Board {
     }
   });
 
-  // ---------- pointer: tap, or drag onto any slot ----------
-
   let drag: {
     tile: HTMLElement;
     pointerId: number;
@@ -517,7 +505,6 @@ export function mountBoard(host: HTMLElement): Board {
     trail: Trail;
     moved: boolean;
     over: HTMLElement | null;
-    /** A finger's: its wait to lift the cover. */
     lifting?: number;
   } | null = null;
 
@@ -529,13 +516,11 @@ export function mountBoard(host: HTMLElement): Board {
   const slotAt = (x: number, y: number) =>
     rects?.find(({ r }) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)?.slot ?? null;
 
-  /** A cover back in its slot, nothing held. */
   function settle(tile: HTMLElement) {
     face(tile).style.transition = '';
     nudge(face(tile), { tx: 0, ty: 0, sx: 1, sy: 1 });
   }
 
-  /** Nothing held any more: the drag's marks and listeners go. */
   function release() {
     if (!drag) {
       return null;
@@ -551,7 +536,6 @@ export function mountBoard(host: HTMLElement): Board {
     return tile;
   }
 
-  /** End a drag without dropping (the card closed under it): the cover goes home. */
   function letGo() {
     const tile = release();
     if (tile) {
@@ -573,7 +557,6 @@ export function mountBoard(host: HTMLElement): Board {
 
   function wire(tile: HTMLElement) {
     tile.addEventListener('pointerdown', (event) => {
-      // One cover at a time, held by one pointer.
       if (drag || event.button || (event.target as Element).closest('.tile-remove')) {
         return;
       }
@@ -681,8 +664,6 @@ export function mountBoard(host: HTMLElement): Board {
     tile.addEventListener('focusin', () => (focusId = tile.dataset.id));
     hit(tile).addEventListener('keydown', (event) => key(tile, event));
   }
-
-  // ---------- keys: the drag's equivalents ----------
 
   function key(tile: HTMLElement, event: KeyboardEvent) {
     const list = ordered();

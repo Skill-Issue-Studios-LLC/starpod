@@ -70,7 +70,6 @@ function wordsOf(el: HTMLElement, range: Range): string {
 
 const letters = (text: string) => text.replace(/\s/g, '').length;
 
-/** The part of `range` inside `el`. */
 function within(range: Range, el: HTMLElement): Range {
   const part = document.createRange();
   part.selectNodeContents(el);
@@ -199,7 +198,6 @@ export function quotedLines(lines: Array<Line>, { start, end }: Moment): Array<L
       );
 }
 
-/** The place in `el` that has `count` letters before it. */
 function letterAt(el: HTMLElement, count: number): [Node, number] {
   const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let left = count;

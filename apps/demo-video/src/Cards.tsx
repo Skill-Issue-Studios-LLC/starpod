@@ -7,7 +7,6 @@ import { clips } from './clips';
 import { C, Dark, Star, TITLE, useFonts, WORDMARK } from './look';
 import { SITE } from './site';
 
-/** One moment of a recording. */
 type Moment = { clip: keyof typeof clips; at: number };
 export type CardProps = {
   /** Two short lines. The second takes the color. */
@@ -17,7 +16,6 @@ export type CardProps = {
 
 const PAGE = { width: 1440, height: 900 };
 
-/** A whole page, `width` wide, as a window with light behind it. */
 function Page({ width, children }: { width: number; children: ReactNode }) {
   const unit = width / PAGE.width;
   return (

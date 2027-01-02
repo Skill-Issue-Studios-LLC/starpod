@@ -174,14 +174,19 @@ export async function updateShow(id: string, change: ShowChange): Promise<void> 
 
 /**
  * Takes another feed's title, artwork and the rest, and its address in the
- * draft, if `ownerId` still owns the show, and says whether it did. The fingerprint stays: it is of the
- * feed the site was built from, until a Publish builds it from another.
+ * draft, if `ownerId` still owns the show, and says whether it did. The
+ * fingerprint stays, and so does what feed-down.ts noted: they are of the feed
+ * the site was built from, until a Publish builds it from another.
  */
 export async function moveFeed(id: string, ownerId: string, feed: FeedSnapshot): Promise<boolean> {
   const result = await db
     .update(t.show)
     .set({
-      feed: sql`json_set(${JSON.stringify(feed)}, '$.fingerprint', json_extract(${t.show.feed}, '$.fingerprint'))`,
+      // A patch leaves out what is null, so a show with nothing noted gets no empty fields.
+      feed: sql`json_patch(${JSON.stringify(feed)}, json_object(
+        'fingerprint', json_extract(${t.show.feed}, '$.fingerprint'),
+        'down', json_extract(${t.show.feed}, '$.down'),
+        'downTold', json_extract(${t.show.feed}, '$.downTold')))`,
       draft: sql`json_set(${t.show.draft}, '$.rssFeed', ${feed.url})`
     })
     .where(and(presentShow(id), eq(t.show.ownerId, ownerId)));
@@ -771,6 +776,38 @@ export async function saveTold(showId: string, build: number, told: NonNullable<
     .update(t.show)
     .set({ publication: sql`json_set(${t.show.publication}, '$.told', ${told})` })
     .where(and(presentShow(showId), sql`json_extract(${t.show.publication}, '$.build') = ${build}`));
+}
+
+/** Counts a pass at `now` that couldn't read the feed at `url`. The first one is when the feed went down. */
+export async function countFeedDown(showId: string, url: string, now: number): Promise<void> {
+  const first: NonNullable<FeedSnapshot['down']> = { url, since: now, passes: 1 };
+  await db
+    .update(t.show)
+    .set({
+      feed: sql`case when json_extract(${t.show.feed}, '$.down.url') is ${url}
+        then json_set(${t.show.feed}, '$.down.passes', json_extract(${t.show.feed}, '$.down.passes') + 1)
+        else json_set(${t.show.feed}, '$.down', json(${JSON.stringify(first)})) end`
+    })
+    .where(presentShow(showId));
+}
+
+export async function clearFeedDown(showId: string): Promise<void> {
+  await db
+    .update(t.show)
+    .set({ feed: sql`json_remove(${t.show.feed}, '$.down')` })
+    .where(presentShow(showId));
+}
+
+/** Notes that the owner was sent mail number `mails` at `at`, about the feed that went down at `since`. */
+export async function saveFeedDownTold(showId: string, since: number, mails: number, at: number): Promise<void> {
+  const told = sql`json_set(${t.show.feed}, '$.downTold', ${at})`;
+  await db
+    .update(t.show)
+    .set({
+      feed: sql`case when json_extract(${t.show.feed}, '$.down.since') = ${since}
+        then json_set(${told}, '$.down.mails', ${mails}) else ${told} end`
+    })
+    .where(presentShow(showId));
 }
 
 export async function deleteDeployment(id: string): Promise<void> {

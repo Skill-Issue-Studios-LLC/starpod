@@ -76,7 +76,6 @@ export function offerMoment(id: string, moment: Moment) {
   };
 }
 
-/** `id` is starting to play: where its link says to, if one is waiting. */
 export function takeMoment(id: string): number | undefined {
   const offer = offered.peek();
   if (offer?.id !== id) {

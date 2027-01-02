@@ -15,13 +15,10 @@ export interface Props {
 
 const { anchored } = Astro.props;
 const { hosts } = starpodConfig;
-// Each host's photo (a file in src/img/people or a URL), else the packaged
-// avatar, which follows light and dark.
 const faces = await Promise.all(hosts.map((host) => faceOf(host.img, 40)));
 
 const slot = anchored ? '--slot' : undefined;
 const on = anchored ? '' : undefined;
-// Each host links to their own site, else a profile.
 const linkFor = (host: (typeof hosts)[number]) =>
   host.website ?? host.twitter ?? host.github;
 // The stack's credit line, the way a co-authored post is signed.

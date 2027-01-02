@@ -32,7 +32,6 @@ const FOUR_BY_THREE = { viewport: { width: 1200, height: 900 }, deviceScaleFacto
 
 mkdirSync(OUT, { recursive: true });
 
-/** Studio's first page, for someone new. */
 async function signIn(open, options) {
   const page = await open(STUDIO + '/sign-in', options);
   const email = `film-${Date.now()}@example.com`;

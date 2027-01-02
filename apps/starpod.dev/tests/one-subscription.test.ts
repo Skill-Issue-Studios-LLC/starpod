@@ -3,7 +3,7 @@
 // the real Polar adapter, with a Polar of its own behind the SDK.
 import { resolve } from 'node:path';
 
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import type { APIContext } from 'astro';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -93,8 +93,8 @@ const polar = {
 };
 hoisted.polar = polar;
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => {
-  const sdk = await original<typeof import('@polar-sh/sdk/2026-10')>();
+vi.mock('@polar-sh/sdk/2027-01', async (original) => {
+  const sdk = await original<typeof import('@polar-sh/sdk/2027-01')>();
   return { ...sdk, createPolar: () => hoisted.polar };
 });
 
