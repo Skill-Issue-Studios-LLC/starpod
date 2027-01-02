@@ -1,6 +1,6 @@
 import type { getGuides } from './guides';
 import { UNCLAIMED_SITE_DAYS } from './agent-api';
-import { CONTACT, DESCRIPTION, faqs, features, GITHUB, PRICE, steps } from './product';
+import { CONTACT, DESCRIPTION, faqs, features, FREE_DAYS, GITHUB, PRICE, steps } from './product';
 
 export const markdown = (body: string) =>
   new Response(`${body.trim()}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
@@ -36,7 +36,7 @@ ${steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.body}`).join('\n')}
 ## Pricing
 
 - **Open source:** free. Run it yourself under the MIT license, with the same video, transcript, search and player. You host it, rebuild it for new episodes and edit its config file. ${GITHUB}
-- **Standard:** $${PRICE} a month, hosted by Starpod, with a settings page and automatic rebuilds. Setting up and previewing a show is free; you subscribe to Standard when you put it live. ${new URL('/app', site)}
+- **Standard:** $${PRICE} a month, hosted by Starpod, with a settings page and automatic rebuilds. Setting up and previewing a show is free and needs no card; you start Standard when you put it live, and your first show gets ${FREE_DAYS} days free. ${new URL('/app', site)}
 - **Custom:** priced by scope. ${CONTACT}
 
 ## Questions

@@ -3,7 +3,7 @@
 Goal: a podcaster signs in with an email link, types their show's name (or
 pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
-domain they own. Standard is $19 a month and includes no domain: shows buy
+domain they own. Standard is $19 a month, free for an owner's first 14 days, and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
 
 ## Shape
@@ -77,7 +77,7 @@ type Plan =                                      // checkout?: the last one open
                                                  // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
-  | { state: 'active'; subscriptionId; ended? }
+  | { state: 'active'; subscriptionId; ended?; freeUntil? }  // freeUntil: when Polar's free trial ends, or ended
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
   | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
@@ -153,6 +153,16 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  An owner who has not had Standard gets 14 days free (`getsFreeTrial`,
+  `FREE_DAYS`): checkout takes a card, and Polar charges it when they end.
+  That is Polar's trial, `trialing` there and `active` here, and not the plan
+  state `trial`, which is a show that has not subscribed. It is set on each
+  checkout, not on the product. Polar's "Prevent trial abuse" must be on too:
+  only Polar can tell that an email or card had a trial under another account
+  or for a deleted show. A trial starts with `subscription.created` and no
+  other event, so the webhook endpoint must send that one; nothing tells us
+  that it was paid for when it ended, and nothing needs to. If that payment
+  fails, the site stays live while Polar retries, as at any renewal.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
   failed, or its 24 hours are up. (Polar expires checkouts in a job that runs

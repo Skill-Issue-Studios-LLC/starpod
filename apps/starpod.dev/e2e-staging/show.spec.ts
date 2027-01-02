@@ -32,7 +32,8 @@ import {
 // The rebuilds when a domain goes live or is removed on a published site send
 // the same production build again, so tests/domains.test.ts covers them. The
 // sandbox has no clock to fast-forward a renewal, so a failed renewal (past
-// due) is covered by tests/polar.test.ts with signed payloads.
+// due), a trial's first one too, is covered by tests/polar.test.ts with
+// signed payloads. A trial itself can be ended early.
 //
 // The tags of the host and the second show start with the builder's, so this
 // sweeps them all.
@@ -105,7 +106,7 @@ test('a show is previewed, claimed, paid for, published on its domain, ended, an
     const link = plan.getByRole('textbox', { name: 'Claim link' });
     await expect(link).toHaveValue(/\/claim\/[\w-]{43}$/);
     const claimUrl = await link.inputValue();
-    await builder.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+    await builder.getByRole('button', { name: 'Start 14-day free trial' }).click();
     await expect(builder).toHaveURL(/sandbox\.polar\.sh\/checkout\//, { timeout: 60_000 });
 
     hostEmail = await signIn(host, 'showhost');
@@ -206,7 +207,7 @@ test('a show is previewed, claimed, paid for, published on its domain, ended, an
   const own = `https://${domain}`;
   await test.step('subscribing publishes the edits, at the free address and the domain', async () => {
     const paidAt = Date.now();
-    await host.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+    await host.getByRole('button', { name: 'Start 14-day free trial' }).click();
     await payWithTestCard(host);
 
     // Back from checkout: the page waits for the webhook, then publishes.
@@ -231,8 +232,29 @@ test('a show is previewed, claimed, paid for, published on its domain, ended, an
     await expect(host.getByTestId('domain-status')).toHaveText('Connected — HTTPS is on');
   });
 
-  const { subscriptionId } = await storedPlan(slug);
+  const { subscriptionId, freeUntil } = await storedPlan(slug);
   expect(subscriptionId).toBeTruthy();
+  await test.step('it is free for 14 days, and stays live if canceled meanwhile', async () => {
+    const trial = await polar().subscriptions.get(subscriptionId!);
+    expect(trial.status).toBe('trialing');
+    expect(freeUntil).toBe(Date.parse(trial.trial_end!));
+    expect(Math.round((freeUntil! - Date.parse(trial.created_at)) / 86_400_000)).toBe(14);
+    await expect(host.locator('#plan')).toContainText(/Standard, free until \w+ \d+, then \$19 a month/);
+
+    const canceled = await polar().subscriptions.update(subscriptionId!, { cancel_at_period_end: true });
+    expect(canceled.status).toBe('trialing');
+    expect(Date.parse(canceled.ends_at!), 'it ends with the trial').toBe(freeUntil);
+    await polar().subscriptions.update(subscriptionId!, { cancel_at_period_end: false });
+  });
+
+  await test.step('the card is charged when the trial ends, and the site stays live', async () => {
+    await polar().subscriptions.update(subscriptionId!, { trial_end: 'now' });
+    await expect
+      .poll(async () => (await polar().subscriptions.get(subscriptionId!)).status, { timeout: 2 * 60_000, intervals: [3_000] })
+      .toBe('active');
+    expect(await storedPlan(slug)).toMatchObject({ state: 'active', subscriptionId });
+  });
+
   await test.step('Manage billing opens only the host’s own portal', async () => {
     // As if the host had paid with the builder's email: Polar puts a checkout
     // on whichever customer has the email typed there, without verifying it.

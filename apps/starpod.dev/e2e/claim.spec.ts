@@ -40,7 +40,7 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   await expect(page.getByRole('heading', { name: 'The Fixture Show' })).toBeVisible();
   await expect(page.getByText('A Starpod site for The Fixture Show')).toBeVisible();
   await expect(page.locator('iframe[title="The Fixture Show, as previewed"]')).toBeVisible();
-  await expect(page.getByText('Standard is $19 a month to go live on your own domain.')).toBeVisible();
+  await expect(page.getByText('Standard is $19 a month to go live on your own domain, and your first show gets 14 days free.')).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/claim-page.png` });
 
   // A sign-in link that was used or has expired comes back here with an error.
@@ -61,8 +61,8 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   await page.getByRole('button', { name: 'Claim this site' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
   await hydrated(page);
-  await expect(page.getByText(/^You’re previewing for free\. Start Standard, \$19 a month/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start Standard — $19/mo' })).toBeVisible();
+  await expect(page.getByText(/^You’re previewing for free\. Start Standard to publish your site .* free for 14 days, then \$19 a month\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start 14-day free trial' })).toBeVisible();
   // The host's show now, with no link out.
   await expect(page.locator('#plan').getByRole('button', { name: 'Create link' })).toBeVisible();
 

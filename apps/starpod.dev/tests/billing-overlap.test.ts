@@ -10,7 +10,7 @@ import { hue, type Show } from '../src/server/model';
 import { canGoLive } from '../src/server/plan';
 import { allInTurn, inTurn, Lost as LostHere, OVERLAP_RUNS, together, turns } from './overlap';
 import { fc, TIMEOUT } from './properties';
-import { dice, Lost, MINUTE, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
+import { dice, Lost, MINUTE, planStateOf, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
 vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
   ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
@@ -101,7 +101,7 @@ test('an owner is left with one subscription, the show’s plan, whatever overla
         } finally {
           // Also when Polar canceled it and its answer was lost.
           // Polar's lookup can lag behind a change its customer has just made, and nothing else tells Studio.
-          const changedUnheard = onTheirWay.some((e) => e.data.id !== subscriptionId && e.type !== 'subscription.active');
+          const changedUnheard = onTheirWay.some((e) => e.data.id !== subscriptionId && !['subscription.created', 'subscription.active'].includes(e.type));
           if (before.includes(subscriptionId) && mine().length === 0 && !changedUnheard) wrong ||= `Studio canceled ${subscriptionId}, all that ${ownerId} had`;
         }
       };
@@ -180,7 +180,8 @@ test('an owner is left with one subscription, the show’s plan, whatever overla
       if (left.some((s) => buyerOf(s) !== ownerId)) wrong ||= 'somebody else pays for the show';
       if (left.length > 1) wrong ||= `the owner pays for ${left.length}`;
       if (canGoLive(plan) !== left.some((s) => s.status !== 'paused')) wrong ||= `the plan is ${plan.state}, and Polar has ${JSON.stringify(left.map((s) => [s.id, s.status]))}`;
-      if (left.length === 1 && !(plan.state === left[0].status && 'subscriptionId' in plan && plan.subscriptionId === left[0].id)) wrong ||= `the plan is ${JSON.stringify(plan)}, and Polar has ${left[0].id}, ${left[0].status}`;
+      if (left.length === 1 && !(plan.state === planStateOf(left[0].status) && 'subscriptionId' in plan && plan.subscriptionId === left[0].id)) wrong ||= `the plan is ${JSON.stringify(plan)}, and Polar has ${left[0].id}, ${left[0].status}`;
+      if (left[0]?.status === 'trialing' && !(plan.state === 'active' && plan.freeUntil)) wrong ||= 'the plan does not say it is free';
       expect(wrong, `${history.join('\n')}\n`).toBe('');
     }),
     { ...OVERLAP_RUNS, examples }

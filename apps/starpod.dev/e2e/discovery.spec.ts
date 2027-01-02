@@ -128,7 +128,7 @@ test('guides link each other and the free preview', async ({ request }) => {
   expect(html).toContain('href="/guides/open-source-podcast-website"');
   expect(html).not.toContain('href="/guides/podcast-website-builders"');
   expect(html).toContain('Preview your show free');
-  expect(html).toContain('$19/mo from when you check out to go live');
+  expect(html).toContain('14 days free when you go live, then $19/mo');
 });
 
 test('the footer links the privacy and terms pages, and the page for assistants', async ({ request }) => {

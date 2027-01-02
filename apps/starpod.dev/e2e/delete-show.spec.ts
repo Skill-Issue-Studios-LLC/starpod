@@ -79,7 +79,7 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   const next = `${slug}-next`;
   await page.goto('/app/new');
   await create(page, feedUrl, next);
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 15_000 });
   await hydrated(page);
   await expect(section.getByText('Cancel Standard first.')).toBeVisible();

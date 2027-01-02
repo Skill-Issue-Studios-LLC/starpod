@@ -303,7 +303,7 @@ test('a deleted show leaves nothing behind and is paid for by nobody, and any ot
         await start.connect(await now(), 0);
         expect(await now(), 'it starts out published').toMatchObject({ plan: { state: 'active' }, publication: { build: 1 } });
       }
-      if (stage === 'ended' || stage === 'leaving') await deliver(polar.change(polar.notEnded()[0].id, 'canceled'));
+      if (stage === 'ended' || stage === 'leaving') await deliver(polar.change(polar.notEnded()[0].id, 'canceled')!);
       if (stage === 'leaving') {
         expect(polar.startToBuy(await page())).toBe(true);
         expect(await store.markDeleted(id, 'u1')).toBe(true);

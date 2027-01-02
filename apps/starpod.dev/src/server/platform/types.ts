@@ -120,6 +120,8 @@ export interface Billing {
     email: string;
     successUrl: string;
     cancelUrl: string;
+    /** Days free before the first payment. Polar asks for the card at once. */
+    freeDays?: number;
   }): Promise<Omit<Checkout, 'ownerId'>>;
   checkoutState(checkout: Checkout): Promise<CheckoutState>;
   /** The subscription this checkout sold for the show, as an event read now; null while there is none. */

@@ -1,7 +1,8 @@
 import { handleBillingEvent } from './billing';
-import { changePlan, getShow } from './db/store';
+import { FREE_DAYS } from '../lib/product';
+import { changePlan, getShow, showsOf } from './db/store';
 import type { Plan, Show } from './model';
-import { canGoLive, endedOf } from './plan';
+import { canGoLive, endedOf, getsFreeTrial } from './plan';
 import { platform } from './platform';
 
 const subscribed = (plan: Plan) => canGoLive(plan) || plan.state === 'paused';
@@ -34,7 +35,8 @@ export async function checkoutUrl(show: Show, email: string, page: string): Prom
     const ended = bought && endedOf(now.plan).includes(bought.subscriptionId);
     if (state === 'taken' && !ended) return paid;
   }
-  const opened = await platform.billing.checkoutSubscription({ showId: show.id, ownerId, email, successUrl: paid, cancelUrl: page });
+  const freeDays = getsFreeTrial(await showsOf(ownerId)) ? FREE_DAYS : undefined;
+  const opened = await platform.billing.checkoutSubscription({ showId: show.id, ownerId, email, successUrl: paid, cancelUrl: page, freeDays });
   await changePlan(
     show.id,
     (plan) => (subscribed(plan) || mine(plan)?.id !== saved?.id ? plan : { ...plan, checkout: { ...opened, ownerId } }),

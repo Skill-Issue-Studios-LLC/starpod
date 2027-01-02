@@ -1,6 +1,7 @@
 ---
 // A claim link's page: the show's preview, for its hosts to see before they
 // take it over. Open to anyone with the link; claiming needs a sign-in.
+import { FREE_DAYS } from '../../lib/product';
 import SignOut from '../../components/SignOut.astro';
 import Plain from '../../layouts/Plain.astro';
 import { auth } from '../../server/auth';
@@ -135,7 +136,7 @@ const signInFirst = `/sign-in?next=${encodeURIComponent(`/claim/${token}`)}`;
           </div>
           <figcaption class="mt-5 flex flex-wrap items-baseline justify-between gap-3 text-[15px] text-muted">
             <span>
-              The preview is free to look at. Standard is $19 a month to go live on your own domain.
+              The preview is free to look at. Standard is $19 a month to go live on your own domain, and your first show gets {FREE_DAYS} days free.
             </span>
             {src && (
               <a href={src} target="_blank" rel="noopener" class="text-aqua underline-offset-4 hover:underline">

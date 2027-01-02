@@ -9,9 +9,12 @@ export const PRICE = 19;
 export const TITLE = 'Starpod: podcast websites with video and live transcripts';
 export const DESCRIPTION = `Starpod turns your podcast feed into a fast, video-first website with a transcript that follows along, search and a player that keeps playing. Open source, or hosted for $${PRICE} a month.`;
 
+/** Days Standard is free for an owner who has not had it before, from checkout, which asks for a card. */
+export const FREE_DAYS = 14;
+
 // Setting a show up and previewing it is free; Standard starts at going live.
 export const PREVIEW_CTA = 'Preview your show free';
-export const GO_LIVE = `$${PRICE}/mo from when you check out to go live`;
+export const GO_LIVE = `${FREE_DAYS} days free when you go live, then $${PRICE}/mo`;
 
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 
@@ -90,15 +93,15 @@ export const faqs = [
   },
   {
     q: 'Can I try it before I pay?',
-    a: `Yes. Sign in, find your show by name and set up your site beside a live preview, all for free. You subscribe to Standard, $${PRICE} a month, when you choose to put it live.`
+    a: `Yes. Sign in, find your show by name and set up your site beside a live preview, all for free and without a card. When you choose to put it live, your first show gets ${FREE_DAYS} days of Standard free. You add a card to start them, and it is charged $${PRICE} a month from when they end, unless you cancel first.`
   },
   {
     q: 'How does billing work?',
-    a: `Standard is $${PRICE} a month, charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
+    a: `Standard is $${PRICE} a month for each show, after ${FREE_DAYS} free days for your first. It is charged by Polar, which also handles sales tax and VAT. Your card, receipts and canceling are all in the billing portal.`
   },
   {
     q: 'What happens if I cancel?',
-    a: 'Your site stays up until the end of the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
+    a: 'Your site stays up until the end of your free trial or the month you paid for, then goes offline. We keep your settings, so if you subscribe again it comes back as you left it.'
   },
   {
     q: 'Can my AI assistant set it up?',

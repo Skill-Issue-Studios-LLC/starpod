@@ -115,7 +115,8 @@ const subscription = {
 };
 export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial'), checkout, ended: v.optional(v.array(v.string())) }),
-  v.object({ state: v.literal('active'), ...subscription }),
+  // `freeUntil`: when its free trial ends or ended, in ms. Nobody tells us of a trial's end, so it may have passed.
+  v.object({ state: v.literal('active'), ...subscription, freeUntil: v.optional(v.number()) }),
   v.object({ state: v.literal('past_due'), ...subscription }),
   v.object({ state: v.literal('paused'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })

@@ -127,7 +127,7 @@ export async function payWithTestCard(page: Page) {
   const name = page.getByLabel(/cardholder name|name on card/i);
   if (await name.isVisible().catch(() => false)) await name.fill('Staging Tester');
   await expect(page.getByRole('combobox').filter({ hasText: 'California' })).toBeVisible();
-  await page.getByRole('button', { name: /subscribe|pay/i }).click();
+  await page.getByRole('button', { name: /subscribe|pay|trial/i }).click();
 }
 
 /** Chooses `option` in the picker showing `label`, reopening it if it closed first. */
@@ -226,7 +226,7 @@ export async function storedPlan(slug: string) {
     return {
       id: String(row.id),
       state: String(row.plan_state),
-      ...(JSON.parse(String(row.plan)) as { subscriptionId?: string })
+      ...(JSON.parse(String(row.plan)) as { subscriptionId?: string; freeUntil?: number })
     };
   } finally {
     db.close();
