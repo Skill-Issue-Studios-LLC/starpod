@@ -9,7 +9,7 @@ type Session = { event: { showId: string; subscriptionId: string; changes: objec
 type Billing = { sessions: Record<string, Session>; revoked?: string[] };
 const billing = () => JSON.parse(readFileSync(BILLING, 'utf8')) as Billing;
 
-const START = 'Start Standard — $19/mo';
+const START = 'Start 14-day free trial';
 
 async function newShow(page: Page, feedUrl: string, slug: string) {
   await signIn(page, `${slug}@example.com`);
@@ -48,7 +48,7 @@ test('two tabs lead to one checkout, and a second payment is canceled', async ({
 
   await page.goto(checkout);
   await expect(page.getByText('You’re on Standard. Thank you.')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('#plan')).toContainText('Standard, $19 a month.');
+  await expect(page.locator('#plan')).toContainText('Standard, free until ');
 
   // Another checkout for the show, as if one had been open all along.
   const state = billing();
@@ -57,7 +57,7 @@ test('two tabs lead to one checkout, and a second payment is canceled', async ({
   state.sessions[`cs_fake_second_${slug}`] = { ...paid, event: second, paidAt: undefined } as Session;
   writeFileSync(BILLING, JSON.stringify(state));
   await other.goto(`/api/dev/checkout/cs_fake_second_${slug}`);
-  await expect(other.locator('#plan')).toContainText('Standard, $19 a month.');
+  await expect(other.locator('#plan')).toContainText('Standard, free until ');
   expect(billing().revoked).toContain(`sub_fake_second_${slug}`);
   expect(billing().revoked).not.toContain(paid.event.subscriptionId);
 });

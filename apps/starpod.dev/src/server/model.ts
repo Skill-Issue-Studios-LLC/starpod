@@ -90,7 +90,9 @@ const CheckoutSchema = v.object({
   url: v.string(),
   ownerId: v.string(),
   /** When it can't be paid any more, in ms. */
-  expiresAt: v.number()
+  expiresAt: v.number(),
+  /** The free trial it offers, in days; none for one that is paid from the start. */
+  freeDays: v.optional(v.number())
 });
 export type Checkout = v.InferOutput<typeof CheckoutSchema>;
 const checkout = v.optional(CheckoutSchema);
@@ -115,7 +117,8 @@ const subscription = {
 };
 export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial'), checkout, ended: v.optional(v.array(v.string())) }),
-  v.object({ state: v.literal('active'), ...subscription }),
+  // `freeUntil`: when its free trial ends or ended, in ms. Nobody tells us of a trial's end, so it may have passed.
+  v.object({ state: v.literal('active'), ...subscription, freeUntil: v.optional(v.number()) }),
   v.object({ state: v.literal('past_due'), ...subscription }),
   v.object({ state: v.literal('paused'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })

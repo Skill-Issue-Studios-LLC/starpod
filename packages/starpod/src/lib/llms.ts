@@ -13,9 +13,6 @@ import { episodeLabel } from '../utils/episode-label';
 import { countEpisodes } from '../utils/playable';
 import { truncate } from '../utils/truncate';
 
-/**
- * Format timestamp to human-readable date
- */
 export function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   return date.toLocaleDateString('en-US', {
@@ -116,9 +113,6 @@ const markdownLink: FormatCallback = (elem, walk, builder) => {
   builder.addInline(`](${linkTarget(href)})`, { noWordTransform: true });
 };
 
-/**
- * Convert HTML to clean markdown/text
- */
 export function htmlToMarkdown(html: string): string {
   return htmlToText(html, {
     wordwrap: false,
@@ -153,11 +147,6 @@ function platformList(
     .join('');
 }
 
-/**
- * Generate the "When To Use This Site" guidance section shared by llms.txt and
- * the for-llms page. Tells agents which jobs this site is the right source for
- * and how to fetch machine-readable content.
- */
 export function generateWhenToUseSection(show: Show, siteUrl?: URL): string {
   const baseUrl = siteUrl?.origin || '';
 
@@ -177,11 +166,6 @@ export function generateWhenToUseSection(show: Show, siteUrl?: URL): string {
   return content;
 }
 
-/**
- * Generate the "How to Cite" guidance shared by llms.txt, the for-llms page
- * and the OpenAPI description: the parts of a citation and the link form that
- * takes a reader to the moment a quote was said.
- */
 export function generateHowToCiteSection(show: Show, siteUrl?: URL): string {
   const baseUrl = siteUrl?.origin || '';
 
@@ -195,11 +179,6 @@ export function generateHowToCiteSection(show: Show, siteUrl?: URL): string {
   return content;
 }
 
-/**
- * Generate the "Developer Resources" section listing every machine-readable
- * endpoint by name, so the resources are discoverable in search and in
- * llms.txt.
- */
 export function generateDeveloperResourcesSection(
   show: Show,
   config: StarpodConfig,
@@ -218,9 +197,6 @@ export function generateDeveloperResourcesSection(
   return content;
 }
 
-/**
- * Generate llms.txt content following the specification
- */
 export function generateLlmsTxt(
   show: Show,
   recentEpisodes: Episode[],
@@ -236,12 +212,9 @@ export function generateLlmsTxt(
   content += `${config.description}\n\n`;
   content += `Hosted by: ${hostNames}\n\n`;
 
-  // Agent guidance: when this site is the right source, how to call it, and
-  // how to credit what it quotes
   content += generateWhenToUseSection(show, siteUrl);
   content += generateHowToCiteSection(show, siteUrl);
 
-  // Main Documentation
   content += `## Main Documentation\n\n`;
   content += `- [About the Show](${baseUrl}/about.html.md): Information about the podcast and hosts\n`;
   content += `- [For LLMs](${baseUrl}/for-llms.html.md): Comprehensive guide for AI assistants\n`;
@@ -257,10 +230,8 @@ export function generateLlmsTxt(
   }
   content += `\n`;
 
-  // Machine-readable endpoints, listed by name for discoverability
   content += generateDeveloperResourcesSection(show, config, siteUrl);
 
-  // Recent Episodes
   if (recentEpisodes.length > 0) {
     content += `## Recent Episodes\n\n`;
     for (const episode of recentEpisodes) {
@@ -271,7 +242,6 @@ export function generateLlmsTxt(
     content += `\n`;
   }
 
-  // Optional section
   content += `## Optional\n\n`;
   content += `- [RSS Feed](${config.rssFeed}): Direct access to podcast RSS\n`;
 
@@ -299,7 +269,6 @@ export function literalLine(text: string) {
     .replace(/^(\d+)([.)])/, '$1\\$2');
 }
 
-/** "Episode 42: Its title", or the title alone for an unnumbered episode. */
 const labeledTitle = ({ episodeNumber, title }: Episode) =>
   [episodeLabel(episodeNumber), title].filter(Boolean).join(': ');
 
@@ -316,7 +285,6 @@ export interface EpisodeCitation {
   chapters?: { chapters: Array<Chapter>; notes: string };
 }
 
-/** A single episode's markdown up to its transcript. */
 function episodeIntro(
   { episode, people }: EpisodeRecord,
   show: Show,
@@ -411,9 +379,6 @@ export function generateEpisodeMarkdown(
   return `${episodeIntro(record, show, cite)}## Transcript\n\n${transcript}\n`;
 }
 
-/**
- * Generate episodes index markdown
- */
 export function generateEpisodesIndex(
   show: Show,
   episodes: Episode[],
@@ -465,9 +430,6 @@ export function generateCollectionsMarkdown(
   return `# ${show.title} - Collections\n\n${lines.join('\n')}\n`;
 }
 
-/**
- * Generate for-llms page markdown content
- */
 export function generateForLlmsMarkdown(
   show: Show,
   episodes: Episode[],
@@ -562,9 +524,6 @@ export function transcriptCoverage(withTranscript: number, total: number): strin
   return `${withTranscript} of the ${total} episodes have a transcript.`;
 }
 
-/**
- * Generate about page markdown content
- */
 export function generateAboutMarkdown(
   show: Show,
   config: StarpodConfig
@@ -590,10 +549,6 @@ export function generateAboutMarkdown(
   return markdown;
 }
 
-/**
- * Generate homepage markdown content, served at /index.html.md and via
- * `Accept: text/markdown` negotiation on /.
- */
 export function generateHomeMarkdown(
   show: Show,
   recentEpisodes: Episode[],
@@ -633,10 +588,6 @@ export function generateHomeMarkdown(
   return markdown;
 }
 
-/**
- * Generate contact page markdown content, served at /contact.html.md and via
- * `Accept: text/markdown` negotiation on /contact.
- */
 export function generateContactMarkdown(
   show: Show,
   config: StarpodConfig,

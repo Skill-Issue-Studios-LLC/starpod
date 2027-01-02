@@ -9,10 +9,8 @@ export const GET: APIRoute = async ({ site }) => {
   const show = await getShowInfo();
   const episodes = await getAllEpisodes();
 
-  // Get top 10 most recent episodes for highlighting
   const recentEpisodes = episodes.slice(0, 10);
 
-  // Generate llms.txt content following spec
   const content = generateLlmsTxt(
     show,
     recentEpisodes,

@@ -1,9 +1,5 @@
 import type { Show } from './rss';
 
-/**
- * Generate a markdown 404 body pointing agents at recovery entry points, per
- * agent-friendly 404 guidance: never a bare error, always where to look next.
- */
 export function generateNotFoundMarkdown(
   pathname: string,
   show: Show,

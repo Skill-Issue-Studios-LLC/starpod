@@ -29,7 +29,6 @@ interface Named {
 interface Person extends Named {
   id: string;
   record?: Cast['people'][number];
-  /** The configured host they are. */
   host?: Host;
 }
 
