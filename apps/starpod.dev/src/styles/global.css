@@ -332,9 +332,14 @@
    some 256px tall, and they would hold most of it. */
 @custom-variant tall (@media (min-height: 20rem));
 
-/* Whatever the browser scrolls to in the settings, such as a field that
-   takes focus, clears both bars. */
-:root:has([data-settings]) {
+/* A setting that takes focus scrolls clear of what stays in view: both bars,
+   or the "Not saved" line on a short page. Only while a setting has focus:
+   Chrome would count the bars' own controls as out of view, and scroll the
+   page at each of them. Not scroll-margin on the setting: WebKit ignores it
+   for a text field. Headings take focus by script, and their sections have
+   margins of their own. */
+:root:has([data-settings] :focus:not([tabindex='-1'], [data-bar], [data-bar] *)) {
+  scroll-padding-block: 3rem 0;
   @variant tall {
     scroll-padding-block: 5rem 8rem;
   }

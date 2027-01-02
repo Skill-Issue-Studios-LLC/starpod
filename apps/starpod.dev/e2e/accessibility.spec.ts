@@ -250,6 +250,51 @@ test.describe('the app', () => {
     });
   }
 
+  test('focus inside a bar, or back in it from the preview, leaves the page where it is', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-bar-scroll-${Date.now()}@example.com`);
+    const scrolled = (y: number) => page.evaluate((top) => (scrollTo({ top }), scrollY), y);
+    const scrollTop = () => page.evaluate(() => scrollY);
+    const first = page.getByRole('link', { name: 'Show', exact: true });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const control of [first, page.getByRole('button', { name: 'Update preview' })]) {
+      const from = await scrolled(1500);
+      await control.evaluate((el: HTMLElement) => el.focus());
+      expect(await scrollTop()).toBe(from);
+      await page.keyboard.press('Tab');
+      expect(await scrollTop()).toBe(from);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const from = await scrolled(1500);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
+    expect(await scrollTop()).toBe(from);
+  });
+
+  test('a short page still says that edits are not saved, and covers nothing with it', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-short-${Date.now()}@example.com`);
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.route('**/draft', (route) => route.fulfill({ status: 401, json: {} }));
+    const tagline = page.getByLabel('Tagline');
+    await tagline.fill('Written while signed out.');
+    const notice = page.getByRole('link', { name: 'Not saved. See why' });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight }));
+    await expect(notice).toBeInViewport({ ratio: 1 });
+
+    await tagline.blur();
+    await tagline.focus();
+    const [field, line] = [await tagline.boundingBox(), await notice.boundingBox()];
+    expect(field!.y).toBeGreaterThanOrEqual(line!.y + line!.height);
+
+    await notice.click();
+    await expect(page.getByText('You’re signed out, so your changes aren’t saved.')).toBeInViewport({ ratio: 1 });
+  });
+
   test('the domain section keeps focus through its question, and its records pass axe', async ({ page, feedUrl }) => {
     test.setTimeout(180_000);
     await createShow(page, feedUrl, `a11y-domain-${Date.now()}@example.com`);
