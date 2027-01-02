@@ -670,7 +670,7 @@ organization, Blob store and database, nothing else may use a name that
 starts with it, or a Vercel project name that starts with `starpod-stg-`,
 because the sweep deletes anything there that's more than a day old.
 
-In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
+In CI, `.github/workflows/studio-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
 to run on a later commit). Each run makes up to eight Vercel deployments. Its

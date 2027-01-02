@@ -1,4 +1,4 @@
-name: starpod.dev staging
+name: Starpod Studio staging
 # The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
 # Resend, a staging Vercel team, Blob and Turso. Each run makes up to
 # eight real Vercel deployments, so it runs only on demand: from the Actions tab, or on a pull
@@ -24,7 +24,7 @@ jobs:
     # One run at a time: runs share the staging domain and team. Set on the
     # job, so a run skipped for another label never holds or takes the slot.
     concurrency:
-      group: starpod-dev-staging
+      group: studio-staging
       cancel-in-progress: false
     timeout-minutes: 60
     runs-on: ubuntu-24.04
