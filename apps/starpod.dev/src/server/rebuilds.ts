@@ -1,7 +1,7 @@
 // What the hourly pass does about a rebuild that keeps failing: tries it less
 // and less often, and tells the owner once.
 import { emailOf, saveTold } from './db/store';
-import { episodesIn, sameFingerprint } from './fingerprint';
+import { sameFingerprint, withoutHash } from './fingerprint';
 import type { Deployment, Show } from './model';
 import { DASHBOARD_ORIGIN, platform } from './platform';
 
@@ -39,7 +39,7 @@ type Inputs = { fingerprint: string; siteUrl: string };
 export function sameInputs(failed: Inputs, wanted: Inputs, lastRead: string | undefined): boolean {
   if (failed.siteUrl !== wanted.siteUrl) return false;
   if (wanted.fingerprint === lastRead) return sameFingerprint(failed.fingerprint, wanted.fingerprint);
-  return episodesIn(failed.fingerprint) === episodesIn(wanted.fingerprint);
+  return withoutHash(failed.fingerprint) === withoutHash(wanted.fingerprint);
 }
 
 /** Whether to build again after `failed`: at once for a changed feed or address, else after its wait. */

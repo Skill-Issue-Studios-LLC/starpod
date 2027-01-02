@@ -69,7 +69,7 @@ const prove = async (show: Pick<Show, 'id' | 'ownerId'>, name: string) => {
   const { proofRecord } = await import('../src/server/domain-proof');
   const { hostOf } = await import('../src/lib/dns-check');
   const record = proofRecord(show, name);
-  platform.fakeControls.addTxtRecord!(hostOf(record, name), record.value);
+  await platform.fakeControls.addTxtRecord!(hostOf(record, name), record.value);
 };
 
 /** Connects a domain whose TXT record is there already, for what comes after. */
@@ -161,7 +161,7 @@ test('an own apex domain shows its records, goes live once verified, and moves t
     { type: 'CNAME', name: 'www', found: false }
   ]);
 
-  platform.fakeControls.verifyDomain!('myshow.fm');
+  await platform.fakeControls.verifyDomain!('myshow.fm');
   // Many tabs poll at once: one transition, one deploy.
   const views = await Promise.all(
     [1, 2, 3].map(() => domains.refreshDomain(show, 'myshow.fm'))
@@ -192,7 +192,7 @@ test('on a trial the domain connects but the site is not published to it', async
   await store.saveShow(show);
   const before = fakeDeployments().length;
   await connect(show, 'trialshow.fm');
-  platform.fakeControls.verifyDomain!('trialshow.fm');
+  await platform.fakeControls.verifyDomain!('trialshow.fm');
   const view = await domains.refreshDomain(show, 'trialshow.fm');
   expect(view?.status.title).toBe(
     'Connected — goes live when you start Standard'
@@ -290,7 +290,7 @@ test('a claim waits for a domain change, and the former owner can change none af
   const before = showFor('claimed', { state: 'trial' });
   await store.saveShow(before);
   expect(await connect(before, 'claimedshow.com')).toMatchObject({ ok: true });
-  platform.fakeControls.verifyDomain!('claimedshow.com');
+  await platform.fakeControls.verifyDomain!('claimedshow.com');
   expect(await domains.refreshDomain(before, 'claimedshow.com')).toMatchObject({ state: 'live' });
   await store.setClaimToken('claimed', 'u1', 'tok-claimed');
 
@@ -598,7 +598,7 @@ test('a restored live domain whose status read fails is checked again by refresh
   const show = { ...showFor('keptlive', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
   expect(await connect(show, 'keptlive.com')).toMatchObject({ ok: true });
-  platform.fakeControls.verifyDomain!('keptlive.com');
+  await platform.fakeControls.verifyDomain!('keptlive.com');
   expect(await domains.refreshDomain(show, 'keptlive.com')).toMatchObject({ state: 'live' });
   // Lapsed and published, then its binding is lost.
   await store.changePlan('keptlive', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
@@ -611,7 +611,7 @@ test('a restored live domain whose status read fails is checked again by refresh
   expect((await store.getDomain('keptlive.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
   const { siteUrl } = await import('../src/server/publish');
   expect(await siteUrl(fresh)).toBe('https://keptlive.com');
-  platform.fakeControls.verifyDomain!('keptlive.com');
+  await platform.fakeControls.verifyDomain!('keptlive.com');
   expect(await domains.refreshDomain(fresh, 'keptlive.com')).toMatchObject({ state: 'live' });
 });
 
@@ -645,7 +645,7 @@ test('a kept address whose reattach failed is retried by the hourly pass on a la
   const show = { ...showFor('keptretry', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
   expect(await connect(show, 'keptretry.com')).toMatchObject({ ok: true });
-  platform.fakeControls.verifyDomain!('keptretry.com');
+  await platform.fakeControls.verifyDomain!('keptretry.com');
   expect(await domains.refreshDomain(show, 'keptretry.com')).toMatchObject({ state: 'live' });
   await store.changePlan('keptretry', () => ({ state: 'canceled', subscriptionId: 'sub_1' }));
   const fresh = (await store.getShow('keptretry'))!;
@@ -1679,7 +1679,7 @@ test('a kept domain a repair re-added but never verified goes live on the next p
   const show = { ...showFor('keptpass', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
   await store.saveShow(show);
   expect(await connect(show, 'keptpass.com')).toMatchObject({ ok: true });
-  platform.fakeControls.verifyDomain!('keptpass.com');
+  await platform.fakeControls.verifyDomain!('keptpass.com');
   expect(await domains.refreshDomain(show, 'keptpass.com')).toMatchObject({ state: 'live' });
   const fresh = (await store.getShow('keptpass'))!;
   await platform.platform.hosting.removeDomain(fresh.projectId!, 'keptpass.com');
@@ -1689,7 +1689,7 @@ test('a kept domain a repair re-added but never verified goes live on the next p
   status.mockRestore();
   expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'awaiting_dns', kept: true });
   // Both bindings are back, so nothing is missing: the next pass still asks.
-  platform.fakeControls.verifyDomain!('keptpass.com');
+  await platform.fakeControls.verifyDomain!('keptpass.com');
   expect(await domains.reconcileDomains(fresh)).toMatchObject({ restored: [] });
   expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
 });
@@ -1738,7 +1738,7 @@ test('the host hears of a domain only once its TXT record is found', async () =>
   });
   expect(add).toHaveBeenCalledWith(expect.any(String), 'podcast.provenshow.com');
   add.mockRestore();
-  platform.fakeControls.verifyDomain!('podcast.provenshow.com');
+  await platform.fakeControls.verifyDomain!('podcast.provenshow.com');
   expect(await domains.refreshDomain(show, 'podcast.provenshow.com')).toMatchObject({ state: 'live' });
 });
 
@@ -1759,7 +1759,7 @@ test('a domain the host had before proof was asked for needs none', async () => 
   await platform.platform.hosting.addDomain(projectId, 'grandfathered.com');
   await platform.platform.hosting.addDomain(projectId, 'www.grandfathered.com', 'grandfathered.com');
   expect(await domains.refreshDomain(show, 'grandfathered.com')).toMatchObject({ state: 'awaiting_dns', proving: false });
-  platform.fakeControls.verifyDomain!('grandfathered.com');
+  await platform.fakeControls.verifyDomain!('grandfathered.com');
   expect(await domains.refreshDomain(show, 'grandfathered.com')).toMatchObject({ state: 'live' });
 });
 

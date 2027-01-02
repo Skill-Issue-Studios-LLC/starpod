@@ -2,7 +2,7 @@
   "covered": {
     "apps/starpod.dev/src/server/publish.ts": {
       "refused": "74c77445e9df7f46",
-      "deploy": "4687c673b63f6eef",
+      "deploy": "837cd0792e83063e",
       "unrecorded": "c0c0acb2bcd2e538",
       "pendingId": "675715e429d7d0f1",
       "PENDING_MS": "18daae584ad4dbee",
@@ -15,7 +15,7 @@
       "takeOffline": "05c3e99aba26e62a",
       "outOfPlace": "317f137aecf92ab2",
       "syncWithPlan": "596f56aa4e0c4066",
-      "redeployIfStale": "2b3beeab925719e8",
+      "redeployIfStale": "d155dadce204c99d",
       "ifStill": "2793e2d3f6556daf"
     },
     "apps/starpod.dev/src/server/db/store.ts": {

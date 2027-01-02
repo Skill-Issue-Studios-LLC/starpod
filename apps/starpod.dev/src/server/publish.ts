@@ -2,6 +2,7 @@
 // the feed cron call deploy(), and a preview deployPreview().
 import { waitUntil } from '@vercel/functions';
 
+import { contactToken } from './contact-token';
 import {
   buildingDeploymentIds,
   createdAtOf,
@@ -21,7 +22,7 @@ import {
 } from './db/store';
 import { nextDeployment, startDeployment } from './deployment';
 import { readEpisodes, type EpisodeRead } from './feed';
-import { episodesIn, sameFingerprint } from './fingerprint';
+import { sameFingerprint, withoutHash } from './fingerprint';
 import { releaseLock, waitForLock } from './lock';
 import type { Deployment, FeedSnapshot, Publication, Show, ShowSettings } from './model';
 import { canGoLive } from './plan';
@@ -95,7 +96,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     projectId = await projectOf(show);
     const { episodes } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
-    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, { ...settings, analytics: false }, episodes);
     // Deleted while the feed was read: its project must get no more builds.
     if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
@@ -150,7 +151,7 @@ export async function deploy(
   const projectId = await projectOf(show);
   const { episodes, fingerprint } = await read(settings.rssFeed);
   let url = await siteUrl(show);
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
   // Before the build is sent: Vercel serves the counting script only from
   // builds made with it on. The site goes live even if this fails, and the
   // next build tries again.
@@ -194,7 +195,7 @@ export async function deploy(
     await check?.(current, deployments, fingerprint);
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);
@@ -478,7 +479,7 @@ export async function redeployIfStale(
   // Resend may take a minute to answer, and the other shows need the pass's time.
   if (last) waitUntil(tellOwner(show, last, offline));
   const lastRead = lastReadOf(feed, show.published.rssFeed);
-  const newEpisode = episodesIn(feed.fingerprint) !== episodesIn(fingerprint);
+  const newEpisode = withoutHash(feed.fingerprint) !== withoutHash(fingerprint);
   if (!moved && !newEpisode && lastRead !== fingerprint) return null;
   if (last && !offline && !retryDue(last.failed, { fingerprint, siteUrl: url }, lastRead, Date.now())) {
     return null;

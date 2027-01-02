@@ -17,7 +17,7 @@ const settings: ShowSettings = {
 
 test('a site is the template plus its config, cast and theme', () => {
   const files = siteFiles(
-    { url: 'https://show.starpod.studio', dashboard: 'http://localhost:4335' },
+    { url: 'https://show.starpod.studio', dashboard: 'http://localhost:4335', contactToken: 'show-1.mac' },
     settings,
     [{ id: 'ep-1', title: 'One', published: 1, people: [] }]
   );
@@ -26,10 +26,13 @@ test('a site is the template plus its config, cast and theme', () => {
   expect([...byName.keys()].sort()).toEqual([
     'astro.config.mjs',
     'cast.json',
+    'contact.json',
     'package.json',
     'pnpm-lock.yaml',
     'preview-bridge.mjs',
     'src/content.config.ts',
+    'src/env.d.ts',
+    'src/pages/api/contact.ts',
     'starpod.json',
     'theme.css'
   ]);
@@ -52,13 +55,17 @@ test('a site is the template plus its config, cast and theme', () => {
     sponsors: [],
     sponsorships: []
   });
+  expect(JSON.parse(byName.get('contact.json') as string)).toEqual({
+    url: 'http://localhost:4335/api/site-contact',
+    token: 'show-1.mac'
+  });
   expect(byName.get('theme.css')).toBe(themeCss(settings.theme));
 });
 
 test("a host without an http(s) photo gets Starpod's default avatar", () => {
   for (const photo of [null, 'data:image/png;base64,AAAA']) {
     const files = siteFiles(
-      { url: 'https://show.starpod.studio' },
+      { url: 'https://show.starpod.studio', contactToken: 'show-1.mac' },
       { ...settings, people: [{ ...settings.people[0], photo }] },
       []
     );
@@ -69,7 +76,7 @@ test("a host without an http(s) photo gets Starpod's default avatar", () => {
 
 test("a host's links reach the site only as http(s) addresses", () => {
   const files = siteFiles(
-    { url: 'https://show.starpod.studio' },
+    { url: 'https://show.starpod.studio', contactToken: 'show-1.mac' },
     {
       ...settings,
       people: [{ ...settings.people[0], photo: null, website: 'javascript:alert(1)', github: 'https://github.com/ada' }]
@@ -81,7 +88,7 @@ test("a host's links reach the site only as http(s) addresses", () => {
 });
 
 test('a site that would not build is refused before it deploys', () => {
-  expect(() => siteFiles({ url: 'https://show.starpod.studio' }, { ...settings, people: [] }, [])).toThrow(
+  expect(() => siteFiles({ url: 'https://show.starpod.studio', contactToken: 'show-1.mac' }, { ...settings, people: [] }, [])).toThrow(
     /add at least one host/
   );
 });

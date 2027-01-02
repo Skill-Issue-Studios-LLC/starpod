@@ -153,6 +153,44 @@ describe('what an agent may create', () => {
   });
 });
 
+describe('sharing what is left when many are being made', () => {
+  test('past half of the hour’s sites, an address that has made two waits and a new one does not', async () => {
+    for (let n = 0; n < limits.SITES_WITHOUT_ACCOUNT_PER_HOUR / 2; n++) expect(await create(`s${n}`)).toEqual({ ok: true });
+    for (let n = 0; n < limits.SITES_PER_CLIENT_PER_HOUR_WHEN_BUSY; n++) expect(await create(`t${n}`, 'c2')).toEqual({ ok: true });
+    expect(await create('over', 'c2')).toMatchObject({ ok: false, cap: 'client-share' });
+    expect(await limits.roomForAnotherSite('c2', NOW)).toMatchObject({ ok: false, cap: 'client-share' });
+    expect(await create('fresh', 'c3')).toEqual({ ok: true });
+  });
+
+  test('past half of the unclaimed sites, an address holding ten waits until one is claimed', async () => {
+    expect(await create('s0')).toEqual({ ok: true });
+    await madeAt('s0', NOW - 2 * DAY);
+    const [made] = await db.select().from(t.show);
+    const held = limits.UNCLAIMED_SITES_PER_CLIENT_WHEN_BUSY;
+    await db.insert(t.show).values(
+      Array.from({ length: limits.UNCLAIMED_SITES / 2 - 1 }, (_, i) => {
+        const id = `s${i + 1}`;
+        return { ...made, id, slug: id, claimToken: `tok-${id}`, creationKey: `key-${id}`, creationClient: i + 1 < held ? 'c1' : `other-${i}` };
+      })
+    );
+    expect(await create('over')).toMatchObject({ ok: false, cap: 'client-share' });
+    expect(await create('fresh', 'c2')).toEqual({ ok: true });
+    await claim('s0', 'ada');
+    expect(await create('after')).toEqual({ ok: true });
+  });
+
+  test('one IPv6 connection is one address, and an IPv4 address is itself', () => {
+    const { networkOf } = agents;
+    expect(networkOf('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64');
+    expect(networkOf('2001:0DB8:1:2::9')).toBe('2001:db8:1:2::/64');
+    expect(networkOf('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(networkOf('2001:db8:1:3::9')).not.toBe(networkOf('2001:db8:1:2::9'));
+    expect(networkOf('203.0.113.7')).toBe('203.0.113.7');
+    expect(networkOf('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(networkOf('unknown')).toBe('unknown');
+  });
+});
+
 describe('retrying a creation whose answer was lost', () => {
   test('the same key answers with the site it already made', async () => {
     expect(await create('first')).toEqual({ ok: true });
@@ -301,6 +339,30 @@ describe('builds an agent starts', () => {
     const site = (await store.getShow('busy'))!;
     await previews('busy', HOUSE_ACCOUNT.id, limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR);
     expect(await limits.canPreview(agents.houseAccount, site, NOW)).toMatchObject({ ok: false });
+  });
+
+  test('which counts rebuilds apart from first previews', async () => {
+    const shows = Array.from({ length: 10 }, (_, i) => `new-${i}`);
+    // Each from its own client, so no client's cap on sites is reached.
+    for (const id of [...shows, 'many', 'again']) expect(await create(id, id)).toEqual({ ok: true });
+    for (const id of shows) await previews(id, HOUSE_ACCOUNT.id, 1);
+    await previews('again', HOUSE_ACCOUNT.id, 1, 2 * 60);
+    const rebuildSlots = limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR - limits.BUILDS_KEPT_FOR_FIRST_PREVIEWS;
+    // One first preview and these rebuilds: one rebuild slot is left.
+    await previews('many', HOUSE_ACCOUNT.id, rebuildSlots);
+    const site = (await store.getShow('again'))!;
+    expect(await limits.startPreview(agents.houseAccount, site, NOW)).toMatchObject({ ok: true });
+    await db.update(t.deployment).set({ state: 'ready' });
+    expect(await limits.startPreview(agents.houseAccount, site, NOW + 1)).toMatchObject({ ok: false });
+  });
+
+  test('which keeps room for the first preview of every site made in the hour', async () => {
+    for (const id of ['many', 'again', 'first']) expect(await create(id)).toEqual({ ok: true });
+    await previews('again', HOUSE_ACCOUNT.id, 1);
+    await previews('many', HOUSE_ACCOUNT.id, limits.BUILDS_WITHOUT_ACCOUNT_PER_HOUR - limits.BUILDS_KEPT_FOR_FIRST_PREVIEWS + 1);
+    const site = async (id: string) => (await store.getShow(id))!;
+    expect(await limits.startPreview(agents.houseAccount, await site('again'), NOW)).toMatchObject({ ok: false });
+    expect(await limits.startPreview(agents.houseAccount, await site('first'), NOW)).toMatchObject({ ok: true });
   });
 });
 

@@ -57,7 +57,7 @@ export function assertPublic(url: URL): void {
 
 // Local dev and the e2e suite serve feeds from 127.0.0.1. Never in
 // production: assertProductionEnv refuses it.
-const allowPrivate = () => process.env.FETCH_PRIVATE_ADDRESSES === '1';
+export const allowPrivate = () => process.env.FETCH_PRIVATE_ADDRESSES === '1';
 
 /**
  * A host name is resolved once, when the socket connects, and the socket
@@ -125,6 +125,28 @@ export async function fetchPublic(
     // A Response made here has no address of its own.
     return Object.defineProperty(read, 'url', { value: url.href });
   }
+}
+
+/**
+ * Posts JSON to a URL from outside and answers with the status alone. The
+ * same rules as fetchPublic, but a redirect isn't followed: its status is
+ * the answer, since a post that moves could take what it says anywhere.
+ */
+export async function postPublic(input: string, body: object, { timeout }: { timeout: number }): Promise<number> {
+  const url = new URL(input);
+  assertPublic(url);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+    redirect: 'manual',
+    dispatcher: allowPrivate() ? undefined : publicOnly
+  } as RequestInit).catch((error: unknown) => {
+    throw error instanceof Error && error.cause instanceof NotPublic ? error.cause : error;
+  });
+  await response.body?.cancel();
+  return response.status;
 }
 
 async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {

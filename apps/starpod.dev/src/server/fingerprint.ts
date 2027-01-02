@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { decodeEntities } from 'starpod/src/lib/entities.ts';
 import { episodeSlugs, playable } from 'starpod/src/lib/episode-slugs.ts';
 import { supportLink } from 'starpod/src/lib/funding.ts';
-import { parseFeed } from 'starpod/feed';
+import type { parseFeed } from 'starpod/feed';
 
 /** URL parameters that change while the link stays the same: signatures, their expiry, and tracking. */
 const VOLATILE = /^utm_|^x-(amz|goog)-|token|^(sig|signature|hmac|expires|expiry|exp|policy|key-pair-id|hdnts|hdnea|tk|se|st)$/i;
@@ -39,14 +39,15 @@ type Linked = { url?: string; type?: string };
 const links = (value: Linked | Linked[] | undefined) =>
   [value ?? []].flat().map(({ url, type }) => [stableUrl(url), type]);
 
+type Parsed = ReturnType<typeof parseFeed>;
+
 /**
- * A hash of what src/lib/rss.ts in Starpod reads from the feed, read with
- * Starpod's own parser. Whatever else a host rewrites, such as
+ * A hash of what src/lib/rss.ts in Starpod reads from the feed, as Starpod's
+ * own parser gives it. Whatever else a host rewrites, such as
  * lastBuildDate or an enclosure's length, is left out. Covering anything
  * more or less gives every feed a new hash, which rebuilds every show.
  */
-function contentHash(xml: string): string {
-  const { title, description, image, language, categories, funding, items } = parseFeed(xml);
+function contentHash({ title, description, image, language, categories, funding, items }: Parsed): string {
   const support = supportLink(funding, undefined);
   // An item with no slug, such as a trailer, isn't on the site. It can still move another's.
   const slugs = episodeSlugs(items.map((item) => ({ ...item, title: decodeEntities(String(item.title ?? '')) })));
@@ -81,12 +82,12 @@ function contentHash(xml: string): string {
 }
 
 /** `<newest episode's guid>:<episode count>:<content hash>`. */
-export const fingerprintOf = (xml: string, newest: string, count: number) => `${newest}:${count}:${contentHash(xml)}`;
+export const fingerprintOf = (feed: Parsed, newest: string) => `${newest}:${feed.items.length}:${contentHash(feed)}`;
 
 const HASH = /:[0-9a-f]{64}$/;
 /** The part that changes when an episode lands: all there was of a fingerprint saved before edits counted. */
-export const episodesIn = (fingerprint: string) => fingerprint.replace(HASH, '');
+export const withoutHash = (fingerprint: string) => fingerprint.replace(HASH, '');
 
 /** Whether both are the same feed. One saved without a hash can't tell of edits, so only its episodes count. */
 export const sameFingerprint = (a: string, b: string) =>
-  HASH.test(a) && HASH.test(b) ? a === b : episodesIn(a) === episodesIn(b);
+  HASH.test(a) && HASH.test(b) ? a === b : withoutHash(a) === withoutHash(b);
