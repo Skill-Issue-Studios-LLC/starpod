@@ -208,10 +208,6 @@ export function jsonSegments(data: { segments?: Array<JsonSegment> } | null): Ar
   });
 }
 
-/**
- * Timed lines from the feed's `<podcast:transcript>` (VTT/SRT cues, JSON
- * segments or timed HTML). Returns `null` when none is available.
- */
 const rssCueCache = new Map<string, Promise<Array<TranscriptCue> | null>>();
 
 export function getRssCues(
@@ -249,7 +245,6 @@ async function fetchRssCues(
       const segments = jsonSegments(JSON.parse(download.raw));
       return segments.length ? mergeIntoLines(segments) : null;
     }
-    // Plain text, with the speaker from any WebVTT voice span.
     const cues = isHtml(download.raw, type) ? htmlSegments(download.raw) : parseCues(download.raw);
     return cues.length ? mergeIntoLines(cues) : null;
   } catch {

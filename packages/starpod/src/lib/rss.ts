@@ -143,7 +143,6 @@ export interface Episode {
   transcriptType?: string;
 }
 
-// A single `<podcast:transcript>` entry from the RSS feed.
 const TranscriptSchema = object({
   url: string(),
   type: optional(string()),

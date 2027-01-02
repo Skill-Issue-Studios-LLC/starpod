@@ -16,7 +16,6 @@ export interface TranscriptParagraph {
   text: string;
 }
 
-/** A JSON transcript segment, in either field naming. */
 export interface JsonSegment {
   body?: string;
   speaker?: string;
@@ -298,8 +297,6 @@ function parseTranscript(
     }));
   }
 
-  // VTT or SRT: parse cue blocks, keeping each cue's start time so the
-  // timestamps stay clickable, then group them like JSON segments.
   const cues = parseCues(raw);
   if (cues.length > 0) {
     return groupSegments(cues);
@@ -351,7 +348,6 @@ export function parseCues(
     const voice = markup.match(/^<v(?:\.[^\s>]*)?\s+([^>]+)>/)?.[1];
     const speaker = voice && decodeEntities(voice).trim();
     const text = decodeEntities(
-      // A line break becomes a space; any other tag just goes.
       markup.replace(CUE_TAG, (tag) => (/^<br\b/i.test(tag) ? ' ' : ''))
     )
       .replace(/\s+/g, ' ')
@@ -384,11 +380,6 @@ function parseCueStart(timingLine: string): number | undefined {
   );
 }
 
-/**
- * Group fine-grained transcript segments into readable paragraphs, breaking
- * once a paragraph reaches roughly `PARAGRAPH_TARGET_CHARS`. Each paragraph is
- * tagged with the start time of its first segment.
- */
 function groupSegments(
   segments: Array<{ text: string; start?: number }>
 ): Array<TranscriptParagraph> {

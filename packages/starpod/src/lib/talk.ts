@@ -5,11 +5,9 @@ export interface Talk {
   chars: number;
   /** When they are first heard, in seconds. */
   first: number;
-  /** The voice their lines are set in. */
   voice?: number;
 }
 
-/** Who speaks in a transcript, by the names it gives them. */
 export function talkOf(cues: Array<TranscriptCue>): Map<string, Talk> {
   const talk = new Map<string, Talk>();
   for (const cue of cues) {

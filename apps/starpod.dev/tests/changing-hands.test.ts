@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { hue, type Show } from '../src/server/model';
 import { canGoLive } from '../src/server/plan';
 import { fc, TIMEOUT } from './properties';
-import { dice, Lost, MINUTE, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
+import { dice, Lost, MINUTE, sdk, planStateOf, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
 vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
   ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
@@ -97,7 +97,8 @@ test('whoever holds the show has at most one subscription, which is its plan, an
         pass(MINUTE);
         if (to.do === 'change') {
           const left = polar.notEnded();
-          if (left.length > 0) onTheirWay.push(polar.change(left[to.which % left.length].id, to.to));
+          const event = left.length > 0 && polar.change(left[to.which % left.length].id, to.to);
+          if (event) onTheirWay.push(event);
           return;
         }
         // Lands only while the show is on trial, as the claim link's page has it.
@@ -152,7 +153,7 @@ test('whoever holds the show has at most one subscription, which is its plan, an
       expect(left.filter((s) => boughtBy.get(s.id) !== ownerId), 'nobody else pays for the show').toEqual([]);
       expect(left.length, 'its owner pays once').toBeLessThan(2);
       expect(canGoLive(plan), 'it is live only while paid for').toBe(left.some((s) => s.status !== 'paused'));
-      if (left.length > 0) expect(plan).toMatchObject({ subscriptionId: left[0].id, state: left[0].status });
+      if (left.length > 0) expect(plan).toMatchObject({ subscriptionId: left[0].id, state: planStateOf(left[0].status) });
     })
   );
 }, TIMEOUT);

@@ -109,7 +109,6 @@ function starpodVitePlugin(
     },
     async load(id) {
       if (id === RESOLVED_VIRTUAL_CONFIG_ID) {
-        // The show's details; the options below are served on their own.
         const {
           cast: _cast,
           components: _components,
