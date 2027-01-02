@@ -75,17 +75,22 @@ export const webUrl = (url: unknown) =>
 /** Normal Play Time: seconds, `MM:SS` or `HH:MM:SS`, with a fraction or not. */
 const PLAY_TIME = /^\s*(?:\d+:){0,2}\d+(?:\.\d+)?\s*$/;
 
+/** Seconds from a number, or from a Normal Play Time written as text. */
+export function playTime(time: unknown): number | undefined {
+  if (typeof time === 'string' && PLAY_TIME.test(time)) {
+    return time.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  }
+  return typeof time === 'number' ? time : undefined;
+}
+
 /**
  * A chapter from what a feed or a chapters file gives for it, whatever that
  * is: none unless it has a time and a title.
  */
 export function chapterFrom(start: unknown, title: unknown, url: unknown): Array<Chapter> {
-  const seconds =
-    typeof start === 'string' && PLAY_TIME.test(start)
-      ? start.split(':').reduce((total, part) => total * 60 + Number(part), 0)
-      : start;
+  const seconds = playTime(start);
   const name = typeof title === 'string' ? title.trim() : '';
-  return name && typeof seconds === 'number'
+  return name && seconds !== undefined
     ? [{ start: seconds, title: name, url: webUrl(url) }]
     : [];
 }

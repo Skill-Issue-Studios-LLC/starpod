@@ -149,7 +149,7 @@ async function connect(show: Show, name: string) {
   const { proofRecord } = await import('../src/server/domain-proof');
   const { hostOf } = await import('../src/lib/dns-check');
   const record = proofRecord(show, name);
-  fakeControls.addTxtRecord!(hostOf(record, name), record.value);
+  await fakeControls.addTxtRecord!(hostOf(record, name), record.value);
   return domains.connectDomain(show, name);
 }
 
@@ -478,7 +478,7 @@ describe('deleting a show', () => {
     });
     await billing.syncAfterBilling('resumed');
     expect(sent).not.toHaveBeenCalled();
-    expect(fakeControls.revokedSubscriptions!()).toContain('sub_2');
+    expect(await fakeControls.revokedSubscriptions!()).toContain('sub_2');
     expect(await leftOf(show)).toEqual(nothing);
   });
 
@@ -596,7 +596,7 @@ describe('deleting a show', () => {
       platform.billing.checkoutSubscription({ showId, ownerId: 'u1', email: ada.email, successUrl: '/app', cancelUrl: '/app' });
     /** The buyer pays, and Polar's webhook brings the event. */
     const pay = async (checkout: { url: string }) => {
-      const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
+      const { event } = (await fakeControls.payCheckout!(checkout.url.split('/').pop()!))!;
       return { id: event.subscriptionId, delivered: billing.handleBillingEvent(event) };
     };
     const revoked = () => fakeControls.revokedSubscriptions!();
@@ -612,7 +612,7 @@ describe('deleting a show', () => {
       expect(await store.deletedShows('paying')).toEqual([]);
       const late = await pay(second);
       await late.delivered;
-      expect(revoked()).toEqual(expect.arrayContaining([early.id, late.id]));
+      expect(await revoked()).toEqual(expect.arrayContaining([early.id, late.id]));
     });
 
     test('is revoked by the hourly pass if the webhook never could, and the row stays until it is', async () => {
@@ -625,11 +625,11 @@ describe('deleting a show', () => {
       const { id, delivered } = await pay(checkout);
       await delivered;
       await dayLater();
-      expect(revoked()).not.toContain(id);
+      expect(await revoked()).not.toContain(id);
       down.mockRestore();
       pass(HOUR);
       await deletion.finishDeletions();
-      expect(revoked()).toContain(id);
+      expect(await revoked()).toContain(id);
       expect(await store.deletedShows('charged')).toEqual([]);
     });
 
@@ -648,10 +648,10 @@ describe('deleting a show', () => {
         return before;
       });
       await dayLater();
-      expect(revoked()).not.toContain(paid);
+      expect(await revoked()).not.toContain(paid);
       pass(HOUR);
       await deletion.finishDeletions();
-      expect(revoked()).toContain(paid);
+      expect(await revoked()).toContain(paid);
       await dayLater();
       expect(await store.deletedShows('lastpass')).toEqual([]);
     });
@@ -685,10 +685,10 @@ describe('deleting a show', () => {
       const { id, delivered } = await pay(await open('stuck'));
       await store.markDeleted('stuck', 'u1');
       await delivered;
-      expect(revoked()).toContain(id);
+      expect(await revoked()).toContain(id);
       const again = await open('stuck');
       vi.spyOn(platform.hosting, 'deleteProject').mockRejectedValue(new Error('linked to a repository'));
-      fakeControls.payCheckout!(again.url.split('/').pop()!);
+      await fakeControls.payCheckout!(again.url.split('/').pop()!);
       await deletion.finishDeletions();
       expect(await platform.billing.openSubscriptions(stuck.id)).toEqual([]);
     });
@@ -801,10 +801,10 @@ describe('deleting a show', () => {
     // The older version changes only projects it finds, so it must not find this one. Marked once, however often it ran.
     expect((await store.deletedShows(show.id))[0].projectId).toBe(`put-away:${show.projectId}`);
     // Paid while the older version ran, which kept no note of it.
-    const { event } = fakeControls.payCheckout!(checkout.url.split('/').pop()!)!;
+    const { event } = (await fakeControls.payCheckout!(checkout.url.split('/').pop()!))!;
     // An hourly pass before staff take the mark off must not count the project as gone.
     await dayLater();
-    expect(fakeControls.revokedSubscriptions!()).toContain(event.subscriptionId);
+    expect(await fakeControls.revokedSubscriptions!()).toContain(event.subscriptionId);
     expect(await leftOf(show)).toMatchObject({ project: true, domains: 1 });
     for (let run = 0; run < 2; run++) for (const statement of afterRollback) await db.run(sql.raw(statement));
     await dayLater();
