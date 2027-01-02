@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 
 import { CONTACT } from '../../lib/product';
-import type { Mailer } from './types';
+import { StillSending, type Mailer } from './types';
 
 const ATTEMPTS = 3;
 const ATTEMPT_MS = 20_000;
@@ -11,18 +11,25 @@ const ATTEMPT_MS = 20_000;
 /** Network failures, rate limits and Resend's own errors pass; anything else is our mistake. */
 const isTransient = (status: number | null) => status === null || status === 429 || status >= 500;
 
+/** A show's title comes from its feed, and a header holds one line. */
+const oneLine = (title: string) => title.replace(/\s+/g, ' ').trim();
+
 export function resendMailer(apiKey: string, from: string): Mailer {
   const resend = new Resend(apiKey);
 
   /** `idempotencyKey` names the message, so a retry after a lost response can't send it twice. */
-  async function send(email: { to: string; subject: string; text: string }, idempotencyKey: string) {
+  async function send(email: { to: string; replyTo?: string; subject: string; text: string }, idempotencyKey: string) {
+    // An earlier request has the message: whatever Resend answers after that, it may still arrive.
+    let stillSending = false;
     for (let attempt = 1; ; attempt++) {
       const { error, headers } = await resend.emails.send({ from, ...email }, { idempotencyKey, signal: AbortSignal.timeout(ATTEMPT_MS) });
       if (!error) return;
       // Resend took a message under this key, with other words: that one is on its way.
       if (error.name === 'invalid_idempotent_request') return;
-      if (attempt === ATTEMPTS || !isTransient(error.statusCode)) {
-        throw new Error(`Resend: ${error.message}`);
+      const inFlight = error.name === 'concurrent_idempotent_requests';
+      stillSending ||= inFlight;
+      if (attempt === ATTEMPTS || !(inFlight || isTransient(error.statusCode))) {
+        throw new (stillSending ? StillSending : Error)(`Resend: ${error.message}`);
       }
       const retryAfter = Number(headers?.['retry-after']);
       const waitMs = retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** (attempt - 1);
@@ -46,8 +53,7 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       await send(
         {
           to: email,
-          // The title comes from the feed, and a header holds one line.
-          subject: `${show.replace(/\s+/g, ' ').trim()}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
+          subject: `${oneLine(show)}: your website ${offline ? 'is still offline' : 'isn’t updating'}`,
           text: [
             offline
               ? `Starpod tried to bring the website for ${show} back online, and the build keeps failing. The site stays offline until a build works.`
@@ -57,6 +63,27 @@ export function resendMailer(apiKey: string, from: string): Mailer {
           ].join('\n\n')
         },
         `rebuild-failing/${id}`
+      );
+    },
+
+    async sendContactMessage(email, { id, show, name, replyTo, message, webhookFailed }) {
+      await send(
+        {
+          to: email,
+          replyTo,
+          subject: `${oneLine(show)}: message from ${name}`,
+          // Plain text, and the visitor's words last: nothing below them can pass for ours.
+          text: [
+            `${name} (${replyTo}) sent you a message through the contact page of ${oneLine(show)}’s website. Reply to this email to write back.`,
+            webhookFailed ? 'Your webhook didn’t take this message, so we emailed it. Check it under Contact form in your show’s settings.' : undefined,
+            'We didn’t check who they are, so be careful with links. Everything below this line is theirs.',
+            '----------',
+            message
+          ]
+            .filter((part) => part !== undefined)
+            .join('\n\n')
+        },
+        `contact/${id}`
       );
     }
   };

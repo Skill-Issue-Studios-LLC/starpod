@@ -29,14 +29,22 @@ import { truncate } from '../utils/truncate';
 // it gets longer than the optional transcripts' 10s.
 const FEED_TIMEOUT_MS = 30_000;
 
+/**
+ * Whether a feed opens and never closes. The parser would read what there is
+ * of it, and the site would lose every episode after the cut.
+ */
+const isCutOff = (xml: string) =>
+  /<(?:channel|feed)(?=[\s>])(?![^>]*\/>)/.test(xml) && !/<\/(?:channel|feed)\s*>/.test(xml);
+
 export async function fetchFeedXml(url: string) {
   let status: number;
+  let xml: string | undefined;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS)
     });
     if (response.ok) {
-      return await response.text();
+      xml = await response.text();
     }
     status = response.status;
   } catch (error) {
@@ -48,6 +56,14 @@ export async function fetchFeedXml(url: string) {
         : `[starpod] The feed ${url} could not be reached: ${reason(error)}.\nCheck rssFeed in starpod.config.ts for a typo, and your internet connection, then try again.`,
       { cause: error }
     );
+  }
+  if (xml !== undefined) {
+    if (isCutOff(xml)) {
+      throw new Error(
+        `[starpod] The feed ${url} stops partway, so the site would be missing episodes.\nBuild again. If it keeps happening, ask your podcast host why the feed is incomplete.`
+      );
+    }
+    return xml;
   }
   throw new Error(
     `[starpod] Fetching the feed ${url} failed: ${status}.\n` +
