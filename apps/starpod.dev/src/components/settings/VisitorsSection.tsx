@@ -130,7 +130,7 @@ function Counts({ visits, episodes }: { visits: Visits; episodes: EpisodeOption[
         title="Top episodes"
         none={
           episodes.length
-            ? 'No episode pages were visited.'
+            ? 'None of your episodes’ current pages are among the most visited.'
             : 'We could not read your feed’s episodes just now. Reload in a minute.'
         }
         rows={top.map(({ episode, visitors }) => ({ key: episode.id, name: episodeName(episode), visitors }))}

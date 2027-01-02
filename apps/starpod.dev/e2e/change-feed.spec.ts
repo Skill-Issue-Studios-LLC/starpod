@@ -47,6 +47,32 @@ test('a show that moved to another host changes its feed address', async ({ page
   host.close();
 });
 
+test('visitors are matched to the new feed’s episodes once it is published, and not before', async ({ page, feedUrl }) => {
+  test.setTimeout(120_000);
+  const host = await otherHost((xml) => xml.replaceAll('Color Bars and Other Quiet Pictures', 'Renamed Since'));
+  const slug = await createShow(page, feedUrl, `visited-${Date.now()}@example.com`);
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.goto(`/app/${slug}`);
+  await hydrated(page);
+  const visitors = page.getByRole('region', { name: 'Visitors' });
+  await visitors.scrollIntoViewIfNeeded();
+  const old = visitors.getByText('Color Bars and Other Quiet Pictures');
+  await expect(old).toBeVisible();
+
+  await page.getByRole('button', { name: 'Change feed address' }).click();
+  await page.getByLabel('New feed address').fill(host.url);
+  await page.getByRole('button', { name: 'Check feed' }).click();
+  await page.getByRole('button', { name: 'Use this feed' }).click();
+  await expect(page.getByRole('button', { name: 'Change feed address' })).toBeFocused();
+  await expect(old).toBeVisible();
+
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(old).toHaveCount(0, { timeout: 30_000 });
+  await expect(visitors.getByText('Six Hundred Turns of Talk')).toBeVisible();
+  host.close();
+});
+
 test('another show’s feed says so, and is not used unless the owner says', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   const host = await otherHost((xml) => xml.replace(/<title>[^<]*<\/title>/, '<title>Someone Else’s Show</title>').replace(/<item>[\s\S]*?<\/item>/, ''));

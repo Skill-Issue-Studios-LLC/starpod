@@ -472,7 +472,14 @@ export default function Settings(props: SettingsProps) {
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} />
-        <VisitorsSection showId={show.id} episodes={props.episodes} draft={draft} published={published} update={setDraft} />
+        <VisitorsSection
+          showId={show.id}
+          // The live site's: another feed's only once it is published.
+          episodes={published?.rssFeed === draft.rssFeed ? episodes : props.episodes}
+          draft={draft}
+          published={published}
+          update={setDraft}
+        />
         <ContactSection showId={show.id} contact={props.contact} />
         <Section id="domain" title="Domain" lede="Where listeners find your site.">
           {props.children}

@@ -80,5 +80,5 @@ test('an owner whose feed can’t be read isn’t told that nobody visited an ep
   const section = page.getByRole('region', { name: 'Visitors' });
   await section.scrollIntoViewIfNeeded();
   await expect(section).toContainText('We could not read your feed’s episodes just now.');
-  await expect(section).not.toContainText('No episode pages were visited.');
+  await expect(section).not.toContainText('None of your episodes’ current pages');
 });

@@ -166,6 +166,15 @@ describe('reading visits', () => {
     answering(() => Response.json({ error: { code: 'forbidden' } }, { status: 403 }));
     await expect(hosting.visits('prj_1', span)).rejects.toThrow('403 (forbidden)');
   });
+
+  test.each([
+    ['no data', {}],
+    ['rows without counts', { data: [{ timestamp: '2026-12-30T00:00:00.000Z', requestPath: '/a' }] }],
+    ['days without a date', { data: [{ visitors: 4, pageviews: 9 }] }]
+  ])('an answer with %s is an error, not a project that never counted', async (_, answer) => {
+    answering(() => Response.json(answer));
+    await expect(hosting.visits('prj_1', span)).rejects.toThrow();
+  });
 });
 
 test('a domain call gives up well inside the domain lock’s lease', async () => {
