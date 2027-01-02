@@ -2,7 +2,16 @@
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const eslint = new ESLint();
+const eslint = new ESLint({
+  overrideConfig: {
+    // The planted files aren't on disk, so no TypeScript project has them.
+    languageOptions: { parserOptions: { projectService: false } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off'
+    }
+  }
+});
 
 async function lint(filePath: string, code: string) {
   const [result] = await eslint.lintText(code, { filePath });

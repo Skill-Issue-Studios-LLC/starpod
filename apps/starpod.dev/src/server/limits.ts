@@ -338,21 +338,18 @@ export type Caller = keyof typeof LOOKUP_BUDGETS;
  */
 export async function canLookUpShow(client: string, who: Caller = 'agent', now = Date.now()): Promise<Verdict> {
   const budget = LOOKUP_BUDGETS[who];
-  for (const { key, max } of [
-    { key: `${budget.key}:${client}`, max: budget.perClient },
-    { key: budget.key, max: budget.all }
-  ]) {
-    const { count, endsAt } = await countUse(key, HOUR_MS, now);
-    if (count > max) {
-      const wait = Math.max(1, Math.ceil((endsAt - now) / 1000));
-      return {
-        ok: false,
-        message: `Too many shows have been looked up from this address. Try again ${inAbout(wait)}.`,
-        retryAfterSeconds: wait
-      };
-    }
-  }
-  return OK;
+  return within(
+    [
+      {
+        key: `${budget.key}:${client}`,
+        windowMs: HOUR_MS,
+        max: budget.perClient,
+        reached: 'Too many shows have been looked up from this address.'
+      },
+      { key: budget.key, windowMs: HOUR_MS, max: budget.all, reached: 'A lot of shows are being looked up right now.' }
+    ],
+    now
+  );
 }
 
 /**
