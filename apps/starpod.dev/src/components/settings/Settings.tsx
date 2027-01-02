@@ -99,7 +99,7 @@ function SaveState({ state }: Pick<Save, 'state'>) {
 /** Why the draft isn't saved, on a line of its own under the bar. */
 function SaveProblem({ why }: { why: SaveFailure }) {
   return (
-    <p class="basis-full text-[14px] text-iris" role="alert">
+    <p id="save-problem" class="basis-full scroll-mt-4 text-[14px] text-iris" role="alert">
       {SAVE_FAILURES[why]}
       {why === 'signed-out' && (
         <>
@@ -122,8 +122,16 @@ function SaveProblem({ why }: { why: SaveFailure }) {
 }
 
 export default function Settings(props: SettingsProps) {
-  const { show } = props;
   const [draft, setDraft] = useState(props.draft);
+  // What the page reads from the feed, all of which another address changes.
+  const [feed, setFeed] = useState({
+    title: props.show.title,
+    artwork: props.show.artwork,
+    fromFeed: props.fromFeed,
+    episodes: props.episodes
+  });
+  const { fromFeed, episodes } = feed;
+  const show = { ...props.show, title: feed.title, artwork: feed.artwork };
   const [published, setPublished] = useState(props.published);
   const [preview, setPreview] = useState({ url: props.preview?.url ?? null, version: 0 });
   const [builtTheme, setBuiltTheme] = useState(props.draft.theme);
@@ -200,7 +208,7 @@ export default function Settings(props: SettingsProps) {
   useEffect(() => {
     document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
   }, [page, show.title]);
-  const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
+  const episodeIds = useMemo(() => new Set(episodes.map((e) => e.id)), [episodes]);
 
   // A production build's settings are published once it is ready, so a
   // failed build leaves its changes pending. The server says what is
@@ -275,13 +283,13 @@ export default function Settings(props: SettingsProps) {
   const changed = useMemo(() => (published ? changes(published, draft) : []), [published, draft]);
   // Every field, labeled or not (such as the Apple ID behind the site's app banner).
   const unpublished = published ? !sameSettings(published, draft) : false;
-  const problems = useMemo(() => draftProblems(draft, props.episodes), [draft, props.episodes]);
+  const problems = useMemo(() => draftProblems(draft, episodes), [draft, episodes]);
   const building = builds.build.state === 'building' || builds.build.state === 'starting';
   const address = siteUrl.replace(/^https?:\/\//, '');
 
   return (
     <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
-      <div class="min-w-0">
+      <div class="min-w-0" data-settings>
         <div class="pt-4">
           <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
           <a
@@ -310,7 +318,7 @@ export default function Settings(props: SettingsProps) {
             </div>
           )}
         </div>
-        <div class="sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+        <div data-bar class="tall:sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
             <a
               href={`${base}#${kind}`}
@@ -347,6 +355,16 @@ export default function Settings(props: SettingsProps) {
           </button>
           {save.state.state === 'failed' && <SaveProblem why={save.state.why} />}
         </div>
+        {save.state.state === 'failed' && (
+          // The bar scrolls away on a short page, and whoever types on there has to know.
+          <a
+            data-bar
+            href="#save-problem"
+            class="sticky top-0 z-20 -mx-6 block border-b border-hair bg-deep/85 px-6 py-1.5 text-[14px] text-iris backdrop-blur-xl tall:hidden"
+          >
+            Not saved. <span class="underline underline-offset-4">See why</span>
+          </a>
+        )}
 
         {props.subscribed === 'pending' && wait === null ? (
           <div class="mt-6 space-y-3 rounded-2xl bg-panel p-5 ring-1 ring-hair-strong" role="status">
@@ -405,7 +423,7 @@ export default function Settings(props: SettingsProps) {
                 showId={show.id}
                 person={person}
                 people={draft.people}
-                episodes={props.episodes}
+                episodes={episodes}
                 update={setDraft}
                 onRemoved={() => open('', '#people')}
               />
@@ -419,7 +437,7 @@ export default function Settings(props: SettingsProps) {
                 key={sponsor.id}
                 showId={show.id}
                 sponsor={sponsor}
-                episodes={props.episodes}
+                episodes={episodes}
                 update={setDraft}
                 onRemoved={() => open('', '#sponsors')}
               />
@@ -434,10 +452,21 @@ export default function Settings(props: SettingsProps) {
           )
         ) : null}
         <div hidden={Boolean(view)}>
-        <ShowSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
+        <ShowSection
+          showId={show.id}
+          title={show.title}
+          draft={draft}
+          episodes={episodes}
+          fromFeed={fromFeed}
+          update={setDraft}
+          onFeed={({ url, title, artwork, fromFeed, episodes }) => {
+            setFeed({ title, artwork, fromFeed, episodes });
+            setDraft((d) => ({ ...d, rssFeed: url }));
+          }}
+        />
         <LookSection showId={show.id} artwork={show.artwork} draft={draft} update={setDraft} />
-        <ListenSection draft={draft} fromFeed={props.fromFeed} update={setDraft} />
-        <PeopleSection base={base} people={draft.people} episodes={props.episodes} update={setDraft} open={open} />
+        <ListenSection draft={draft} fromFeed={fromFeed} update={setDraft} />
+        <PeopleSection base={base} people={draft.people} episodes={episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
@@ -457,7 +486,7 @@ export default function Settings(props: SettingsProps) {
         <DeleteSection showId={show.id} slug={show.slug} plan={props.plan} />
         </div>
 
-        <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
+        <div data-bar class="tall:sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar
             build={builds.build}
             updating={builds.updating}

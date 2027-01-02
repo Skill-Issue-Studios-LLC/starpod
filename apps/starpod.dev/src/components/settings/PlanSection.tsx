@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import CopyButton from '../domain/CopyButton';
 import { errorOf } from '../../lib/api-error';
-import { CONTACT, FREE_DAYS, PRICE } from '../../lib/product';
+import { CONTACT, FREE_DAYS, PAID_BY_ANOTHER_EMAIL, PRICE } from '../../lib/product';
 import type { Plan } from '../../server/model';
 import { inputClass, quietButton, Section, textButton } from './ui';
 
@@ -45,6 +45,9 @@ export default function PlanSection(props: {
   const [timeZone, setTimeZone] = useState<string | undefined>('UTC');
   useEffect(() => setTimeZone(undefined), []);
   const subscribed = props.plan === 'active' || props.plan === 'past_due' || props.plan === 'paused';
+  // Back from Manage billing (api/shows/[id]/billing.ts), which someone else's email paid for.
+  const [refused, setRefused] = useState(false);
+  useEffect(() => setRefused(new URLSearchParams(location.search).get('billing') === 'refused'), []);
   return (
     <Section id="plan" title="Plan" lede="Sold by Skill Issue Studios through Polar, which handles payment and sales tax.">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -62,6 +65,11 @@ export default function PlanSection(props: {
           </button>
         )}
       </div>
+      {refused && subscribed && (
+        <p class="max-w-prose text-[15px] text-iris" role="alert">
+          {PAID_BY_ANOTHER_EMAIL}
+        </p>
+      )}
       {props.plan === 'trial' && <HandOver showId={props.showId} claimUrl={props.claimUrl} />}
     </Section>
   );

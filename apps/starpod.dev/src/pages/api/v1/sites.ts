@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-import { answer, body, methodNotAllowed } from '../../../server/agent-http';
+import { agentRoute, answer, body, methodNotAllowed } from '../../../server/agent-http';
 import { isProblem } from '../../../lib/agent-api';
 import { createAgentSite, CreateSiteSchema } from '../../../server/agents';
 
@@ -13,7 +13,7 @@ export const prerender = false;
  * edits the site from here on. An Idempotency-Key is required, so a retry
  * after a lost answer finds the same site instead of making a second one.
  */
-export const POST: APIRoute = async ({ request, url }) => {
+export const POST = agentRoute(async ({ request, url }) => {
   const sent = await body(request, CreateSiteSchema);
   if (isProblem(sent)) return answer(sent);
   const made = await createAgentSite(
@@ -23,6 +23,6 @@ export const POST: APIRoute = async ({ request, url }) => {
   );
   if (isProblem(made)) return answer(made);
   return answer(made, 'matches' in made ? 200 : 201);
-};
+});
 
 export const ALL: APIRoute = () => methodNotAllowed(['POST']);

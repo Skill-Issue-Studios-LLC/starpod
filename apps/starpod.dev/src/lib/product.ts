@@ -18,6 +18,10 @@ export const GO_LIVE = `${FREE_DAYS} days free when you go live, then $${PRICE}/
 
 export const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 
+/** Why Manage billing doesn’t open: Polar’s portal shows all of its customer’s billing. */
+export const PAID_BY_ANOTHER_EMAIL =
+  'This show’s subscription was paid for with a different email address. To manage it, use the link in the emails Polar sent there.';
+
 /** What puts a site online whose plan may not go live: a paused plan resumes, it isn’t bought again. */
 export const goesLive = (paused: boolean) => (paused ? 'when you resume Standard' : 'when you start Standard');
 

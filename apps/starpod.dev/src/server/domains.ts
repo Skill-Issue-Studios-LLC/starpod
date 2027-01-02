@@ -170,6 +170,26 @@ const NOT_SET_UP: Status = {
   detail: `We keep trying while this page is open. If it stays this way, write to ${CONTACT}.`
 };
 
+/** Vercel didn't answer, so what the page shows is what we knew, and what public DNS has. */
+const notChecked = (records: RecordCheck[]): Status => ({
+  tone: 'waiting',
+  title: 'We couldn’t check your domain just now',
+  detail: `Our host isn’t answering. ${recordsWord(records)}We keep trying while this page is open. If it stays this way, write to ${CONTACT}.`
+});
+
+/** What is left for the owner to do at their DNS, from what public DNS has. A kept domain may have no records to show. */
+function recordsWord(records: RecordCheck[]): string {
+  if (records.length === 0) return '';
+  const found = records.filter((record) => record.found).length;
+  if (found === records.length) return 'Every record below is in place, so there is nothing to change. ';
+  return found > 0
+    ? `We found ${found} of the ${records.length} records below, so only the rest are still to add. `
+    : 'The records below are still the ones to add. ';
+}
+
+/** What went wrong in the check a view follows: the host turned down a proved domain, or didn't answer. */
+type Trouble = 'refused' | 'unchecked';
+
 const renewWord = (show: Show) => (show.plan.state === 'paused' ? 'Resume' : 'Renew');
 
 /** Nothing about the domain is checked until the plan may go live again. */
@@ -179,11 +199,10 @@ const planStatus = (show: Show): Status => ({
   detail: 'We are not checking its DNS while your plan is off. Records you have added can stay.'
 });
 
-/** `refused`: the host has just turned down a domain that is proved. */
 async function viewOf(
   show: Show,
   { name, domain, since }: NamedDomain,
-  refused = false
+  trouble?: Trouble
 ): Promise<DomainView> {
   const base = {
     name,
@@ -203,6 +222,13 @@ async function viewOf(
       const observed = await observe(name, wanted);
       const { records, issues } = checkRecords(name, wanted, observed);
       const provider = dnsProviderOf(observed.nameservers);
+      const status = domainStatus({
+        state: 'awaiting_dns',
+        records,
+        issues,
+        provider,
+        proving: base.proving
+      });
       return {
         ...base,
         records,
@@ -212,15 +238,12 @@ async function viewOf(
         status:
           !domain.kept && (await barredFromNewDomains(show))
             ? planStatus(show)
-            : refused && base.proving
+            : trouble === 'refused' && base.proving
               ? NOT_SET_UP
-              : domainStatus({
-                  state: 'awaiting_dns',
-                  records,
-                  issues,
-                  provider,
-                  proving: base.proving
-                })
+              : // What DNS shows to be wrong is still the owner's to fix.
+                trouble === 'unchecked' && status.tone === 'waiting'
+                ? notChecked(records)
+                : status
       };
     }
     case 'live':
@@ -289,10 +312,10 @@ async function withDomainLock<T>(
 const busy = () => fail(409, 'Your domain is being changed in another tab. Try again in a moment.');
 
 /** The domain as it is now, if it is still the show's. */
-async function currentView(show: Show, name: string, refused = false): Promise<DomainView | null> {
+async function currentView(show: Show, name: string, trouble?: Trouble): Promise<DomainView | null> {
   const latest = await getDomain(name);
   if (!latest || latest.showId !== show.id) return null;
-  return viewOf((await getShow(show.id)) ?? show, latest, refused);
+  return viewOf((await getShow(show.id)) ?? show, latest, trouble);
 }
 
 /**
@@ -302,6 +325,12 @@ async function currentView(show: Show, name: string, refused = false): Promise<D
  */
 const hostHas = async (show: Show, name: string): Promise<boolean> =>
   Boolean(show.projectId) && (await platform.hosting.listDomains(show.projectId!)).includes(name);
+
+/** For a question the host didn't answer: the page shows the domain as it stands, and asks again. */
+const unanswered = (name: string) => (error: unknown) => {
+  console.error(`[domains] could not check ${name}`, error);
+  return 'unchecked' as const;
+};
 
 /**
  * Asks the host how a domain is doing and applies the answer. Tabs poll it
@@ -322,14 +351,17 @@ export async function refreshDomain(
     const fresh = await getShow(show.id);
     if (!fresh || (!domain.kept && (await barredFromNewDomains(fresh)))) return 'checked';
     if (domain.attaching) {
-      const had = await hostHas(fresh, name);
+      const had = await hostHas(fresh, name).catch(unanswered(name));
+      if (had === 'unchecked') return had;
       if (!had && !(await isProven(fresh, name))) return 'checked';
       return (await attachOrKeep(fresh, name, had, fence, token)) === 'refused' ? 'refused' : 'checked';
     }
     const projectId = await projectOf(fresh);
     // Reading the status can ask Vercel to verify: a write there too.
     await fence();
-    const next = nextDomain(domain, await hostStatus(projectId, name));
+    const status = await hostStatus(projectId, name).catch(unanswered(name));
+    if (status === 'unchecked') return status;
+    const next = nextDomain(domain, status);
     const changed = JSON.stringify(next) !== JSON.stringify(domain);
     // A kept address was the site's all along: going live again needs no rebuild.
     return changed && (await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live' && !domain.kept
@@ -338,7 +370,7 @@ export async function refreshDomain(
   });
   if (outcome === 'gone') return null;
   if (outcome === 'live') await republish(show.id);
-  return currentView(show, name, outcome === 'refused');
+  return currentView(show, name, outcome === 'refused' || outcome === 'unchecked' ? outcome : undefined);
 }
 
 export async function listDomains(show: Show): Promise<DomainView[]> {
@@ -495,7 +527,8 @@ export async function connectDomain(
         return fail(409, `${name} was just connected to another Starpod show.`);
       }
     }
-    const had = await hostHas(fresh, name);
+    const had = await hostHas(fresh, name).catch(unanswered(name));
+    if (had === 'unchecked') return had;
     if (!had && !(await isProven(fresh, name))) return null;
     const attached = await attachOrKeep(fresh, name, had, fence, token);
     if (attached === 'refused') return 'refused';
@@ -504,9 +537,9 @@ export async function connectDomain(
     return noNewDomain((await getShow(show.id)) ?? fresh);
   });
   if (outcome === BUSY) return busy();
-  if (outcome && outcome !== 'refused') return outcome;
-  // Refused just now: the card says so, and its next check tries again.
-  const view = outcome === 'refused' ? await currentView(show, name, true) : await refreshDomain(show, name);
+  if (outcome && typeof outcome !== 'string') return outcome;
+  // Refused or unanswered just now: the card says so, and its next check tries again.
+  const view = outcome ? await currentView(show, name, outcome) : await refreshDomain(show, name);
   return view ? { ok: true, value: view } : fail(404, 'Not found');
 }
 
@@ -568,7 +601,8 @@ export async function removeDomain(
  * Studio has no record of for it, such as one a request that stalled past
  * its lock attached after Remove, and puts back any recorded binding that
  * is missing, such as an apex's www twin a failed Remove could not restore.
- * A pending domain of a lapsed site isn't put back, as it would be a new
+ * A domain still waiting whose DNS is right by now goes live, and the site
+ * moves to it, so its owner needn't keep the page open. A pending domain of a lapsed site isn't put back, as it would be a new
  * address, and one that has not verified within UNVERIFIED_MS of being
  * connected is released, so nobody holds a name they can't point here.
  * Hourly, by the cron; it skips a show whose domain is being changed.
@@ -661,10 +695,11 @@ export async function reconcileDomains(
         restored.push(name);
         continue;
       }
-      // A kept address back on the project but still waiting: a repair that
-      // stopped after re-adding it never asked Vercel to verify it. Asked on
-      // every pass until it's live, whether or not anything was missing.
-      if (domain.state === 'awaiting_dns' && domain.kept && !domain.attaching) {
+      // Still waiting for its DNS, which may be right by now with nobody's
+      // page open to see it, or back on the project after a repair that
+      // stopped before asking. Asked on every pass until it's live. Asking
+      // can verify it, so a new address only for a show that may take one now.
+      if (domain.state === 'awaiting_dns' && (domain.kept || !(await barredFromNewDomains((await getShow(show.id)) ?? fresh)))) {
         await fence();
         const next = nextDomain(domain, await hostStatus(projectId, name));
         if ((await moveDomain(show.id, name, 'awaiting_dns', next, token)) && next.state === 'live') wentLive = true;

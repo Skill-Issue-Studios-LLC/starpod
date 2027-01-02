@@ -74,8 +74,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
       lede="This deletes its site and previews, its settings, and the photos and logos you uploaded. It can’t be undone, and its address stays taken for at least a day. Your podcast, its feed and any domain you own stay yours."
     >
       {confirming ? (
-        // The margin clears the publish bar, which floats over the end of the page.
-        <form ref={form} class="scroll-mb-32 space-y-4 rounded-2xl bg-panel p-5 ring-1 ring-iris/40" onSubmit={remove}>
+        <form ref={form} class="space-y-4 rounded-2xl bg-panel p-5 ring-1 ring-iris/40" onSubmit={remove}>
           <label for={inputId} class="block text-[15px] text-soft">
             Type <strong class="font-mono text-ink">{props.slug}</strong> to delete this show for good.
           </label>

@@ -69,7 +69,7 @@ test('a trial site is handed over through its claim link', async ({ page, feedUr
   // The link is spent, and the builder no longer has the show.
   const response = await page.goto(claimUrl);
   expect(response?.status()).toBe(404);
-  await expect(page.getByRole('heading', { name: 'This link was used or withdrawn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
 
   await page.context().clearCookies();
   const before = latestLink(builder);
@@ -110,5 +110,5 @@ test('a withdrawn claim link is not found', async ({ page, feedUrl }) => {
 
   const response = await page.goto(claimUrl);
   expect(response?.status()).toBe(404);
-  await expect(page.getByRole('heading', { name: 'This link was used or withdrawn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
 });
