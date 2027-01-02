@@ -4,7 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { type Person, personId } from '../../server/cast';
 import { castFileOf } from '../../server/site/cast-file';
+import type { NamedGuest } from '../../lib/guest-suggestions';
 import type { EpisodeOption } from './episodes';
+import GuestSuggestions from './GuestSuggestions';
 import { Avatar } from './Photo';
 import type { Update } from './ShowSection';
 import { inputClass, quietButton, Section } from './ui';
@@ -64,6 +66,8 @@ export default function PeopleSection(props: {
   base: string;
   people: Person[];
   episodes: readonly EpisodeOption[];
+  guests: readonly NamedGuest[];
+  notGuests?: readonly string[];
   update: Update;
   open: (path: string) => void;
 }) {
@@ -154,6 +158,14 @@ export default function PeopleSection(props: {
           );
         })}
       </ul>
+      <GuestSuggestions
+        guests={props.guests}
+        people={props.people}
+        notGuests={props.notGuests}
+        episodes={props.episodes}
+        update={props.update}
+        say={setSaid}
+      />
       <AddByName
         label="Add a person"
         onAdd={(name) => {

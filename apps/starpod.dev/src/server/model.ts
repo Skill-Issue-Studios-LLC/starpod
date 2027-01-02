@@ -28,6 +28,8 @@ export const ShowSettingsSchema = v.object({
   description: v.string(),
   /** Everyone on the show: its hosts, past and present, and its guests. */
   people: v.array(CastPersonSchema),
+  /** Names the owner said weren't guests, so Studio doesn't suggest them again. No part of the site. */
+  notGuests: v.optional(v.array(v.string())),
   sponsors: v.array(SponsorSchema),
   platforms: v.object({
     apple: v.optional(v.string()),
@@ -54,6 +56,7 @@ export const ShowSettingsSchema = v.object({
 });
 export type ShowSettings = Omit<StarpodConfig, 'hosts'> & {
   people: Person[];
+  notGuests?: string[];
   sponsors: Sponsor[];
   theme: Theme;
   analytics: boolean;

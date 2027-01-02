@@ -3,9 +3,10 @@ import DomainSettings from '../../../components/domain/DomainSettings';
 import Settings from '../../../components/settings/Settings';
 import SignOut from '../../../components/SignOut.astro';
 import Plain from '../../../layouts/Plain.astro';
+import { findGuests, notYetOn } from '../../../lib/guest-suggestions';
 import { claimUrl } from '../../../server/claim';
 import { contactWebhookOf, deploymentsOf, getShowBySlug } from '../../../server/db/store';
-import { draftFromFeed, episodesForPage } from '../../../server/feed';
+import { draftFromFeed, episodesForPage, withoutNotes } from '../../../server/feed';
 import { previewOf } from '../../../server/deployment';
 import { EMAILED_MESSAGES_PER_SHOW_PER_DAY } from '../../../server/limits';
 import { freeDaysFor } from '../../../server/checkout';
@@ -19,7 +20,7 @@ const show = await getShowBySlug(Astro.params.slug ?? '');
 const owned = show && show.ownerId === Astro.locals.signedIn.user.id ? show : undefined;
 if (!owned) Astro.response.status = 404;
 
-const [builds, episodes, address, webhook, freeDays] = owned
+const [builds, noted, address, webhook, freeDays] = owned
   ? await Promise.all([
       deploymentsOf(owned.id),
       // The people and sponsor pages pick from these; settings still work without them.
@@ -39,6 +40,8 @@ const version =
   latest?.state === 'building' ? latest.publishes?.seq : latest?.state === 'error' ? latest.failed?.seq : undefined;
 const updating = version !== undefined && version === owned?.publication?.seq;
 const live = owned && canGoLive(owned.plan);
+const episodes = withoutNotes(noted);
+const guests = owned ? notYetOn(findGuests(owned.feed, noted), owned.draft.people, episodes) : [];
 const view = Astro.params.view ?? '';
 // A person's or sponsor's page is its own address, so it says so in the title.
 const [kind, who] = view.split('/');
@@ -76,6 +79,7 @@ const look = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('subscribe
         subscribed={Astro.url.searchParams.has('subscribed') ? (live ? 'paid' : 'pending') : null}
         look={look}
         episodes={episodes}
+        guests={guests}
         view={view}
         contact={{
           email: Astro.locals.signedIn.user.email,

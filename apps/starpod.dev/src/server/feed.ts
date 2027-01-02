@@ -5,6 +5,7 @@ import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
+import { decodeEntities } from 'starpod/src/lib/entities.ts';
 import { playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
@@ -64,6 +65,24 @@ export type FeedEpisode = {
   people: FeedPerson[];
 };
 
+/** An episode with the opening of its show notes, as plain text. */
+export type NotedEpisode = FeedEpisode & { notes: string };
+
+/** The episodes as a page is sent them: a thousand episodes' notes would be over a megabyte. */
+export const withoutNotes = (episodes: readonly NotedEpisode[]): FeedEpisode[] =>
+  episodes.map(({ notes: _, ...episode }) => episode);
+
+/** How much of the notes is kept: past it come links, credits and other shows. */
+const NOTES_KEPT = 1500;
+
+/** The opening of the longest of an item's notes, since feeds put the full ones in any of three tags. */
+const notesOf = (...copies: string[]) => {
+  const longest = copies.reduce((a, b) => (b.length > a.length ? b : a));
+  // Cut first, with room for the markup: some notes run to a book's length.
+  const text = decodeEntities(stripHtml(longest.slice(0, 5 * NOTES_KEPT)).replace(/&[lr]squo;/gi, '’').replace(/&[lr]dquo;/gi, '"'));
+  return text.replace(/\s+/g, ' ').slice(0, NOTES_KEPT);
+};
+
 const PlainText = v.pipe(
   v.union([v.string(), v.number()]),
   v.transform((text) => String(text).trim())
@@ -89,7 +108,10 @@ const Episodes = v.array(
       []
     ),
     itunes_episode: v.optional(PlainText),
-    itunes_episodeType: v.optional(PlainText)
+    itunes_episodeType: v.optional(PlainText),
+    description: v.optional(PlainText, ''),
+    content_encoded: v.optional(PlainText, ''),
+    itunes_summary: v.optional(PlainText, '')
   })
 );
 
@@ -98,12 +120,12 @@ const Episodes = v.array(
  * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
  * left out, as Starpod leaves them off the site.
  */
-export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
+export const parseEpisodes = (xml: string): NotedEpisode[] => episodesIn(parseStarpodFeed(xml));
 
-function episodesIn({ items }: Parsed): FeedEpisode[] {
+function episodesIn({ items }: Parsed): NotedEpisode[] {
   return v
     .parse(Episodes, items)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
+    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, ...item }) => {
       if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
       const files = playable(enclosures);
       const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
@@ -115,7 +137,8 @@ function episodesIn({ items }: Parsed): FeedEpisode[] {
           title,
           ...(itunes_episode && { number: itunes_episode }),
           published: published || 0,
-          people
+          people,
+          notes: notesOf(item.description, item.content_encoded, item.itunes_summary)
         }
       ];
     })
@@ -344,7 +367,7 @@ export function forgetStale(cache: Map<string, { at: number }>, maxAgeMs: number
 }
 
 /** A feed's episodes, and the fingerprint of the same read. */
-export type EpisodeRead = { episodes: FeedEpisode[]; fingerprint: string };
+export type EpisodeRead = { episodes: NotedEpisode[]; fingerprint: string };
 
 /** The feed's episodes, from a read at most `maxAgeMs` old: five minutes, unless told. */
 export function readEpisodes(url: string, maxAgeMs = 5 * 60_000): Promise<EpisodeRead> {
@@ -372,14 +395,14 @@ const EPISODES_WAIT_MS = 3000;
  * can't be read, or isn't yet after a few seconds. The read goes on, so
  * loading the page again finds them.
  */
-export async function episodesForPage(url: string): Promise<FeedEpisode[]> {
+export async function episodesForPage(url: string): Promise<NotedEpisode[]> {
   const read = readEpisodes(url).then(
     ({ episodes }) => episodes,
     () => []
   );
   waitUntil(read);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<FeedEpisode[]>((resolve) => {
+  const late = new Promise<NotedEpisode[]>((resolve) => {
     timer = setTimeout(resolve, EPISODES_WAIT_MS, []);
   });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));

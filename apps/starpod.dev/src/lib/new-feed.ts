@@ -3,6 +3,7 @@
 import type { FeedEpisode } from '../server/feed';
 import type { Person } from '../server/cast';
 import type { ShowSettings } from '../server/model';
+import type { NamedGuest } from './guest-suggestions';
 
 /** What /api/shows/[id]/feed answers. */
 export type NewFeed = {
@@ -13,6 +14,8 @@ export type NewFeed = {
   fromFeed: ShowSettings;
   /** Oldest first. */
   episodes: FeedEpisode[];
+  /** Those it names who aren't on the show. */
+  guests: NamedGuest[];
 };
 
 const words = (title: string) => title.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
