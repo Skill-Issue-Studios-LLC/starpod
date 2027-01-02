@@ -56,7 +56,6 @@ export type Host = {
   website?: string;
 };
 
-/** Icons a nav link can show beside its label. */
 export const NAV_LINK_ICONS = ['external', 'heart', 'link', 'sponsor', 'store'] as const;
 export type NavLinkIcon = (typeof NAV_LINK_ICONS)[number];
 
@@ -77,7 +76,6 @@ export type NavLink = {
   icon?: NavLinkIcon;
 };
 
-/** Where the show's sponsor can appear. */
 export const SPONSOR_PLACEMENTS = ['sidebar', 'band'] as const;
 export type SponsorPlacement = (typeof SPONSOR_PLACEMENTS)[number];
 
@@ -144,7 +142,6 @@ export type Funding = {
   label?: string;
 };
 
-/** Built-in components a site may replace through `components`. */
 export const OVERRIDABLE_COMPONENTS = [
   'Breadcrumbs',
   'EpisodeList',

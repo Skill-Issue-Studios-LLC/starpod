@@ -21,7 +21,6 @@ export interface SponsorImage {
 export interface SponsorOnShow {
   id: string;
   name: string;
-  /** Its logo, as the cast has it. */
   img: string | null;
   url: string;
   role: string;

@@ -280,7 +280,6 @@ export default defineConfig({
 const REPORT_STEP =
   'Try again. If it keeps failing, report it at https://github.com/Skill-Issue-Studios-LLC/starpod/issues.';
 
-/** What to do about a file system error, by its code. */
 const FILE_ERROR_STEPS = {
   EACCES: 'Choose a folder you can write to, or change its permissions, then run this again.',
   EPERM: 'Choose a folder you can write to, or change its permissions, then run this again.',

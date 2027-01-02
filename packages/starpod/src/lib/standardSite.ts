@@ -40,7 +40,6 @@ const DOCUMENT_COLLECTION = 'site.standard.document';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** `fetch`, naming the address when it can't be reached. */
 async function get(url: string | URL): Promise<Response> {
   try {
     return await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });

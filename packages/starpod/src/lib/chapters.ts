@@ -73,7 +73,6 @@ const LONGEST_TITLE = 100;
 const LATEST_FIRST = 5 * 60;
 
 interface Line {
-  /** Where its text sits in the notes. */
   from: number;
   to: number;
   html: string;
