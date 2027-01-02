@@ -5,7 +5,6 @@ import PersonFace from '../PersonFace.astro';
 
 interface Card {
   href: string;
-  /** "Ep 42", when the feed numbers it. */
   number?: string;
   title: string;
   art?: string;
@@ -86,7 +85,6 @@ const pager = [
               data-props-for="pointer-local"
               href={card.href}
             >
-              {/* Imagery leads; the facts sit 8px under it and 4px in. */}
               <img
                 alt=""
                 class="ep-card-art mb-0.5 block aspect-square h-auto w-full rounded-tile bg-raised object-cover outline-1 -outline-offset-1 outline-hairline"

@@ -29,7 +29,6 @@ export function isTyping(target: EventTarget | null) {
   );
 }
 
-/** Does Space do nothing here already: on the page, a slider, or a radio that is chosen? */
 function spaceIsFree(target: EventTarget | null) {
   return (
     target === document.body ||

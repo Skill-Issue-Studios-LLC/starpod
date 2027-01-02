@@ -12,10 +12,8 @@ type Props = {
   episode?: PlayableEpisode;
   /** Accessible name; defaults to "Play" / "Pause". */
   labelFor?: (playing: boolean) => string;
-  /** Live level bars while playing (archive rows). */
   onAir?: boolean;
   buttonRef?: RefObject<HTMLButtonElement>;
-  /** Advertise the K / space shortcut (the dock's transport). */
   shortcut?: boolean;
   size: number;
 };

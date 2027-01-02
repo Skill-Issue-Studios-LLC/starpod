@@ -8,10 +8,6 @@ import { currentEpisode, currentTime, seekToEpisode, type PlayableEpisode } from
 
 type Props = { chapters: Array<Chapter>; episode: PlayableEpisode };
 
-/**
- * The episode's chapters, each a link to its moment that plays from there.
- * While the episode is loaded, the chapter being heard is marked.
- */
 export default function Chapters({ chapters, episode }: Props) {
   const live = useComputed(() =>
     currentEpisode.value?.id === episode.id ? chapterIndexAt(chapters, currentTime.value) : -1
