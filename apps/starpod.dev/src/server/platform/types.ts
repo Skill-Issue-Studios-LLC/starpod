@@ -168,6 +168,8 @@ export type RebuildFailing = {
 export type FeedDown = {
   /** Names the notice, as a RebuildFailing's does. */
   id: string;
+  /** Which of the outage's emails this is. */
+  stage: 'first' | 'again' | 'last';
   show: string;
   feedUrl: string;
   /** What is wrong, as a sentence of ours about the address, where it is known. */

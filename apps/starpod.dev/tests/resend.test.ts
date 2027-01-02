@@ -83,6 +83,7 @@ test('the notice that a feed is down is one message under its name, and gives th
 
   await mailer.sendFeedDown('host@example.com', {
     id: 'show/1',
+    stage: 'first',
     show: 'The Show\nBcc: x',
     feedUrl: 'https://feeds.example/show.xml',
     found: 'It answers with an error (503).',
@@ -96,6 +97,27 @@ test('the notice that a feed is down is one message under its name, and gives th
   expect(text).toContain('https://feeds.example/show.xml\nIt answers with an error (503).');
   expect(text).toContain('The site stays online as it is.');
   expect(text).toContain('https://starpod.studio/app/show');
+});
+
+test.each([
+  ['first', 'we can’t read', 'at least a day', false],
+  ['again', 'we still can’t read', 'at least three days', false],
+  ['last', 'we still can’t read', 'at least a week', true]
+] as const)('the %s email about a feed says how long it has been, and whether more will come', async (stage, subject, time, last) => {
+  const fetch = vi.fn().mockResolvedValue(respond(200, { id: 'sent' }));
+  vi.stubGlobal('fetch', fetch);
+  await mailer.sendFeedDown('host@example.com', {
+    id: 'show/1/1',
+    stage,
+    show: 'The Show',
+    feedUrl: 'https://feeds.example/show.xml',
+    settingsUrl: 'https://starpod.studio/app/show'
+  });
+  const sent = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(sent.subject).toContain(subject);
+  expect(sent.text).toContain(time);
+  expect(sent.text).toContain('press “Change” next to the feed address');
+  expect(sent.text.includes('our last email')).toBe(last);
 });
 
 test('a notice Resend already took, in other words, counts as sent', async () => {

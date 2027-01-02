@@ -15,8 +15,13 @@ const DAY_MS = 24 * 60 * 60_000;
  * One that reads the feed starts them over.
  */
 const TELL_AFTER_PASSES = 25;
-/** The least time between two emails about a show's feed, however often it comes and goes. */
-const QUIET_MS = 7 * DAY_MS;
+/**
+ * The least time since the last email about a show's feed before the first,
+ * second and third about one outage: a feed down for good is mailed about on
+ * days 1, 3 and 7, then never again. The first also waits for
+ * TELL_AFTER_PASSES, and its week holds however often the feed comes and goes.
+ */
+const QUIET_MS = [7 * DAY_MS, 2 * DAY_MS, 4 * DAY_MS];
 /** Fewer feeds than this failing at once is no sign that the fault is ours. */
 const OUTAGE_FEEDS = 3;
 
@@ -26,8 +31,7 @@ type Failure = { show: Show; url: string; error: unknown };
 const feedOf = (show: Show) => show.published?.rssFeed ?? show.feed.url;
 
 /** Whether the owner has been told that this feed is down, and it has been since. */
-const told = ({ show: { feed }, url }: Failure) =>
-  feed.down?.url === url && feed.downTold !== undefined && feed.downTold >= feed.down.since;
+const told = ({ show: { feed }, url }: Failure) => feed.down?.url === url && Boolean(feed.down.mails);
 
 /** One pass's reads of the published feeds. */
 export function watchFeeds() {
@@ -74,13 +78,13 @@ async function settle(back: Show[], skipped: Show[], failures: Failure[]): Promi
     console.error('[feed-down] could not note which feeds are down', error);
     return;
   }
-  for (const failure of news) await tellOwner(failure, now);
+  for (const failure of failures) await tellOwner(failure, now);
 }
 
 /**
- * Emails the owner once the feed has been down for a day. The notice is named
- * after when the feed went down, so one that went out but could not be noted
- * is dropped when it is sent again.
+ * Emails the owner if one of the outage's emails is due. The notice is named
+ * after when the feed went down and which email it is, so one that went out but
+ * could not be noted is dropped when it is sent again.
  */
 async function tellOwner({ show: { id, slug }, url, error }: Failure, now: number): Promise<void> {
   try {
@@ -88,20 +92,24 @@ async function tellOwner({ show: { id, slug }, url, error }: Failure, now: numbe
     const show = await getShow(id);
     if (!show || !canGoLive(show.plan) || feedOf(show) !== url) return;
     const { down, downTold = -Infinity } = show.feed;
-    if (!down || down.passes < TELL_AFTER_PASSES || now - downTold < QUIET_MS) return;
+    if (!down || down.url !== url || down.passes < TELL_AFTER_PASSES) return;
+    const { mails = 0 } = down;
+    if (mails >= QUIET_MS.length || now - downTold < QUIET_MS[mails]) return;
+    const mail = mails + 1;
     // Paid for again, but still the offline page: the email would say the site is online.
     const latest = (await deploymentsOf(id)).find((d) => d.target === 'production' && d.state !== 'error');
     if (latest?.offline) return;
     const email = await emailOf(show.ownerId);
     if (!email) return;
     await platform.mailer.sendFeedDown(email, {
-      id: `${id}/${down.since}`,
+      id: `${id}/${down.since}/${mail}`,
+      stage: mail === 1 ? 'first' : mail < QUIET_MS.length ? 'again' : 'last',
       show: show.feed.title,
       feedUrl: url,
       ...(error instanceof FeedError && { found: error.found }),
       settingsUrl: `${DASHBOARD_ORIGIN}/app/${show.slug}`
     });
-    await saveFeedDownTold(id, now);
+    await saveFeedDownTold(id, down.since, mail, now);
   } catch (error) {
     console.error(`[feed-down] could not tell the owner of ${slug} that its feed is down`, error);
   }

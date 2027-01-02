@@ -66,16 +66,20 @@ export function resendMailer(apiKey: string, from: string): Mailer {
       );
     },
 
-    async sendFeedDown(email, { id, show, feedUrl, found, settingsUrl }) {
+    async sendFeedDown(email, { id, stage, show, feedUrl, found, settingsUrl }) {
+      const still = stage === 'first' ? '' : 'still ';
+      const time = { first: 'a day', again: 'three days', last: 'a week' }[stage];
       await send(
         {
           to: email,
-          subject: `${oneLine(show)}: we can’t read your podcast feed`,
+          subject: `${oneLine(show)}: we ${still}can’t read your podcast feed`,
           text: [
-            `Starpod hasn’t been able to read the feed of ${show} for a day or more, so new episodes don’t reach its website. The site stays online as it is.`,
+            `Starpod ${still}can’t read the feed of ${show}. It has been at least ${time}, and new episodes don’t reach its website. The site stays online as it is.`,
             `This is the feed address we read:\n${feedUrl}${found ? `\n${found}` : ''}`,
-            `If the address is right, ask your podcast host about it. We try every hour, and the site updates by itself once we can read the feed. To try now, press “Update from feed” on your settings page:\n${settingsUrl}`,
-            `If your feed has moved, write to ${CONTACT} with its new address and we will help.`
+            `If your feed has moved, press “Change” next to the feed address on your settings page, then publish:\n${settingsUrl}`,
+            `If the address is right, ask your podcast host about it. We try every hour, and the site updates by itself once we can read the feed.`,
+            ...(stage === 'last' ? ['This is our last email about this. We keep trying the feed.'] : []),
+            `If you can’t tell what is wrong, write to ${CONTACT} and we will look into it.`
           ].join('\n\n')
         },
         `feed-down/${id}`

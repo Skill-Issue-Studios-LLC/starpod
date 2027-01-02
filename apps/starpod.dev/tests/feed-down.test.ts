@@ -118,22 +118,50 @@ async function hours(count: number) {
   return mailed;
 }
 
-test('the owner is told once, when the feed has been down for a day', async () => {
+test('the owner is told on days 1, 3 and 7 of an outage, then never again', async () => {
   await live('ada');
   feeds.set(feedUrl('ada'), gone);
   // The first pass that fails is at hour 1.
   expect(await hours(24)).toEqual([]);
-  expect(await hours(24 * 10)).toEqual([25]);
-  expect(mails).toEqual([
-    {
+  expect(await hours(24 * 40)).toEqual([25, 73, 169]);
+  expect(mails).toEqual(
+    (['first', 'again', 'last'] as const).map((stage, i) => ({
       to: 'ada@example.com',
-      id: `ada/${START + HOUR}`,
+      id: `ada/${START + HOUR}/${i + 1}`,
+      stage,
       show: 'The ada show',
       feedUrl: feedUrl('ada'),
       found: 'Nothing is there anymore (error 404).',
       settingsUrl: expect.stringMatching(/\/app\/ada$/)
-    }
-  ]);
+    }))
+  );
+});
+
+test('a feed that comes back ends its emails, and the next outage starts at the first, a week after the last', async () => {
+  await live('ada');
+  feeds.set(feedUrl('ada'), gone);
+  expect(await hours(80)).toEqual([25, 73]);
+  feeds.delete(feedUrl('ada'));
+  expect(await hours(1)).toEqual([]);
+  feeds.set(feedUrl('ada'), gone);
+  expect(await hours(24 * 20)).toEqual([73 + 168, 73 + 168 + 48, 73 + 168 + 144]);
+  expect(mails.map((mail) => mail.stage)).toEqual(['first', 'again', 'first', 'again', 'last']);
+});
+
+test('a new address that isn’t published yet doesn’t start the emails over', async () => {
+  const show = await live('ada');
+  feeds.set(feedUrl('ada'), gone);
+  await hours(30);
+  const { down, downTold } = (await store.getShow('ada'))!.feed;
+  expect(await store.moveFeed('ada', 'u1', { ...show.feed, url: feedUrl('moved'), title: 'Moved' })).toBe(true);
+  expect((await store.getShow('ada'))!.feed).toEqual({ ...show.feed, url: feedUrl('moved'), title: 'Moved', down, downTold });
+  expect(await hours(24 * 20)).toEqual([73, 169]);
+});
+
+test('a new address for a show whose feed was never down notes nothing', async () => {
+  const show = await live('ada');
+  await store.moveFeed('ada', 'u1', { ...show.feed, url: feedUrl('moved') });
+  expect((await store.getShow('ada'))!.feed).toEqual({ ...show.feed, url: feedUrl('moved') });
 });
 
 test('one pass that reads the feed starts the day over', async () => {
