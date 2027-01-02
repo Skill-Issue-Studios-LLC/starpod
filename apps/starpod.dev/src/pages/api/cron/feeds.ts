@@ -5,6 +5,7 @@ import { finishDeletions } from '../../../server/delete-show';
 import { reconcileDomains } from '../../../server/domains';
 import { expireUnclaimedSites } from '../../../server/expire-unclaimed-sites';
 import { checkFeed, readEpisodes } from '../../../server/feed';
+import { watchFeeds } from '../../../server/feed-down';
 import type { Show } from '../../../server/model';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
@@ -25,9 +26,10 @@ const FEEDS_A_PASS = 24;
  * watched to the end, and takes offline each published show whose plan
  * ended. Then, side by side, it rebuilds each other published show whose
  * feed has a new episode or an edit, or whose site is still built for an old
- * address or was offline, and reconcileDomains takes off each project any
- * domain Studio has no record of, puts back any recorded one that is
- * missing, and releases any never verified in a week.
+ * address or was offline, and emails the owner of one whose feed has been
+ * unreadable for a day (feed-down.ts), while reconcileDomains takes off each
+ * project any domain Studio has no record of, puts back any recorded one that
+ * is missing, and releases any never verified in a week.
  * Vercel sends CRON_SECRET as a bearer token. Without one set, only `astro
  * dev` answers: a deployed dashboard never lists its shows to anyone.
  */
@@ -48,11 +50,15 @@ export const GET: APIRoute = async ({ request }) => {
     finishDeletions().catch((error: unknown) => console.error('Finishing deletions failed', error))
   ]);
   await refreshBuildingDeployments();
+  const feeds = watchFeeds();
   const published = await publishedShows();
   const offline = await Promise.allSettled(
     published
       .filter((show) => !canGoLive(show.plan))
-      .map(async (show) => ({ slug: show.slug, offline: Boolean(await takeOffline(show.id)) }))
+      .map(async (show) => {
+        feeds.skip(show);
+        return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
+      })
   );
   const toReconcile = await showsToReconcile();
   // Neither waits for the other: hosts that don't answer, or domains that
@@ -70,9 +76,9 @@ export const GET: APIRoute = async ({ request }) => {
   const inTurn = atMost(FEEDS_AT_ONCE);
   const rebuilt = await Promise.allSettled(
     startingElsewhere(published.filter((show) => canGoLive(show.plan))).map(async (show) => {
-      // The feed the site was published from, which Publish may have changed.
-      const url = show.published?.rssFeed ?? show.feed.url;
-      const checked = await inTurn(async () => (Date.now() - begun < LAST_FEED_MS ? checkFeed(url, show.feed) : null));
+      const checked = await inTurn(async () =>
+        Date.now() - begun < LAST_FEED_MS ? feeds.read(show, (url) => checkFeed(url, show.feed)) : null
+      );
       if (!checked) return { slug: show.slug, waiting: true };
       const { read, episodes } = checked;
       // The version checked is the version built. Only a site rebuilt for
@@ -89,6 +95,7 @@ export const GET: APIRoute = async ({ request }) => {
       return { slug: show.slug, rebuilt: Boolean(deployment) };
     })
   );
+  feeds.settle();
   const reconciled = await reconciling;
   for (const result of reconciled) {
     if (result.status === 'rejected') console.error('Domain check failed', result.reason);

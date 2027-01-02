@@ -2,7 +2,6 @@ import type { Episode } from '../lib/rss';
 import { loadFile } from './load-file';
 import type { PalettePerson } from './SearchDialog';
 
-/** What the search palette matches on and shows of an episode. */
 export type PaletteEpisode = Pick<
   Episode,
   | 'id'
@@ -12,11 +11,9 @@ export type PaletteEpisode = Pick<
   | 'episodeSlug'
   | 'episodeThumbnail'
 > & {
-  /** The names of its hosts and guests. */
   people: Array<string>;
 };
 
-/** The palette's episodes. */
 export const loadPaletteEpisodes = () =>
   loadFile<PaletteEpisode>('/api/palette.json');
 

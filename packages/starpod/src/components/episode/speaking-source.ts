@@ -131,5 +131,4 @@ effect(() => {
   }
 });
 
-// A new page brings its own people.
 document.addEventListener('astro:page-load', mark);

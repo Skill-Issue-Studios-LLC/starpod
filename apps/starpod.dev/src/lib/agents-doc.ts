@@ -13,7 +13,7 @@ import {
   UNCLAIMED_SITES,
   UNCLAIMED_SITES_PER_CLIENT_WHEN_BUSY
 } from './agent-api';
-import { CONTACT, GITHUB, PRICE } from './product';
+import { CONTACT, FREE_DAYS, GITHUB, PRICE } from './product';
 
 export const AGENTS_TITLE = 'Starpod Studio API and MCP server for AI assistants';
 export const AGENTS_DESCRIPTION =
@@ -193,7 +193,7 @@ curl -X POST ${origin}/api/v1/sites \\
         steps([
           'Open the claim link, sign in with their email address, and press “Claim this site”. That makes the site theirs.',
           'Look it over on their settings page, and change anything the assistant got wrong.',
-          `Start Standard, $${PRICE} a month, to put it live at \`yourshow.starpod.studio\`, and connect a domain they already own if they want one.`
+          `Start Standard, $${PRICE} a month after ${FREE_DAYS} free days for their first show, to put it live at \`yourshow.starpod.studio\`, and connect a domain they already own if they want one.`
         ]),
         text(
           'Until they do, nothing is published. Tell them plainly that an assistant made the site from their public ' +

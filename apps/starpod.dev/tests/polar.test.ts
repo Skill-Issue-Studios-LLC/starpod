@@ -322,3 +322,45 @@ test('only the event owner’s subscriptions count toward the plan', async () =>
     changes: [{ type: 'subscribed', subscriptionId: 'sub_mine', at: at('2026-12-10T00:00:00Z') }]
   });
 });
+
+describe('a free trial', () => {
+  const ends = '2026-12-15T00:00:00Z';
+  const created = (status: string) => {
+    const event = subscription('subscription.created', undefined, 'sub_1', '2026-12-01T00:00:00Z');
+    return delivery({ ...event, data: { ...event.data, status, trial_end: status === 'trialing' ? ends : null } });
+  };
+
+  test('starts the plan, with the day it ends', async () => {
+    held = [];
+    hold('sub_1', 'trialing', '2026-12-01T00:00:00Z');
+    Object.assign(held[0], { trial_end: ends });
+    const event = (await billing.parseWebhook(created('trialing')))!;
+    expect(event.changes.reduce(nextPlan, { state: 'trial' } as Plan)).toMatchObject({
+      state: 'active',
+      subscriptionId: 'sub_1',
+      freeUntil: at(ends)
+    });
+  });
+
+  // Read as it stands, one that isn't paid yet would be recorded as ended, and never come back.
+  test.each(['incomplete', 'active'])('a new subscription that is %s is left to its next event', async (status) => {
+    held = [];
+    hold('sub_1', status, '2026-12-01T00:00:00Z');
+    expect(await billing.parseWebhook(created(status))).toBeNull();
+  });
+
+  const onTrial: Plan = { state: 'active', subscriptionId: 'sub_1', freeUntil: at(ends), seen: { sub_1: at('2026-12-01T00:00:00Z') } };
+  test.each([
+    ['whose first payment fails stays live while Polar tries again', 'subscription.past_due', 'past_due'],
+    ['whose payment then goes through is paid for', 'subscription.active', 'active'],
+    ['canceled takes the site offline once it ends', 'subscription.revoked', 'canceled']
+  ])('one %s', async (_, type, state) => {
+    held = [];
+    hold('sub_1', state, '2026-12-01T00:00:00Z');
+    Object.assign(held[0], { trial_end: ends });
+    const event = (await billing.parseWebhook(delivery(subscription(type, undefined, 'sub_1', '2026-12-15T00:01:00Z'))))!;
+    const plan = event.changes.reduce(nextPlan, onTrial);
+    expect(plan.state).toBe(state);
+    expect(plan).not.toHaveProperty('freeUntil', at(ends));
+  });
+});

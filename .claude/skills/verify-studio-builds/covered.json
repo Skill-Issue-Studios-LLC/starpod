@@ -57,7 +57,7 @@
       "deploymentStatus": "8de0415a805131df"
     },
     "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
-      "GET": "1982931308ca1bf9"
+      "GET": "72ad719b78984a74"
     }
   },
   "callers": [

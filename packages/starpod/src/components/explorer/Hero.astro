@@ -24,7 +24,6 @@ export interface Props {
 const { card, show } = Astro.props;
 const { episode } = card;
 const playable = toPlayable(episode, show);
-// Undefined when neither the episode nor the show has artwork.
 const art = await optimizeImageSet(episode.episodeImage ?? show.image, {
   width: 960,
   height: 960,

@@ -184,7 +184,7 @@ test('signed out, the claim and billing addresses lead to sign-in, not to JSON',
 test('billing paid for with another email says so in the settings, not as JSON', async ({ page, feedUrl }) => {
   test.setTimeout(90_000);
   const slug = await createShow(page, feedUrl, `payer-${Date.now()}@example.com`);
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
   // Polar's checkout lets the payer type any email.
   const file = '.data/fake-billing.json';

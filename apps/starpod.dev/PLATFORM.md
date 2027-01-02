@@ -3,7 +3,7 @@
 Goal: a podcaster signs in with an email link, types their show's name (or
 pastes a link to it or its feed), gets a Starpod site at `<slug>.starpod.studio` with their settings filled in from the
 feed, edits a handful of settings beside a live preview, and connects a
-domain they own. Standard is $19 a month and includes no domain: shows buy
+domain they own. Standard is $19 a month, free for an owner's first 14 days, and includes no domain: shows buy
 and renew theirs at any registrar, and we never sell one.
 
 ## Shape
@@ -27,7 +27,7 @@ starpod.dev (this app, Astro on Vercel)
         ▼
   Hosting   @vercel/sdk: project per show, createDeployment(files), domains
   Billing   Polar (merchant of record): checkout, webhooks, portal
-  Mailer    Resend (sign-in links, a site whose rebuilds keep failing, contact form messages)
+  Mailer    Resend (sign-in links, a site whose rebuilds keep failing, a feed that can't be read, contact form messages)
   Storage   Vercel Blob (people's photos, sponsors' logos)
 ```
 
@@ -78,7 +78,7 @@ type Plan =                                      // checkout?: the last one open
                                                  // ended?: earlier subscriptions, never to return
                                                  // seen? (not on a trial): when Polar changed each of the others, as saved
   | { state: 'trial' }                           // can preview, not go live
-  | { state: 'active'; subscriptionId; ended? }
+  | { state: 'active'; subscriptionId; ended?; freeUntil? }  // freeUntil: when Polar's free trial ends, or ended
   | { state: 'past_due'; subscriptionId; ended? }  // still live while Polar retries
   | { state: 'paused'; subscriptionId; ended? }    // offline until the same subscription resumes
   | { state: 'canceled'; subscriptionId; ended? }  // that subscription never returns
@@ -156,11 +156,22 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   A subscription with no `ownerId` (from before it was recorded) counts
   as the show's creator's (`show.created_by`, which a claim fills in if it
   was empty), since it was opened before any show could change hands.
+  An owner who has not had Standard gets 14 days free (`freeDaysFor`,
+  `FREE_DAYS`): checkout takes a card, and Polar charges it when they end.
+  That is Polar's trial, `trialing` there and `active` here, and not the plan
+  state `trial`, which is a show that has not subscribed. It is set on each
+  checkout, not on the product. Polar's "Prevent trial abuse" must be on too:
+  only Polar can tell that an email or card had a trial under another account,
+  or for a deleted show once its row is gone. A trial starts with `subscription.created` and no
+  other event, so the webhook endpoint must send that one; nothing tells us
+  that it was paid for when it ended, and nothing needs to. If that payment
+  fails, the site stays live while Polar retries, as at any renewal.
   A show has one subscription. Publish saves the checkout it opens with the
   plan (`checkoutUrl`) and leads back to it until Polar says it expired or
-  failed, or its 24 hours are up. (Polar expires checkouts in a job that runs
-  every 15 minutes, so a page left open may take a payment for up to that much
-  longer.) Polar can't list checkouts by metadata, and its lookup may not have
+  failed, or its 24 hours are up. If its free trial is no longer the one the
+  owner gets, Publish changes it at Polar first (`setFreeDays`). (Polar
+  expires checkouts in a job that runs every 15 minutes, so a page left open
+  may take a payment for up to that much longer.) Polar can't list checkouts by metadata, and its lookup may not have
   a new one yet, so Studio remembers it. For a paid
   one, Publish reads the subscription it sold from Polar (`boughtWith`) and
   handles it as its event. That is the subscription whose `checkout_id` is the
@@ -242,10 +253,12 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   sandbox unless `POLAR_ENVIRONMENT=production`, and that setting also
   picks the Standard product: both IDs are in `polar-billing.ts`, since
   they aren't secret and each belongs to one environment. The app is pinned to
-  Polar's API version 2026-10 through the SDK's `@polar-sh/sdk/2026-10`
-  import, and the webhook endpoint in Polar's dashboard must be set to the
-  same version, or the payloads won't match what `validateEvent` parses.
-  Moving versions means changing every import and the endpoint together. Merchants of record do not
+  Polar's API version 2027-01 through the SDK's `@polar-sh/sdk/2027-01`
+  import, and the webhook endpoint in Polar's dashboard should be set to the
+  same version, which is what the payloads' types describe. Moving versions
+  means changing every import, then the endpoint: an event sent before keeps
+  the version it was made with, so the handler reads only fields that both
+  versions have. Merchants of record do not
   sell other companies' services, so we never sell domains, and custom
   work is invoiced outside the app.
 - **Publishing.** `siteFiles` is pure, and the cron, domains and the
@@ -302,6 +315,22 @@ it names, so a slow deploy cannot undo a plan billing saved meanwhile.
   too. `deploy` turns it on before each such build is sent. If that fails the
   site still goes live, and the next build tries again. Studio doesn't show
   the counts yet.
+- **A feed that can't be read.** The site stays online and stops updating, so
+  the owner is emailed (`feed-down.ts`) once the hourly pass has failed to read
+  the published feed 25 times in a row: for 24 hours. One pass that reads it
+  starts the count over, and so does the end of the plan, as the feed isn't read
+  until it is paid for again. An owner gets three emails per outage, on days 1,
+  3 and 7, and then no more. A new outage's first comes at least seven days
+  after the last email. When at least three feeds fail in a pass, and more than
+  were read, the fault is likely ours: that pass counts against no feed and
+  emails nobody. Feeds whose owners know already are left out of that tally.
+  With one or two shows, an outage of ours that lasts a day does send the email.
+  Since when the feed is down, over how many passes and with how many emails
+  (`down`), and when the owner was last told (`downTold`) are in the show's
+  `feed` JSON. An older version drops both when it reads a show and leaves them
+  in the row. The email sends an owner whose feed has moved to the settings
+  page, to change the address and publish. Changing it keeps both fields, as the
+  site is still built from the old feed until then.
 - **Old builds.** Studio never deletes a build, except with the show it
   belongs to, when that show's owner deletes the show. A build stores the whole
   site, so storage relies on
@@ -668,7 +697,7 @@ organization, Blob store and database, nothing else may use a name that
 starts with it, or a Vercel project name that starts with `starpod-stg-`,
 because the sweep deletes anything there that's more than a day old.
 
-In CI, `.github/workflows/starpod-dev-staging.yml` runs the same command
+In CI, `.github/workflows/studio-staging.yml` runs the same command
 only on demand, one run at a time: from the Actions tab, or on a pull
 request given the `run-staging` label (remove the label and add it again
 to run on a later commit). Each run makes up to eight Vercel deployments. Its

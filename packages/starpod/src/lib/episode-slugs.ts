@@ -11,7 +11,6 @@ interface Enclosure {
   type?: string;
 }
 
-/** The parts of a feed item that decide this, as parseFeed() gives them. */
 export interface FeedItem {
   /** Decoded, as the page shows it. */
   title: string;

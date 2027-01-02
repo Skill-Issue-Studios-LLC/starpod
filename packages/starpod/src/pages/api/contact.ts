@@ -49,7 +49,6 @@ export const POST: APIRoute = async ({ request }) => {
   const email = field('email');
   const message = field('message');
 
-  // Validate the data - you'll probably want to do more than this
   if (!name || !email || !message) {
     const missing = [
       !name && 'name',
@@ -151,7 +150,6 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  // Do something with the data, then return a success response
   return new Response(
     JSON.stringify({
       message: `Thanks for contacting us! We'll be in touch soon.`
