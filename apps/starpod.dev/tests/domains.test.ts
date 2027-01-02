@@ -1701,7 +1701,7 @@ test('a domain whose DNS turns right with the page closed goes live on the next 
   // Its DNS isn't right yet: a pass changes nothing.
   await domains.reconcileDomains(fresh);
   expect((await store.getDomain('closedpage.com'))!.domain.state).toBe('awaiting_dns');
-  platform.fakeControls.verifyDomain!('closedpage.com');
+  await platform.fakeControls.verifyDomain!('closedpage.com');
   const builds = fakeDeployments().length;
   await domains.reconcileDomains(fresh);
   expect((await store.getDomain('closedpage.com'))!.domain).toEqual({ state: 'live' });
