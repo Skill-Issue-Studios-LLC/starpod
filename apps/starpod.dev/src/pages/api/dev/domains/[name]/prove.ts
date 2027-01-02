@@ -15,6 +15,6 @@ export const POST: APIRoute = async ({ params }) => {
   const show = entry && (await getShow(entry.showId));
   if (!show) return missing();
   const record = proofRecord(show, entry.name);
-  fakeControls.addTxtRecord(hostOf(record, entry.name), record.value);
+  await fakeControls.addTxtRecord(hostOf(record, entry.name), record.value);
   return new Response(null, { status: 204 });
 };

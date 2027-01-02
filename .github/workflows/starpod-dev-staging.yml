@@ -54,7 +54,7 @@ jobs:
         run: pnpm install
       # The suite drives Chrome (channel: 'chrome'), which the runner image ships.
       - name: Install Chrome's system dependencies
-        run: pnpm exec playwright install-deps chromium
+        run: ../../scripts/install-browser-deps.sh chromium
       # The provider secrets go only to the two steps below that use them, not
       # to setup (dependency install scripts, the Polar CLI's install).
       # Forwards the sandbox's webhooks to the app; it dials out, so a runner works.
