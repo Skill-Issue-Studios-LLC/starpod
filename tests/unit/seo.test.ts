@@ -108,6 +108,23 @@ describe('seriesJsonLd', () => {
     });
   });
 
+  it('gives the publisher its logo from the show artwork when present', () => {
+    expect(series).toHaveProperty('publisher', {
+      '@type': 'Organization',
+      '@id': 'https://example.com/#publisher',
+      name: 'Test Podcast',
+      url: 'https://example.com/',
+      logo: '/_astro/show.webp'
+    });
+
+    const withoutImage = seriesJsonLd(
+      { ...show, image: undefined },
+      config,
+      'https://example.com/'
+    );
+    expect(withoutImage.publisher).not.toHaveProperty('logo');
+  });
+
   it('links the platforms the show is on', () => {
     expect(series).toHaveProperty('sameAs', [
       'https://podcasts.apple.com/show',
