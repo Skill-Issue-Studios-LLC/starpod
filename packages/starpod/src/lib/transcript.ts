@@ -2,7 +2,7 @@ import { decodeEntities, escapeHtml } from './entities';
 import { playTime } from './feed';
 import type { Episode } from './rss';
 import { reason } from '../utils/reason';
-import { isWebPage, readHtmlTurns, wordsOf } from './html-transcript';
+import { isHtml, isWebPage, readHtmlTurns } from './html-transcript';
 
 // Roughly how many characters to accumulate before starting a new paragraph
 // when grouping transcript segments. Auto-generated transcripts have no real
@@ -285,20 +285,17 @@ function parseTranscript(
     return null;
   }
 
-  if (lower.includes('html')) {
-    const turns = readHtmlTurns(raw);
-    return turns.length
-      ? turns.map(({ text, time, speaker }, index) => ({
-          start: time === undefined ? undefined : parseCueStart(time),
-          // Named once, where they start to speak.
-          text: speaker && speaker !== turns[index - 1]?.speaker ? `${speaker}: ${text}` : text
-        }))
-      : splitParagraphs(wordsOf(raw));
-  }
-
-  // A sign-in or error page in place of the captions.
-  if (isWebPage(raw)) {
+  const turns = isHtml(raw, type) ? readHtmlTurns(raw) : [];
+  // A sign-in page, or a page about the episode: its menus are not speech.
+  if (isWebPage(raw) && !turns.some(({ speaker, start }) => speaker || start !== undefined)) {
     return null;
+  }
+  if (turns.length) {
+    return turns.map(({ text, start, speaker }, index) => ({
+      start,
+      // Named once, where they start to speak.
+      text: speaker && speaker !== turns[index - 1]?.speaker ? `${speaker}: ${text}` : text
+    }));
   }
 
   // VTT or SRT: parse cue blocks, keeping each cue's start time so the
@@ -365,19 +362,6 @@ export function parseCues(
   }
 
   return cues;
-}
-
-/**
- * The timed turns of an HTML transcript, for the live lines: none unless most
- * of them have a time, as the few that do would stand for all that was said.
- */
-export function htmlCues(raw: string): Array<{ text: string; start: number; speaker?: string }> {
-  const turns = readHtmlTurns(raw);
-  const timed = turns.flatMap(({ text, time, speaker }) => {
-    const start = time === undefined ? undefined : parseCueStart(time);
-    return start === undefined ? [] : [{ text, start, speaker }];
-  });
-  return timed.length > turns.length / 2 ? timed : [];
 }
 
 /**

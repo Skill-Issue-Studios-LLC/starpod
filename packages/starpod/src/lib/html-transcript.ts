@@ -1,66 +1,84 @@
 import { compile } from 'html-to-text';
 
+import { playTime } from './feed';
+
 /** One paragraph of an HTML transcript, as its host wrote it. */
 export interface HtmlTurn {
   text: string;
-  /** What its `<time>` says, e.g. "00:12"; absent when it has none. */
-  time?: string;
+  /** Seconds, from its `<time>`; absent when it has none. */
+  start?: number;
   speaker?: string;
 }
 
 /** A whole web page, rather than a transcript's own markup. */
 export const isWebPage = (raw: string) => /^\s*<(?:!doctype\s+html|html)\b/i.test(raw);
 
+/** Whether a transcript is HTML. Some hosts send captions or plain text under that type. */
+export const isHtml = (raw: string, type: string) =>
+  /html/i.test(type) && /<[a-z][^<>]*>/i.test(raw) && !/\d[ \t]*-->[ \t]*\d/.test(raw);
+
+// By default html-to-text runs these together, or marks them: "> ", " * ", capitals.
+const PARAGRAPHS = ['blockquote', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ol', 'tr', 'ul'];
+
 const toText = compile({
   wordwrap: false,
   selectors: [
     { selector: 'a', options: { ignoreHref: true } },
-    { selector: 'img', format: 'skip' }
+    { selector: 'img', format: 'skip' },
+    ...PARAGRAPHS.map((selector) => ({ selector, format: 'paragraph' })),
+    { selector: 'td', format: 'inlineSurround', options: { suffix: ' ' } }
   ]
 });
 
-/** Markup's words, a blank line between its blocks. */
-export const wordsOf = (html: string) => toText(html).trim();
+const wordsOf = (html: string) => toText(html).replace(/\s+/g, ' ').trim();
+
+// What divides a transcript: a whole `<cite>` or `<time>`, or either end of a
+// `<p>`. The limit on what a `<cite>` holds keeps one left open from reading a
+// long file to its end.
+const MARK = /<(cite|time)\b[^<>]*>([\s\S]{0,200}?)<\/\1\s*>|<(\/?)p\b[^<>]*>/gi;
 
 /**
  * The turns of an HTML transcript in the Podcast Namespace's form, which
  * Transistor and the Changelog write (the latter without times): `<cite>Ada:</cite>
  * <time>00:12</time> <p>Hello.</p>`. A `<cite>` speaks until the next one; a
- * `<time>` is its next paragraph's alone. A `<p>` may be left open, as HTML
- * allows. Empty when nothing is a `<p>`.
+ * `<time>` is its next paragraph's alone. All the words between them are
+ * someone's, in a `<p>` or not. Inside a `<p>`, a `<cite>` without a colon is
+ * a title being cited.
  */
 export function readHtmlTurns(html: string): Array<HtmlTurn> {
   const turns: Array<HtmlTurn> = [];
   let speaker: string | undefined;
-  let time: string | undefined;
-  let open: { tag: string; from: number } | undefined;
+  let start: number | undefined;
+  let inParagraph = false;
+  let from = Math.max(0, html.search(/<\/head\s*>/i));
 
-  const close = (to: number) => {
-    if (!open) return;
-    const { tag, from } = open;
-    open = undefined;
-    const text = wordsOf(html.slice(from, to)).replace(/\s+/g, ' ');
-    if (tag === 'cite') {
-      speaker = text.replace(/\s*:$/, '') || undefined;
-    } else if (tag === 'time') {
-      time = text;
-    } else if (text) {
-      turns.push({ text, time, speaker });
-      time = undefined;
+  const say = (to: number) => {
+    for (const paragraph of toText(html.slice(from, to)).split(/\n{2,}/)) {
+      const text = paragraph.replace(/\s+/g, ' ').trim();
+      if (text) {
+        turns.push({ text, start, speaker });
+        start = undefined;
+      }
     }
   };
 
-  // One pass over the tags: looking ahead for each one's end would read a long
-  // file again for every tag that has none.
-  for (const { 0: found, 1: slash, 2: name, index } of html.matchAll(/<(\/?)(cite|time|p)\b[^<>]*>/gi)) {
-    const tag = name.toLowerCase();
-    if (slash) {
-      if (tag === open?.tag) close(index);
-    } else if (!open || tag === 'p') {
-      if (open?.tag === 'p') close(index);
-      open = { tag, from: index + found.length };
+  for (const { 0: found, 1: tag, 2: inner, 3: slash, index } of html.matchAll(MARK)) {
+    if (!tag) {
+      say(index);
+      inParagraph = !slash;
+    } else if (tag.toLowerCase() === 'cite') {
+      const name = wordsOf(inner);
+      if (inParagraph && !name.endsWith(':')) continue;
+      say(index);
+      speaker = name.replace(/\s*:$/, '') || undefined;
+    } else {
+      const seconds = playTime(wordsOf(inner));
+      if (seconds === undefined) continue;
+      say(index);
+      start = seconds;
     }
+    from = index + found.length;
   }
-  if (open?.tag === 'p') close(html.length);
+  say(html.length);
   return turns;
 }
