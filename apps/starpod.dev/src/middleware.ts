@@ -1,6 +1,8 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getSessionCookie } from 'better-auth/cookies';
 
+import { cameByDeadLink, DEAD_LINK_SIGN_IN } from './server/sign-in-link';
+
 // Signed-in only: the app's pages, and the API they call.
 const APP = /^\/app(\/|$)/;
 const API = /^\/api\/(shows|slugs|feed|claim)(\/|$)/;
@@ -19,7 +21,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const claim = CLAIM.exec(pathname)?.[1];
   const signedOut = () =>
     opened
-      ? context.redirect(claim ? `/sign-in?next=${encodeURIComponent(claim)}` : '/sign-in')
+      ? context.redirect(
+          claim ? `/sign-in?next=${encodeURIComponent(claim)}` : cameByDeadLink(context.url) ? DEAD_LINK_SIGN_IN : '/sign-in'
+        )
       : Response.json({ error: 'You’re signed out. Sign in again in another tab, then try again here.' }, { status: 401 });
   // With no session cookie there is no session to look up, so a visitor
   // who has never signed in is turned away before the auth and database

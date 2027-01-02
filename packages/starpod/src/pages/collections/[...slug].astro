@@ -106,7 +106,7 @@ const page: WithContext<CollectionPage> = {
       intro ? (
         <PageHeader title={title}>
           <div
-            class="[&_a]:text-accent-ink [&_a]:underline [&_p]:m-0 [&_p+p]:mt-4"
+            class="prose prose-blockquote:not-italic prose-p:my-4 prose-h2:mt-8 prose-h2:mb-3 prose-h2:text-3xl prose-h2:leading-snug prose-h3:mt-6 prose-h3:mb-2 prose-h3:text-2xl prose-h3:leading-snug prose-li:text-pretty max-w-none text-2xl leading-relaxed wrap-anywhere [&_li>p]:m-0"
             set:html={intro}
           />
         </PageHeader>

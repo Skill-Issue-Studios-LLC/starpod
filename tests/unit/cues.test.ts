@@ -40,6 +40,37 @@ describe('parseMarkdownCues', () => {
   });
 });
 
+describe('parseMarkdownCues with the speaker before the time', () => {
+  const timeFirst = [
+    '[00:09] **Robbie Wagner:** Hey everybody. Good to be here.',
+    '[00:26] **Adam Argyle:** Hi. I brought *the* whiskey.',
+    '[01:00:06] **Robbie Wagner:** Great.'
+  ].join('\n\n');
+
+  it.each([
+    ['on one line', '$2 $1 '],
+    ['without a space after either', '$2$1'],
+    ['with the words on the next line', '$2 $1\n'],
+    ['as headings', '##### $2 $1 ']
+  ])('reads it %s, as it reads the time first', (_how, form) => {
+    const speakerFirst = timeFirst.replace(/^(\[.+?\]) (\*\*.+?\*\*) /gm, form);
+    expect(speakerFirst).toMatch(/\*\*Robbie Wagner:\*\* ?\[00:09\]/);
+    expect(parseMarkdownCues(speakerFirst)).toEqual(parseMarkdownCues(timeFirst));
+  });
+
+  it('counts no blank paragraph', () => {
+    expect(parseMarkdownCues('\n\n**Ada:** [00:00] Hello.\n\n')).toHaveLength(1);
+  });
+
+  // Without lines of its own, the episode plays the feed's.
+  it('finds no lines when only a few of many paragraphs open that way', () => {
+    const untimed = Array.from({ length: 5 }, (_, n) => `Paragraph ${n} has no time.`);
+    expect(
+      parseMarkdownCues(['**Intro:** [00:00] Welcome.', ...untimed, '**Ada:** [44:00] Bye.'].join('\n\n'))
+    ).toEqual([]);
+  });
+});
+
 describe('mergeIntoLines', () => {
   it('leaves voice unset for captions without speakers', () => {
     const lines = mergeIntoLines([
@@ -64,6 +95,21 @@ describe('jsonSegments', () => {
     expect(
       jsonSegments({ segments: [{ startTime: 0.5, body: ' Hello ', speaker: 'Alice' }] })
     ).toEqual([{ start: 0.5, text: 'Hello', speaker: 'Alice' }]);
+  });
+
+  it('reads times written as text, as Transistor writes them', () => {
+    expect(
+      jsonSegments({
+        segments: [
+          { speaker: 'Ada', startTime: '12.08', body: 'Hello' },
+          { startTime: '00:01:02.5', body: 'Later' },
+          { startTime: 'soon', body: 'Never' }
+        ]
+      })
+    ).toEqual([
+      { start: 12.08, text: 'Hello', speaker: 'Ada' },
+      { start: 62.5, text: 'Later', speaker: undefined }
+    ]);
   });
 
   it('also reads start/text, and drops segments without a time or text', () => {

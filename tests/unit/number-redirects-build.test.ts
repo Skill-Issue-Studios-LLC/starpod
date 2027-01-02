@@ -76,7 +76,8 @@ beforeAll(async () => {
     config: {
       adapter: { name: '@astrojs/vercel' },
       base: '/',
-      image: { service: {} }
+      image: { service: {} },
+      site: 'https://show.example'
     },
     logger
   });

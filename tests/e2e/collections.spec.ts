@@ -18,6 +18,25 @@ test('a collection lists its episodes in the order the config gives', async ({ p
   await expect(page).toHaveURL(firstTimer.path);
 });
 
+test('an intro’s headings and lists look like headings and lists', async ({ page }) => {
+  await page.goto('/collections/start-here');
+  const style = (role: 'heading' | 'list', name?: string) =>
+    page
+      .locator('main header')
+      .getByRole(role, { name })
+      .evaluate((element) => {
+        const { fontSize, fontWeight, listStyleType, paddingInlineStart } = getComputedStyle(element);
+        return { bold: Number(fontWeight) >= 600, bullets: listStyleType, indent: parseFloat(paddingInlineStart), size: parseFloat(fontSize) };
+      });
+
+  const list = await style('list');
+  expect(list.bullets).toBe('disc');
+  expect(list.indent).toBeGreaterThan(0);
+  const heading = await style('heading', 'Who it is for');
+  expect(heading.bold).toBe(true);
+  expect(heading.size).toBeGreaterThan(list.size);
+});
+
 test('Play all plays the first episode and queues the rest in order', async ({ page }) => {
   await page.goto('/collections/start-here');
   await page.getByRole('button', { name: 'Play all' }).click();

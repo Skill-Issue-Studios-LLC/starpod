@@ -29,12 +29,19 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
         </li>
         <li>
           <strong>Your shows</strong>: the feed address you paste, what we read from that feed, your settings, the photos
-          and logos you upload, and the domains you connect.
+          and logos you upload, and the domains you connect, and the webhook you
+          choose for your contact form, if any.
         </li>
         <li>
           <strong>Sites an AI assistant makes.</strong> When an assistant or tool builds a site for a show through our
           API, we store what it sends and a keyed hash of the IP address it came from, so we can limit how many sites
           one caller makes. We store the hash, not the address. If nobody claims the site, we remove it after 14 days.
+        </li>
+        <li>
+          <strong>Messages to a show.</strong> When you write to a show through the contact form on a site we host, we email
+          your name, email address and message to the show's owner, who can reply to you. An owner can have us send messages
+          to a service of theirs instead, such as Discord or Slack. We don't keep the message in our
+          database. To limit how many messages one person sends, we store a keyed hash of your IP address, not the address.
         </li>
       </ul>
       <p>
@@ -52,7 +59,7 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/p
           the visit counts and speed measurements.
         </li>
         <li><strong>Turso</strong> holds our database: accounts, sessions and shows.</li>
-        <li><strong>Resend</strong> sends our emails.</li>
+        <li><strong>Resend</strong> sends our emails, including the messages people write to a show.</li>
         <li>
           <strong>Polar</strong> is the merchant of record for Standard. It takes your payment details, collects sales tax
           and sends receipts. We never see your card. Polar tells us your subscription's state and the email on it.

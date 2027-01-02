@@ -2,6 +2,7 @@
 // the feed cron call deploy(), and a preview deployPreview().
 import { waitUntil } from '@vercel/functions';
 
+import { contactToken } from './contact-token';
 import {
   buildingDeploymentIds,
   createdAtOf,
@@ -94,7 +95,7 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
     projectId = await projectOf(show);
     const { episodes } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
-    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN }, { ...settings, analytics: false }, episodes);
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, { ...settings, analytics: false }, episodes);
     // Deleted while the feed was read: its project must get no more builds.
     if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
@@ -148,7 +149,7 @@ export async function deploy(
   const projectId = await projectOf(show);
   const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
   let url = await siteUrl(show);
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
   // Before the build is sent: Vercel serves the counting script only from
   // builds made with it on. The site goes live even if this fails, and the
   // next build tries again.
@@ -192,7 +193,7 @@ export async function deploy(
     await check?.(current, deployments, fingerprint);
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN }, settings, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);

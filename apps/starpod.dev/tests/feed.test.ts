@@ -162,6 +162,22 @@ test('episode reads name a private address in words the owner can act on, as the
   await expect(read).rejects.toThrow('That is not a public web address.');
 });
 
+test('a page gets no episodes from a feed that is slow, and has them the next time', async () => {
+  const { episodesForPage } = await import('../src/server/feed');
+  vi.useFakeTimers();
+  let answer = (_: Response) => {};
+  const fetch = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const url = 'https://slow.example/feed.xml';
+  const first = episodesForPage(url);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(await first).toEqual([]);
+  answer(new Response(fixtureXml));
+  expect(await episodesForPage(url)).toHaveLength(70);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fetch.mockRestore();
+  vi.useRealTimers();
+});
+
 test('episode reads say what to do when the feed’s host answers with an error', async () => {
   const { readEpisodes } = await import('../src/server/feed');
   const fetch = vi.spyOn(globalThis, 'fetch');
@@ -172,4 +188,12 @@ test('episode reads say what to do when the feed’s host answers with an error'
   fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
   await expect(readEpisodes('https://moved.example/feed.xml')).rejects.toThrow('Copy the feed link again from your podcast host.');
   fetch.mockRestore();
+});
+
+test('a feed that names thousands of hosts makes a draft in no time', { timeout: 60_000 }, () => {
+  const people = Array.from({ length: 20_000 }, () => ({ name: 'Ada', role: 'host' }));
+  const start = performance.now();
+  const draft = draftFromFeed({ url: fixtureUrl, title: 'Crowd', description: '', people, fingerprint: '1:1' });
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(draft.people).toHaveLength(50);
 });
