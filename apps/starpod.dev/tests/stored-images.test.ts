@@ -1,11 +1,12 @@
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import sharp from 'sharp';
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { storeImages } from '../../hosted-site/stored-images.mjs';
+import { storedImages, storeImages } from '../../hosted-site/stored-images.mjs';
 import { NotPublic } from '../src/server/public-fetch';
 
 // The hosted site's build: copies of the feed's images, and the cache that
@@ -103,4 +104,48 @@ test('once the time for images is spent, the rest wait for the next build', asyn
   expect(fetchImage).not.toHaveBeenCalled();
   expect(files.size).toBe(0);
   expect(warnings).toHaveLength(1);
+});
+
+test('addresses with the same picture share one whole file', async () => {
+  const red = await picture(10);
+  const urls = Array.from({ length: 30 }, (_, index) => `https://a.example/${index}`);
+  const { files, warnings } = await store(urls, async () => answer(red));
+  expect(warnings).toEqual([]);
+  const [file, ...others] = new Set(files.values());
+  expect(others).toEqual([]);
+  expect((await sharp(join(dir, file)).metadata()).width).toBe(10);
+  expect(readdirSync(cacheDir).sort()).toEqual([file, 'index.json'].sort());
+});
+
+test('a host that stops answering is soon left alone, and the others are still stored', async () => {
+  const good = await picture(10);
+  const fetchImage = vi.fn<Fetch>(async (url) => {
+    if (url.startsWith('https://good.example')) return answer(good);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    throw new DOMException('timed out', 'TimeoutError');
+  });
+  const hung = Array.from({ length: 60 }, (_, index) => `https://hung.example/${index}`);
+  const { files } = await store([...hung, 'https://good.example/a'], fetchImage);
+  expect([...files.keys()]).toEqual(['https://good.example/a']);
+  // Only those already asked when the first ones timed out.
+  expect(fetchImage.mock.calls.length).toBeLessThan(20);
+});
+
+test('an http image with no copy shows the artwork, since an https page may not load it', async () => {
+  const red = await picture(10);
+  const root = pathToFileURL(`${dir}/`);
+  let plugin: { load: (id: string) => string | undefined };
+  const warn = vi.fn();
+  await storedImages({
+    urls: ['https://a.example/show', 'http://old.example/episode'],
+    fetchImage: async (url: string) => (url.includes('old.example') ? answer('', { status: 404 }) : answer(red))
+  }).hooks['astro:config:setup']({
+    command: 'build',
+    config: { root, publicDir: new URL('public/', root), build: { assets: '_astro' } },
+    updateConfig: (update: { vite: { plugins: (typeof plugin)[] } }) => (plugin = update.vite.plugins[0]),
+    logger: { info: vi.fn(), warn }
+  } as never);
+  const paths = JSON.parse(plugin!.load('\0virtual:stored-images')!.replace('export default ', ''));
+  expect(paths['http://old.example/episode']).toBe(paths['https://a.example/show']);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('pages show the artwork instead'));
 });
