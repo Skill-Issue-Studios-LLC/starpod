@@ -324,12 +324,36 @@ describe('getRssTranscriptParagraphs', () => {
     expect(await getRssCues(episode)).toBeNull();
   });
 
-  it('takes a web page sent in place of captions for no transcript', async () => {
-    mockFetch({ body: '<!doctype html><html><body><h1>Sign in</h1></body></html>' });
+  it.each(['', '<!-- generated page -->\n<!-- v2 -->'])(
+    'takes a web page sent in place of captions for no transcript (after %j)',
+    async (before) => {
+      mockFetch({ body: `${before}<!doctype html><html><body><h1>Sign in</h1></body></html>` });
+      expect(
+        await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/vtt' }))
+      ).toBeNull();
+    }
+  );
+
+  it('reads a transcript that starts with a comment, and none of its attributes', async () => {
+    mockFetch({
+      body: `<!-- by hand --><cite title="a > b">Ada:</cite><time title='c > d'>0:10</time><p data-note="e > f">Hello.</p>`
+    });
     expect(
-      await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/vtt' }))
-    ).toBeNull();
+      await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/html' }))
+    ).toEqual([{ text: 'Ada: Hello.', start: 10 }]);
   });
+
+  it.each(['0:10', '0:00'])(
+    'keeps what is said before the first time, when that is %s, in the live lines',
+    async (first) => {
+      mockFetch({
+        body: `<p>Welcome everyone.</p><time>${first}</time><p>Hello.</p><time>0:20</time><p>Bye.</p>`
+      });
+      const cues = await getRssCues(makeEpisode({ transcriptType: 'text/html' }));
+      expect(cues![0].s).toBe(0);
+      expect(cues!.map(({ t }) => t).join(' ')).toBe('Welcome everyone. Hello. Bye.');
+    }
+  );
 
   it('uses the response content-type when the feed omits a transcript type', async () => {
     mockFetch({

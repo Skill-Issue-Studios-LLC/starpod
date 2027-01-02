@@ -11,7 +11,8 @@ export interface HtmlTurn {
 }
 
 /** A whole web page, rather than a transcript's own markup. */
-export const isWebPage = (raw: string) => /^\s*<(?:!doctype\s+html|html)\b/i.test(raw);
+export const isWebPage = (raw: string) =>
+  /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<(?:!doctype\s+html|html)\b/i.test(raw);
 
 /** Whether a transcript is HTML. Some hosts send captions or plain text under that type. */
 export const isHtml = (raw: string, type: string) =>
@@ -34,8 +35,9 @@ const wordsOf = (html: string) => toText(html).replace(/\s+/g, ' ').trim();
 
 // What divides a transcript: a whole `<cite>` or `<time>`, or either end of a
 // `<p>`. The limit on what a `<cite>` holds keeps one left open from reading a
-// long file to its end.
-const MARK = /<(cite|time)\b[^<>]*>([\s\S]{0,200}?)<\/\1\s*>|<(\/?)p\b[^<>]*>/gi;
+// long file to its end. A quoted attribute may hold a `>`.
+const MARK =
+  /<(cite|time)\b(?:[^<>"']|"[^"]*"|'[^']*')*>([\s\S]{0,200}?)<\/\1\s*>|<(\/?)p\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
 
 /**
  * The turns of an HTML transcript in the Podcast Namespace's form, which

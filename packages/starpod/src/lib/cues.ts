@@ -154,20 +154,22 @@ export function parseMarkdownCues(markdown: string): Array<TranscriptCue> {
  * Paragraphs as timed sentences. Each starts partway from its paragraph's time
  * to the next one's, in proportion to the text before it, so the live line
  * moves at roughly the pace of speech. A paragraph without a time follows on
- * from the one before it.
+ * from the one before it, or from 0:00 if it is first.
  */
 function paceSentences(
   paragraphs: Array<{ start?: number; speaker?: string; text: string }>
 ): Array<Segment> {
   const spans: Array<{ start: number; sentences: Array<Omit<Segment, 'start'>> }> = [];
   for (const { start, speaker, text } of paragraphs) {
-    if (start !== undefined) {
-      spans.push({ start, sentences: [] });
+    const since = start ?? spans.at(-1)?.start ?? 0;
+    // Paragraphs with one time share its span, so the later one follows the earlier.
+    if (since !== spans.at(-1)?.start) {
+      spans.push({ start: since, sentences: [] });
     }
     // Only at a space: "transistor.fm" and "3.5" are one word.
     for (const sentence of text.split(/(?<=[.!?]["”’)]?)\s+/)) {
       if (sentence.trim()) {
-        spans.at(-1)?.sentences.push({ text: sentence.trim(), speaker });
+        spans.at(-1)!.sentences.push({ text: sentence.trim(), speaker });
       }
     }
   }

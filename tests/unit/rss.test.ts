@@ -372,7 +372,8 @@ describe('the feed', () => {
         listed(['en', 'text/html', 'en'], ['es', 'application/x-subrip', 'es']),
         listed(['unnamed', 'text/plain'], ['es', 'text/vtt', 'es']),
         listed(['es', 'text/vtt', 'es'], ['en', 'text/html', 'en-GB']),
-        listed(['fr', 'text/plain', 'fr'], ['es', 'text/vtt', 'es'], ['fr-vtt', 'text/vtt', 'fr-FR'])
+        listed(['fr', 'text/plain', 'fr'], ['es', 'text/vtt', 'es'], ['fr-vtt', 'text/vtt', 'fr-FR']),
+        listed(['en-json', 'application/json', 'en'], ['bare', 'text/plain'])
       ];
       const picked = async (...xml: Array<string>) =>
         (await episodesOf(...xml))
@@ -382,10 +383,11 @@ describe('the feed', () => {
         'en',
         'unnamed',
         'en',
-        'fr-vtt'
+        'fr-vtt',
+        'en-json'
       ]);
       // A feed that names no language: the first listed decides.
-      expect(await picked(...items)).toEqual(['en', 'unnamed', 'es', 'fr-vtt']);
+      expect(await picked(...items)).toEqual(['en', 'unnamed', 'es', 'fr-vtt', 'en-json']);
     });
 
     it('knows a bonus and a trailer however their type is capitalized', async () => {

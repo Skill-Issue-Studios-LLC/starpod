@@ -164,7 +164,8 @@ function pickTranscript(
   // "en" of "en-US". One that names no language is in the show's.
   const spoken = (language = showLanguage) => language?.toLowerCase().split(/[-_]/)[0];
   const first =
-    transcripts.find(({ language }) => spoken(language) === spoken()) ?? transcripts[0];
+    (showLanguage && transcripts.find(({ language }) => spoken(language) === spoken())) ||
+    transcripts[0];
   const understood = transcripts.filter(
     ({ language }) => spoken(language) === spoken(first.language)
   );
