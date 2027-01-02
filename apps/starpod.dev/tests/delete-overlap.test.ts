@@ -18,8 +18,8 @@ import { allInTurn, inTurn, OVERLAP_RUNS, together, turns } from './overlap';
 import { fc, TIMEOUT } from './properties';
 import { dice, HOUR, MINUTE, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
-  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+vi.mock('@polar-sh/sdk/2027-01', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2027-01')>()),
   createPolar: () => sdk.polar
 }));
 vi.mock('@vercel/functions', () => ({ waitUntil: () => {} }));

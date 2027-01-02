@@ -62,7 +62,6 @@ import { isTyping } from './shortcuts';
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 const HOME_NAME: Record<IslandHome, string> = { pill: 'Pill', card: 'Card', dock: 'Dock', rail: 'Rail' };
 
-// Clockwise round the screen, for the keyboard's way of moving the picture.
 const NEXT_CORNER: Record<Corner, Corner> = { se: 'sw', sw: 'nw', nw: 'ne', ne: 'se' };
 const CORNER_NAME: Record<Corner, string> = {
   se: 'bottom right',
@@ -288,7 +287,6 @@ export function go(home: IslandHome) {
     islandHome.value = home;
     return;
   }
-  // The More popover belongs to the dock; it closes as the island leaves.
   const pop = island.querySelector<HTMLElement>('.island-more-pop');
   if (pop?.matches(':popover-open')) {
     pop.hidePopover();
@@ -403,7 +401,6 @@ function keepFocus(island: HTMLElement, to: IslandHome) {
 /** What had focus outside the player when the card opened, for its close. */
 let opener: HTMLElement | null = null;
 
-/** The island's body toggles the card and the home it came from. */
 function toggleCard() {
   go(islandAt.value === 'card' ? islandBack.value : 'card');
 }
@@ -422,7 +419,6 @@ function openEpisode(event: TargetedMouseEvent<HTMLAnchorElement>) {
   go(islandBack.value);
 }
 
-/** The floating picture's own bar: what it is, where it goes, and how to leave it. */
 function PipBar({ episode, href }: { episode: PlayableEpisode; href: string }) {
   const watching = activeMedium.value === 'watch';
   const next = NEXT_CORNER[pipCorner.value];
@@ -491,10 +487,6 @@ function PipBar({ episode, href }: { episode: PlayableEpisode; href: string }) {
   );
 }
 
-/**
- * A segmented radio with one indicator, anchored to the checked option, that
- * glides. The More popover holds a second one, its checked option filled.
- */
 function Stations({ popover = false }: { popover?: boolean }) {
   const at = islandAt.value;
   // Without anchor positioning there is only the dock: nothing to choose.
@@ -589,7 +581,6 @@ function PipButton({ docked }: { docked: boolean }) {
   );
 }
 
-/** The player's homes: a window with the dock along its foot. */
 const MoveIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect height="15" rx="2.5" width="17" x="3.5" y="4.5" />
@@ -655,7 +646,6 @@ function skipLabel(following?: PlayableEpisode) {
   return queue.value[0]?.id === following.id ? `Play next: ${following.title}` : `Skip to ${following.title}`;
 }
 
-/** The card's close, pointing down to where it goes. */
 const ChevronDownIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m6 9.5 6 6 6-6" />
@@ -793,7 +783,6 @@ export default function Island() {
     };
   }, [hasEpisode]);
 
-  // Tapping the floating picture opens its episode, where it returns to the stage.
   const target = episode ? `/${episode.slug ?? episode.episodeNumber}` : null;
   useLayoutEffect(() => {
     const picture = document.querySelector<HTMLElement>('[data-player-media] > *');

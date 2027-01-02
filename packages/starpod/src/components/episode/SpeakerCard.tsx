@@ -49,7 +49,6 @@ export default function SpeakerCard({ root, speakers }: Props) {
     let anchor: HTMLElement | null = null;
     let shown: string | null = null;
     let hide = 0;
-    // The card's ring lights while the person it shows is speaking.
     const light = () => {
       box.current?.toggleAttribute(
         'data-speaking',

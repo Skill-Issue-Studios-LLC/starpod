@@ -39,7 +39,6 @@ export interface Props {
 const { episode, people = [], show, sponsors = [], split = false, variant } = Astro.props;
 const playable = toPlayable(episode, show);
 const Heading = variant === 'page' ? 'h1' : 'h2';
-// Undefined when neither the episode nor the show has artwork.
 const art = await optimizeImageSet(episode.episodeImage ?? show.image, {
   width: 960,
   height: 960,

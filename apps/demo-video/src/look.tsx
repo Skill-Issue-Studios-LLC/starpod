@@ -1,4 +1,3 @@
-// The film's colors, type and moving text.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 
@@ -18,7 +17,6 @@ export const TITLE = "'Afacad', sans-serif";
 /** Starpod's wordmark, as on starpod.studio. */
 export const WORDMARK = "'Archivo', sans-serif";
 
-/** Frames a second in the finished film. */
 export const FPS = 60;
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -42,7 +40,6 @@ export const useScreenSeconds = () => {
   return Math.floor(t * FPS + 1e-6) / FPS;
 };
 
-/** Holds rendering until the faces are in. */
 export function useFonts() {
   const [handle] = useState(() => delayRender('fonts'));
   useEffect(() => {

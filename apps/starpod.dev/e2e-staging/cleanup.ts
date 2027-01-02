@@ -6,7 +6,7 @@
 import { createClient, type Client } from '@libsql/client';
 import { del, list } from '@vercel/blob';
 import { Vercel } from '@vercel/sdk';
-import { createPolar } from '@polar-sh/sdk/2026-10';
+import { createPolar } from '@polar-sh/sdk/2027-01';
 
 export type Sweep = {
   /** `stg-<run id>-` for one run, `stg-` for every run. */
