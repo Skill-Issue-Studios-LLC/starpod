@@ -273,7 +273,7 @@ test.describe('the app', () => {
     };
     const refusal = { status: 500, json: { error: 'It broke.' } };
 
-    // The webhook: refused, the field says why; taken, or given up, the field is what is left.
+    // The webhook: refused, the field says why; taken, the button is still there; given up, the field is what is left.
     const contact = page.locator('#contact');
     const webhook = contact.getByLabel('Send them to a webhook instead');
     const url = 'https://discord.com/api/webhooks/1/x';
@@ -283,7 +283,7 @@ test.describe('the app', () => {
     await expect(webhook).toHaveAccessibleDescription('It broke.');
     await press(contact.getByRole('button', { name: 'Test and use it' }), '**/contact-webhook', { json: { url } });
     await expect(contact.getByRole('status')).toContainText('Messages go to Discord');
-    await expect(webhook).toBeFocused();
+    await expect(contact.getByRole('button', { name: 'Test and use it' })).toBeFocused();
     await press(contact.getByRole('button', { name: 'Email me instead' }), '**/contact-webhook', { json: { url: null } });
     await expect(contact.getByRole('status')).toContainText('We email messages to');
     await expect(webhook).toBeFocused();
@@ -301,6 +301,30 @@ test.describe('the app', () => {
     answer();
     await expect(webhook).toHaveAccessibleDescription('It broke.');
     await expect(page.getByLabel('Your domain')).toBeFocused();
+
+    // One who has only scrolled on is not pulled back, by any answer.
+    const scrolledOn = async (button: string, reply: Parameters<Route['fulfill']>[0]) => {
+      let release = () => {};
+      const waiting = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/contact-webhook', async (route) => {
+        await waiting;
+        await route.fulfill(reply);
+      }, { times: 1 });
+      await contact.getByRole('button', { name: button }).click();
+      const top = await page.evaluate(() => (scrollTo({ top: 0 }), scrollY));
+      release();
+      return () => page.evaluate(() => scrollY).then((y) => expect(y).toBe(top));
+    };
+    await webhook.fill(url);
+    let stayed = await scrolledOn('Test and use it', refusal);
+    await expect(webhook).toBeFocused();
+    await stayed();
+    stayed = await scrolledOn('Test and use it', { json: { url } });
+    await expect(contact.getByRole('status')).toContainText('Messages go to Discord');
+    await stayed();
+    stayed = await scrolledOn('Email me instead', { json: { url: null } });
+    await expect(webhook).toBeFocused();
+    await stayed();
 
     // The claim link: made, it is a field to copy from; withdrawn, the offer is back.
     const plan = page.locator('#plan');

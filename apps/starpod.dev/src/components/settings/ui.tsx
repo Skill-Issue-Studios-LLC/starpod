@@ -37,9 +37,8 @@ export function Button({ off = false, buttonRef, onClick, ...rest }: ButtonProps
   );
 }
 
-/** Whether focus is on `pressed`, or was on something now gone: an owner who has gone on to another field is left there. */
-export const focusIsFree = (pressed?: Element | null) =>
-  document.activeElement === document.body || document.activeElement === pressed;
+/** Whether focus was on something now gone: an owner who has gone on to another field is left there. */
+export const focusIsFree = () => document.activeElement === document.body;
 
 export function Section(props: {
   id: string;

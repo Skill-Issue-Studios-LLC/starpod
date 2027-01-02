@@ -5,7 +5,7 @@ import { useRef, useState } from 'preact/hooks';
 
 import { errorOf } from '../../lib/api-error';
 import { WEBHOOK_NAMES, webhookKind } from '../../lib/webhook';
-import { Button, Field, focusIsFree, inputClass, quietButton, Section } from './ui';
+import { Button, Field, inputClass, quietButton, Section } from './ui';
 
 /** The server gives the webhook 4 seconds, and does little else. */
 const ANSWERS_MS = 20_000;
@@ -27,6 +27,7 @@ export default function ContactSection({ showId, contact }: { showId: string; co
 
   const save = async (url: string | null) => {
     const pressed = document.activeElement;
+    const pressedAt = scrollY;
     setBusy(url === null ? 'removing' : 'testing');
     setProblem(null);
     const response = await fetch(`/api/shows/${encodeURIComponent(showId)}/contact-webhook`, {
@@ -43,8 +44,10 @@ export default function ContactSection({ showId, contact }: { showId: string; co
       setProblem(await errorOf(response?.ok ? null : response));
     }
     setBusy(null);
-    // Refused, its note says why; saved, the button pressed may be gone.
-    if (focusIsFree(pressed)) field.current?.focus();
+    // Refused, the field's note says why; back to email, the button pressed goes.
+    // Taken, that button is still there and keeps the focus. An owner who has
+    // scrolled on to read something else isn't pulled back.
+    if (!answer?.url && document.activeElement === pressed) field.current?.focus({ preventScroll: scrollY !== pressedAt });
   };
 
   return (
