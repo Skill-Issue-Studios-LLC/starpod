@@ -1693,6 +1693,21 @@ test('a kept domain a repair re-added but never verified goes live on the next p
   expect((await store.getDomain('keptpass.com'))!.domain).toMatchObject({ state: 'live' });
 });
 
+test('a domain whose DNS turns right with the page closed goes live on the next hourly pass, and the site moves to it', async () => {
+  const show = { ...showFor('closedpage', { state: 'active', subscriptionId: 'sub_1' }), published: settings };
+  await store.saveShow(show);
+  expect(await connect(show, 'closedpage.com')).toMatchObject({ ok: true, value: { state: 'awaiting_dns', proving: false } });
+  const fresh = (await store.getShow('closedpage'))!;
+  // Its DNS isn't right yet: a pass changes nothing.
+  await domains.reconcileDomains(fresh);
+  expect((await store.getDomain('closedpage.com'))!.domain.state).toBe('awaiting_dns');
+  await platform.fakeControls.verifyDomain!('closedpage.com');
+  const builds = fakeDeployments().length;
+  await domains.reconcileDomains(fresh);
+  expect((await store.getDomain('closedpage.com'))!.domain).toEqual({ state: 'live' });
+  expect(fakeDeployments().slice(builds)).toEqual([expect.objectContaining({ siteUrl: 'https://closedpage.com' })]);
+});
+
 test('the host hears of a domain only once its TXT record is found', async () => {
   const show = showFor('prover', { state: 'trial' });
   await store.saveShow(show);
@@ -1794,6 +1809,59 @@ test('a proven domain the host would not take says so, and the next check tries 
   });
   add.mockRestore();
   expect(await domains.refreshDomain(show, 'hiccupshow.com')).toMatchObject({ proving: false });
+});
+
+test('while the host can’t answer, a waiting domain keeps its records on the page, and says that it wasn’t checked', async () => {
+  const show = showFor('hostdown', { state: 'trial' });
+  await store.saveShow(show);
+  expect(await connect(show, 'hostdown.com')).toMatchObject({ ok: true });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const status = vi.spyOn(platform.platform.hosting, 'domainStatus').mockRejectedValue(new Error('Vercel is down'));
+  const unchecked = { name: 'hostdown.com', status: { tone: 'waiting', title: 'We couldn’t check your domain just now' } };
+  const [view] = await domains.listDomains(show);
+  expect(view).toMatchObject(unchecked);
+  expect(view.records.map(({ type }) => type)).toEqual(['A', 'CNAME']);
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('hostdown.com'), expect.any(Error));
+  expect(view.status.detail).toContain('still the ones to add');
+
+  // What public DNS has by now is said, not asked for again.
+  const realLookup = platform.platform.dns.lookup;
+  const added = new Map(view.records.map(({ type, host, value }) => [host, type === 'A' ? { a: [value] } : { cname: [value] }]));
+  const lookup = vi.spyOn(platform.platform.dns, 'lookup').mockImplementation(async (host, types) => ({
+    ...(await realLookup(host, types)),
+    ...(host === 'hostdown.com' ? added.get(host) : {})
+  }));
+  const some = await domains.refreshDomain(show, 'hostdown.com');
+  expect(some).toMatchObject(unchecked);
+  expect(some!.status.detail).toContain('We found 1 of the 2 records below');
+  lookup.mockImplementation(async (host, types) => ({ ...(await realLookup(host, types)), ...added.get(host) }));
+  const all = await domains.refreshDomain(show, 'hostdown.com');
+  expect(all).toMatchObject({ ...unchecked, records: [{ found: true }, { found: true }] });
+  expect(all!.status.detail).toContain('Every record below is in place');
+  lookup.mockRestore();
+
+  // One that was live, put back after a Remove that failed, has no records to point to.
+  await store.saveShow(showFor('hostdownkept', { state: 'trial' }));
+  const wasLive = (await store.getShow('hostdownkept'))!;
+  await store.addDomain('hostdownkept', 'hostdownkept.com', { state: 'awaiting_dns', records: [], kept: true });
+  const kept = await domains.refreshDomain(wasLive, 'hostdownkept.com');
+  expect(kept).toMatchObject({ name: 'hostdownkept.com', records: [], status: { title: unchecked.status.title } });
+  expect(kept!.status.detail).not.toMatch(/records? below/);
+  status.mockRestore();
+  expect(await domains.refreshDomain(show, 'hostdown.com')).toMatchObject({ status: { title: 'Waiting for your DNS…' } });
+
+  // The same before it is proved, when the host is asked whether it has the name already.
+  const { projectOf } = await import('../src/server/publish');
+  const proving = showFor('hostdownproving', { state: 'trial' });
+  await store.saveShow(proving);
+  await projectOf(proving);
+  const list = vi.spyOn(platform.platform.hosting, 'listDomains').mockRejectedValue(new Error('Vercel is down'));
+  expect(await domains.connectDomain(proving, 'hostdownproving.com')).toMatchObject({ ok: true, value: { proving: true } });
+  const [waiting] = await domains.listDomains(proving);
+  expect(waiting).toMatchObject({ proving: true, status: { title: 'We couldn’t check your domain just now' } });
+  expect(waiting.records.map(({ type }) => type)).toEqual(['TXT']);
+  list.mockRestore();
+  log.mockRestore();
 });
 
 /** A connect cut short once the host had the domain: attached, and still marked `attaching`. */

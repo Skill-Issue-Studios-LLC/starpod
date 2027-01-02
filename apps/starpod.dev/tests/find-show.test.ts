@@ -264,6 +264,36 @@ describe('a show’s Apple id', () => {
   });
 });
 
+test('checking a show’s new feed address again reads the feed again', async () => {
+  const url = 'https://new.example.com/show.xml';
+  const { POST, PUT } = await import('../src/pages/api/shows/[id]/feed');
+  const { createShow } = await import('../src/server/onboarding');
+  await db.insert(t.user).values({ id: account.id, name: 'Ada', email: `${account.id}@example.com` });
+  const feed = { url: 'https://old.example.com/show.xml', title: 'Old', description: '', people: [], fingerprint: 'g:1', appleId: '1' };
+  const show = await createShow(account, 'moving', feed);
+  if (!('id' in show)) throw new Error('The show was refused.');
+  const ask = async (route: typeof POST) => {
+    const response = await route({
+      params: { id: show.id },
+      locals: { signedIn: { user: account } },
+      request: new Request('https://starpod.studio/api', { method: 'POST', body: JSON.stringify({ url }) })
+    } as never);
+    return (await response.json()) as { title: string; episodes: unknown[] };
+  };
+
+  web[url] = () => new Response(feedXml.replace(/<item>[\s\S]*?<\/item>/, '').replace('The Fixture Show', 'Half Imported'));
+  const half = await ask(POST);
+  web[url] = () => new Response(feedXml);
+  const whole = await ask(POST);
+  expect([half.title, whole.title]).toEqual(['Half Imported', 'The Fixture Show']);
+  expect(whole.episodes).toHaveLength(half.episodes.length + 1);
+
+  // Using it takes what was shown, without another read.
+  asked = [];
+  expect(await ask(PUT)).toEqual(whole);
+  expect(asked).toEqual([]);
+});
+
 describe('questions to Apple', () => {
   test('stop at an account’s limit, which leaves other accounts and pasted feeds alone', async () => {
     web[SEARCH] = () => apple(whiskey);

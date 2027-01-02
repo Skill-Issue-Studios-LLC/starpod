@@ -97,6 +97,9 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   const home = readFileSync(join(statics, 'index.html'), 'utf8');
   expect(home).not.toContain('noindex');
   expect(home).toContain('starpod:theme');
+  // Visits are counted. Page speed is not: Vercel charges for it by the project.
+  expect(home).toContain('/_vercel/insights/script');
+  expect(home).not.toContain('/_vercel/speed-insights');
   // The host's photo is the storage URL, through Vercel's image service.
   expect(home).toContain(encodeURIComponent(PHOTO));
 

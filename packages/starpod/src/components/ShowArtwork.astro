@@ -1,6 +1,7 @@
 ---
 export interface Props {
-  image: string;
+  /** Absent when the feed has no artwork. */
+  image?: string;
   /** The art's width in its slot: the rail's 72px tile or the topbar's 36px. */
   sizes?: string;
   srcset?: string;
