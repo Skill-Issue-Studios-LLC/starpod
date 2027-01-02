@@ -252,3 +252,19 @@ test('a show saved in a state this version can’t read holds up no other in the
   expect(logged).toHaveBeenCalledWith(expect.stringContaining('from-later'), expect.anything());
   logged.mockRestore();
 });
+
+test('another feed’s title and artwork replace the show’s, with its address, but not the fingerprint its site was built from', async () => {
+  await store.saveShow(show);
+  const feed = { ...show.feed, url: 'https://new.example/feed.xml', title: 'Fixture, moved', artwork: 'https://new.example/art.png', fingerprint: 'guid-9:9' };
+  expect(await store.moveFeed('s1', 'u2', feed)).toBe(false);
+  expect((await store.getShow('s1'))?.feed).toEqual(show.feed);
+  expect(await store.moveFeed('s1', 'u1', feed)).toBe(true);
+  const moved = { ...show, feed: { ...feed, fingerprint: 'guid-1:1' }, draft: { ...show.draft, rssFeed: feed.url } };
+  expect(await store.getShow('s1')).toEqual(moved);
+
+  // A page that never heard of the move saves the old address with its next edit.
+  expect(await store.saveDraft('s1', 'u1', { ...show.draft, blurb: 'Edited.' })).toBe(true);
+  expect(await store.getShow('s1')).toEqual({ ...moved, draft: { ...moved.draft, blurb: 'Edited.' } });
+  // changeDraft finds the draft by its exact text.
+  expect(await store.changeDraft('s1', 'u1', (draft) => ({ ...draft, blurb: 'Again.' }))).toMatchObject({ rssFeed: feed.url });
+});
