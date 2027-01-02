@@ -193,6 +193,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Artwork a feed doesn't have: its slot stays, without a broken image. */
+  img:not([src]) {
+    visibility: hidden;
+  }
+
   ::selection {
     background: var(--accent);
     color: var(--on-ink);
