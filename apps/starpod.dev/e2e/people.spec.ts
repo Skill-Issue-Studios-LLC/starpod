@@ -34,16 +34,16 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   test.setTimeout(90_000);
   const slug = await createShow(page, feedUrl);
 
-  // The feed's hosts host every episode. Two items share a guid, so they count once.
-  await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 69 episodes');
-  await expect(summary(page, 'Grace Byte')).toContainText('Hosts now, 69 episodes');
+  // The feed's hosts host every episode.
+  await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 70 episodes');
+  await expect(summary(page, 'Grace Byte')).toContainText('Hosts now, 70 episodes');
 
   // Grace left after episode 35: the run ends there. The newest episode's
   // own feed tags still name her as a host, as its published page will.
   await page.getByRole('link', { name: /Grace Byte/ }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/people/grace-byte$`));
-  // Newest first, after "Still hosting": index 35 is episode 35.
-  await page.getByLabel('Until').selectOption({ index: 35 });
+  // Newest first, after "Still hosting": index 36 is episode 35.
+  await page.getByLabel('Until').selectOption({ index: 36 });
   await expect(list(page, 'Hosted')).toContainText('36 episodes');
   // And she can be taken off it, which the feed's tag then does not undo.
   await list(page, 'Hosted').getByRole('button', { name: /^Remove/ }).first().click();
@@ -54,7 +54,7 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   // Ada missed the newest episode.
   await page.getByRole('link', { name: /AdaTheHost/ }).click();
   await list(page, 'Hosted').getByRole('button', { name: /^Remove/ }).first().click();
-  await expect(list(page, 'Hosted')).toContainText('68 episodes');
+  await expect(list(page, 'Hosted')).toContainText('69 episodes');
 
   // Adam hosts from episode 60, guest-hosted episode 3, and was a guest on 1 and 2.
   await page.getByRole('link', { name: 'All people' }).click();
@@ -98,7 +98,7 @@ test('people and sponsors, with whiskey.fm’s edge cases', async ({ page, feedU
   await expect(page).toHaveURL(new RegExp(`/app/${slug}#people$`));
   await shot(page, '2-list');
   await expect(summary(page, 'Adam')).toContainText(`Hosts now, 11 episodes, guest on ${partEights + 1}`);
-  await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 68 episodes');
+  await expect(summary(page, 'AdaTheHost')).toContainText('Hosts now, 69 episodes');
 
   // A sponsor on every "Part 8" episode.
   await page.getByLabel('Add a sponsor').fill('Acme Hosting');

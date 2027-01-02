@@ -66,7 +66,7 @@ const sponsorEdits = (old: Sponsor, now: Sponsor) => [
 const collectionEdits = (old: Collection, now: Collection) => [
   ...(old.title !== now.title ? [`${now.title}’s name`] : []),
   ...((old.intro ?? '') !== (now.intro ?? '') ? [`${now.title}’s intro`] : []),
-  ...(same(old.episodes, now.episodes) && same(old.match, now.match) ? [] : [`${now.title}’s episodes`])
+  ...(same(old.episodes, now.episodes) && same(old.match, now.match) && same(old.exclude ?? [], now.exclude ?? []) ? [] : [`${now.title}’s episodes`])
 ];
 const named = (collections: Collection[] = []) => collections.map((c) => ({ ...c, id: c.slug, name: c.title }));
 

@@ -2,6 +2,8 @@
 // keywords its host puts on episodes. Suggested, never made by themselves: a
 // phrase that repeats can be an ad credit as well as a series.
 import type { FeedEpisode } from '../server/feed';
+import type { ShowCollection } from '../server/model';
+import { addedByTitle } from './collections';
 import { matchProblem } from './fields';
 
 export type Suggestion = {
@@ -40,27 +42,35 @@ function seriesIn(title: string): string[] {
 
 /**
  * The largest groups first, leaving out any whose episodes are all in one of
- * `existing` already.
+ * `existing` already, or were removed from it.
  */
 export function suggestCollections(
   showTitle: string,
   episodes: readonly FeedEpisode[],
-  existing: ReadonlyArray<{ title: string; episodes?: string[] }> = []
+  existing: readonly ShowCollection[] = []
 ): Suggestion[] {
-  const groups = new Map<string, Suggestion>();
+  const groups = new Map<string, Omit<Suggestion, 'episodes'> & { episodes: Set<string> }>();
   const add = (kind: 'series' | 'keyword', name: string, id: string) => {
     const at = `${kind}:${key(name)}`;
-    const group = groups.get(at) ?? { title: name, episodes: [], ...(kind === 'series' && !matchProblem(name) && { match: name }) };
-    if (!group.episodes.includes(id)) group.episodes.push(id);
+    const group = groups.get(at) ?? { title: name, episodes: new Set<string>(), ...(kind === 'series' && !matchProblem(name) && { match: name }) };
+    group.episodes.add(id);
     groups.set(at, group);
   };
   for (const { id, title, keywords } of episodes) {
     for (const name of new Set(seriesIn(title))) add('series', name, id);
     for (const word of keywords ?? []) add('keyword', word, id);
   }
-  const made = existing.map((collection) => ({ title: key(collection.title), episodes: new Set(collection.episodes) }));
+  const made = existing.map((collection) => ({
+    title: key(collection.title),
+    episodes: new Set([
+      ...collection.episodes,
+      ...(collection.exclude ?? []),
+      ...addedByTitle(collection, episodes).map(({ id }) => id)
+    ])
+  }));
   const seen = new Set([key(showTitle), ...made.map(({ title }) => title)]);
   return [...groups.values()]
+    .map((group) => ({ ...group, episodes: [...group.episodes] }))
     .filter(({ episodes: ids }) => ids.length >= FEWEST && ids.length <= episodes.length * LARGEST_SHARE)
     .filter(({ episodes: ids }) => !made.some((collection) => ids.every((id) => collection.episodes.has(id))))
     .toSorted((a, b) => b.episodes.length - a.episodes.length)

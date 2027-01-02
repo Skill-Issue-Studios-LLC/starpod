@@ -2,9 +2,11 @@ import { expect, test } from 'vitest';
 
 import { changes } from '../src/lib/changes';
 import { suggestCollections } from '../src/lib/collection-suggestions';
-import { addedByTitle, byDate, countOf, moved } from '../src/lib/collections';
+import { addedByTitle, byDate, collectable, countOf, moved, withEpisodes, withoutEpisode } from '../src/lib/collections';
 import { draftProblems } from '../src/lib/fields';
 import { type FeedEpisode, parseEpisodes } from '../src/server/feed';
+import { roleOn } from '../src/server/cast';
+import { castFileOf } from '../src/server/site/cast-file';
 import { hue, type ShowCollection, type ShowSettings, ShowSettingsSchema } from '../src/server/model';
 import { siteFiles } from '../src/server/site/files';
 import * as v from 'valibot';
@@ -46,8 +48,23 @@ test('suggests the keywords a host puts on episodes, and nothing already made', 
     ['tea', 4, undefined],
     ['React', 3, undefined]
   ]);
-  expect(suggestCollections('My Show', episodes, [{ title: 'Tea', episodes: [] }])).toHaveLength(1);
-  expect(suggestCollections('My Show', episodes, [{ title: 'Everything', episodes: episodes.map(({ id }) => id) }])).toEqual([]);
+  expect(suggestCollections('My Show', episodes, [collection({ title: 'Tea', episodes: [] })])).toHaveLength(1);
+  expect(suggestCollections('My Show', episodes, [collection({ title: 'Everything', episodes: episodes.map(({ id }) => id) })])).toEqual([]);
+});
+
+test('a series is not suggested again once it is renamed and goes on by itself', () => {
+  const signals = collection({ title: 'Signals, the series', match: ['Signals'], episodes: ['1', '2', '3'] });
+  const episodes = titled('Signals, Part 1', 'Signals, Part 2', 'Signals, Part 3', 'Signals, Part 4', ...others);
+  expect(suggestCollections('My Show', episodes, [signals])).toEqual([]);
+  expect(suggestCollections('My Show', episodes, [withoutEpisode(signals, '2')])).toEqual([]);
+});
+
+test('thousands of episodes with the same keywords take no time', () => {
+  const keywords = Array.from({ length: 10 }, (_, i) => `word ${i}`);
+  const episodes = Array.from({ length: 6000 }, (_, i) => ({ ...titled(`${i}`)[0]!, id: `${i}`, ...(i < 3500 && { keywords }) }));
+  const start = performance.now();
+  expect(suggestCollections('My Show', episodes)).toHaveLength(6);
+  expect(performance.now() - start).toBeLessThan(300);
 });
 
 test('a series whose name search can’t find is suggested without words', () => {
@@ -72,18 +89,28 @@ test('parts that came out at the same moment are in the order of their numbers',
   expect(read(part(3), part(2), part(1)).map(({ id }) => id)).toEqual(['1', '2', '3']);
 });
 
-test('an item with nothing to play is no episode, as on the site', () => {
+test('an item with nothing to play is in no collection, and a host’s run can still end at it', () => {
   const cover = '<enclosure url="https://a.example/cover.jpg" type="image/jpeg"/>';
-  expect(read(item(3), item(2, '', cover), item(1, '', '')).map(({ id }) => id)).toEqual(['3']);
+  const episodes = read(item(3), item(2, '', cover), item(1));
+  expect(collectable(episodes).map(({ id }) => id)).toEqual(['1', '3']);
+  const ids = episodes.map(({ id }) => id);
+  const left = { id: 'mo', name: 'Mo', bio: '', photo: null, hosting: { until: '2' }, exceptions: {} };
+  expect(ids.map((id) => roleOn(left, id, ids))).toEqual(['host', 'host', null]);
 });
 
-test('two items with one guid are one episode, the later in the feed', () => {
-  const dated = (id: string, title: string, day: number) =>
-    `<item><guid>${id}</guid><title>${title}</title><pubDate>0${day} Jan 2024 00:00:00 GMT</pubDate><enclosure url="https://a.example/${title}.mp3" type="audio/mpeg"/></item>`;
-  expect(read(dated('a', 'New', 3), dated('b', 'Mid', 2), dated('a', 'Old', 1)).map(({ id, title }) => [id, title])).toEqual([
+test('of two items with one guid, a collection has the later in the feed, and both credit their people', () => {
+  const dated = (id: string, title: string, day: number, more = '') =>
+    `<item><guid>${id}</guid><title>${title}</title>${more}<pubDate>0${day} Jan 2024 00:00:00 GMT</pubDate><enclosure url="https://a.example/${title}.mp3" type="audio/mpeg"/></item>`;
+  const episodes = read(
+    dated('a', 'New', 3, '<podcast:person role="guest">Jane</podcast:person>'),
+    dated('b', 'Mid', 2),
+    dated('a', 'Old', 1)
+  );
+  expect(collectable(episodes).map(({ id, title }) => [id, title])).toEqual([
     ['a', 'Old'],
     ['b', 'Mid']
   ]);
+  expect(castFileOf([], [], episodes).appearances).toEqual([{ episode: 'a', personId: 'jane', isHost: false }]);
 });
 
 test('a keyword that reads as true or a number is still a word', () => {
@@ -93,13 +120,27 @@ test('a keyword that reads as true or a number is still a word', () => {
 
 const collection = (change: Partial<ShowCollection> = {}): ShowCollection => ({ slug: 'advent', title: 'Advent', episodes: ['2'], ...change });
 
-test('words add the other episodes with them in their titles, newest first', () => {
+test('words add the other episodes with them in their titles, oldest first', () => {
   const episodes = titled('Advent: One', 'Advent: Two', 'Rain', 'Advent: Three');
   expect(addedByTitle(collection(), episodes)).toEqual([]);
-  expect(addedByTitle(collection({ match: ['advent'] }), episodes).map(({ id }) => id)).toEqual(['4', '1']);
+  expect(addedByTitle(collection({ match: ['advent'] }), episodes).map(({ id }) => id)).toEqual(['1', '4']);
   expect(countOf(collection({ match: ['advent'], episodes: ['2', 'gone'] }), episodes)).toBe(3);
   // Nothing typed yet matches nothing, rather than everything.
   expect(addedByTitle(collection({ match: [''] }), episodes)).toEqual([]);
+});
+
+test('an episode taken out stays out, until it is put back', () => {
+  const episodes = titled('Advent: One', 'Advent: Two', 'Advent: Three');
+  const added = (made: ShowCollection) => addedByTitle(made, episodes).map(({ id }) => id);
+  const without = withoutEpisode(withoutEpisode(collection({ match: ['advent'] }), '2'), '3');
+  expect(without.episodes).toEqual([]);
+  expect(added(without)).toEqual(['1']);
+  const back = withEpisodes(without, ['3'], episodes);
+  expect(back).toMatchObject({ episodes: ['3'], exclude: ['2'] });
+  expect(added(back)).toEqual(['1']);
+  expect(withEpisodes(back, ['2'], episodes).exclude).toBeUndefined();
+  // Without words nothing could bring it back.
+  expect(withoutEpisode(collection(), '2')).toEqual(collection({ episodes: [] }));
 });
 
 test('sorting by date keeps an episode the feed has lost, where it was', () => {
@@ -127,11 +168,12 @@ const draft = (collections?: ShowCollection[]): ShowSettings => ({
 
 test('the site gets its collections, and none when there are none', () => {
   const configOf = (settings: ShowSettings) => {
-    const files = siteFiles({ url: 'https://show.starpod.dev' }, v.parse(ShowSettingsSchema, settings) as ShowSettings, []);
+    const files = siteFiles({ url: 'https://show.starpod.dev', contactToken: 'token' }, v.parse(ShowSettingsSchema, settings) as ShowSettings, titled('Advent: One', 'Advent: Two', 'Advent: Three', 'Advent: Four', 'Rain'));
     return JSON.parse(files.find(({ file }) => file === 'starpod.json')!.data as string).config;
   };
-  const made = collection({ intro: 'Begin here.', match: ['advent'] });
-  expect(configOf(draft([made])).collections).toEqual([made]);
+  const made = collection({ intro: 'Begin here.', match: ['advent'], exclude: ['3'] });
+  // The episodes the editor shows, in its order.
+  expect(configOf(draft([made])).collections).toEqual([{ slug: 'advent', title: 'Advent', intro: 'Begin here.', episodes: ['2', '1', '4'] }]);
   expect(configOf(draft())).not.toHaveProperty('collections');
   expect(configOf(draft([]))).not.toHaveProperty('collections');
 });
@@ -155,5 +197,6 @@ test('changes to collections are named', () => {
   const before = draft([collection(), collection({ slug: 'old', title: 'Old' })]);
   const after = draft([collection({ title: 'Advent 2026', episodes: ['2', '3'], intro: 'Hi' }), collection({ slug: 'new', title: 'New' })]);
   expect(changes(before, after)).toEqual(['Advent 2026’s name', 'Advent 2026’s intro', 'Advent 2026’s episodes', 'Added New', 'Removed Old']);
+  expect(changes(draft([collection()]), draft([collection({ exclude: ['3'] })]))).toEqual(['Advent’s episodes']);
   expect(changes(draft(), draft([]))).toEqual([]);
 });

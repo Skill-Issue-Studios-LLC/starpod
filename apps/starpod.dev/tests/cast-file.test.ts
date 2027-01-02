@@ -11,8 +11,7 @@ const fixtureXml = readFileSync('../../tests/fixture-site/feed/files/feed.xml', 
 
 test('episodes are keyed as Starpod keys them, oldest first, without trailers', () => {
   const episodes = parseEpisodes(fixtureXml);
-  // 71 items, less the trailer and one of the two that share a guid.
-  expect(episodes).toHaveLength(69);
+  expect(episodes).toHaveLength(70);
   // Starpod's id: the guid, else the audio's URL (one fixture item has no guid).
   const guids = new Set(parseFeed(fixtureXml).items.map(({ guid }) => guid));
   expect(episodes.filter((episode) => !guids.has(episode.id)).map((e) => e.id)).toEqual([

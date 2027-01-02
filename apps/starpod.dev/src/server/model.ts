@@ -63,7 +63,9 @@ export const ShowSettingsSchema = v.object({
             v.check((ids) => new Set(ids).size === ids.length, 'An episode is listed twice.')
           ),
           /** Words that add every other episode with them in its title, as they come out. */
-          match: v.optional(v.array(v.string()))
+          match: v.optional(v.array(v.string())),
+          /** Episodes its owner removed, which the words leave out. */
+          exclude: v.optional(v.array(v.pipe(v.string(), v.minLength(1))))
         })
       ),
       v.check((all) => new Set(all.map(({ slug }) => slug)).size === all.length, 'Two collections have the same slug.')

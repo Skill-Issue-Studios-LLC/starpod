@@ -34,6 +34,16 @@ test('a collection from the feed’s suggestion, and one put together by hand', 
   await expect.poll(async () => (await titles()).slice(0, 3)).toEqual([third, second, first]);
   await episodes.getByRole('button', { name: 'Oldest first' }).click();
   expect((await titles()).slice(0, 3)).toEqual([first, second, third]);
+
+  // Taken out, it stays out, though its title has the words; found again, it is back.
+  const count = Number((await episodes.getByText(/^\d+ episodes$/).innerText()).split(' ')[0]);
+  await episodes.getByRole('button', { name: `Remove ${first}` }).click();
+  await expect(episodes.getByText(`${count - 1} episodes`)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Added by title' })).toHaveCount(0);
+  await episodes.getByRole('searchbox').fill(first!.replace(/^\d+\. /, ''));
+  await episodes.getByRole('button', { name: new RegExp(`^${first}.*Add$`) }).click();
+  await expect(episodes.getByText(`${count} episodes`)).toBeVisible();
+  await episodes.getByRole('button', { name: 'Oldest first' }).click();
   await saved(page);
   await shot(page, '2-series');
 

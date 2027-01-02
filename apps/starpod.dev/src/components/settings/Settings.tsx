@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
+import { collectable } from '../../lib/collections';
 import { draftProblems } from '../../lib/fields';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
-import type { Deployment, Plan, ShowSettings } from '../../server/model';
+import type { Deployment, Plan, ShowCollection, ShowSettings } from '../../server/model';
 import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
@@ -63,6 +64,9 @@ export type SettingsProps = {
   /** The Domain section, its own island. */
   children?: ComponentChildren;
 };
+
+/** One array for every render, so what is worked out from it is kept. */
+const NO_COLLECTIONS: ShowCollection[] = [];
 
 const SECTIONS = [
   ['show', 'Show'],
@@ -200,6 +204,7 @@ export default function Settings(props: SettingsProps) {
   useEffect(() => {
     document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
   }, [page, show.title]);
+  const collectableEpisodes = useMemo(() => collectable(props.episodes), [props.episodes]);
   const episodeIds = useMemo(() => new Set(props.episodes.map((e) => e.id)), [props.episodes]);
 
   // A production build's settings are published once it is ready, so a
@@ -432,7 +437,7 @@ export default function Settings(props: SettingsProps) {
               <CollectionPage
                 key={collection.slug}
                 collection={collection}
-                episodes={props.episodes}
+                episodes={collectableEpisodes}
                 siteUrl={siteUrl}
                 update={setDraft}
                 onRemoved={() => open('', '#collections')}
@@ -456,8 +461,8 @@ export default function Settings(props: SettingsProps) {
         <CollectionsSection
           base={base}
           showTitle={show.title}
-          collections={draft.collections ?? []}
-          episodes={props.episodes}
+          collections={draft.collections ?? NO_COLLECTIONS}
+          episodes={collectableEpisodes}
           update={setDraft}
           open={open}
         />

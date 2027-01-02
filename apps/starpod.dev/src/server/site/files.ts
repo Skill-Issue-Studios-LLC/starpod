@@ -1,5 +1,6 @@
 import { validateStarpodConfig } from 'starpod/config';
 
+import { collectable, forSite } from '../../lib/collections';
 import { currentHosts } from '../cast';
 import type { FeedEpisode } from '../feed';
 import type { ShowSettings } from '../model';
@@ -55,7 +56,7 @@ export function siteFiles(
     dashboard,
     analytics,
     // Every hosted site links back to Starpod.
-    config: validateStarpodConfig({ ...rest, ...(collections.length > 0 && { collections }), hosts, credit: true })
+    config: validateStarpodConfig({ ...rest, ...(collections.length > 0 && { collections: collections.map((c) => forSite(c, collectable(episodes))) }), hosts, credit: true })
   };
   const cast = castFileOf(people, sponsors, episodes);
   return [

@@ -2,7 +2,7 @@
 // and the words that add new ones by themselves.
 import { useMemo, useRef, useState } from 'preact/hooks';
 
-import { addedByTitle, byDate, moved } from '../../lib/collections';
+import { addedByTitle, byDate, moved, withEpisodes, withoutEpisode } from '../../lib/collections';
 import { matchProblem } from '../../lib/fields';
 import type { ShowCollection } from '../../server/model';
 import { EpisodeLine, episodeName, type EpisodeOption, EpisodeSearch } from './episodes';
@@ -133,7 +133,7 @@ export default function CollectionPage(props: {
                         type="button"
                         class={smallButton}
                         aria-label={`Remove ${episodeName(episode)}`}
-                        onClick={() => change((c) => ({ episodes: c.episodes.filter((id) => id !== episode.id) }))}
+                        onClick={() => change((c) => withoutEpisode(c, episode.id))}
                       >
                         Remove
                       </button>
@@ -163,16 +163,16 @@ export default function CollectionPage(props: {
               label={collection.title || 'the collection'}
               newest={newest}
               chosen={new Set(collection.episodes)}
-              onAdd={(ids) => change((c) => ({ episodes: [...c.episodes, ...byDate(ids, episodes)] }))}
+              onAdd={(ids) => change((c) => withEpisodes(c, ids, episodes))}
             />
           </section>
 
           <section aria-label="New episodes" class="space-y-4 border-t border-hair pt-8">
             <Toggle
               label="Add episodes by title"
-              description="Every episode with these words in its title joins after the ones above, new ones too."
+              description="Every episode with these words in its title joins after the ones above, new ones too. Ones you remove stay out."
               checked={match !== undefined}
-              onChange={(on) => change((c) => ({ match: on ? [c.title] : undefined }))}
+              onChange={(on) => change((c) => ({ match: on ? [c.title] : undefined, exclude: undefined }))}
             />
             {match !== undefined && (
               <>
@@ -193,8 +193,16 @@ export default function CollectionPage(props: {
                 {added.length > 0 ? (
                   <ul aria-label="Added by title" class="max-h-72 divide-y divide-hair overflow-y-auto rounded-xl ring-1 ring-hair">
                     {added.map((episode) => (
-                      <li key={episode.id} class="flex px-3.5 py-2">
+                      <li key={episode.id} class="flex items-center gap-x-1 py-2 pr-2 pl-3.5">
                         <EpisodeLine episode={episode} />
+                        <button
+                          type="button"
+                          class={smallButton}
+                          aria-label={`Remove ${episodeName(episode)}`}
+                          onClick={() => change((c) => withoutEpisode(c, episode.id))}
+                        >
+                          Remove
+                        </button>
                       </li>
                     ))}
                   </ul>

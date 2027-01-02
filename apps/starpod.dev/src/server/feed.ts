@@ -64,6 +64,8 @@ export type FeedEpisode = {
   people: FeedPerson[];
   /** The episode's `<itunes:keywords>`, for hosts that send them. */
   keywords?: string[];
+  /** Nothing to play, or a later item in the feed has its id: no collection on the site can hold it. */
+  uncollectable?: true;
 };
 
 const PlainText = v.pipe(
@@ -99,21 +101,23 @@ const Episodes = v.array(
 /**
  * Every episode, oldest first, in the order and with the ids Starpod gives
  * them: the <guid> as Starpod reads it, else the audio enclosure's URL.
- * Trailers and items with nothing to play are left out, as Starpod leaves
- * them off the site. An id two items share is one episode, the later in the
- * feed, which is the one a collection on the site gets by that id.
+ * Trailers are left out, as Starpod leaves them off the site.
  */
 export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
 
 function episodesIn(feed: Parsed): FeedEpisode[] {
   const items = v.parse(Episodes, feed.items);
   const dated = items.map(({ published, itunes_episode }) => ({ published, itunes_episode: Number(itunes_episode) || undefined }));
+  // The item a collection on the site gets by an id that several share.
+  const lastPlayable = new Map<EpisodeId, number>();
   const episodes = items.map(
-    ({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }): FeedEpisode | undefined => {
+    ({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }, index): FeedEpisode | undefined => {
+      if (itunes_episodeType?.toLowerCase() === 'trailer') return undefined;
       const files = playable(enclosures);
-      if (itunes_episodeType?.toLowerCase() === 'trailer' || !files.length) return undefined;
-      const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0]!;
-      const id = guid ?? audio.url;
+      const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
+      const id = guid ?? audio?.url;
+      if (!id) return undefined;
+      if (audio) lastPlayable.set(id, index);
       const keywords = itunes_keywords.split(',').map((word) => word.trim()).filter(Boolean);
       return {
         id,
@@ -125,10 +129,10 @@ function episodesIn(feed: Parsed): FeedEpisode[] {
       };
     }
   );
-  const lastWith = new Map(episodes.map((episode, index) => [episode?.id, index]));
   return oldestFirst(dated).flatMap(([index]) => {
     const episode = episodes[index];
-    return episode && lastWith.get(episode.id) === index ? episode : [];
+    if (!episode) return [];
+    return lastPlayable.get(episode.id) === index ? episode : { ...episode, uncollectable: true as const };
   });
 }
 
