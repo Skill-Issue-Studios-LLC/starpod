@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import vercel from '@astrojs/vercel';
 import { defineConfig } from 'astro/config';
@@ -29,6 +30,13 @@ export default defineConfig({
     },
     webAnalytics: { enabled: site.analytics }
   }),
+  // Starpod adds Speed Insights to every site on Vercel. Its paid plan is
+  // charged by the project, and here each show is one, so shows go without.
+  vite: {
+    resolve: {
+      alias: { '@vercel/speed-insights/astro': fileURLToPath(new URL('./no-speed-insights.astro', import.meta.url)) }
+    }
+  },
   integrations: [
     starpod({
       ...site.config,

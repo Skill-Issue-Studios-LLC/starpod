@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import eslintPluginAstro from 'eslint-plugin-astro';
 import globals from 'globals';
@@ -61,6 +62,35 @@ export default [
     files: TYPESCRIPT,
     ignores: ['**/*.astro/*.ts'],
     languageOptions: { parser: tsParser }
+  },
+  {
+    // These read types. Lint's cache misses a change made in another file's
+    // types; CI has no cache.
+    files: TYPESCRIPT,
+    ignores: ['**/*.astro/*.ts', 'packages/starpod/cli/template/**'],
+    languageOptions: {
+      parserOptions: {
+        // TypeScript's `**` passes over a folder whose name starts with a dot.
+        projectService: { allowDefaultProject: ['packages/starpod/src/pages/.well-known/*.ts'] },
+        tsconfigRootDir: import.meta.dirname
+      }
+    },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        // `act` is done when it returns, unless its callback is async.
+        { allowForKnownSafeCalls: [{ from: 'package', name: 'act', package: 'preact' }] }
+      ],
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ExpressionStatement > CallExpression[callee.name="act"] > :function[async=true]',
+          message: 'Await `act` when its callback is async, or the test goes on before it is done.'
+        }
+      ]
+    }
   },
   {
     files: ['**/*.{js,mjs,ts,tsx,mts,astro}'],

@@ -275,7 +275,7 @@ export default function SearchDialog() {
     }
     let current = true;
     const timer = setTimeout(() => {
-      searchNotes(
+      void searchNotes(
         typed,
         found.map((episode) => episode.episodeSlug)
       )
@@ -302,7 +302,7 @@ export default function SearchDialog() {
     }
     const stale = new AbortController();
     const timer = setTimeout(() => {
-      loadTranscriptSearch()
+      void loadTranscriptSearch()
         .then(({ searchTranscripts }) =>
           searchTranscripts(typed, episodes, stale.signal)
         )

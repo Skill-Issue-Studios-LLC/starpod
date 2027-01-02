@@ -1,7 +1,8 @@
 import type { DnsRecord, Target } from '../../model';
+import { emptyLookup } from '../../../lib/dns-check';
 import { apexOf } from '../../../lib/domain-name';
 import type { Dns, Hosting, SiteFile } from '../types';
-import { readJson, updateJson } from './files';
+import { readState, updateState } from './state';
 
 const FILE = '.data/fake-hosting.json';
 const BUILD_MS = 4000;
@@ -18,8 +19,8 @@ type State = {
   txt?: Record<string, string[]>;
 };
 const empty: State = { projects: {}, deployments: {}, domains: {} };
-const read = () => readJson(FILE, empty);
-const update = (change: (state: State) => State) => updateJson(FILE, empty, change);
+const read = () => readState(FILE, empty);
+const update = (change: (state: State) => State) => updateState(FILE, empty, change);
 
 const id = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -42,9 +43,9 @@ const siteUrlOf = (files: SiteFile[]) => {
  * Flips a domain, and the www twin that redirects to it, to verified: what
  * setting the DNS records does for real.
  */
-export function verifyFakeDomain(name: string): boolean {
-  if (!read().domains[name]) return false;
-  update((state) => ({
+export async function verifyFakeDomain(name: string): Promise<boolean> {
+  if (!(await read()).domains[name]) return false;
+  await update((state) => ({
     ...state,
     domains: Object.fromEntries(
       Object.entries(state.domains).map(([domain, entry]) => [
@@ -57,8 +58,8 @@ export function verifyFakeDomain(name: string): boolean {
 }
 
 /** Adds a TXT record to the fake DNS: what the customer does at their registrar. */
-export function addFakeTxtRecord(host: string, value: string): void {
-  update((state) => ({
+export async function addFakeTxtRecord(host: string, value: string): Promise<void> {
+  await update((state) => ({
     ...state,
     txt: { ...state.txt, [host]: [...(state.txt?.[host] ?? []), value] }
   }));
@@ -73,7 +74,9 @@ export function addFakeTxtRecord(host: string, value: string): void {
  */
 export const fakeDns: Dns = {
   async lookup(host) {
-    const { domains, txt } = read();
+    const state = await read().catch(() => null);
+    if (!state) return emptyLookup;
+    const { domains, txt } = state;
     const entry = domains[host];
     const answer = { a: [] as string[], aaaa: [] as string[], cname: [] as string[], txt: txt?.[host] ?? [] };
     if (entry?.verified) {
@@ -111,15 +114,14 @@ export const fakeDns: Dns = {
 export function fakeHosting(siteUrl: string): Hosting {
   return {
     async ensureProject({ slug }) {
-      const { projects } = read();
-      if (Object.hasOwn(projects, slug)) return projects[slug];
-      const projectId = id('prj');
-      update((state) => ({ ...state, projects: { ...state.projects, [slug]: projectId } }));
-      return projectId;
+      const { projects } = await update((state) =>
+        Object.hasOwn(state.projects, slug) ? state : { ...state, projects: { ...state.projects, [slug]: id('prj') } }
+      );
+      return projects[slug];
     },
     async deleteProject({ slug, projectId }, fence) {
       await fence();
-      update((state) => {
+      await update((state) => {
         const gone = projectId ?? (Object.hasOwn(state.projects, slug) ? state.projects[slug] : null);
         const without = <T>(entries: Record<string, T>, isGone: (entry: T) => boolean) =>
           Object.fromEntries(Object.entries(entries).filter(([, entry]) => !isGone(entry)));
@@ -136,7 +138,7 @@ export function fakeHosting(siteUrl: string): Hosting {
 
     async deploy(projectId, files, target, ref) {
       const deploymentId = id('dpl');
-      update((state) => ({
+      await update((state) => ({
         ...state,
         deployments: {
           ...state.deployments,
@@ -146,7 +148,7 @@ export function fakeHosting(siteUrl: string): Hosting {
       return { id: deploymentId, url: siteUrl };
     },
     async findDeployment(projectId, ref, since) {
-      const found = Object.entries(read().deployments).find(
+      const found = Object.entries((await read()).deployments).find(
         ([, d]) => d.projectId === projectId && d.ref === ref && d.createdAt >= since
       );
       return found ? { id: found[0] } : null;
@@ -154,7 +156,7 @@ export function fakeHosting(siteUrl: string): Hosting {
     async productionDeployment(projectId) {
       // The latest submission: entries keep submission order, so `>=` takes
       // the later of two that share a timestamp.
-      const latest = Object.entries(read().deployments)
+      const latest = Object.entries((await read()).deployments)
         .filter(([, d]) => d.projectId === projectId && d.target === 'production')
         .reduce<[string, { createdAt: number }] | undefined>(
           (best, entry) => (!best || entry[1].createdAt >= best[1].createdAt ? entry : best),
@@ -166,7 +168,7 @@ export function fakeHosting(siteUrl: string): Hosting {
     },
     async takeOffline(projectId, ref) {
       const deploymentId = id('dpl');
-      update((state) => ({
+      await update((state) => ({
         ...state,
         deployments: {
           ...state.deployments,
@@ -176,35 +178,34 @@ export function fakeHosting(siteUrl: string): Hosting {
       return { id: deploymentId };
     },
     async deploymentStatus(deploymentId) {
-      const deployment = read().deployments[deploymentId];
+      const deployment = (await read()).deployments[deploymentId];
       if (!deployment) return { state: 'error', message: 'No such deployment' };
       return Date.now() - deployment.createdAt < BUILD_MS
         ? { state: 'building' }
         : { state: 'ready', url: siteUrl };
     },
     async addDomain(projectId, name, redirectTo) {
-      const held = read().domains[name];
-      if (held?.projectId === projectId) return;
-      if (held) throw Object.assign(new Error(`${name} is on another project`), { statusCode: 409 });
-      update((state) => ({
-        ...state,
-        domains: { ...state.domains, [name]: { projectId, verified: false, redirectTo } }
-      }));
+      await update((state) => {
+        const held = state.domains[name];
+        if (held?.projectId === projectId) return state;
+        if (held) throw Object.assign(new Error(`${name} is on another project`), { statusCode: 409 });
+        return { ...state, domains: { ...state.domains, [name]: { projectId, verified: false, redirectTo } } };
+      });
     },
     async removeDomain(projectId, name) {
-      if (read().domains[name]?.projectId !== projectId) return;
-      update((state) => {
+      await update((state) => {
+        if (state.domains[name]?.projectId !== projectId) return state;
         const { [name]: _removed, ...domains } = state.domains;
         return { ...state, domains };
       });
     },
     async listDomains(projectId) {
-      return Object.entries(read().domains)
+      return Object.entries((await read()).domains)
         .filter(([, domain]) => domain.projectId === projectId)
         .map(([name]) => name);
     },
     async domainStatus(_projectId, name) {
-      const verified = read().domains[name]?.verified ?? false;
+      const verified = (await read()).domains[name]?.verified ?? false;
       return { verified, misconfigured: !verified, records: recordsFor(name) };
     }
   };

@@ -28,7 +28,7 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
         <p class="max-w-prose text-[15px] text-soft">
           {props.plan === 'paused' && 'Your subscription is paused, so it could start again. '}
           Cancel the subscription in the{' '}
-          <a class="text-aqua underline-offset-4 hover:underline" href={`/api/shows/${props.showId}/billing`}>
+          <a class="text-aqua underline underline-offset-4 hover:text-ink" href={`/api/shows/${props.showId}/billing`}>
             billing portal
           </a>
           {props.plan === 'paused'
@@ -56,7 +56,13 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
       location.assign(response.ok ? '/app?deleted' : '/app');
       return;
     }
-    const body = (await response?.json().catch(() => null)) as { error?: string } | null | undefined;
+    if (!response) {
+      // Marking the show deleted is the first thing the server does, so it may have.
+      setProblem('We didn’t hear back, so the show may be deleted already. Reload the page to check.');
+      setBusy(false);
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
     setProblem(body?.error ?? 'The show could not be deleted. Try again in a moment.');
     setBusy(false);
   };

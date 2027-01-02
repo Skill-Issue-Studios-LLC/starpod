@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
+import { violations } from './axe';
 import { expect, hydrated, signIn, test } from './fixture';
 
 const projects = (): Record<string, string> => JSON.parse(readFileSync('.data/fake-hosting.json', 'utf8')).projects;
@@ -84,6 +85,7 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   await expect(section.getByText('Cancel Standard first.')).toBeVisible();
   await expect(section.getByRole('button')).toHaveCount(0);
   await shot(page, 'delete-4-subscribed');
+  expect(await violations(page)).toEqual([]);
   const billing = (await section.getByRole('link', { name: 'billing portal' }).getAttribute('href'))!;
   const refused = await page.request.delete(billing.replace(/\/billing$/, ''), {
     data: { confirm: next },
@@ -91,4 +93,25 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   });
   expect(refused.status()).toBe(409);
   expect(projects()).toHaveProperty(next);
+});
+
+test('a deletion whose answer is lost isn’t said to have failed', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const slug = `fixture-unsure-${Date.now()}`;
+  await signIn(page, `unsure-${Date.now()}@example.com`);
+  await create(page, feedUrl, slug);
+  const section = page.locator('#delete');
+  await section.getByRole('button', { name: 'Delete this show…' }).click();
+  await section.getByLabel(`Type ${slug} to delete this show for good.`).fill(slug);
+  await page.route(
+    '**/api/shows/*',
+    async (route) => {
+      expect((await route.fetch()).status()).toBe(204);
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await section.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(section.getByRole('alert')).toHaveText('We didn’t hear back, so the show may be deleted already. Reload the page to check.');
+  expect((await page.reload())?.status()).toBe(404);
 });

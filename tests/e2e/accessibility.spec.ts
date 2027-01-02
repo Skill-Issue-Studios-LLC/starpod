@@ -391,6 +391,25 @@ test.describe('the keyboard', () => {
     await expect(year).toBeFocused();
   });
 
+  test('tabbing on into a folded transcript keeps the focus on screen', async ({
+    page,
+    browserName
+  }) => {
+    // 1280 by 1024 at 400% zoom: what is under the transcript is on screen
+    // with its fold, and the browser would hold on to that as it opens.
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto(hero.path);
+    const folded = page.locator('.transcript[data-clamped]');
+    await page.locator('.transcript .seek-chip').first().focus();
+    await expect(folded).toHaveCount(1);
+    for (let stops = 0; (await folded.count()) && stops < 20; stops++) {
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+      await rendered(page);
+      await expect(page.locator(':focus')).toBeInViewport();
+    }
+    await expect(folded).toHaveCount(0);
+  });
+
   test('player keys stay out of what is being typed', async ({ page }) => {
     // With an episode loaded: without one the keys do nothing anywhere.
     await page.goto(hero.path);

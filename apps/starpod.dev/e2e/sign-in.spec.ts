@@ -30,8 +30,8 @@ test('signs in with an emailed link and signs out', async ({ page }) => {
   await page.getByRole('button', { name: 'Email me a link' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 
-  await expect.poll(() => latestLink(email)).toBeTruthy();
-  await page.goto(latestLink(email)!);
+  // With no email sent, the page has the link.
+  await page.getByRole('link', { name: 'Sign in with the link' }).click();
   // A new account has no show yet, so the app opens on onboarding.
   await expect(page).toHaveURL(/\/app\/new$/);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
@@ -40,4 +40,27 @@ test('signs in with an emailed link and signs out', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto('/app');
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('a sign-in link that was used says so, and asks for the email again', async ({ page }) => {
+  const email = `twice-${Date.now()}@example.com`;
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await expect.poll(() => latestLink(email)).toBeTruthy();
+  await page.goto(latestLink(email)!);
+  await expect(page).toHaveURL(/\/app\/new$/);
+
+  // Signed in, the link still leads to the app.
+  await page.goto(latestLink(email)!);
+  await expect(page).toHaveURL(/\/app\/new$/);
+
+  await page.context().clearCookies();
+  await page.goto(latestLink(email)!);
+  await expect(page).toHaveURL(/\/sign-in\?/);
+  const field = page.getByLabel('Email');
+  await expect(field).toHaveAccessibleDescription('That sign-in link was used or has expired. Enter your email to get a new one.');
+  await field.fill(email);
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 });
