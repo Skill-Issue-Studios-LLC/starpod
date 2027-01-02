@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { createClient } from '@libsql/client';
+
 import { respond } from '../../../tests/fixture-site/feed/routes.mjs';
 import { createShow, expect, hydrated, shot, test } from './fixture';
 
@@ -60,5 +62,74 @@ test('another show’s feed says so, and is not used unless the owner says', asy
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('#show').getByText(feedUrl)).toBeVisible();
   await shot(page, 'rest', page.getByRole('button', { name: 'Change feed address' }));
+  host.close();
+});
+
+test('a feed that answers late leaves focus where the owner is typing', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const host = await otherHost((xml) => xml);
+  await createShow(page, feedUrl, `late-${Date.now()}@example.com`);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/shows/*/feed', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Change feed address' }).click();
+  await page.getByLabel('New feed address').fill(host.url);
+  await page.getByRole('button', { name: 'Check feed' }).click();
+  await page.getByLabel('Description').focus();
+  answer();
+  await expect(page.getByRole('button', { name: 'Use this feed' })).toBeVisible();
+  await expect(page.getByLabel('Description')).toBeFocused();
+  host.close();
+});
+
+test('a change whose answer is lost is whole, whatever the page saves after it', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const host = await otherHost((xml) => xml.replace(/<title>[^<]*<\/title>/, '<title>The Fixture Show, Moved</title>'));
+  await createShow(page, feedUrl, `lost-${Date.now()}@example.com`);
+  await page.route('**/api/shows/*/feed', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Change feed address' }).click();
+  await page.getByLabel('New feed address').fill(host.url);
+  await page.getByRole('button', { name: 'Check feed' }).click();
+  await page.getByRole('button', { name: 'Use this feed' }).click();
+  await expect(page.getByText('We could not reach Starpod.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  const saved = page.waitForResponse((r) => r.url().endsWith('/draft') && r.ok());
+  await page.getByLabel('Tagline').fill('Tea, slowly.');
+  await saved;
+  await page.reload();
+  await hydrated(page);
+  await expect(page.getByRole('heading', { name: 'The Fixture Show, Moved', level: 1 })).toBeVisible();
+  await expect(page.locator('#show').getByText(host.url)).toBeVisible();
+  await expect(page.getByLabel('Tagline')).toHaveValue('Tea, slowly.');
+  host.close();
+});
+
+test('a feed compared with one that didn’t load says so, and its artwork’s colors are its own', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const artwork = 'https://art.fixture.example/moved.jpg';
+  const host = await otherHost((xml) => xml.replaceAll('https://art.fixture.example/show.jpg', artwork));
+  const slug = await createShow(page, feedUrl, `unread-${Date.now()}@example.com`);
+  const db = createClient({ url: process.env.TURSO_DATABASE_URL ?? 'file:.data/dev.db' });
+  await db.execute({ sql: `update show set draft = json_set(draft, '$.rssFeed', ?) where slug = ?`, args: [host.missing, slug] });
+  db.close();
+  await page.route(/fixture\.example\/.*\.(jpe?g|png|svg|webp)/, (route) => route.abort());
+  await page.reload();
+  await hydrated(page);
+  await page.getByRole('button', { name: 'Change feed address' }).click();
+  await page.getByLabel('New feed address').fill(host.url);
+  await page.getByRole('button', { name: 'Check feed' }).click();
+  await expect(page.getByText('Your current feed’s episodes didn’t load')).toBeVisible();
+  await shot(page, 'unread', page.getByRole('button', { name: 'Use this feed' }));
+  const sampled = page.waitForRequest((r) => r.url().endsWith(`/artwork?of=${encodeURIComponent(artwork)}`));
+  await page.getByRole('button', { name: 'Use this feed' }).click();
+  await sampled;
   host.close();
 });
