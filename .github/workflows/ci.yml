@@ -53,9 +53,10 @@ jobs:
       - name: Run unit tests
         run: pnpm test:unit run
 
-  # starpod.dev's own tests, on the fake platform: no provider keys.
-  starpod-dev:
-    timeout-minutes: 15
+  # Starpod Studio's own tests, on the fake platform: no provider keys.
+  studio-unit:
+    name: studio unit
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -75,17 +76,45 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies
         run: pnpm install
-      - name: Run starpod.dev's unit tests
+      - name: Run Studio's unit tests
         run: pnpm --filter starpod.dev test
       - name: Build a site as Studio publishes it
         run: pnpm --filter starpod.dev test:site
+
+  # Each shard has its own dev server, which takes one test at a time.
+  studio-e2e:
+    name: studio e2e (${{ matrix.shard }}/2)
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .tool-versions
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        name: Setup pnpm cache
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies
+        run: pnpm install
       # The specs use the runner's own Chrome (channel: 'chrome').
-      - name: Run starpod.dev's e2e tests
-        run: pnpm --filter starpod.dev test:e2e
+      - name: Run Studio's e2e tests
+        run: pnpm --filter starpod.dev test:e2e --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: starpod-dev-playwright-report
+          name: studio-playwright-report-${{ matrix.shard }}
           path: apps/starpod.dev/playwright-report/
           retention-days: 7
 
@@ -177,8 +206,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Enough shards per browser that none outlasts the starpod-dev job by
-        # much. WebKit runs the suite at about half the others' speed.
+        # Enough shards per browser that none outlasts the others by much.
+        # WebKit runs the suite at about half the others' speed.
         include:
           - { project: chromium, shard: 1, shards: 2 }
           - { project: chromium, shard: 2, shards: 2 }

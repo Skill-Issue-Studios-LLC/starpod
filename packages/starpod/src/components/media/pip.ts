@@ -16,7 +16,6 @@ const THRESHOLD = 5;
 
 type Room = Pick<DOMRect, 'left' | 'top' | 'width' | 'height' | 'bottom'>;
 
-/** The corner of the room the point is nearest to, or the bar below the room. */
 function zoneAt(room: Room, { x, y }: Point): Corner | 'dock' {
   if (y > room.bottom) {
     return 'dock';

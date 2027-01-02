@@ -80,7 +80,6 @@ export function parseState(hash: string): ExplorerState {
   };
 }
 
-/** The hash for a state: `''` when everything is at its default. */
 export function toHash(state: ExplorerState): string {
   const params = new URLSearchParams();
   if (state.q) {
@@ -115,7 +114,6 @@ export function isFiltered(state: ExplorerState): boolean {
   );
 }
 
-/** What the explorer knows about one episode card. */
 export interface ExplorerEntry {
   /** Feed order: 0 is the newest. */
   index: number;
@@ -329,7 +327,6 @@ export function termRanges(
   return ranges;
 }
 
-/** The offsets in `text` where a word or a compound part starts. */
 function wordStarts(text: string): number[] {
   const starts: number[] = [];
   let tokenHasLetters = false;

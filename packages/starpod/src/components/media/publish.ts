@@ -47,7 +47,6 @@ const CLOCK_EVENTS = [
 ];
 
 type Reading = Pick<HTMLMediaElement, 'currentTime' | 'duration'>;
-/** The media element, and the place and length to publish for it. */
 type Player = { element: HTMLMediaElement; read: () => Reading };
 
 /** The bindings waiting for the media element, which is made on first play. */
@@ -228,7 +227,6 @@ export function publish(media: HTMLVideoElement, read: () => Reading = () => med
   waiting.forEach((attach) => attach(player));
   waiting.clear();
   register(toneSource(media));
-  // The picture's color lights only the floating picture's glow.
   for (const glow of document.querySelectorAll<HTMLElement>('.player-glow')) {
     propsFor(glow, ['video-tone']);
   }

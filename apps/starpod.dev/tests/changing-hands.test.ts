@@ -3,7 +3,7 @@
 // everything else a show goes through, with one owner.
 import { resolve } from 'node:path';
 
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
@@ -11,8 +11,8 @@ import { canGoLive } from '../src/server/plan';
 import { fc, TIMEOUT } from './properties';
 import { dice, Lost, MINUTE, sdk, planStateOf, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
-  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+vi.mock('@polar-sh/sdk/2027-01', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2027-01')>()),
   createPolar: () => sdk.polar
 }));
 

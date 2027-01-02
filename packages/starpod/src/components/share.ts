@@ -1,4 +1,3 @@
-/** Whether this browser can open the system's own share sheet. */
 export const canShare = () =>
   typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
