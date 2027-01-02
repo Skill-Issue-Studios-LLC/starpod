@@ -31,8 +31,6 @@ export const savedPlace = signal<{ id: string; seconds: number } | null>(null);
 // timestamps to jump to a moment in the current episode.
 export const seekTo = signal<number | null>(null);
 
-// Load the given episode (if it isn't already current) and ask the player to
-// seek to `seconds`. Shared by the RSS and markdown transcript timestamps.
 export function seekToEpisode(episode: PlayableEpisode, seconds: number) {
   if (currentEpisode.value?.id !== episode.id) {
     currentEpisode.value = { ...episode };
@@ -117,11 +115,9 @@ export function dequeue(id: string) {
   }
 }
 
-/** What an episode's Up next button does, for its tooltip. */
 export const queueTitle = (queued: boolean) =>
   queued ? 'Remove from Up next' : 'Play after the current episode';
 
-/** Move a queued episode to `index` (clamped to the queue). */
 export function moveInQueue(id: string, index: number) {
   const rest = queue.value.filter((queued) => queued.id !== id);
   const moving = queue.value.find((queued) => queued.id === id);
@@ -131,7 +127,6 @@ export function moveInQueue(id: string, index: number) {
   }
 }
 
-/** Play the first queued episode. False when the queue is empty. */
 export function playNext() {
   // The episode that just ended may still be waiting in Up next (chosen from
   // a transcript line, say): it is done, so it leaves rather than replays.
@@ -192,13 +187,11 @@ export const activeMedium = computed<Medium>(() =>
     : 'listen'
 );
 
-// Live playback readouts, written by the media engine.
 export const currentTime = signal(0);
 export const mediaDuration = signal(0);
 
 const RATE_KEY = 'starpod:rate';
 const storedRate = readStored<unknown>(RATE_KEY, 1);
-/** The speed, remembered across visits (rememberRate). */
 export const playbackRate = signal(
   typeof storedRate === 'number' && storedRate >= 0.5 && storedRate <= 4 ? storedRate : 1
 );
@@ -321,7 +314,6 @@ export function homeOnScreen(home: IslandHome): IslandHome {
 /** Where the island is: its chosen home, unless that home is not on screen. */
 export const islandAt = computed<IslandHome>(() => homeOnScreen(islandHome.value));
 
-/** The island is on its way to a home. */
 export const islandMoving = signal(false);
 
 // The island is the large now-playing card (the picture docks in it).
@@ -334,7 +326,6 @@ export const playerExpanded = computed(() => islandAt.value === 'card');
  */
 export const phoneFloat = signal(false);
 
-/** Is the picture kept in the player rather than floating in a corner? */
 export const pictureDocked = computed(() =>
   phoneScreen.value ? !phoneFloat.value : pipDocked.value[activeMedium.value]
 );
@@ -359,5 +350,4 @@ effect(() => {
   }
 });
 
-// Search state
 export const isSearchOpen = signal(false);

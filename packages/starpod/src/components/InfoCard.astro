@@ -22,7 +22,6 @@ export interface Props {
 const links = starpodConfig.links ?? [];
 const path = Astro.url.pathname.replace(/\/$/, '');
 const isExternal = (href: string) => /^https?:\/\//.test(href);
-// The page a local link opens, whatever query or hash it carries.
 const opens = (href: string) =>
   isExternal(href)
     ? null

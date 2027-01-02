@@ -6,7 +6,6 @@ import PersonFace from '../PersonFace.astro';
 import Tiles from './Tiles.astro';
 
 export interface Props {
-  /** This episode, for seeking to someone's first line. */
   episode: PlayableEpisode;
   people: Array<{
     id: string;
@@ -29,7 +28,6 @@ export interface Props {
     firstLine?: number;
     /** Their share of the talking, 0–1. */
     share?: number;
-    /** Their latest other episodes. */
     others: Array<{ href: string; number?: string; title: string; art?: string }>;
   }>;
 }
@@ -51,7 +49,6 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
   {
     cards.map((person) => {
       const panel = `ep-person-${person.id}`;
-      // Only a guest with other episodes opens; anyone else's name links on.
       const opens = person.guest && person.others.length > 0;
       const who = (
         <>
@@ -208,7 +205,6 @@ const hosts = guests.length ? people.filter((person) => !person.guest) : [];
   document.addEventListener('click', (event) => {
     const target = event.target as Element;
 
-    // Someone's first line: play the episode from there.
     const chip = target.closest?.<HTMLElement>('[data-ep-people] [data-seek]');
     if (chip) {
       const list = chip.closest<HTMLElement>('[data-ep-people]')!;

@@ -239,7 +239,6 @@ export function Sheet({
   );
 }
 
-/** One shot of a recording. */
 export function Shot({
   clip: { name, recording },
   pace,

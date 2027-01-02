@@ -256,7 +256,6 @@ export function settle(width: number) {
 /** The stop the rail isn't at, or isn't about to be. */
 export const other = () => stops()[shutSoon() ? 1 : 0]!;
 
-// Holding the divider: the hand moves it, letting go throws it to a stop.
 const nearest = (x: number, snaps: number[]) =>
   snaps.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
 
@@ -306,7 +305,6 @@ type Drag = {
 };
 let drag: Drag | null = null;
 
-/** A press on the divider takes hold of it. */
 export function press(event: PointerEvent, edge: HTMLElement) {
   if (event.button || drag) {
     return;

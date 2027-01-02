@@ -102,6 +102,15 @@ export async function showsOf(ownerId: string): Promise<Show[]> {
   return rows.map(toShow);
 }
 
+/** Whether one of the owner's shows has had Standard, deleted ones included while they still have a row. */
+export async function hasHadStandard(ownerId: string): Promise<boolean> {
+  const row = await db.query.show.findFirst({
+    columns: { id: true },
+    where: and(eq(t.show.ownerId, ownerId), ne(t.show.planState, 'trial'))
+  });
+  return row !== undefined;
+}
+
 /**
  * The shows in the rows the hourly pass walks, without any it can't read, such
  * as one that a later version of Studio saved: that one is logged, and the
