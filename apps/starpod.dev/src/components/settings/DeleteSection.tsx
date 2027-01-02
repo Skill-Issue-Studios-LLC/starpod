@@ -63,7 +63,13 @@ export default function DeleteSection(props: { showId: string; slug: string; pla
       location.assign(response.ok ? '/app?deleted' : '/app');
       return;
     }
-    const body = (await response?.json().catch(() => null)) as { error?: string } | null | undefined;
+    if (!response) {
+      // Marking the show deleted is the first thing the server does, so it may have.
+      setProblem('We didn’t hear back, so the show may be deleted already. Reload the page to check.');
+      setBusy(false);
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
     setProblem(body?.error ?? 'The show could not be deleted. Try again in a moment.');
     setBusy(false);
   };
