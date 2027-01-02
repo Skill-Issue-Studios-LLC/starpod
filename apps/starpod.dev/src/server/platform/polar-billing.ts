@@ -1,4 +1,4 @@
-import { createPolar, errors, webhooks } from '@polar-sh/sdk/2026-10';
+import { createPolar, errors, webhooks } from '@polar-sh/sdk/2027-01';
 import * as v from 'valibot';
 
 import type { PlanEvent } from '../plan';

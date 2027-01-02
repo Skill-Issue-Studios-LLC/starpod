@@ -3,7 +3,7 @@
 // longer lives of a show, one delivery at a time.
 import { resolve } from 'node:path';
 
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { hue, type Show } from '../src/server/model';
@@ -12,8 +12,8 @@ import { allInTurn, inTurn, Lost as LostHere, OVERLAP_RUNS, together, turns } fr
 import { fc, TIMEOUT } from './properties';
 import { dice, Lost, MINUTE, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
-  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+vi.mock('@polar-sh/sdk/2027-01', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2027-01')>()),
   createPolar: () => sdk.polar
 }));
 vi.mock('../src/server/db/store', async (original) => allInTurn(await original<object>(), false));

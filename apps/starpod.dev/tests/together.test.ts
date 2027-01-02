@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import type { APIContext, APIRoute } from 'astro';
 import { afterEach, beforeAll, beforeEach, expect, onTestFailed, test, vi } from 'vitest';
 
@@ -46,8 +46,8 @@ vi.mock('@vercel/functions', () => ({
   waitUntil: (work: Promise<unknown>) => void running.getStore()!.background.push(work)
 }));
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => ({
-  ...(await original<typeof import('@polar-sh/sdk/2026-10')>()),
+vi.mock('@polar-sh/sdk/2027-01', async (original) => ({
+  ...(await original<typeof import('@polar-sh/sdk/2027-01')>()),
   createPolar: () => sdk.polar
 }));
 

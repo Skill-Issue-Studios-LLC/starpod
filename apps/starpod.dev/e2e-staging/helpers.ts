@@ -2,7 +2,7 @@
 // creating a show through the UI, paying on Polar's sandbox checkout, and
 // reading back what Vercel built and what our database stored.
 import { createClient } from '@libsql/client';
-import { createPolar } from '@polar-sh/sdk/2026-10';
+import { createPolar } from '@polar-sh/sdk/2027-01';
 import { expect, type Page } from '@playwright/test';
 import { Vercel } from '@vercel/sdk';
 import { Resend } from 'resend';
