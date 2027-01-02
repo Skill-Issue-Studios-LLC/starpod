@@ -342,6 +342,8 @@ PublishIfNewer(r) ==
   /\ UNCHANGED <<live, feed, counter, lock, landed, served, pc, at, syncDue, left>>
 
 \* moveDeployment(id, 'building', next), after publishIfNewer() for a build that is ready
+\* A build deleted at the host before it finished is one that failed: visitors never get it, and
+\* refreshDeployment() settles it as an error, once it has been out for PENDING_MS
 Settle(r) ==
   /\ Building(r) /\ rows[r].recorded /\ rows[r].host \in {"ready", "failed"}
   /\ rows[r].host = "ready" /\ rows[r].kind = "site" => rows[r].offered \/ Broken = "settle-before-publish"

@@ -265,9 +265,10 @@ test('Manage billing opens the portal only for the subscription’s own customer
   await store.saveShow({ ...show, id: 's4', slug: 'portal' });
   await payFor(await platform.platform.billing.checkoutSubscription({ showId: 's4', ownerId: 'u1', ...urls }));
   const { GET } = await import('../src/pages/api/shows/[id]/billing');
-  const as = (id: string, email: string) =>
+  const as = (id: string, email: string, mode = 'cors') =>
     GET({
       params: { id: 's4' },
+      request: new Request('http://localhost/api/shows/s4/billing', { headers: { 'sec-fetch-mode': mode } }),
       locals: { signedIn: { user: { id, email } } },
       url: new URL('http://localhost/api/shows/s4/billing'),
       redirect: (to: string, status: number) => new Response(null, { status, headers: { location: to } })
@@ -275,6 +276,8 @@ test('Manage billing opens the portal only for the subscription’s own customer
   expect((await as('u1', 'ada@example.com')).status).toBe(303);
   // Bought by this owner, but on a customer with another email: anyone's can be typed at checkout.
   expect((await as('u1', 'mallory@example.com')).status).toBe(403);
+  // Opened as a page, where JSON would be all there is to see.
+  expect((await as('u1', 'mallory@example.com', 'navigate')).headers.get('location')).toBe('/app/portal?billing=refused#plan');
   // The show held by someone who is not the subscription's customer.
   await store.saveShow({ ...(await store.getShow('s4'))!, ownerId: 'u2' });
   expect((await as('u2', 'grace@example.com')).status).toBe(403);

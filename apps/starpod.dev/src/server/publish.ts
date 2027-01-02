@@ -273,17 +273,19 @@ export async function rebuildPublished(show: Show, options?: BuildOptions): Prom
 /**
  * Asks the host how a building deployment is doing and stores the answer.
  * A production build that turns ready publishes its settings, unless
- * newer settings are published already.
+ * newer settings are published already. A build that the host no longer has,
+ * such as one deleted there by hand, counts as failed: one still marked
+ * building would hold off every rebuild, and the offline page, for good.
  */
 export async function refreshDeployment(id: string): Promise<Deployment | undefined> {
   const stored = await getDeployment(id);
   if (!stored) return undefined;
   const { showId, ...deployment } = stored;
   if (deployment.state !== 'building') return deployment;
+  const age = Date.now() - Date.parse(deployment.startedAt);
   if (unrecorded(id)) {
     // Submitted, its answer lost: the host has the build under this ref if
     // it took it, and then it is tracked like any other.
-    const age = Date.now() - Date.parse(deployment.startedAt);
     if (age < LOOKUP_AFTER_MS) return deployment;
     const projectId = (await getShow(showId))?.projectId;
     const found = projectId
@@ -299,7 +301,8 @@ export async function refreshDeployment(id: string): Promise<Deployment | undefi
     ? // Not on the host ten minutes on: it never took the build.
       ({ state: 'error', message: 'This build never started. Try again.' } as const)
     : await platform.hosting.deploymentStatus(id);
-  const next = nextDeployment(deployment, status);
+  if (!status && age < PENDING_MS) return deployment;
+  const next = nextDeployment(deployment, status ?? { state: 'error', message: 'This build was stopped before it finished. Try again.' });
   if (next === deployment) return next;
   if (next.state === 'ready' && deployment.publishes) {
     await publishIfNewer(showId, deployment.publishes);

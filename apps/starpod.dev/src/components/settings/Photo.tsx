@@ -90,7 +90,7 @@ export default function Photo(props: {
           disabled={state.uploading}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
-            if (file) upload(file);
+            if (file) void upload(file);
             event.currentTarget.value = '';
           }}
         />
