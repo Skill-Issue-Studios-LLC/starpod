@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+
 import type { Page } from '@playwright/test';
 
 import { createShow, expect, hydrated, latestLink, shot, test } from './fixture';
@@ -177,4 +179,25 @@ test('signed out, the claim and billing addresses lead to sign-in, not to JSON',
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fclaim%2Fsome-token$/);
   await page.goto('/api/shows/some-show/billing');
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('billing paid for with another email says so in the settings, not as JSON', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const slug = await createShow(page, feedUrl, `payer-${Date.now()}@example.com`);
+  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
+  // Polar's checkout lets the payer type any email.
+  const file = '.data/fake-billing.json';
+  const state = JSON.parse(readFileSync(file, 'utf8')) as { sessions: Record<string, { email: string; successUrl: string }> };
+  Object.values(state.sessions).find(({ successUrl }) => successUrl.includes(`/app/${slug}?`))!.email = 'payer@elsewhere.example';
+  writeFileSync(file, JSON.stringify(state));
+
+  await page.getByRole('link', { name: 'Manage billing' }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}\\?billing=refused#plan$`));
+  const plan = page.locator('#plan');
+  await expect(plan.getByRole('alert')).toHaveText(
+    'This show’s subscription was paid for with a different email address. To manage it, use the link in the emails Polar sent there.'
+  );
+  await expect(plan.getByRole('link', { name: 'Manage billing' })).toBeVisible();
+  await shot(page, 'billing-other-email', plan);
 });
