@@ -444,7 +444,7 @@ test.describe('the app', () => {
     expect(await bar.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
     // Published, with nothing left to say, the bar itself goes when it is dismissed.
-    await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+    await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
     await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 30_000 });
     await page.reload();
     await hydrated(page);
