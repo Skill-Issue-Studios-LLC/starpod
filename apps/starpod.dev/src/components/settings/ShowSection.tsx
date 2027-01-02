@@ -1,11 +1,14 @@
 import type { ShowSettings } from '../../server/model';
+import FeedAddress, { type FeedAddressProps } from './FeedAddress';
 import { FeedOrigin, Field, inputClass, Section } from './ui';
 
 export type Update = (change: (draft: ShowSettings) => ShowSettings) => void;
 
 const TAGLINE_MAX = 120;
 
-export default function ShowSection(props: { draft: ShowSettings; fromFeed: ShowSettings; update: Update }) {
+export default function ShowSection(
+  props: { fromFeed: ShowSettings; update: Update } & FeedAddressProps
+) {
   const { draft, fromFeed, update } = props;
   return (
     <Section id="show" title="Show" lede="What listeners read first: under your show’s name and in search results.">
@@ -61,6 +64,7 @@ export default function ShowSection(props: { draft: ShowSettings; fromFeed: Show
           />
         )}
       </Field>
+      <FeedAddress {...props} />
     </Section>
   );
 }

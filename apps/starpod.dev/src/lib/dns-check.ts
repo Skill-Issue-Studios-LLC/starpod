@@ -262,7 +262,7 @@ export function domainStatus(input: StatusInput): Status {
               tone: 'waiting',
               title: 'Waiting for your TXT record…',
               detail:
-                'It shows us the domain is yours. This usually takes a few minutes, sometimes longer. We keep checking every 10 seconds, so you can close this page and come back.'
+                'It shows us the domain is yours. This usually takes a few minutes, sometimes longer. We check every 10 seconds while this page is open, and again when you come back to it.'
             };
       }
       if (input.records.length > 0 && found === input.records.length) {
@@ -280,7 +280,7 @@ export function domainStatus(input: StatusInput): Status {
             ? `Found ${found} of ${input.records.length} records — waiting for the rest…`
             : 'Waiting for your DNS…',
         detail:
-          'This usually takes a few minutes, sometimes longer. We keep checking every 10 seconds, so you can close this page and come back.'
+          'This usually takes a few minutes, sometimes longer. We check every 10 seconds while this page is open and once an hour when it isn’t, so you can close it.'
       };
     }
     case 'live':

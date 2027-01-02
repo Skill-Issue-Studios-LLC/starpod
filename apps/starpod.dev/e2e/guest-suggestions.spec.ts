@@ -31,7 +31,12 @@ ${[
 /** A show whose feed names guests in words. The fixture show's names nobody its rules are sure of. */
 const test = base.extend({
   feedUrl: async ({}, use) => {
-    const server = createServer((_, response) => response.writeHead(200, { 'content-type': 'application/rss+xml' }).end(FEED));
+    const server = createServer((request, response) =>
+      response
+        .writeHead(200, { 'content-type': 'application/rss+xml' })
+        // The show after it moved to another host, and one guest's name was put right.
+        .end(request.url === '/moved.xml' ? FEED.replaceAll('Ines Carvalho', 'Inês Carvalhal') : FEED)
+    );
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}/tea.xml`);
     server.closeAllConnections();
@@ -103,4 +108,22 @@ test('guests the feed names are added or turned down, and both are remembered', 
   for (let left = 4; left > 0; left--) await asked.getByRole('button', { name: /^Not a guest/ }).first().press('Enter');
   await expect(asked).toHaveCount(0);
   await expect(people.getByRole('heading', { name: 'People' })).toBeFocused();
+});
+
+test('another feed address brings the guests that feed names, and not its show notes', async ({ page, feedUrl }) => {
+  test.setTimeout(60_000);
+  await createShow(page, feedUrl, `guests-moved-${Date.now()}@example.com`);
+  const asked = page.locator('#people').getByRole('group', { name: 'Were these your guests?' });
+  await expect(asked.getByRole('button', { name: 'Add Ines Carvalho' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Change feed address' }).click();
+  await page.getByLabel('New feed address').fill(feedUrl.replace('/tea.xml', '/moved.xml'));
+  await page.getByRole('button', { name: 'Check feed' }).click();
+  const taken = page.waitForResponse((r) => r.url().endsWith('/feed') && r.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Use this feed' }).click();
+  await expect(asked.getByRole('button', { name: 'Add Inês Carvalhal' })).toBeVisible();
+  await expect(asked.getByRole('button', { name: 'Add Ines Carvalho' })).toHaveCount(0);
+  const { episodes } = (await (await taken).json()) as { episodes: object[] };
+  expect(episodes.length).toBe(10);
+  expect(episodes.filter((episode) => 'notes' in episode)).toEqual([]);
 });

@@ -214,3 +214,39 @@ test('the hourly pass builds the feed as it is now, not one read minutes ago', a
   expect(send).toHaveBeenCalledOnce();
   vi.unstubAllGlobals();
 });
+
+// Vercel's docs don't say which it answers for a deleted build; its SDK's types allow all three.
+const refused = (statusCode: number) => () => Promise.reject(Object.assign(new Error('The deployment was not found'), { statusCode }));
+test.each([
+  ['a 404', 'gone404', refused(404)],
+  ['a 410', 'gone410', refused(410)],
+  ['the build, marked deleted', 'gonemarked', async () => ({ readyState: 'BUILDING', deletedAt: Date.now() })]
+])('a build deleted at the host while it was going out, answered with %s, is given up on, so the show’s rebuilds go on', async (_, slug, answer) => {
+  const { vercelHosting } = await import('../src/server/platform/vercel-hosting');
+  const vercel = { deployments: { getDeployment: vi.fn(answer) } };
+  const { deploymentStatus } = vercelHosting(vercel as never, 'team_1', 'sites.example', 'token');
+  vi.spyOn(platform.hosting, 'deploymentStatus').mockImplementation(deploymentStatus);
+  vi.spyOn(platform.hosting, 'findDeployment').mockResolvedValue(null);
+  const { id: pending } = await lostAnswer(slug);
+  const { publishes } = (await store.getDeployment(pending)) as Extract<Deployment, { state: 'building' }>;
+  await store.deleteDeployment(pending);
+  const sent = (minutesAgo: number): Deployment => ({
+    state: 'building',
+    id: `dpl_${slug}_${minutesAgo}`,
+    target: 'production',
+    startedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    publishes
+  });
+  // Vercel may not know of one it has only just taken.
+  await store.saveDeployment(slug, sent(1));
+  expect(await publish.refreshDeployment(`dpl_${slug}_1`)).toMatchObject({ state: 'building' });
+  await store.deleteDeployment(`dpl_${slug}_1`);
+
+  await store.saveDeployment(slug, sent(11));
+  await publish.refreshBuildingDeployments();
+  expect(await store.getDeployment(`dpl_${slug}_11`)).toMatchObject({ state: 'error', failed: { count: 1 } });
+  // One still marked building would hold off every rebuild from here on.
+  vi.stubGlobal('fetch', async () => new Response('<rss><channel><title>Fixture</title><item><guid>ep-2</guid><title>Two</title></item></channel></rss>'));
+  expect(await publish.redeployIfStale(slug, 'g:2')).toMatchObject({ state: 'building' });
+  vi.unstubAllGlobals();
+});
