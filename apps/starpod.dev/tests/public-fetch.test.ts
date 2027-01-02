@@ -40,6 +40,14 @@ test('checks every redirect', async () => {
   expect(fetch).toHaveBeenCalledOnce();
 });
 
+test('sends the headers it is given', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 304 }));
+  vi.stubGlobal('fetch', fetch);
+  const headers = { 'if-none-match': '"1"' };
+  await fetchPublic('https://93.184.216.34/art.jpg', { timeout: 1000, maxBytes: 10, headers });
+  expect(fetch).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ headers }));
+});
+
 test('keeps a no-content response bodiless', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 304 })));
   const response = await fetchPublic('https://93.184.216.34/feed.xml', { timeout: 1000, maxBytes: 10 });

@@ -93,9 +93,9 @@ export async function deployPreview(show: Show, settings: ShowSettings, reserved
   let files: SiteFile[];
   try {
     projectId = await projectOf(show);
-    const { episodes } = await readEpisodes(settings.rssFeed);
+    const { episodes, images } = await readEpisodes(settings.rssFeed);
     // It counts no visitors: the owner may not have seen the switch yet.
-    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, { ...settings, analytics: false }, episodes);
+    files = siteFiles({ url: await siteUrl(show), dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, { ...settings, analytics: false }, episodes, images);
     // Deleted while the feed was read: its project must get no more builds.
     if (!(await getShow(show.id))) throw new NotOwned();
   } catch (error) {
@@ -147,9 +147,9 @@ export async function deploy(
   const refuse = () => new CannotGoLive('Subscribe to Standard to publish your site.');
   if (!canGoLive(show.plan)) throw refuse();
   const projectId = await projectOf(show);
-  const { episodes, fingerprint } = await readEpisodes(settings.rssFeed);
+  const { episodes, images, fingerprint } = await readEpisodes(settings.rssFeed);
   let url = await siteUrl(show);
-  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
+  let files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes, images);
   // Before the build is sent: Vercel serves the counting script only from
   // builds made with it on. The site goes live even if this fails, and the
   // next build tries again.
@@ -193,7 +193,7 @@ export async function deploy(
     await check?.(current, deployments, fingerprint);
     if (nowUrl !== url) {
       url = nowUrl;
-      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes);
+      files = siteFiles({ url, dashboard: DASHBOARD_ORIGIN, contactToken: contactToken(show.id) }, settings, episodes, images);
     }
     const build = await nextBuildSeq(show.id);
     const seq = rebuilds === undefined ? build : (rebuilds?.seq ?? 0);

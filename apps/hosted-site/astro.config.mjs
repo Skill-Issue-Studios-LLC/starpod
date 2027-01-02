@@ -7,6 +7,9 @@ import starpod from 'starpod';
 import { castFile } from 'starpod/cast';
 
 import { previewBridge } from './preview-bridge.mjs';
+// Studio's own, sent along with these files.
+import { fetchPublic } from './public-fetch.ts';
+import { storedImages } from './stored-images.mjs';
 
 // starpod.dev writes starpod.json, cast.json (each episode's people and
 // sponsors) and theme.css for each show. Photos are URLs in storage. There
@@ -20,7 +23,9 @@ export default defineConfig({
     imageService: true,
     imagesConfig: {
       formats: ['image/avif'],
-      remotePatterns: [{ protocol: 'https' }, { protocol: 'http' }],
+      // The images are stored with the site, so Vercel loads none from elsewhere.
+      domains: [],
+      remotePatterns: [],
       sizes: [160, 320, 480, 640, 960, 1280, 1920]
     },
     webAnalytics: { enabled: site.analytics }
@@ -38,6 +43,7 @@ export default defineConfig({
       cast: castFile('./cast.json'),
       customCss: ['./theme.css'],
       head: [{ tag: 'script', content: previewBridge(site.dashboard) }]
-    })
+    }),
+    storedImages({ urls: site.images, fetchImage: fetchPublic })
   ]
 });

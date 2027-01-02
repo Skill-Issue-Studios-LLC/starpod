@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { contactToken } from '../src/server/contact-token';
-import { parseEpisodes } from '../src/server/feed';
+import { parseEpisodes, parseImages } from '../src/server/feed';
 import { hue } from '../src/server/model';
 import type { ContactMessage } from '../src/server/platform/types';
 import { siteFiles } from '../src/server/site/files';
@@ -27,7 +27,8 @@ const PHOTO = `${ART}/grace-host.jpg`;
 test('a generated site builds, themed, with the preview bridge', { timeout: 600_000 }, () => {
   // Grace hosted until episode 35, Jane guested on 70, Acme sponsored 70
   // with a logo uploaded to storage, which the build gets as a URL.
-  const episodes = parseEpisodes(readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8'));
+  const feed = readFileSync(join(fixture, 'feed/files/feed.xml'), 'utf8');
+  const episodes = parseEpisodes(feed);
   const idOf = (number: string) => episodes.find((episode) => episode.number === number)!.id;
   const files = siteFiles(
     { url: 'https://fixture.starpod.studio', contactToken: contactToken('show') },
@@ -61,7 +62,8 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
       theme: { accent, mode: 'light' },
       analytics: true,
     },
-    episodes
+    episodes,
+    parseImages(feed)
   );
 
   rmSync(out, { recursive: true, force: true });
@@ -77,7 +79,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
     env: {
       ...process.env,
       ASTRO_TELEMETRY_DISABLED: '1',
-      NODE_OPTIONS: `--import ${join(fixture, 'feed/msw.mjs')}`
+      NODE_OPTIONS: `--import ${pathToFileURL(join(fixture, 'feed/msw.mjs'))}`
     }
   });
   console.log(log.split('\n').slice(-15).join('\n'));
@@ -100,8 +102,19 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
   // Visits are counted. Page speed is not: Vercel charges for it by the project.
   expect(home).toContain('/_vercel/insights/script');
   expect(home).not.toContain('/_vercel/speed-insights');
-  // The host's photo is the storage URL, through Vercel's image service.
-  expect(home).toContain(encodeURIComponent(PHOTO));
+  // Vercel's image service is asked only for files the site has, and is told
+  // to load nothing from elsewhere.
+  const { images } = JSON.parse(readFileSync(join(out, '.vercel/output/config.json'), 'utf8'));
+  expect(images).toMatchObject({ domains: [], remotePatterns: [] });
+  const asked = readdirSync(statics, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.html'))
+    .flatMap((name) => [...readFileSync(join(statics, name), 'utf8').matchAll(/_vercel\/image\?url=([^&"\s]+)/g)])
+    .map(([, url]) => decodeURIComponent(url!));
+  expect(asked.length).toBeGreaterThan(0);
+  expect([...new Set(asked)].filter((url) => !existsSync(join(statics, url)))).toEqual([]);
+  // The host's photo is one of them.
+  expect(home).not.toContain(encodeURIComponent(PHOTO));
+  expect(home).not.toContain(PHOTO);
 
   // Each episode's people and sponsors come from cast.json. (The search
   // dialog on every page lists everyone, so it is left out.)

@@ -2,7 +2,7 @@
   "covered": {
     "apps/starpod.dev/src/server/publish.ts": {
       "refused": "74c77445e9df7f46",
-      "deploy": "226c290bd9dd5079",
+      "deploy": "81ccbf57525cac3d",
       "unrecorded": "c0c0acb2bcd2e538",
       "pendingId": "675715e429d7d0f1",
       "PENDING_MS": "18daae584ad4dbee",

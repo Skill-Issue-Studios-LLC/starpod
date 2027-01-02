@@ -78,6 +78,8 @@ jobs:
         run: pnpm install
       - name: Run Studio's unit tests
         run: pnpm --filter starpod.dev test
+      - name: Build a site as Studio publishes it
+        run: pnpm --filter starpod.dev test:site
 
   # Each shard has its own dev server, which takes one test at a time.
   studio-e2e:
