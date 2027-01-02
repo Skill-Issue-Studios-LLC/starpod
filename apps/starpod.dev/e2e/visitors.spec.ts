@@ -1,3 +1,5 @@
+import { createClient } from '@libsql/client';
+
 import { violations } from './axe';
 import { createShow, expect, hydrated, shot, test } from './fixture';
 
@@ -9,7 +11,7 @@ test('an owner sees who visits once the site is live', async ({ page, feedUrl })
   await expect(section.getByRole('switch', { name: 'Count visitors' })).toBeChecked();
   await shot(page, 'visitors-before', section);
 
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
   await page.goto(`/app/${slug}`);
   await hydrated(page);
@@ -50,7 +52,7 @@ test('an owner sees who visits once the site is live', async ({ page, feedUrl })
 test('a live site that isn’t counting yet says how to start', async ({ page, feedUrl }) => {
   test.setTimeout(120_000);
   const slug = await createShow(page, feedUrl, `uncounted-${Date.now()}@example.com`);
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
   await page.route('**/visits?*', (route) => route.fulfill({ json: { visits: null } }));
   await page.goto(`/app/${slug}`);
@@ -66,16 +68,13 @@ test('a live site that isn’t counting yet says how to start', async ({ page, f
 test('an owner whose feed can’t be read isn’t told that nobody visited an episode', async ({ page, feedUrl }) => {
   test.setTimeout(120_000);
   const slug = await createShow(page, feedUrl, `unread-feed-${Date.now()}@example.com`);
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 20_000 });
 
   // The show's feed moves to a port nothing answers on.
-  await page.route('**/api/shows/*/draft', (route) =>
-    route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), rssFeed: 'http://127.0.0.1:1/feed.xml' }) })
-  );
-  const saved = page.waitForResponse('**/api/shows/*/draft');
-  await page.getByLabel('Tagline').fill('Tea, unread.');
-  expect((await saved).status()).toBe(204);
+  const db = createClient({ url: process.env.TURSO_DATABASE_URL ?? 'file:.data/dev.db' });
+  await db.execute({ sql: `update show set draft = json_set(draft, '$.rssFeed', ?) where slug = ?`, args: ['http://127.0.0.1:1/feed.xml', slug] });
+  db.close();
   await page.goto(`/app/${slug}`);
   await hydrated(page);
   const section = page.getByRole('region', { name: 'Visitors' });
