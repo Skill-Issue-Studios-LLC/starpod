@@ -216,6 +216,87 @@ test.describe('the app', () => {
     expect(await sky.evaluate((el) => getComputedStyle(el).outlineWidth)).not.toBe('0px');
   });
 
+  // 1280 by 900, and WCAG's size for reflow: 1280 by 1024 at 400% zoom.
+  for (const [width, height] of [[1280, 900], [320, 256]] as const) {
+    test(`nothing that takes focus in the settings is under a bar, at ${width} by ${height}`, async ({ page, feedUrl }) => {
+      test.setTimeout(180_000);
+      await createShow(page, feedUrl, `a11y-covered-${Date.now()}@example.com`);
+      await page.setViewportSize({ width, height });
+      /** Tabs from the top bar to the publish bar, or back, and lists what cannot be seen at all. */
+      const covered = async (key: 'Tab' | 'Shift+Tab', until: string) => {
+        const found: string[] = [];
+        for (let stops = 0; stops < 100; stops++) {
+          await page.keyboard.press(key);
+          const at = await page.evaluate((end) => {
+            const el = document.activeElement!;
+            // A radio drawn by its label is seen by its label.
+            const shown = el.closest('label') ?? el;
+            const box = shown.getBoundingClientRect();
+            // A grid of points over the control: one that reaches it is enough.
+            const seen = [0.1, 0.3, 0.5, 0.7, 0.9].some((y) =>
+              [0.1, 0.5, 0.9].some((x) => {
+                const hit = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y);
+                return hit !== null && (shown.contains(hit) || hit.contains(shown));
+              })
+            );
+            return { name: el.getAttribute('aria-label') || el.textContent || el.id, seen, done: el.matches(end) };
+          }, until);
+          if (at.done) return found;
+          if (!at.seen) found.push(at.name || 'unnamed');
+        }
+        throw new Error(`Never reached ${until}`);
+      };
+      await page.getByRole('link', { name: 'Show', exact: true }).focus();
+      expect(await covered('Tab', '.publish-bar button')).toEqual([]);
+      expect(await covered('Shift+Tab', 'nav[aria-label="Settings sections"] a')).toEqual([]);
+    });
+  }
+
+  test('focus inside a bar, or back in it from the preview, leaves the page where it is', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-bar-scroll-${Date.now()}@example.com`);
+    const scrolled = (y: number) => page.evaluate((top) => (scrollTo({ top }), scrollY), y);
+    const scrollTop = () => page.evaluate(() => scrollY);
+    const first = page.getByRole('link', { name: 'Show', exact: true });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const control of [first, page.getByRole('button', { name: 'Update preview' })]) {
+      const from = await scrolled(1500);
+      await control.evaluate((el: HTMLElement) => el.focus());
+      expect(await scrollTop()).toBe(from);
+      await page.keyboard.press('Tab');
+      expect(await scrollTop()).toBe(from);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const from = await scrolled(1500);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
+    expect(await scrollTop()).toBe(from);
+  });
+
+  test('a short page still says that edits are not saved, and covers nothing with it', async ({ page, feedUrl }) => {
+    test.setTimeout(180_000);
+    await createShow(page, feedUrl, `a11y-short-${Date.now()}@example.com`);
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.route('**/draft', (route) => route.fulfill({ status: 401, json: {} }));
+    const tagline = page.getByLabel('Tagline');
+    await tagline.fill('Written while signed out.');
+    const notice = page.getByRole('link', { name: 'Not saved. See why' });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight }));
+    await expect(notice).toBeInViewport({ ratio: 1 });
+
+    await tagline.blur();
+    await tagline.focus();
+    const [field, line] = [await tagline.boundingBox(), await notice.boundingBox()];
+    expect(field!.y).toBeGreaterThanOrEqual(line!.y + line!.height);
+
+    await notice.click();
+    await expect(page.getByText('You’re signed out, so your changes aren’t saved.')).toBeInViewport({ ratio: 1 });
+  });
+
   test('the domain section keeps focus through its question, and its records pass axe', async ({ page, feedUrl }) => {
     test.setTimeout(180_000);
     await createShow(page, feedUrl, `a11y-domain-${Date.now()}@example.com`);

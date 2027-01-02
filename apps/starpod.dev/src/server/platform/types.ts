@@ -55,7 +55,8 @@ export interface Hosting {
    * host has it: for a submission whose answer was lost.
    */
   findDeployment(projectId: string, ref: string, since: number): Promise<{ id: string } | null>;
-  deploymentStatus(id: string): Promise<DeploymentStatus>;
+  /** How the build is doing; null when the host has no such build (any more, or yet). */
+  deploymentStatus(id: string): Promise<DeploymentStatus | null>;
   /**
    * Production's target deployment and where it stands: still building,
    * ready, or failed (errored or canceled); null when the project has none.

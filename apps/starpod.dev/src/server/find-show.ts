@@ -130,13 +130,15 @@ export async function readFound<T>(found: Feed, read: (url: string, appleId?: st
 /**
  * The show's feed, or the shows of that name; a FeedError says why there is
  * neither. `appleId` is the picked show's, when `input` is its feed.
+ * `maxAgeMs` is readNewFeed's.
  */
 export async function findShow(
   account: Account,
   input: string,
-  appleId?: string
+  appleId?: string,
+  maxAgeMs?: number
 ): Promise<{ ok: true; feed: FeedSnapshot } | { ok: true; matches: Match[] } | Refusal> {
   const found = await findFeedUrl(account, input, appleId);
   if (!found.ok || 'matches' in found) return found;
-  return { ok: true, feed: await readFound(found, (url, id) => readNewFeed(account, url, id)) };
+  return { ok: true, feed: await readFound(found, (url, id) => readNewFeed(account, url, id, maxAgeMs)) };
 }

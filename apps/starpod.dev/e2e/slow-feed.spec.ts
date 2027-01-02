@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { createClient } from '@libsql/client';
+
 import { createShow, expect, hydrated, test } from './fixture';
 
 test('a feed whose host doesn’t answer doesn’t hold up the settings page', async ({ page, feedUrl }) => {
@@ -8,13 +10,13 @@ test('a feed whose host doesn’t answer doesn’t hold up the settings page', a
   const stalled = createServer(() => {});
   await new Promise<void>((resolve) => stalled.listen(0, '127.0.0.1', resolve));
   try {
-    await createShow(page, feedUrl, `slow-feed-${Date.now()}@example.com`);
+    const slug = await createShow(page, feedUrl, `slow-feed-${Date.now()}@example.com`);
 
     // The show's feed moves to the host that doesn't answer.
     const rssFeed = `http://127.0.0.1:${(stalled.address() as AddressInfo).port}/feed.xml`;
-    await page.route('**/api/shows/*/draft', (route) =>
-      route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), rssFeed }) })
-    );
+    const db = createClient({ url: process.env.TURSO_DATABASE_URL ?? 'file:.data/dev.db' });
+    await db.execute({ sql: `update show set draft = json_set(draft, '$.rssFeed', ?) where slug = ?`, args: [rssFeed, slug] });
+    db.close();
     const saved = page.waitForResponse('**/api/shows/*/draft');
     await page.getByLabel('Tagline').fill('Tea, slowly.');
     expect((await saved).status()).toBe(204);
