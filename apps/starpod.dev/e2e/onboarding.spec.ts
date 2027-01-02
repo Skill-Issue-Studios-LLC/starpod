@@ -107,7 +107,7 @@ for (const { width, height, name } of [
         const close = page.getByRole('button', { name: 'Close' });
         await expect(close).toBeFocused();
         await expect(page.getByRole('dialog', { name: 'Preview of your site' })).toBeVisible();
-        const behind = page.getByRole('button', { name: 'Start Standard — $19/mo' });
+        const behind = page.getByRole('button', { name: 'Start 14-day free trial' });
         expect(await behind.evaluate((button) => button.closest('[inert]') !== null)).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Preview', exact: true })).toBeFocused();
@@ -121,7 +121,7 @@ for (const { width, height, name } of [
       }
 
       // A trial cannot go live: Publish is Standard's checkout, which the fake pays at once.
-      await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+      await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
       await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
       await expect(page.getByText('You’re on Standard. Thank you.')).toBeVisible();
       await expect(page.getByText('Publishing your site…')).toBeVisible();
@@ -163,7 +163,7 @@ for (const { width, height, name } of [
 
       // The plan says Standard, and Manage billing goes to the billing portal
       // (the fake's portal returns straight to the page).
-      await expect(page.getByText(/^Standard, \$19 a month\./)).toBeVisible();
+      await expect(page.getByText(/^Standard, free until \w+ \d+.* \S+, then \$19 a month unless you cancel\./)).toBeVisible();
       await page.locator('#plan').scrollIntoViewIfNeeded();
       await shot(page, `${name}-10-plan`);
       await page.getByRole('link', { name: 'Manage billing' }).click();

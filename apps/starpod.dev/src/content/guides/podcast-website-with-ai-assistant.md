@@ -55,7 +55,7 @@ The assistant will create the site, fill it in, start the preview and come back 
 
 When you like what you see, the assistant gives you a claim link. Open it, sign in with your email address, and press **Claim this site**. Now it is yours. From there you have a settings page of your own, and the assistant's access is over: claiming the site spends the only credential it had.
 
-To put the site live at `yourshow.starpod.studio`, start Standard, $19 a month. Connect a domain you already own whenever you like. Until you do, nothing is published and search engines are told not to index the preview.
+To put the site live at `yourshow.starpod.studio`, start Standard, $19 a month after a 14-day free trial. Connect a domain you already own whenever you like. Until you do, nothing is published and search engines are told not to index the preview.
 
 ## If your assistant has no connection
 

@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, expect, onTestFailed, test, vi } from
 import { FeedError } from '../src/server/feed';
 import { hue, type Show } from '../src/server/model';
 import { canGoLive } from '../src/server/plan';
-import { dice, HOUR, Lost, MINUTE, simulatedVercel, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
+import { dice, HOUR, Lost, MINUTE, planStateOf, simulatedVercel, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
 // On demand:
 //   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
@@ -178,7 +178,10 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   };
   const change = async (status: Parameters<typeof polar.change>[1]) => {
     const notEnded = polar.notEnded();
-    if (notEnded.length > 0) await happens(polar.change(pick(notEnded).id, status));
+    if (notEnded.length > 0) {
+      const event = polar.change(pick(notEnded).id, status);
+      if (event) await happens(event);
+    }
   };
 
   const maybeOvertakenByAnotherChange = async () => {
@@ -190,7 +193,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   for (const [name, method] of Object.entries(host.hosting)) {
     vi.spyOn(platform.hosting, name as 'deploy').mockImplementation(method as typeof host.hosting.deploy);
   }
-  for (const name of ['checkoutSubscription', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
+  for (const name of ['checkoutSubscription', 'setFreeDays', 'checkoutState', 'boughtWith', 'readSubscriptions', 'openSubscriptions', 'revokeSubscription'] as const) {
     vi.spyOn(platform.billing, name).mockImplementation(polar.billing[name] as never);
   }
   vi.spyOn(platform.billing, 'parseWebhook').mockImplementation(async (request) => {
@@ -304,8 +307,8 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
     if (notEnded.length === 0) {
       expect(plan.state, 'nothing is left of the plan').toBe(polar.everSold() ? 'canceled' : 'trial');
     } else if (notEnded.length === 1) {
-      const [{ id: subscriptionId, status: state }] = notEnded;
-      expect(plan, 'the plan is the one subscription that Polar has').toMatchObject({ state, subscriptionId });
+      const [{ id: subscriptionId, status }] = notEnded;
+      expect(plan, 'the plan is the one subscription that Polar has').toMatchObject({ state: planStateOf(status), subscriptionId });
     } else {
       expect(notEnded.map((s) => s.id), 'the plan is one of those that Polar has').toContain('subscriptionId' in plan && plan.subscriptionId);
     }
