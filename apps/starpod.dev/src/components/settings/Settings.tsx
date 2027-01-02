@@ -95,7 +95,7 @@ function SaveState({ state }: Pick<Save, 'state'>) {
 /** Why the draft isn't saved, on a line of its own under the bar. */
 function SaveProblem({ why }: { why: SaveFailure }) {
   return (
-    <p class="basis-full text-[14px] text-iris" role="alert">
+    <p id="save-problem" class="basis-full scroll-mt-4 text-[14px] text-iris" role="alert">
       {SAVE_FAILURES[why]}
       {why === 'signed-out' && (
         <>
@@ -277,7 +277,7 @@ export default function Settings(props: SettingsProps) {
 
   return (
     <div class="mx-auto grid w-full max-w-[1600px] gap-10 lg:grid-cols-2">
-      <div class="min-w-0">
+      <div class="min-w-0" data-settings>
         <div class="pt-4">
           <h1 class="display text-3xl break-words md:text-4xl">{show.title}</h1>
           <a
@@ -306,7 +306,7 @@ export default function Settings(props: SettingsProps) {
             </div>
           )}
         </div>
-        <div class="sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
+        <div data-bar class="tall:sticky top-0 z-20 -mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair bg-deep/85 px-6 py-2.5 backdrop-blur-xl">
           {view ? (
             <a
               href={`${base}#${kind}`}
@@ -343,6 +343,16 @@ export default function Settings(props: SettingsProps) {
           </button>
           {save.state.state === 'failed' && <SaveProblem why={save.state.why} />}
         </div>
+        {save.state.state === 'failed' && (
+          // The bar scrolls away on a short page, and whoever types on there has to know.
+          <a
+            data-bar
+            href="#save-problem"
+            class="sticky top-0 z-20 -mx-6 block border-b border-hair bg-deep/85 px-6 py-1.5 text-[14px] text-iris backdrop-blur-xl tall:hidden"
+          >
+            Not saved. <span class="underline underline-offset-4">See why</span>
+          </a>
+        )}
 
         {props.subscribed === 'pending' && wait === null ? (
           <div class="mt-6 space-y-3 rounded-2xl bg-panel p-5 ring-1 ring-hair-strong" role="status">
@@ -451,7 +461,7 @@ export default function Settings(props: SettingsProps) {
         <DeleteSection showId={show.id} slug={show.slug} plan={props.plan} />
         </div>
 
-        <div class="sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
+        <div data-bar class="tall:sticky bottom-0 z-20 -mx-6 mt-6 sm:bottom-4 sm:mx-0 sm:mb-4">
           <PublishBar
             build={builds.build}
             updating={builds.updating}
