@@ -42,4 +42,6 @@ test('a title is the same show’s whatever its case and punctuation', () => {
   expect(sameTitle('Tea, Slowly!', 'tea slowly')).toBe(true);
   expect(sameTitle('Tea, Slowly', 'Coffee, Quickly')).toBe(false);
   expect(sameTitle('お茶の時間', '珈琲の時間')).toBe(false);
+  expect(sameTitle('कि', 'की')).toBe(false);
+  expect(sameTitle('Caf\u00e9', 'Cafe\u0301')).toBe(true);
 });

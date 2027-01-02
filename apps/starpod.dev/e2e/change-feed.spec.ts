@@ -35,6 +35,7 @@ test('a show that moved to another host changes its feed address', async ({ page
 
   await field.fill(host.url);
   await page.getByRole('button', { name: 'Check feed' }).click();
+  await expect(page.getByRole('button', { name: 'Use this feed' })).toBeVisible();
   await expect(page.getByText('This feed has a different name')).toHaveCount(0);
   const saved = page.waitForResponse((r) => r.url().endsWith('/draft') && r.ok());
   await page.getByRole('button', { name: 'Use this feed' }).click();

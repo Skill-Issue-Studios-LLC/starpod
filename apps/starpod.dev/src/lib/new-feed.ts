@@ -15,7 +15,7 @@ export type NewFeed = {
   episodes: FeedEpisode[];
 };
 
-const words = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const words = (title: string) => title.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
 export const sameTitle = (a: string, b: string) => words(a) === words(b);
 
