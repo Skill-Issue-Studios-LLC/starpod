@@ -216,7 +216,7 @@ test('a deleted show leaves nothing behind and is paid for by nobody, and any ot
       let weather: Weather = 'calm';
       const buyer = { showId: id, ownerId: 'u1' };
       const polar = simulatedPolar({ dice: dice(seed), weather: () => weather, pass: (ms) => void vi.setSystemTime(Date.now() + ms) }, buyer);
-      for (const name of ['readSubscriptions', 'checkoutSubscription', 'checkoutState', 'boughtWith', 'revokeSubscription', 'openSubscriptions'] as const) {
+      for (const name of ['readSubscriptions', 'checkoutSubscription', 'setFreeDays', 'checkoutState', 'boughtWith', 'revokeSubscription', 'openSubscriptions'] as const) {
         vi.spyOn(platform.billing, name).mockImplementation(inTurn(name, true, polar.billing[name] as never) as never);
       }
       const onTheirWay: PolarEvent[] = [];
@@ -303,7 +303,7 @@ test('a deleted show leaves nothing behind and is paid for by nobody, and any ot
         await start.connect(await now(), 0);
         expect(await now(), 'it starts out published').toMatchObject({ plan: { state: 'active' }, publication: { build: 1 } });
       }
-      if (stage === 'ended' || stage === 'leaving') await deliver(polar.change(polar.notEnded()[0].id, 'canceled'));
+      if (stage === 'ended' || stage === 'leaving') await deliver(polar.change(polar.notEnded()[0].id, 'canceled')!);
       if (stage === 'leaving') {
         expect(polar.startToBuy(await page())).toBe(true);
         expect(await store.markDeleted(id, 'u1')).toBe(true);

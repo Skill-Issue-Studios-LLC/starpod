@@ -9,7 +9,7 @@ import { changesOf } from '../src/server/platform/polar-billing';
 import { fc, TIMEOUT } from './properties';
 
 type State = Exclude<Plan['state'], 'trial'>;
-type Sent = { subscriptionId: string; at: number; state: State; changes: PlanEvent[] };
+type Sent = { subscriptionId: string; at: number; state: State; free: boolean; changes: PlanEvent[] };
 
 const TRIAL: Plan = { state: 'trial' };
 const after = (sent: Sent[], plan: Plan = TRIAL) => sent.flatMap((s) => s.changes).reduce(nextPlan, plan);
@@ -20,8 +20,8 @@ type Status = keyof typeof STATES;
 
 function sentOf(subscriptionId: string, status: Status, at: number): Sent {
   const when = new Date(at).toISOString();
-  const changes = changesOf({ id: subscriptionId, status, started_at: when, created_at: when, modified_at: when });
-  return { subscriptionId, at, state: STATES[status], changes };
+  const changes = changesOf({ id: subscriptionId, status, started_at: when, created_at: when, modified_at: when, trial_end: new Date(at + 1000).toISOString() });
+  return { subscriptionId, at, state: STATES[status], free: status === 'trialing', changes };
 }
 
 /** One subscription's statuses, oldest first. Nothing follows its end. */
@@ -47,7 +47,10 @@ const threeSubscriptions = fc
 test('a subscription’s plan is as its newest event has it, in whatever order they come', async () => {
   await fc.assert(
     fc.property(oneSubscription, ({ history, deliveries }) => {
-      expect(after(deliveries)).toMatchObject({ state: history.at(-1)!.state, subscriptionId: 'sub_1' });
+      const plan = after(deliveries);
+      const newest = history.at(-1)!;
+      expect(plan).toMatchObject({ state: newest.state, subscriptionId: 'sub_1' });
+      expect('freeUntil' in plan && plan.freeUntil !== undefined, 'it is free only while on trial').toBe(newest.free);
     })
   );
 }, TIMEOUT);

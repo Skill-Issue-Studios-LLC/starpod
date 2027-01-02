@@ -79,7 +79,7 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   const next = `${slug}-next`;
   await page.goto('/app/new');
   await create(page, feedUrl, next);
-  await page.getByRole('button', { name: 'Start Standard — $19/mo' }).click();
+  await page.getByRole('button', { name: 'Start 14-day free trial' }).click();
   await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 15_000 });
   await hydrated(page);
   await expect(section.getByText('Cancel Standard first.')).toBeVisible();
@@ -93,4 +93,25 @@ test('an owner deletes a show by typing its address, but not while subscribed', 
   });
   expect(refused.status()).toBe(409);
   expect(projects()).toHaveProperty(next);
+});
+
+test('a deletion whose answer is lost isn’t said to have failed', async ({ page, feedUrl }) => {
+  test.setTimeout(90_000);
+  const slug = `fixture-unsure-${Date.now()}`;
+  await signIn(page, `unsure-${Date.now()}@example.com`);
+  await create(page, feedUrl, slug);
+  const section = page.locator('#delete');
+  await section.getByRole('button', { name: 'Delete this show…' }).click();
+  await section.getByLabel(`Type ${slug} to delete this show for good.`).fill(slug);
+  await page.route(
+    '**/api/shows/*',
+    async (route) => {
+      expect((await route.fetch()).status()).toBe(204);
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await section.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(section.getByRole('alert')).toHaveText('We didn’t hear back, so the show may be deleted already. Reload the page to check.');
+  expect((await page.reload())?.status()).toBe(404);
 });

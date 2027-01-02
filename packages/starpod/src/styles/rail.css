@@ -62,7 +62,6 @@
     }
   }
 
-  /* The shell's clock: the rail's pieces and the divider's glide. */
   .rail,
   .rail-edge {
     --flip-dx: 0.55s;
@@ -216,8 +215,6 @@
     display: block;
     margin-bottom: calc(-1 * var(--gap));
   }
-
-  /* ---------- Slots: the skeleton, sized per form ---------- */
 
   .rail-slot {
     display: block;
@@ -375,7 +372,6 @@
       gap: 8px;
     }
 
-    /* Every item a 48px circle on a 56px pitch (the art a tile). */
     :is(
       .rail-slot-art,
       .rail-slot-toggle,
@@ -407,7 +403,6 @@
       margin-top: 0;
     }
 
-    /* The follow flyout carries it here. */
     .rail .support-link {
       display: none;
     }
@@ -462,8 +457,6 @@
     }
   }
 
-  /* ---------- Pieces ---------- */
-
   .rail-toggle {
     --icon-a: var(--muted);
     --icon-b: var(--muted);
@@ -492,8 +485,6 @@
     flex: none;
   }
 
-  /* Pressable, so a pill; in the icon rail the same pill is a circle, its
-     20px icon centered by the inset. */
   .rail-nav a {
     padding-inline: 14px;
     border-radius: 999px;
@@ -585,7 +576,6 @@
     }
   }
 
-  /* Collapsed, a stack is one button that opens its flyout. */
   .rail-stack {
     display: none;
   }
@@ -642,8 +632,6 @@
     }
   }
 }
-
-/* ---------- The rail follows the media and the pointer ---------- */
 
 @media (min-width: 1024px) {
   /* While an episode is loaded the show art wears its progress as a ring:
@@ -783,7 +771,6 @@
       height: anchor-size(height);
     }
 
-    /* The hosts fan out and gather down the column as well as across. */
     .rail-host > [data-⚓️-to] {
       --lag-y: var(--lag);
     }
@@ -1384,7 +1371,6 @@
   translate: 0 16px;
 }
 
-/* It leaves faster than it came, and the scrim with it. */
 .sp-pal[data-rise][data-state='closing'] {
   &::backdrop {
     transition-duration: calc(0.15s * var(--slomo));
@@ -1462,8 +1448,6 @@
   }
 }
 
-/* ---------- Small screens: the top bar and the sheets ---------- */
-
 /* At the top of the page the bar lies flat on it. Once the page scrolls
    under it (the bar is stuck), it frosts over, gains its hairline, and the
    show's mark tucks in. The bar's own height never changes. */
@@ -1532,8 +1516,6 @@
   outline-offset: -1px;
 }
 
-/* ---------- Sheets: the tray radius, a round close, nested lists ---------- */
-
 .sheet {
   border-radius: var(--r-tray) var(--r-tray) 0 0;
   overscroll-behavior: contain;
@@ -1587,8 +1569,6 @@
   min-height: 44px;
 }
 
-/* The hosts, under the follow marks: titled like that group, their rows a
-   panel like the links above (48px, a 32px face). */
 .sheet .rail-fly-title {
   margin: 0 0 0.6rem;
   font-weight: var(--font-weight-demibold);
@@ -1675,11 +1655,6 @@
   }
 }
 
-/* The collapsed rail's flyout lists them one to a row, labeled; one is
-   always balanced. */
-
-/* A sheet's scrim fades with it, and its contents rise in behind it, one
-   after another. */
 .sheet::backdrop {
   opacity: 0;
   transition:

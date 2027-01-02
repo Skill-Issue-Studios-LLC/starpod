@@ -22,7 +22,6 @@ import { splitWords } from '../components/explorer/query';
 export interface TranscriptManifest {
   /** Every episode's slug: its number in the index is its place here. */
   episodes: Array<string>;
-  /** How many of them have a transcript. */
   transcribed: number;
   /** Each shard's first word and file name, in order. */
   shards: Array<[first: string, file: string]>;
@@ -139,7 +138,6 @@ export function writeShards(
   return shards;
 }
 
-/** The shards that hold the words a typed term starts. */
 export function shardsFor(
   { shards }: TranscriptManifest,
   term: string
