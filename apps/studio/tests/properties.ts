@@ -5,7 +5,7 @@ import * as fc from 'fast-check';
 //
 // The same cases every time, so that a pull request never fails for a case
 // it didn't add. To look for new ones:
-//   PROPERTY_RUNS=5000 PROPERTY_SEED=$RANDOM pnpm --filter starpod.dev test tests/changing-hands.test.ts
+//   PROPERTY_RUNS=5000 PROPERTY_SEED=$RANDOM pnpm --filter starpod-studio test tests/changing-hands.test.ts
 const numRuns = Number(process.env.PROPERTY_RUNS ?? 200);
 fc.configureGlobal({ seed: Number(process.env.PROPERTY_SEED ?? 1), numRuns });
 

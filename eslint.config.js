@@ -9,17 +9,17 @@ import starpod from './eslint-rules/index.js';
 const TYPESCRIPT = ['**/*.ts', '**/*.tsx', '**/*.mts'];
 const NOT_SHIPPED = [
   'tests/**',
-  'apps/starpod.dev/{tests,e2e,e2e-staging}/**',
+  'apps/studio/{tests,e2e,e2e-staging}/**',
   'apps/demo-video/**'
 ];
 // Debt from before the rule: a stalled request here leaves its button waiting
 // for as long as the browser does.
 const REQUESTS_WITHOUT_DEADLINES = [
-  'apps/starpod.dev/src/components/domain/api.ts',
-  'apps/starpod.dev/src/components/onboarding/Onboarding.tsx',
-  'apps/starpod.dev/src/components/settings/PlanSection.tsx',
-  'apps/starpod.dev/src/components/settings/autosave.ts',
-  'apps/starpod.dev/src/components/settings/builds.ts'
+  'apps/studio/src/components/domain/api.ts',
+  'apps/studio/src/components/onboarding/Onboarding.tsx',
+  'apps/studio/src/components/settings/PlanSection.tsx',
+  'apps/studio/src/components/settings/autosave.ts',
+  'apps/studio/src/components/settings/builds.ts'
 ];
 
 export default [

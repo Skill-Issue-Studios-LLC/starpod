@@ -14,7 +14,7 @@ const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const manifest = read(`${template}/package.json`);
 for (const name of Object.keys(manifest.dependencies)) {
   // starpod here is a link to packages/starpod, so its version is the one released.
-  manifest.dependencies[name] = read(`${root}apps/starpod.dev/node_modules/${name}/package.json`).version;
+  manifest.dependencies[name] = read(`${root}apps/studio/node_modules/${name}/package.json`).version;
 }
 writeFileSync(`${template}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 

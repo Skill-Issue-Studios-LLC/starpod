@@ -26,6 +26,6 @@ export function assertProductionEnv(env: Record<string, string | undefined>): vo
     problems.push('FETCH_PRIVATE_ADDRESSES is set, which lets feeds reach private addresses');
   }
   if (problems.length > 0) {
-    throw new Error(`starpod.dev won't run in production on fakes or Polar's sandbox: ${problems.join('; ')}.`);
+    throw new Error(`Starpod Studio won't run in production on fakes or Polar's sandbox: ${problems.join('; ')}.`);
   }
 }

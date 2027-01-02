@@ -14,7 +14,7 @@ link: Vercel caps a repository at 150 connected projects). Vercel builds the
 upload itself, so there is no build worker of ours.
 
 ```
-starpod.dev (this app, Astro on Vercel)
+Starpod Studio (this app, Astro on Vercel)
   landing page            static
   /sign-in, /app/**       on demand; Better Auth sessions
   /claim/<token>          on demand, public: a trial show's claim link

@@ -8,7 +8,7 @@ its launch, made from real recordings of both.
 1. Build the site from the repository root with `pnpm install` and
    `pnpm exec astro build`, then serve it with
    `node apps/demo-video/capture/serve.mjs "" 4410`.
-2. In `apps/starpod.dev`, start Studio on its fakes and an empty database:
+2. In `apps/studio`, start Studio on its fakes and an empty database:
    `pnpm db:migrate`, then
    `FAKE_SITE_URL=http://localhost:4410 pnpm exec astro dev --port 4420`.
    Studio adds a number to an address that is taken, so move `.data` away
@@ -32,12 +32,12 @@ its launch, made from real recordings of both.
 With the site served as in step 1, `SITE=http://localhost:4410 pnpm tour`
 records the short clips on starpod.studio's landing page, their first frames,
 the three theme pictures and the picture behind the live demo. It writes them
-to `apps/starpod.dev/src/assets/landing/`. Name some to record only those:
+to `apps/studio/src/assets/landing/`. Name some to record only those:
 `SITE=http://localhost:4410 pnpm tour people quote themes`. Run it again
 whenever the site's look changes.
 
 `capture/tour.mjs` holds what each clip does. The words beside it are
-`features` in `apps/starpod.dev/src/lib/product.ts`.
+`features` in `apps/studio/src/lib/product.ts`.
 
 ## Look at the film
 

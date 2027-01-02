@@ -14,7 +14,7 @@ if (url.startsWith('file:')) {
   } catch (cause) {
     // A Vercel preview: its functions can't write files, and only production has the setting.
     throw new Error(
-      'This deployment has no database: TURSO_DATABASE_URL is not set, and .data/dev.db can’t be created here. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to a database that isn’t production’s, or try this page with `pnpm --filter starpod.dev dev`.',
+      'This deployment has no database: TURSO_DATABASE_URL is not set, and .data/dev.db can’t be created here. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to a database that isn’t production’s, or try this page with `pnpm --filter starpod-studio dev`.',
       { cause }
     );
   }

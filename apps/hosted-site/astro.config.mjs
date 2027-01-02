@@ -8,7 +8,7 @@ import { castFile } from 'starpod/cast';
 
 import { previewBridge } from './preview-bridge.mjs';
 
-// starpod.dev writes starpod.json, cast.json (each episode's people and
+// Studio writes starpod.json, cast.json (each episode's people and
 // sponsors) and theme.css for each show. Photos are URLs in storage. There
 // is no database: cast.json takes its place.
 const site = JSON.parse(readFileSync(new URL('./starpod.json', import.meta.url), 'utf8'));

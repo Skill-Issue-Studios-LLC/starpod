@@ -13,9 +13,9 @@ import { canGoLive } from '../src/server/plan';
 import { dice, HOUR, Lost, MINUTE, planStateOf, simulatedVercel, sdk, simulatedPolar, type PolarEvent, type Weather } from './simulated';
 
 // On demand:
-//   TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
-//   TOGETHER_FROM=300 TOGETHER_SEEDS=300 pnpm --filter starpod.dev test tests/together.test.ts
-//   TOGETHER_SEED=17 pnpm --filter starpod.dev test tests/together.test.ts
+//   TOGETHER_SEEDS=300 pnpm --filter starpod-studio test tests/together.test.ts
+//   TOGETHER_FROM=300 TOGETHER_SEEDS=300 pnpm --filter starpod-studio test tests/together.test.ts
+//   TOGETHER_SEED=17 pnpm --filter starpod-studio test tests/together.test.ts
 const SEEDS = Number(process.env.TOGETHER_SEEDS ?? 100);
 const FROM = Number(process.env.TOGETHER_FROM ?? 0);
 const ONE = process.env.TOGETHER_SEED;
@@ -116,7 +116,7 @@ test.each(seeds)('show %i settles where its plan says, and its owner hears of a 
   const wrong: string[] = [];
   const { error: say } = console;
   onTestFailed(() =>
-    say(`TOGETHER_SEED=${seed} pnpm --filter starpod.dev test tests/together.test.ts\nShow ${seed} went through: ${did.join(', ')}`)
+    say(`TOGETHER_SEED=${seed} pnpm --filter starpod-studio test tests/together.test.ts\nShow ${seed} went through: ${did.join(', ')}`)
   );
   for (const method of ['warn', 'log'] as const) vi.spyOn(console, method).mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation((...said) => {
