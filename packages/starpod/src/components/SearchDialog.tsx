@@ -27,7 +27,6 @@ import {
 import type { SpokenAnswer, SpokenHit } from './transcript-search';
 import { formatClock } from '../utils/playable';
 
-/** A host or guest, as the explorer's With filter lists them. */
 export interface PalettePerson {
   value: string;
   label: string;
@@ -128,7 +127,6 @@ function Completion({ text, query }: { text: string; query: string }) {
   );
 }
 
-/** A snippet, with what matched in bold ink. */
 function Snippet({ parts }: { parts: Array<ExcerptPart> }) {
   return (
     <>
@@ -173,13 +171,11 @@ export default function SearchDialog() {
   // The show-notes search: undefined until it loads, false if the site has
   // none (`astro dev`).
   const [notesReady, setNotesReady] = useState<boolean>();
-  // The latest show-notes answer, and the query it answers.
   const [notes, setNotes] = useState<{
     query: string;
     hits: NotesHit[];
     failed?: boolean;
   }>();
-  // The latest answer from the transcripts, and the query it answers.
   const [spoken, setSpoken] = useState<
     { query: string; failed?: boolean } & SpokenAnswer
   >();
@@ -231,8 +227,6 @@ export default function SearchDialog() {
     }
   }, [open]);
 
-  // What the instant search reads of each episode: its number, title,
-  // description and people.
   const haystacks = useMemo(
     () =>
       (episodes ?? []).map((episode) =>
@@ -249,8 +243,6 @@ export default function SearchDialog() {
   // (about 15ms for 264 episodes, once).
   useEffect(() => haystacks.forEach(searchWords), [haystacks]);
 
-  // The episodes the instant search finds: their haystack matches every
-  // word typed.
   const typed = query.trim();
   const found = useMemo(
     () =>
@@ -394,7 +386,6 @@ export default function SearchDialog() {
     spokenHits
   ]);
   const shown = new Set(items.map((item) => item.kind));
-  // Why a search too broad for the transcripts lists none of them.
   const tooMany =
     spoken?.tooMany && spoken.query === typed
       ? /\s/.test(typed)
@@ -449,7 +440,6 @@ export default function SearchDialog() {
     }
   }, [open]);
 
-  // Grow out of the trigger, or fly back into it and close.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const box = boxRef.current;
@@ -521,7 +511,6 @@ export default function SearchDialog() {
     }
   }, [typed]);
 
-  // Rows that stay in the list glide from where they were; new ones fade in.
   useLayoutEffect(() => {
     const before = rowsBefore.current;
     rowsBefore.current = new Map();
@@ -565,7 +554,6 @@ export default function SearchDialog() {
   // life, always reading the latest results and selection.
   const handleKeyDown = useRef((_e: KeyboardEvent) => {});
   handleKeyDown.current = (e: KeyboardEvent) => {
-    // Close on escape
     if (e.key === 'Escape' && isSearchOpen.value) {
       e.preventDefault();
       isSearchOpen.value = false;
@@ -609,14 +597,12 @@ export default function SearchDialog() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Scroll selected item into view
   useEffect(() => {
     resultsRef.current
       ?.querySelector(`[data-index="${selectedIndex}"]`)
       ?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
-  // Clicking the scrim (the dialog around the panel) closes it.
   const handleBackdropClick = (e: TargetedMouseEvent<HTMLDialogElement>) => {
     if (e.target === e.currentTarget) {
       isSearchOpen.value = false;
@@ -649,7 +635,6 @@ export default function SearchDialog() {
             class="sp-light pointer-events-none absolute inset-0 -z-1 bg-[radial-gradient(16rem_circle_at_calc(var(--live-local-pointer-x-ratio)*100%)_calc(var(--live-local-pointer-y-ratio)*100%),color-mix(in_oklch,var(--glow-a)_14%,transparent),transparent_70%)] opacity-(--live-local-pointer-inside) [transition:opacity_calc(0.3s*var(--slomo))_ease]"
             data-props-for="pointer-local"
           />
-          {/* Search Input */}
           <div class="sp-field border-line focus-within:border-accent flex items-center border-b px-3 transition-[border-color] duration-200 ease-out">
             <span
               class="search-icon text-muted h-5 w-5 shrink-0"
@@ -713,7 +698,6 @@ export default function SearchDialog() {
             </div>
           )}
 
-          {/* Results */}
           <div
             ref={resultsRef}
             id="search-results"
@@ -888,7 +872,6 @@ export default function SearchDialog() {
             )}
           </div>
 
-          {/* Footer */}
           <div class="border-line text-text flex items-center justify-between border-t px-4 py-2 text-xs leading-4">
             <div class="flex items-center gap-4">
               <span class="hidden items-center gap-1 sm:inline-flex">
@@ -907,7 +890,6 @@ export default function SearchDialog() {
                 <span>to select</span>
               </span>
             </div>
-            {/* A count only once there is something asked. */}
             <span aria-live="polite">
               {counted &&
                 `${items.length} ${items.length === 1 ? 'result' : 'results'}`}

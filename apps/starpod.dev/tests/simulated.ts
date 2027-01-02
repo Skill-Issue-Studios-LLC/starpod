@@ -1,5 +1,5 @@
 import type { Hosting, SiteFile } from '../src/server/platform/types';
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import { polarBilling, type Subscriptions } from '../src/server/platform/polar-billing';
 import { delivery, secret } from './polar-webhook';
 

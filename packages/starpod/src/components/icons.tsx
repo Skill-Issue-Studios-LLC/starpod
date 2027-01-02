@@ -83,7 +83,6 @@ export const ListIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** The sidebar toggle: a panel whose chevron turns with the rail's state. */
 export const RailIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect height="15" rx="2.5" width="17" x="3.5" y="4.5" />

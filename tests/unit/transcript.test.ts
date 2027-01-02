@@ -200,6 +200,161 @@ describe('getRssTranscriptParagraphs', () => {
     ]);
   });
 
+  it('reads an HTML transcript as its speakers, times and words, not its tags', async () => {
+    const html = [
+      '<!DOCTYPE html><html><head><title>Transcript</title><style>p{}</style></head><body>',
+      '<cite>Ada:</cite>\n<time>00:12</time>\n<p>Hello <b>there</b> &amp; welcome.</p>',
+      '<p>It is a new year.</p>',
+      '<cite>Grace:</cite><time>1:00:41</time><p>Hi &lt;b&gt;.</p></body></html>'
+    ].join('');
+    mockFetch({ body: html });
+    const episode = makeEpisode({ transcriptType: 'text/html' });
+    expect(await getRssTranscriptParagraphs(episode)).toEqual([
+      { start: 12, text: 'Ada: Hello there & welcome.' },
+      { text: 'It is a new year.' },
+      { start: 3641, text: 'Grace: Hi <b>.' }
+    ]);
+    expect((await getRssCues(episode))?.map(({ s, n, t }) => [s, n, t])).toEqual([
+      [12, 'Ada', 'Hello there & welcome. It is a new year.'],
+      [3641, 'Grace', 'Hi <b>.']
+    ]);
+  });
+
+  /** An HTML transcript's paragraphs, and the start, name and text of its live lines. */
+  async function readHtml(body: string, type: Partial<Episode> = { transcriptType: 'text/html' }) {
+    mockFetch({ body, contentType: 'text/html' });
+    const episode = makeEpisode(type);
+    return {
+      paragraphs: await getRssTranscriptParagraphs(episode),
+      lines: (await getRssCues(episode))?.map(({ s, n, t }) => [s, n, t])
+    };
+  }
+
+  it('reads captions and plain text that are labeled HTML', async () => {
+    const unlabeled = { transcriptType: undefined };
+    const vtt = '<!-- -->\nWEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Hello.</v>';
+    expect(await readHtml(vtt, unlabeled)).toEqual({
+      paragraphs: [{ start: 1, text: 'Hello.' }],
+      lines: [[1, 'Ada', 'Hello.']]
+    });
+    expect((await readHtml('Hello.\n\nIs 3 < 5?', unlabeled)).paragraphs).toEqual([
+      { text: 'Hello.' },
+      { text: 'Is 3 < 5?' }
+    ]);
+  });
+
+  it('keeps what an HTML transcript says outside its paragraphs', async () => {
+    const { paragraphs } = await readHtml(
+      '<h1>Episode 4</h1><p>A transcript.</p><blockquote>Ada: Hello.</blockquote><div>Grace: Hi.</div><ul><li>Ada: Bye.</li><li>Grace: Bye.</li></ul>'
+    );
+    expect(paragraphs?.map(({ text }) => text)).toEqual([
+      'Episode 4',
+      'A transcript.',
+      'Ada: Hello.',
+      'Grace: Hi.',
+      'Ada: Bye.',
+      'Grace: Bye.'
+    ]);
+  });
+
+  it('takes a speaker or time inside a paragraph, and a cited title as words', async () => {
+    const { paragraphs } = await readHtml(
+      [
+        '<cite>Ada</cite><time>00:12</time><p>I read <cite>Dune</cite> <time>last May</time>.',
+        '<cite>Grace:</cite><time>00:41</time><p>Hi.',
+        '<p><time>100:05</time> Two hours!</p>'
+      ].join('')
+    );
+    expect(paragraphs).toEqual([
+      { start: 12, text: 'Ada: I read Dune last May.' },
+      { start: 41, text: 'Grace: Hi.' },
+      { start: 6005, text: 'Two hours!' }
+    ]);
+  });
+
+  it('moves the live line through a long HTML speech, one phrase at a time', async () => {
+    const sentence = `${'We build transistor.fm here '.repeat(3).trim()}.`;
+    const { lines } = await readHtml(
+      `<cite>Ada:</cite><time>0:10</time><p>${sentence} ${sentence}</p><p>${sentence} ${sentence}</p><cite>Grace:</cite><time>0:50</time><p>Hi.</p><time>0:52</time><p>Yes.</p>`
+    );
+    expect(lines).toEqual([
+      [10, 'Ada', sentence],
+      [20, 'Ada', sentence],
+      [30, 'Ada', sentence],
+      [40, 'Ada', sentence],
+      [50, 'Grace', 'Hi. Yes.']
+    ]);
+  });
+
+  it('puts a space between the cells of an HTML table, and a paragraph to a row', async () => {
+    const { paragraphs } = await readHtml(
+      '<table><tr><td>Ada</td><td>Hello there.</td></tr><tr><td>Grace</td><td>Hi.</td></tr></table>'
+    );
+    expect(paragraphs).toEqual([{ text: 'Ada Hello there.' }, { text: 'Grace Hi.' }]);
+  });
+
+  it('takes a web page that marks no speaker or time for no transcript', async () => {
+    const { paragraphs, lines } = await readHtml(
+      '<!doctype html><html><body><p>We use cookies.</p><time>January 1</time></body></html>'
+    );
+    expect(paragraphs).toBeNull();
+    expect(lines).toBeUndefined();
+  });
+
+  it('reads a long HTML transcript that leaves its paragraphs open', async () => {
+    const lines = Array.from({ length: 20_000 }, (_, i) => `<p>Line ${i}, and a little more.`);
+    mockFetch({ body: `<cite>Ada:</cite>${lines.join('\n')}` });
+    const start = performance.now();
+    const paragraphs = await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/html' }));
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(paragraphs).toHaveLength(20_000);
+    expect(paragraphs?.slice(0, 2)).toEqual([
+      { text: 'Ada: Line 0, and a little more.' },
+      { text: 'Line 1, and a little more.' }
+    ]);
+  });
+
+  it('reads an HTML transcript without paragraphs or times', async () => {
+    mockFetch({ body: '<div>Ada: Hello.<br><br>Grace: Hi.</div>' });
+    const episode = makeEpisode({ transcriptType: 'text/html' });
+    expect(await getRssTranscriptParagraphs(episode)).toEqual([
+      { text: 'Ada: Hello.' },
+      { text: 'Grace: Hi.' }
+    ]);
+    expect(await getRssCues(episode)).toBeNull();
+  });
+
+  it.each(['', '<!-- generated page -->\n<!-- v2 -->'])(
+    'takes a web page sent in place of captions for no transcript (after %j)',
+    async (before) => {
+      mockFetch({ body: `${before}<!doctype html><html><body><h1>Sign in</h1></body></html>` });
+      expect(
+        await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/vtt' }))
+      ).toBeNull();
+    }
+  );
+
+  it('reads a transcript that starts with a comment, and none of its attributes', async () => {
+    mockFetch({
+      body: `<!-- by hand --><cite title="a > b">Ada:</cite><time title='c > d'>0:10</time><p data-note="e > f">Hello.</p>`
+    });
+    expect(
+      await getRssTranscriptParagraphs(makeEpisode({ transcriptType: 'text/html' }))
+    ).toEqual([{ text: 'Ada: Hello.', start: 10 }]);
+  });
+
+  it.each(['0:10', '0:00'])(
+    'keeps what is said before the first time, when that is %s, in the live lines',
+    async (first) => {
+      mockFetch({
+        body: `<p>Welcome everyone.</p><time>${first}</time><p>Hello.</p><time>0:20</time><p>Bye.</p>`
+      });
+      const cues = await getRssCues(makeEpisode({ transcriptType: 'text/html' }));
+      expect(cues![0].s).toBe(0);
+      expect(cues!.map(({ t }) => t).join(' ')).toBe('Welcome everyone. Hello. Bye.');
+    }
+  );
+
   it('uses the response content-type when the feed omits a transcript type', async () => {
     mockFetch({
       contentType: 'application/json; charset=utf-8',

@@ -158,8 +158,16 @@ export async function findAppleId(title: string, url: string): Promise<string | 
   }
 }
 
-/** Why a feed could not be read, in words for the person who pasted it. */
-export class FeedError extends Error {}
+/**
+ * Why a feed could not be read, in words for the person who pasted it.
+ * `found` says it of a feed that used to work, for the email in feed-down.ts.
+ * Neither quotes what the feed's host sent.
+ */
+export class FeedError extends Error {
+  constructor(message: string, readonly found?: string) {
+    super(message);
+  }
+}
 
 /** Big enough for a feed with thousands of episodes. */
 const FEED_MAX_BYTES = 25 * 1024 * 1024;
@@ -176,26 +184,34 @@ const inMegabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
 /** The feed's response, or a FeedError the owner can act on. */
 const getFeed = (url: string, maxBytes: number) =>
   fetchPublic(url, { timeout: 15_000, maxBytes }).catch((error: unknown) => {
-    throw new FeedError(
-      error instanceof NotPublic
-        ? 'That is not a public web address. Paste the feed link from your podcast host.'
-        : error instanceof TooLarge
-          ? `That feed is larger than ${inMegabytes(maxBytes)} MB, too big to read.`
-          : error instanceof Error && error.name === 'TimeoutError'
-            ? 'That address took too long to answer. Try again in a minute.'
-            : 'We could not reach that address. Check it for typos.'
-    );
+    throw error instanceof NotPublic
+      ? new FeedError(
+          'That is not a public web address. Paste the feed link from your podcast host.',
+          'It no longer leads to a public web address.'
+        )
+      : error instanceof TooLarge
+        ? new FeedError(
+            `That feed is larger than ${inMegabytes(maxBytes)} MB, too big to read.`,
+            `The feed is now larger than ${inMegabytes(maxBytes)} MB, which is too big for Starpod to read.`
+          )
+        : error instanceof Error && error.name === 'TimeoutError'
+          ? new FeedError('That address took too long to answer. Try again in a minute.', 'It takes too long to answer.')
+          : new FeedError('We could not reach that address. Check it for typos.', 'We can’t reach it.');
   });
 
 /** What is at the address, and where its redirects ended, or a FeedError the owner can act on. */
 async function getText(url: string, maxBytes = FEED_MAX_BYTES): Promise<{ body: string; at: string }> {
   const response = await getFeed(url, maxBytes);
   if (!response.ok) {
-    throw new FeedError(
-      response.status === 404 || response.status === 410
-        ? `Nothing is at that address (${response.status}). Copy the feed link again from your podcast host.`
-        : `That address answered with an error (${response.status}). Try again in a minute.`
-    );
+    throw response.status === 404 || response.status === 410
+      ? new FeedError(
+          `Nothing is at that address (${response.status}). Copy the feed link again from your podcast host.`,
+          `Nothing is there anymore (error ${response.status}).`
+        )
+      : new FeedError(
+          `That address answered with an error (${response.status}). Try again in a minute.`,
+          `It answers with an error (${response.status}).`
+        );
   }
   return { body: await response.text(), at: response.url };
 }
@@ -321,11 +337,15 @@ function snapshotOf(body: string, url: string): Snapshot {
     const parsed = parseStarpodFeed(body);
     return { parsed, feed: showIn(parsed, url) };
   } catch {
-    throw new FeedError(
-      isPage(body)
-        ? 'That is a web page, not a feed. Look for the RSS feed link in your podcast host’s settings.'
-        : 'That is not a podcast RSS feed. Look for the RSS feed link in your podcast host’s settings.'
-    );
+    throw isPage(body)
+      ? new FeedError(
+          'That is a web page, not a feed. Look for the RSS feed link in your podcast host’s settings.',
+          'A web page is there now, not a podcast feed.'
+        )
+      : new FeedError(
+          'That is not a podcast RSS feed. Look for the RSS feed link in your podcast host’s settings.',
+          'What is there now is not a podcast feed.'
+        );
   }
 }
 

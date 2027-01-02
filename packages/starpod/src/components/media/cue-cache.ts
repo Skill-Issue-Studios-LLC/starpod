@@ -25,7 +25,6 @@ export const fetchCues = (slug: string, signal: AbortSignal) =>
 export const loadCues = (slug: string): Promise<Array<TranscriptCue>> =>
   loadFile<TranscriptCue>(path(slug)).then(inOrder, () => []);
 
-/** The index of the line being spoken at `time` (binary search). */
 export function cueIndexAt(cues: Array<TranscriptCue>, time: number) {
   let low = 0;
   let high = cues.length - 1;

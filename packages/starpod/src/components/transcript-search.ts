@@ -130,7 +130,6 @@ export async function searchTranscripts(
   if (together.size > most) {
     return TOO_MANY;
   }
-  // Those that say them in the most places first, then the newest.
   const bySlug = new Map(
     episodes.map((episode) => [episode.episodeSlug, episode])
   );

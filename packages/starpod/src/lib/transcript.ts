@@ -2,6 +2,7 @@ import { decodeEntities, escapeHtml } from './entities';
 import { playTime } from './feed';
 import type { Episode } from './rss';
 import { reason } from '../utils/reason';
+import { isHtml, isWebPage, readHtmlTurns } from './html-transcript';
 
 // Roughly how many characters to accumulate before starting a new paragraph
 // when grouping transcript segments. Auto-generated transcripts have no real
@@ -281,6 +282,19 @@ function parseTranscript(
     }
 
     return null;
+  }
+
+  const turns = isHtml(raw, type) ? readHtmlTurns(raw) : [];
+  // A sign-in page, or a page about the episode: its menus are not speech.
+  if (isWebPage(raw) && !turns.some(({ speaker, start }) => speaker || start !== undefined)) {
+    return null;
+  }
+  if (turns.length) {
+    return turns.map(({ text, start, speaker }, index) => ({
+      start,
+      // Named once, where they start to speak.
+      text: speaker && speaker !== turns[index - 1]?.speaker ? `${speaker}: ${text}` : text
+    }));
   }
 
   const cues = parseCues(raw);

@@ -25,7 +25,6 @@ const COLORS = 'format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv
 const SCREEN = { ...DESK, deviceScaleFactor: 2 };
 
 const rail = (page, href) => page.locator(`.rail-nav a[href="${href}"]`);
-/** Goes to the transcript, as its tab does, and opens all of it. */
 async function readTranscript(page) {
   await page.locator('a[href="#transcript"]').first().click();
   await page.waitForTimeout(1200);

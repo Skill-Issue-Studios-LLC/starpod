@@ -1,4 +1,3 @@
-/** The explorer's own icons, drawn on the shared 24px grid (see ../icons). */
 import { Svg, type IconProps } from '../icons';
 
 export const GridIcon = (p: IconProps) => (
