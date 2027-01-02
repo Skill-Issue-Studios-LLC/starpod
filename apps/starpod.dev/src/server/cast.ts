@@ -45,9 +45,9 @@ export const SponsorSchema = v.object({
 });
 export type Sponsor = v.InferOutput<typeof SponsorSchema>;
 
-/** An id for a person or sponsor: their name as a slug, unique among `taken`. */
-export function personId(name: string, taken: ReadonlySet<string> = new Set()): string {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'person';
+/** An id for a person, sponsor or collection: its name as a slug, or `nameless`, unique among `taken`. */
+export function personId(name: string, taken: ReadonlySet<string> = new Set(), nameless = 'person'): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || nameless;
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   return id;

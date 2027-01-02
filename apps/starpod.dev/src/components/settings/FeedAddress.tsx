@@ -126,7 +126,7 @@ export default function FeedAddress({ showId, title, draft, episodes, onFeed }: 
             )}
             {left > 0 && (
               <li>
-                You chose people or sponsors on {count(left)} that this feed doesn’t have, or lists under a new ID. You’ll need
+                You chose people, sponsors or collections for {count(left)} that this feed doesn’t have, or lists under a new ID. You’ll need
                 to choose them again.
               </li>
             )}

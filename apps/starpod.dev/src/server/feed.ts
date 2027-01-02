@@ -5,7 +5,7 @@ import { waitUntil } from '@vercel/functions';
 import * as v from 'valibot';
 
 import { parseFeed as parseStarpodFeed } from 'starpod/feed';
-import { playable } from 'starpod/src/lib/episode-slugs.ts';
+import { oldestFirst, playable } from 'starpod/src/lib/episode-slugs.ts';
 
 import { type EpisodeId, type Person, personId } from './cast';
 import { DEFAULT_ACCENT } from '../lib/looks';
@@ -62,6 +62,10 @@ export type FeedEpisode = {
   published: number;
   /** The episode's own `<podcast:person>` tags. */
   people: FeedPerson[];
+  /** The episode's `<itunes:keywords>`, for hosts that send them. */
+  keywords?: string[];
+  /** Nothing to play, or a later item in the feed has its id: no collection on the site can hold it. */
+  uncollectable?: true;
 };
 
 const PlainText = v.pipe(
@@ -89,37 +93,47 @@ const Episodes = v.array(
       []
     ),
     itunes_episode: v.optional(PlainText),
-    itunes_episodeType: v.optional(PlainText)
+    itunes_episodeType: v.optional(PlainText),
+    itunes_keywords: v.optional(PlainText, '')
   })
 );
 
 /**
- * Every episode, oldest first, keyed exactly as Starpod keys them: the
- * <guid> as Starpod reads it, else the audio enclosure's URL. Trailers are
- * left out, as Starpod leaves them off the site.
+ * Every episode, oldest first, in the order and with the ids Starpod gives
+ * them: the <guid> as Starpod reads it, else the audio enclosure's URL.
+ * Trailers are left out, as Starpod leaves them off the site.
  */
 export const parseEpisodes = (xml: string): FeedEpisode[] => episodesIn(parseStarpodFeed(xml));
 
-function episodesIn({ items }: Parsed): FeedEpisode[] {
-  return v
-    .parse(Episodes, items)
-    .flatMap(({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType }) => {
-      if (itunes_episodeType?.toLowerCase() === 'trailer') return [];
+function episodesIn(feed: Parsed): FeedEpisode[] {
+  const items = v.parse(Episodes, feed.items);
+  const dated = items.map(({ published, itunes_episode }) => ({ published, itunes_episode: Number(itunes_episode) || undefined }));
+  // The item a collection on the site gets by an id that several share.
+  const lastPlayable = new Map<EpisodeId, number>();
+  const episodes = items.map(
+    ({ guid, title, published, enclosures, people, itunes_episode, itunes_episodeType, itunes_keywords }, index): FeedEpisode | undefined => {
+      if (itunes_episodeType?.toLowerCase() === 'trailer') return undefined;
       const files = playable(enclosures);
       const audio = files.find((e) => e.type?.toLowerCase().startsWith('audio/')) ?? files[0];
       const id = guid ?? audio?.url;
-      if (!id) return [];
-      return [
-        {
-          id,
-          title,
-          ...(itunes_episode && { number: itunes_episode }),
-          published: published || 0,
-          people
-        }
-      ];
-    })
-    .toSorted((a, b) => a.published - b.published);
+      if (!id) return undefined;
+      if (audio) lastPlayable.set(id, index);
+      const keywords = itunes_keywords.split(',').map((word) => word.trim()).filter(Boolean);
+      return {
+        id,
+        title,
+        ...(itunes_episode && { number: itunes_episode }),
+        published: published || 0,
+        people,
+        ...(keywords.length > 0 && { keywords })
+      };
+    }
+  );
+  return oldestFirst(dated).flatMap(([index]) => {
+    const episode = episodes[index];
+    if (!episode) return [];
+    return lastPlayable.get(episode.id) === index ? episode : { ...episode, uncollectable: true as const };
+  });
 }
 
 const sameFeed = (a: string, b: string) =>

@@ -218,7 +218,8 @@ export function parseFeed(xml: string) {
         // Only a whole number numbers it: not "S01E02", "1.5" or "1e3".
         itunes_episode: Number.isSafeInteger(number) ? number : undefined,
         itunes_episodeType: textIn(item['itunes:episodeType'])?.toLowerCase(),
-        itunes_image: list(item['itunes:image']).find(({ href }) => href)
+        itunes_image: list(item['itunes:image']).find(({ href }) => href),
+        itunes_keywords: textIn(item['itunes:keywords'])
       };
     })
   };

@@ -630,6 +630,7 @@ site on the right (desktop and phone):
 | Listen | Apple, Spotify, YouTube, Overcast, Pocket Casts | Apple found from the feed; Overcast derived from Apple |
 | People | a page per person: name, bio, photo, links, hosting run, the episodes they hosted and guested on | filled from `podcast:person`; current hosts reorder; only exceptions to a hosting run are stored |
 | Sponsors | a page per sponsor: name, link, logo, the episodes it presents, each with its own link if it needs one | logo must be a square SVG, or PNG, as Starpod requires |
+| Collections | a page per collection: name, intro, its episodes in play order, words that add new ones by title | series named in the feed's titles, and its episode keywords, suggested (`collection-suggestions.ts`); a click makes one, none are made by themselves |
 | Navigation | extra links | icon picked from the URL |
 | Domain | connect your own | a TXT record that shows it is theirs, then records worked out for apex or subdomain, checked every few seconds, plain-language status |
 | Plan | Standard status, Manage billing | Polar's portal for card, receipts and canceling; a past-due notice that says what to do |

@@ -19,6 +19,12 @@ test('episodes chosen for people and sponsors count once each', () => {
   expect(episodesLeftBehind(draft, episodes('a', 'b', 'c', 'd'), episodes('d', 'new-a', 'new-b'))).toBe(2);
 });
 
+test('episodes put in a collection, or kept out of one, are chosen too', () => {
+  const collection = { slug: 'pots', title: 'Pots', episodes: ['a', 'b'], match: ['pot'], exclude: ['c'] };
+  const draft = { people: [], sponsors: [{ ...sponsor, episodes: ['a'] }], collections: [collection] };
+  expect(episodesLeftBehind(draft, episodes('a', 'b', 'c', 'd'), episodes('b', 'new-a'))).toBe(2);
+});
+
 test('an episode the old feed had dropped is not counted, unless that feed can’t be read', () => {
   const draft = { people: [], sponsors: [{ ...sponsor, episodes: ['gone', 'a'] }] };
   expect(episodesLeftBehind(draft, episodes('a'), episodes('b'))).toBe(1);

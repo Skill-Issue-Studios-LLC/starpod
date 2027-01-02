@@ -20,13 +20,13 @@ const words = (title: string) => title.normalize('NFC').toLowerCase().replace(/[
 export const sameTitle = (a: string, b: string) => words(a) === words(b);
 
 /**
- * How many episodes with people or sponsors set by hand the new feed doesn't
- * have. Those choices are kept by the episode's id in the feed, and some
+ * How many episodes with people, sponsors or collections set by hand the new
+ * feed doesn't have. Those choices are kept by the episode's id in the feed, and some
  * podcast hosts give every episode a new one when a show moves to them.
  * `before` is the old feed's episodes, empty when it can't be read any more.
  */
 export function episodesLeftBehind(
-  { people, sponsors }: Pick<ShowSettings, 'people' | 'sponsors'>,
+  { people, sponsors, collections = [] }: Pick<ShowSettings, 'people' | 'sponsors' | 'collections'>,
   before: readonly Pick<FeedEpisode, 'id'>[],
   after: readonly Pick<FeedEpisode, 'id'>[]
 ): number {
@@ -34,7 +34,8 @@ export function episodesLeftBehind(
   const has = new Set(after.map((episode) => episode.id));
   const chosen = new Set([
     ...people.flatMap(({ exceptions }) => Object.keys(exceptions)),
-    ...sponsors.flatMap((sponsor) => sponsor.episodes)
+    ...sponsors.flatMap((sponsor) => sponsor.episodes),
+    ...collections.flatMap(({ episodes, exclude = [] }) => [...episodes, ...exclude])
   ]);
   // One the old feed had dropped already is no loss of this change.
   return [...chosen].filter((id) => !has.has(id) && (!had.size || had.has(id))).length;

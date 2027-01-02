@@ -5,13 +5,16 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { SITE_URL_EVENT } from '../domain/api';
 import { changes } from '../../lib/changes';
+import { collectable } from '../../lib/collections';
 import { draftProblems } from '../../lib/fields';
 import { nextLookMs } from '../../lib/payment-looks';
 import { mail } from '../../lib/product';
-import type { Deployment, Plan, ShowSettings } from '../../server/model';
+import type { Deployment, Plan, ShowCollection, ShowSettings } from '../../server/model';
 import { SAVE_FAILURES, useAutosave, type SaveFailure, type SaveState as Save } from './autosave';
 import { sameSettings } from '../../lib/same-settings';
 import { takeCheckoutIntent, useBuilds } from './builds';
+import CollectionPage from './CollectionPage';
+import CollectionsSection from './CollectionsSection';
 import ContactSection, { type Contact } from './ContactSection';
 import DeleteSection from './DeleteSection';
 import ListenSection from './ListenSection';
@@ -57,7 +60,7 @@ export type SettingsProps = {
   look: number;
   /** The feed's episodes, oldest first, for the people and sponsor pages. */
   episodes: EpisodeOption[];
-  /** The page within settings: `people/<id>`, `sponsors/<id>`, or '' for all of them. */
+  /** The page within settings: `people/<id>`, `sponsors/<id>`, `collections/<slug>`, or '' for all of them. */
   view: string;
   /** The show's claim link, while one is out. */
   claimUrl: string | null;
@@ -66,12 +69,16 @@ export type SettingsProps = {
   children?: ComponentChildren;
 };
 
+/** One array for every render, so what is worked out from it is kept. */
+const NO_COLLECTIONS: ShowCollection[] = [];
+
 const SECTIONS = [
   ['show', 'Show'],
   ['look', 'Look'],
   ['listen', 'Listen'],
   ['people', 'People'],
   ['sponsors', 'Sponsors'],
+  ['collections', 'Collections'],
   ['navigation', 'Navigation'],
   ['sharing', 'Search & sharing'],
   ['contact', 'Contact form'],
@@ -203,11 +210,13 @@ export default function Settings(props: SettingsProps) {
   const [kind, id] = view.split('/');
   const person = kind === 'people' ? draft.people.find((p) => p.id === id) : undefined;
   const sponsor = kind === 'sponsors' ? draft.sponsors.find((s) => s.id === id) : undefined;
+  const collection = kind === 'collections' ? draft.collections?.find((c) => c.slug === id) : undefined;
   // One title a view, so the window and the history say where you are.
-  const page = person?.name || sponsor?.name;
+  const page = person?.name || sponsor?.name || collection?.title;
   useEffect(() => {
     document.title = `${page ? `${page} · ` : ''}${show.title} · Starpod`;
   }, [page, show.title]);
+  const collectableEpisodes = useMemo(() => collectable(episodes), [episodes]);
   const episodeIds = useMemo(() => new Set(episodes.map((e) => e.id)), [episodes]);
 
   // A production build's settings are published once it is ready, so a
@@ -328,7 +337,7 @@ export default function Settings(props: SettingsProps) {
               }}
               class="min-w-0 flex-1 truncate text-[14px] text-muted hover:text-ink"
             >
-              <span aria-hidden="true">‹ </span>All {kind === 'sponsors' ? 'sponsors' : 'people'}
+              <span aria-hidden="true">‹ </span>All {kind === 'sponsors' || kind === 'collections' ? kind : 'people'}
             </a>
           ) : (
           // Fades at the edge, so a section cut off there shows there is more; the padding lets the last one clear it.
@@ -442,6 +451,20 @@ export default function Settings(props: SettingsProps) {
                 onRemoved={() => open('', '#sponsors')}
               />
             </>
+          ) : collection ? (
+            <>
+              <h2 ref={heading} tabIndex={-1} class="display mt-8 text-2xl outline-none">
+                {collection.title || 'Unnamed'}
+              </h2>
+              <CollectionPage
+                key={collection.slug}
+                collection={collection}
+                episodes={collectableEpisodes}
+                siteUrl={siteUrl}
+                update={setDraft}
+                onRemoved={() => open('', '#collections')}
+              />
+            </>
           ) : (
             <p class="py-10 text-[15px] text-muted">
               Nothing is here. It may have been removed.{' '}
@@ -468,6 +491,14 @@ export default function Settings(props: SettingsProps) {
         <ListenSection draft={draft} fromFeed={fromFeed} update={setDraft} />
         <PeopleSection base={base} people={draft.people} episodes={episodes} update={setDraft} open={open} />
         <SponsorsSection base={base} sponsors={draft.sponsors} episodes={episodeIds} update={setDraft} open={open} />
+        <CollectionsSection
+          base={base}
+          showTitle={show.title}
+          collections={draft.collections ?? NO_COLLECTIONS}
+          episodes={collectableEpisodes}
+          update={setDraft}
+          open={open}
+        />
         <NavigationSection draft={draft} update={setDraft} />
         <SharingSection draft={draft} title={show.title} artwork={show.artwork} siteUrl={siteUrl} update={setDraft} />
         <ContactSection showId={show.id} contact={props.contact} />

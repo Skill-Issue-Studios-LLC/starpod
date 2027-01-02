@@ -1,5 +1,6 @@
 import { validateStarpodConfig } from 'starpod/config';
 
+import { collectable, forSite } from '../../lib/collections';
 import { currentHosts } from '../cast';
 import type { FeedEpisode } from '../feed';
 import type { ShowSettings } from '../model';
@@ -35,7 +36,7 @@ export function siteFiles(
   settings: ShowSettings,
   episodes: readonly FeedEpisode[]
 ): SiteFile[] {
-  const { theme, analytics, people, sponsors, ...rest } = settings;
+  const { theme, analytics, people, sponsors, collections = [], ...rest } = settings;
   // The site's hosts are the show's current ones. Starpod takes a host's
   // photo only as an http(s) URL; without one it shows its default avatar.
   // Links are rendered as hrefs, so only http(s) ones go through: a website
@@ -55,7 +56,7 @@ export function siteFiles(
     dashboard,
     analytics,
     // Every hosted site links back to Starpod.
-    config: validateStarpodConfig({ ...rest, hosts, credit: true })
+    config: validateStarpodConfig({ ...rest, ...(collections.length > 0 && { collections: collections.map((c) => forSite(c, collectable(episodes))) }), hosts, credit: true })
   };
   const cast = castFileOf(people, sponsors, episodes);
   return [
