@@ -276,7 +276,6 @@ export function voiceFor(
   return voice === 0 || voice === 1 ? voice : undefined;
 }
 
-/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
 export function ordinal(n: number) {
   const teen = n % 100 >= 11 && n % 100 <= 13;
   const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
@@ -298,7 +297,6 @@ export function personFact({
 }: {
   /** Which of their episodes this one is, oldest first (1-based). */
   appearance?: number;
-  /** How many episodes they are on. */
   count: number;
   /** Their first episode, as the site labels it ("Ep 112"). */
   first?: string;

@@ -3,7 +3,7 @@
 // the real Polar adapter, with a Polar of its own behind the SDK.
 import { resolve } from 'node:path';
 
-import { errors } from '@polar-sh/sdk/2026-10';
+import { errors } from '@polar-sh/sdk/2027-01';
 import type { APIContext } from 'astro';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -43,6 +43,11 @@ const polar = {
       const checkout = { id, url: `https://polar.example/${id}`, status: 'open', expires_at: new Date(Date.now() + 86_400_000).toISOString(), subscription_id: null, metadata };
       polar.opened.push(checkout);
       return { ...checkout };
+    },
+    update: async (id: string, change: object) => {
+      const found = polar.opened.find((c) => c.id === id)!;
+      if (found.status !== 'open') throw new Error('The checkout is not open');
+      return { ...Object.assign(found, change) };
     },
     get: async (id: string) => {
       const found = polar.answers().opened.find((c) => c.id === id);
@@ -88,8 +93,8 @@ const polar = {
 };
 hoisted.polar = polar;
 
-vi.mock('@polar-sh/sdk/2026-10', async (original) => {
-  const sdk = await original<typeof import('@polar-sh/sdk/2026-10')>();
+vi.mock('@polar-sh/sdk/2027-01', async (original) => {
+  const sdk = await original<typeof import('@polar-sh/sdk/2027-01')>();
   return { ...sdk, createPolar: () => hoisted.polar };
 });
 
@@ -174,6 +179,27 @@ describe('one checkout', () => {
     const { checkout } = await press();
     polar.opened[0].status = 'confirmed';
     expect((await press()).checkout).toBe(checkout);
+  });
+
+  test('one opened with a trial its owner no longer gets is changed, unless it is being paid', async () => {
+    const show = (await store.getShow(id))!;
+    await store.saveShow({ ...show, id: `${id}-had`, slug: `${id}-had`, plan: { state: 'canceled', subscriptionId: `sub_${id}_had` } });
+    const { checkout } = await press();
+    await store.changePlan(id, (plan) => ({ ...plan, checkout: { ...plan.checkout!, freeDays: 14 } }));
+
+    polar.opened[0].status = 'confirmed';
+    expect((await press()).checkout).toBe(checkout);
+    expect((await plan()).checkout).toMatchObject({ freeDays: 14 });
+    expect(polar.opened[0]).not.toHaveProperty('allow_trial');
+
+    polar.opened[0].status = 'open';
+    expect((await press()).checkout).toBe(checkout);
+    expect(polar.opened).toEqual([expect.objectContaining({ allow_trial: false, trial_interval: null })]);
+    expect((await plan()).checkout!.freeDays).toBeUndefined();
+
+    const { platform } = await import('../src/server/platform');
+    expect(await platform.billing.setFreeDays((await plan()).checkout!, 14)).toBe(true);
+    expect(polar.opened[0]).toMatchObject({ allow_trial: true, trial_interval: 'day', trial_interval_count: 14 });
   });
 
   test('one that Polar’s lookup hasn’t heard of yet is still the one', async () => {

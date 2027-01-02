@@ -1,7 +1,6 @@
 import type { Funding, StarpodConfig } from '../utils/config';
 import { isHttpUrl } from '../utils/http-url';
 
-/** What a support link says when nobody worded it. */
 const DEFAULT_LABEL = 'Support the show';
 
 /**

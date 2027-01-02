@@ -124,7 +124,11 @@ export interface Billing {
     email: string;
     successUrl: string;
     cancelUrl: string;
-  }): Promise<Omit<Checkout, 'ownerId'>>;
+    /** Days free before the first payment. Polar asks for the card at once. */
+    freeDays?: number;
+  }): Promise<Omit<Checkout, 'ownerId' | 'freeDays'>>;
+  /** Changes the free trial an open checkout offers, or takes it away. False if the checkout is being paid, or is over. */
+  setFreeDays(checkout: Checkout, freeDays: number | undefined): Promise<boolean>;
   checkoutState(checkout: Checkout): Promise<CheckoutState>;
   /** The subscription this checkout sold for the show, as an event read now; null while there is none. */
   boughtWith(showId: string, checkout: Checkout): Promise<BillingEvent | null>;
@@ -164,6 +168,18 @@ export type RebuildFailing = {
   settingsUrl: string;
 };
 
+export type FeedDown = {
+  /** Names the notice, as a RebuildFailing's does. */
+  id: string;
+  /** Which of the outage's emails this is. */
+  stage: 'first' | 'again' | 'last';
+  show: string;
+  feedUrl: string;
+  /** What is wrong, as a sentence of ours about the address, where it is known. */
+  found?: string;
+  settingsUrl: string;
+};
+
 /** What a visitor wrote in the contact form of a show's site. */
 export type ContactMessage = {
   /** Names the message: sent again under the same name, it arrives once. */
@@ -185,6 +201,8 @@ export interface Mailer {
   sendSignInLink(email: string, url: string): Promise<void>;
   /** The show's site isn't updating. */
   sendRebuildFailing(email: string, notice: RebuildFailing): Promise<void>;
+  /** The show's feed can't be read, so its site, which is online, isn't updating. */
+  sendFeedDown(email: string, notice: FeedDown): Promise<void>;
   /** Passes a visitor's message on to the show's owner, at `email`. Throws StillSending if an earlier try is under way. */
   sendContactMessage(email: string, message: ContactMessage): Promise<void>;
 }

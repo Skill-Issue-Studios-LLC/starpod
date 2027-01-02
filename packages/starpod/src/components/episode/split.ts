@@ -42,7 +42,6 @@ const nearest = (v: number, stops: Array<number>) =>
 
 const KEYS = Object.keys(STOPS) as Array<Stop>;
 
-/** The saved choice: a stop, or a free share of the stage. */
 function readChoice(): { chosen: Stop | null; share: number } {
   let saved: string | null = null;
   try {

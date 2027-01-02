@@ -5,6 +5,7 @@ import { finishDeletions } from '../../../server/delete-show';
 import { reconcileDomains } from '../../../server/domains';
 import { expireUnclaimedSites } from '../../../server/expire-unclaimed-sites';
 import { fetchFeed } from '../../../server/feed';
+import { watchFeeds } from '../../../server/feed-down';
 import { canGoLive } from '../../../server/plan';
 import { redeployIfStale, refreshBuildingDeployments, takeOffline } from '../../../server/publish';
 
@@ -16,7 +17,8 @@ export const prerender = false;
  * two weeks. Both free addresses. Then it settles builds no tab watched to the end, takes
  * offline each published show whose plan ended, and rebuilds each other
  * one whose published feed has a new episode or whose site is still built
- * for an old address or was offline. Then reconcileDomains takes off each
+ * for an old address or was offline. It emails the owner of one whose feed
+ * has been unreadable for a day (feed-down.ts). Then reconcileDomains takes off each
  * project any domain Studio has no record of, puts back any recorded one
  * that is missing, and releases any never verified in a week. Vercel sends
  * CRON_SECRET as a bearer token. Without one set, only `astro dev`
@@ -38,16 +40,20 @@ export const GET: APIRoute = async ({ request }) => {
     finishDeletions().catch((error: unknown) => console.error('Finishing deletions failed', error))
   ]);
   await refreshBuildingDeployments();
+  const feeds = watchFeeds();
   const results = await Promise.allSettled(
     (await publishedShows()).map(async (show) => {
       // An ended plan's site goes offline whatever its feed is doing.
-      if (!canGoLive(show.plan)) return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
-      // The feed the site was published from, which Publish may have changed.
-      const { fingerprint } = await fetchFeed(show.published?.rssFeed ?? show.feed.url);
+      if (!canGoLive(show.plan)) {
+        feeds.skip(show);
+        return { slug: show.slug, offline: Boolean(await takeOffline(show.id)) };
+      }
+      const { fingerprint } = await feeds.read(show, fetchFeed);
       const deployment = await redeployIfStale(show.id, fingerprint);
       return { slug: show.slug, rebuilt: Boolean(deployment) };
     })
   );
+  feeds.settle();
   const shows = results.map((result) =>
     result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
   );

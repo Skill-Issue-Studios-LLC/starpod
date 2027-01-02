@@ -76,7 +76,15 @@ export const FeedSnapshotSchema = v.object({
   people: v.array(PersonSchema),
   /** Latest episode guid and episode count: changes when an episode lands. */
   fingerprint: v.string(),
-  appleId: v.optional(v.string())
+  appleId: v.optional(v.string()),
+  /**
+   * Set while the hourly pass can't read the published feed at `url`: since
+   * when, in ms, how many passes have counted against it, and how many mails
+   * its owner was sent about it. See feed-down.ts.
+   */
+  down: v.optional(v.object({ url: v.string(), since: v.number(), passes: v.number(), mails: v.optional(v.number()) })),
+  /** When the owner was last told that the feed is down, in ms. It stays once the feed is back. */
+  downTold: v.optional(v.number())
 });
 export type FeedSnapshot = v.InferOutput<typeof FeedSnapshotSchema>;
 
@@ -90,7 +98,9 @@ const CheckoutSchema = v.object({
   url: v.string(),
   ownerId: v.string(),
   /** When it can't be paid any more, in ms. */
-  expiresAt: v.number()
+  expiresAt: v.number(),
+  /** The free trial it offers, in days; none for one that is paid from the start. */
+  freeDays: v.optional(v.number())
 });
 export type Checkout = v.InferOutput<typeof CheckoutSchema>;
 const checkout = v.optional(CheckoutSchema);
@@ -115,7 +125,8 @@ const subscription = {
 };
 export const PlanSchema = v.variant('state', [
   v.object({ state: v.literal('trial'), checkout, ended: v.optional(v.array(v.string())) }),
-  v.object({ state: v.literal('active'), ...subscription }),
+  // `freeUntil`: when its free trial ends or ended, in ms. Nobody tells us of a trial's end, so it may have passed.
+  v.object({ state: v.literal('active'), ...subscription, freeUntil: v.optional(v.number()) }),
   v.object({ state: v.literal('past_due'), ...subscription }),
   v.object({ state: v.literal('paused'), ...subscription }),
   v.object({ state: v.literal('canceled'), ...subscription })

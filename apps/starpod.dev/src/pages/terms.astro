@@ -1,6 +1,6 @@
 ---
 import Site from '../layouts/Site.astro';
-import { CONTACT, GITHUB, PRICE } from '../lib/product';
+import { CONTACT, FREE_DAYS, GITHUB, PRICE } from '../lib/product';
 
 const title = 'Terms';
 const description = 'The terms for hosting a podcast site on Starpod: what Standard includes, billing through Polar, and canceling.';
@@ -10,7 +10,7 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/t
 <Site title={`${title} · Starpod`} description={description} schema={schema}>
   <main id="main" tabindex="-1" class="mx-auto max-w-3xl px-6 pt-20 pb-28 outline-none">
     <h1 class="display text-section">Terms</h1>
-    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2026-12-28">December 28, 2026</time></p>
+    <p class="mt-5 text-[15px] text-muted">Updated <time datetime="2027-01-01">January 1, 2027</time></p>
     <div class="guide mt-10">
       <p>
         These terms cover hosted Starpod at starpod.studio, run by Skill Issue Studios LLC. The open source Starpod is
@@ -29,10 +29,12 @@ const schema = [{ '@type': 'WebPage', name: title, description, url: new URL('/t
       <h2>Billing</h2>
       <p>
         Standard is ${PRICE} a month. Polar sells it as the merchant of record, so your purchase is also under Polar's
-        terms, and Polar charges your card, adds sales tax or VAT and sends receipts. Billing starts when you complete checkout, which
-        Starpod asks for the first time you publish a show. If that first publish fails, publish again from the show's
+        terms, and Polar charges your card, adds sales tax or VAT and sends receipts. Checkout comes the first
+        time you publish a show. If you have not had Standard before, it starts with a free trial of {FREE_DAYS} days: checkout
+        takes your card, and Polar charges it when the trial ends unless you cancel first. There is one free trial for
+        each customer. Otherwise billing starts when you complete checkout. If that first publish fails, publish again from the show's
         settings. You can cancel at any time in the
-        billing portal. Your site stays live until the end of the period you paid for, then goes offline. If a payment
+        billing portal. Your site stays live until the end of the trial or the period you paid for, then goes offline. If a payment
         fails, the site stays live while Polar retries it.
       </p>
 
