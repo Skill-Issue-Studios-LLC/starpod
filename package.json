@@ -11,7 +11,7 @@
   "scripts": {
     "astro": "astro",
     "build": "astro check && astro build",
-    "check": "pnpm lint && astro check && pnpm --filter starpod.dev exec astro check",
+    "check": "pnpm lint && astro check && pnpm --filter starpod-studio exec astro check",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx db/seed.ts",
     "db:studio": "drizzle-kit studio",

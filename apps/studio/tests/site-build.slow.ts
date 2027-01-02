@@ -33,7 +33,7 @@ test('a generated site builds, themed, with the preview bridge', { timeout: 600_
     { url: 'https://fixture.starpod.studio', contactToken: contactToken('show') },
     {
       blurb: 'A made-up show for testing Starpod.',
-      description: 'The fixture show, built by starpod.dev.',
+      description: 'The fixture show, built by Starpod Studio.',
       people: [
         { id: 'ada-host', name: 'Ada Host', bio: 'Hosts the fixture show.', photo: PHOTO, hosting: {}, exceptions: {} },
         {

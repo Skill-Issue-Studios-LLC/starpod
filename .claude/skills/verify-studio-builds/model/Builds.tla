@@ -2,7 +2,7 @@
 (***************************************************************************)
 (* How one show's production builds go out and settle in Starpod Studio.   *)
 (*                                                                         *)
-(* Code: apps/starpod.dev/src/server/publish.ts (deploy, takeOffline,      *)
+(* Code: apps/studio/src/server/publish.ts (deploy, takeOffline,           *)
 (* refreshDeployment, serving, outOfPlace, syncWithPlan, redeployIfStale)  *)
 (* and src/server/db/store.ts (the writes they make).                      *)
 (*                                                                         *)

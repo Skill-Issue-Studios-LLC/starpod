@@ -1,5 +1,5 @@
 name: Starpod Studio staging
-# The real-services suite (apps/starpod.dev/e2e-staging): Polar's sandbox,
+# The real-services suite (apps/studio/e2e-staging): Polar's sandbox,
 # Resend, a staging Vercel team, Blob and Turso. Each run makes up to
 # eight real Vercel deployments, so it runs only on demand: from the Actions tab, or on a pull
 # request when it's given the `run-staging` label (remove and add it again to
@@ -31,7 +31,7 @@ jobs:
     environment: staging
     defaults:
       run:
-        working-directory: apps/starpod.dev
+        working-directory: apps/studio
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -92,5 +92,5 @@ jobs:
         if: failure()
         with:
           name: staging-report
-          path: apps/starpod.dev/playwright-report/
+          path: apps/studio/playwright-report/
           retention-days: 14

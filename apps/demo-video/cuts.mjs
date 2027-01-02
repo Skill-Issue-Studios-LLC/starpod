@@ -32,7 +32,7 @@ const cut = async ([name, parts]) => {
 await Promise.all([cut(['film', cuts.film]), (async () => { for (const entry of Object.entries(cuts).slice(1)) await cut(entry); })()]);
 
 // The landing page's copies, at the film's full size: AV1, and H.264 for
-// browsers without it. Copy them to apps/starpod.dev/src/assets/landing/ as
+// browsers without it. Copy them to apps/studio/src/assets/landing/ as
 // film-av1.mp4 and film.mp4.
 const web = ['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'];
 await Promise.all([

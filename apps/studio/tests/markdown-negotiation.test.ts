@@ -1,7 +1,7 @@
 // The build has to leave Vercel serving a page's markdown twin to a client
 // that asks for markdown. The rewriting itself is the generated sites'
 // (tests/unit/vercel-md-negotiation.test.ts in the root); this is about
-// starpod.dev handing it the right pages and the right place to write.
+// Studio handing it the right pages and the right place to write.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

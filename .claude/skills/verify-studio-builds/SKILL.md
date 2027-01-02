@@ -1,17 +1,17 @@
 ---
 name: verify-studio-builds
-description: Model-checks how Starpod Studio's production builds go out and settle when Publish, the hourly pass, billing and Update from feed overlap. Use before and after changing deploy, takeOffline, refreshDeployment, redeployIfStale, syncWithPlan or the submit lock in apps/starpod.dev/src/server/publish.ts, the deployment, publication or lock writes in db/store.ts, or when a site shows old settings, stays offline after paying, or stays online after its plan ended.
+description: Model-checks how Starpod Studio's production builds go out and settle when Publish, the hourly pass, billing and Update from feed overlap. Use before and after changing deploy, takeOffline, refreshDeployment, redeployIfStale, syncWithPlan or the submit lock in apps/studio/src/server/publish.ts, the deployment, publication or lock writes in db/store.ts, or when a site shows old settings, stays offline after paying, or stays online after its plan ended.
 ---
 
 # Verify Studio builds
 
 `model/Builds.tla` is a TLA+ model of one show's production builds. TLC tries
 every order in which the steps of overlapping requests can fall, with crashes,
-lost requests, failed builds and stalls. `apps/starpod.dev/tests/together.test.ts`
+lost requests, failed builds and stalls. `apps/studio/tests/together.test.ts`
 runs the real code against random bad luck, but one request at a time, so it
 never reaches these overlaps. Run both.
 
-CI runs the check on every pull request that touches `apps/starpod.dev/src` or
+CI runs the check on every pull request that touches `apps/studio/src` or
 this folder (`.github/workflows/verify-studio-builds.yml`).
 
 ## Run it
@@ -141,10 +141,10 @@ sends production builds or writes their rows, add it to the model, and to
 2. Tell the path as steps in the code's words: "The hourly pass renews the lock.
    It stalls. The owner publishes…"
 3. Replay it on the real code before you call it a bug: one step per action, in a
-   scratch test like those in `apps/starpod.dev/tests/stale-write.test.ts`. Mock
+   scratch test like those in `apps/studio/tests/stale-write.test.ts`. Mock
    `platform.hosting`, and use `mockImplementationOnce` on a host call, or on a
    `store` function, to run the other request at that point. Run it with
-   `pnpm --filter starpod.dev test tests/<file>`.
+   `pnpm --filter starpod-studio test tests/<file>`.
    - It happens: it is a bug. Report it or fix the code. Keep the replay as a
      regression test with the fix.
    - It does not: the model is wrong. Correct the action that differs from the

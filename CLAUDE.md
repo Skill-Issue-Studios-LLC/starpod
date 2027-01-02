@@ -33,7 +33,7 @@ spoken.
   (`src/lib/transcript-index.ts` is the format, and
   `src/components/transcript-search.ts` reads it). `astro dev` has neither.
 - **Before pushing:** `pnpm check`, what CI's lint job runs: `pnpm lint`, then
-  `astro check` for the root and for starpod.dev. Lint does not check types.
+  `astro check` for the root and for Studio. Lint does not check types.
 - **Lint:** `pnpm lint` (ESLint with caching)
 - **Lint fix:** `pnpm lint:fix`
 - **All tests:** `pnpm test` (runs unit + e2e concurrently)
@@ -49,7 +49,7 @@ spoken.
   Vercel preview of the real whiskey.fm site (the `www-starpod` repo) built
   with its packages, linked in a comment
   (`.github/workflows/whiskey-preview.yml`). The repo's own Vercel project
-  previews starpod.dev only.
+  previews Starpod Studio only.
 - **Seed remote DB:** `pnpm db:seed`
 - **Push schema to DB:** `pnpm db:push`
 - **Drizzle Studio:** `pnpm db:studio`
@@ -68,10 +68,10 @@ unless it says the site's `src/`.
 | --- | --- | --- |
 | Change what is playing | the `Load` in `src/components/media/engine.ts` | types, `engine-order.test.ts` |
 | Say who is on an episode, or what was said, on a page or in markdown | `episodeRecord()` in `src/lib/episode-record.ts` | types, `starpod/owned-parts` |
-| Read a feed's XML | `parseFeed()` in `src/lib/feed.ts` (`starpod/feed` for starpod.dev) | `starpod/owned-parts`, `odd-feeds.test.ts` |
+| Read a feed's XML | `parseFeed()` in `src/lib/feed.ts` (`starpod/feed` for Studio) | `starpod/owned-parts`, `odd-feeds.test.ts` |
 | Read one of the site's `/api/*.json` files in the browser | `loadFile()` in `src/components/load-file.ts` | `starpod/owned-parts` |
 | Make any other request | `fetch` with `signal: AbortSignal.timeout(ms)`, or a signal that has a deadline | `starpod/fetch-signal`, which sees only that there is a signal |
-| Change a starpod.dev build's state | `moveDeployment()` in `apps/starpod.dev/src/server/db/store.ts` | types, `stale-write.test.ts` |
+| Change a Studio build's state | `moveDeployment()` in `apps/studio/src/server/db/store.ts` | types, `stale-write.test.ts` |
 | Run browser tests | `pnpm test:e2e`, which starts its own server | `playwright.config.ts` |
 
 The `starpod/` lint rules are in `eslint-rules/`. `owned-parts.js` lists each

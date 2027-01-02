@@ -72,7 +72,7 @@ jobs:
           exit 1
       - run: node scripts/update-hosted-site.mjs
       - name: Build a customer site with it
-        run: pnpm --filter starpod.dev test:site
+        run: pnpm --filter starpod-studio test:site
       # Opens nothing when the template already matches.
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:

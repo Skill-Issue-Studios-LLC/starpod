@@ -5,13 +5,13 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { themeCss } from '../../starpod.dev/src/server/site/theme.ts';
+import { themeCss } from '../../studio/src/server/site/theme.ts';
 import { cue, DESK, EPISODE, launch, LINE, media, mediaTime, PHONE, SITE, stagePlay } from './pages.mjs';
 import { Recorder, SLOWER, SLOWEST } from './recorder.mjs';
 
 const STUDIO = process.env.STUDIO ?? 'http://localhost:4322';
 const OUT = fileURLToPath(new URL('../public/captures/', import.meta.url));
-const MAIL = fileURLToPath(new URL('../../starpod.dev/.data/mail.json', import.meta.url));
+const MAIL = fileURLToPath(new URL('../../studio/.data/mail.json', import.meta.url));
 
 // "I'd rather it be 200 small PRs that I can understand"
 const QUOTE = 1207;

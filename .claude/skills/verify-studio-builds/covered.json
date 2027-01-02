@@ -1,6 +1,6 @@
 {
   "covered": {
-    "apps/starpod.dev/src/server/publish.ts": {
+    "apps/studio/src/server/publish.ts": {
       "refused": "74c77445e9df7f46",
       "deploy": "226c290bd9dd5079",
       "unrecorded": "c0c0acb2bcd2e538",
@@ -18,7 +18,7 @@
       "redeployIfStale": "f8f7a16ce9908274",
       "ifStill": "2793e2d3f6556daf"
     },
-    "apps/starpod.dev/src/server/db/store.ts": {
+    "apps/studio/src/server/db/store.ts": {
       "changePlan": "ea973822250961ff",
       "saveDeployment": "2335bfd61998dd85",
       "moveDeployment": "e5d43a66c60458d4",
@@ -35,42 +35,42 @@
       "recordedAs": "90d9779601dc4aa9",
       "buildingDeploymentIds": "4835d70d1614ff4b"
     },
-    "apps/starpod.dev/src/server/lock.ts": {
+    "apps/studio/src/server/lock.ts": {
       "waitForLock": "cb6298fd7e75fa3b",
       "releaseLock": "77e1c1abe3b74cb7"
     },
-    "apps/starpod.dev/src/server/deployment.ts": {
+    "apps/studio/src/server/deployment.ts": {
       "startDeployment": "920649e7de67b3a5",
       "nextDeployment": "2ce0c9c7594cc468"
     },
-    "apps/starpod.dev/src/server/plan.ts": {
+    "apps/studio/src/server/plan.ts": {
       "canGoLive": "3fad8a52fb085c8e"
     },
-    "apps/starpod.dev/src/server/billing.ts": {
+    "apps/studio/src/server/billing.ts": {
       "syncAfterBilling": "6ba77bc751667be4"
     },
-    "apps/starpod.dev/src/server/platform/vercel-hosting.ts": {
+    "apps/studio/src/server/platform/vercel-hosting.ts": {
       "deploy": "ec7a4407c735bb6a",
       "findDeployment": "66b386ba3d9cc06b",
       "productionDeployment": "f0a8451438e75ba8",
       "takeOffline": "15675e57b052af3d",
       "deploymentStatus": "8de0415a805131df"
     },
-    "apps/starpod.dev/src/pages/api/cron/feeds.ts": {
+    "apps/studio/src/pages/api/cron/feeds.ts": {
       "GET": "745ad7986ef7b583"
     }
   },
   "callers": [
-    "apps/starpod.dev/src/pages/api/cron/feeds.ts",
-    "apps/starpod.dev/src/pages/api/shows/[id]/publish.ts",
-    "apps/starpod.dev/src/pages/api/shows/[id]/update.ts",
-    "apps/starpod.dev/src/pages/dev/domain.astro",
-    "apps/starpod.dev/src/server/billing.ts",
-    "apps/starpod.dev/src/server/db/store.ts",
-    "apps/starpod.dev/src/server/domains.ts",
-    "apps/starpod.dev/src/server/platform/fake/hosting.ts",
-    "apps/starpod.dev/src/server/platform/types.ts",
-    "apps/starpod.dev/src/server/platform/vercel-hosting.ts",
-    "apps/starpod.dev/src/server/publish.ts"
+    "apps/studio/src/pages/api/cron/feeds.ts",
+    "apps/studio/src/pages/api/shows/[id]/publish.ts",
+    "apps/studio/src/pages/api/shows/[id]/update.ts",
+    "apps/studio/src/pages/dev/domain.astro",
+    "apps/studio/src/server/billing.ts",
+    "apps/studio/src/server/db/store.ts",
+    "apps/studio/src/server/domains.ts",
+    "apps/studio/src/server/platform/fake/hosting.ts",
+    "apps/studio/src/server/platform/types.ts",
+    "apps/studio/src/server/platform/vercel-hosting.ts",
+    "apps/studio/src/server/publish.ts"
   ]
 }

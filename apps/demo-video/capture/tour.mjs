@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { themeCss } from '../../starpod.dev/src/server/site/theme.ts';
+import { themeCss } from '../../studio/src/server/site/theme.ts';
 import { cue, DESK, EPISODE, launch, LINE, loaded, media, PHONE, SITE, stagePlay } from './pages.mjs';
 import { Recorder } from './recorder.mjs';
 
@@ -16,7 +16,7 @@ const run = promisify(execFile);
 const ffmpeg = (...args) => run('ffmpeg', ['-v', 'error', '-y', ...args]);
 
 const RAW = fileURLToPath(new URL('../out/tour/', import.meta.url));
-const LANDING = fileURLToPath(new URL('../../starpod.dev/src/assets/landing/', import.meta.url));
+const LANDING = fileURLToPath(new URL('../../studio/src/assets/landing/', import.meta.url));
 const FPS = 30;
 /** From a JPEG's color matrix to a video's. By way of RGB: in one step, ffmpeg gives grays a green tint. */
 const COLORS = 'format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv';

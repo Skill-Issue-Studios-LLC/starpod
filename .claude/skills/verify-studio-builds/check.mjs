@@ -204,7 +204,7 @@ function codeNow() {
       }))];
     })
   );
-  const { stdout, status, stderr } = spawnSync('git', ['-C', ROOT, 'grep', '-lE', '--untracked', CALLS, '--', 'apps/starpod.dev/src'], { encoding: 'utf8' });
+  const { stdout, status, stderr } = spawnSync('git', ['-C', ROOT, 'grep', '-lE', '--untracked', CALLS, '--', 'apps/studio/src'], { encoding: 'utf8' });
   if (status !== 0) throw new CannotRun(`git grep failed: ${stderr}`);
   return { covered, callers: stdout.split('\n').filter(Boolean).sort() };
 }

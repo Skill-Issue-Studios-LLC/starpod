@@ -25,6 +25,10 @@ test-results/
 .env
 .env.production
 
+# left behind in checkouts from before apps/starpod.dev became apps/studio
+apps/starpod.dev/.data/
+apps/starpod.dev/.env.staging
+
 # macOS-specific files
 .DS_Store
 package-lock.json

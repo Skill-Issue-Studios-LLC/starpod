@@ -6,13 +6,13 @@ name: Verify Studio builds
 on:
   pull_request:
     paths:
-      - apps/starpod.dev/src/**
+      - apps/studio/src/**
       - .claude/skills/verify-studio-builds/**
       - .github/workflows/verify-studio-builds.yml
   push:
     branches: [main]
     paths:
-      - apps/starpod.dev/src/**
+      - apps/studio/src/**
       - .claude/skills/verify-studio-builds/**
       - .github/workflows/verify-studio-builds.yml
 
