@@ -97,6 +97,21 @@ describe('jsonSegments', () => {
     ).toEqual([{ start: 0.5, text: 'Hello', speaker: 'Alice' }]);
   });
 
+  it('reads times written as text, as Transistor writes them', () => {
+    expect(
+      jsonSegments({
+        segments: [
+          { speaker: 'Ada', startTime: '12.08', body: 'Hello' },
+          { startTime: '00:01:02.5', body: 'Later' },
+          { startTime: 'soon', body: 'Never' }
+        ]
+      })
+    ).toEqual([
+      { start: 12.08, text: 'Hello', speaker: 'Ada' },
+      { start: 62.5, text: 'Later', speaker: undefined }
+    ]);
+  });
+
   it('also reads start/text, and drops segments without a time or text', () => {
     expect(
       jsonSegments({

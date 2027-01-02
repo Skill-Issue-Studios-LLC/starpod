@@ -1,5 +1,5 @@
 import type { Directory, ListedShow } from '../types';
-import { readJson } from './files';
+import { readState } from './state';
 
 /** The shows the fake lists, for a test to write. */
 export const DIRECTORY_FILE = '.data/fake-directory.json';
@@ -13,14 +13,14 @@ const DEFAULT: ListedShow[] = [
   }
 ];
 
-const shows = () => readJson(DIRECTORY_FILE, DEFAULT);
+const shows = () => readState(DIRECTORY_FILE, DEFAULT);
 
 /** Finds shows whose title has every word typed. "apple is down" acts out an outage. */
 export const fakeDirectory: Directory = {
   async search(name) {
     const words = name.toLowerCase().split(/\s+/);
     if (words.join(' ') === 'apple is down') throw new Error('The fake directory is down');
-    return shows().filter(({ title }) => words.every((word) => title.toLowerCase().includes(word)));
+    return (await shows()).filter(({ title }) => words.every((word) => title.toLowerCase().includes(word)));
   },
-  lookup: async (appleId) => shows().find((show) => show.appleId === appleId)
+  lookup: async (appleId) => (await shows()).find((show) => show.appleId === appleId)
 };

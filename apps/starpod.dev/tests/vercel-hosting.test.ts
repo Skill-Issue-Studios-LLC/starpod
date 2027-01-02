@@ -58,6 +58,8 @@ test('a project that can’t be the show’s is never set up as its own', async 
   // With none by that name, it gets its own.
   getProject.mockRejectedValue({ statusCode: 404 });
   expect(await hosting.ensureProject(show, async () => true)).toBe('prj_new');
+  // It holds the show's submit lock, so an answer that never comes can't hold it for good.
+  expect(createProject.mock.calls[0][1]).toEqual({ timeoutMs: 30_000 });
 });
 
 test('the placeholder and offline page skip the project’s Astro build', async () => {

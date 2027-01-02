@@ -29,6 +29,8 @@
   --ink: oklch(24% 0.05 292);
   --text: oklch(37% 0.034 288);
   --muted: oklch(49% 0.026 286);
+  /* Muted where a scrim behind darkens the surface: the now-playing card. */
+  --muted-on-glass: color-mix(in oklch, var(--ink) 40%, var(--muted));
   --accent: var(--iris-500);
   --accent-ink: var(--iris-700);
   --accent-soft: var(--iris-100);
